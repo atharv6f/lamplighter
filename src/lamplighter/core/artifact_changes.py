@@ -7,6 +7,7 @@ goes, and whether the part is still as the model read it.
 
 import json
 from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from typing import cast
 
@@ -28,6 +29,7 @@ from lamplighter.ports import (
     MovePart,
     NewPartId,
     Place,
+    ShapePart,
     TakeOutPart,
     Unreadable,
     WriteCells,
@@ -423,7 +425,14 @@ async def _add(asked: _Asked) -> _Done:
     place = _place(asked, moved=())
     if isinstance(place, Refused):
         return place
-    return await asked.form.insert(asked.at, place, text, asked.new_id)
+    done = await asked.form.insert(asked.at, place, text, asked.new_id)
+    if isinstance(done, tuple):
+        # What is added to a sheet may also set its filter or the color of a row, and
+        # somebody may have set another since the read.
+        set_anew = {edit.part_id for edit in done if isinstance(edit, ShapePart)}
+        if set_anew & asked.apart.changed:
+            return _changed_since(asked.apart, set_anew & asked.apart.changed)
+    return done
 
 
 def _remove(asked: _Asked) -> _Done:
@@ -556,8 +565,10 @@ def _clash[Part: (str, str | None)](
     if part is None or _held(apart.before, part):
         touched |= frozenset(touches(apart.before, part))
     clashing = touched & (apart.changed | apart.gone)
-    if not clashing:
-        return None
+    return _changed_since(apart, clashing) if clashing else None
+
+
+def _changed_since(apart: Since, clashing: AbstractSet[str]) -> Refused:
     named = ", ".join(sorted(clashing)[:10])
     return Refused(
         f"Somebody changed this since version {apart.before.version}: {named}."

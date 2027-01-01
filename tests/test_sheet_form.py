@@ -11,7 +11,7 @@ import pytest
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.adapters.sheet_form.how_to import HOW_TO
-from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
+from lamplighter.core.artifact_changes import Edited, Refused, Since, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.sheet import read_sheet
 from lamplighter.ports import (
@@ -779,6 +779,52 @@ def test_a_replace_with_a_table_s_rows_is_still_told_of_write() -> None:
     assert changed(at, {**asked, "new": some}) is None
     assert changed(at, {**asked, "new": "Costs"}) is None
     assert changed(at, {**asked, "text": FILTER, "new": "filter"}) is None
+
+
+def colored(text: str) -> ArtifactAt:
+    """Give the receipts with a rule for a color, and one row with its own."""
+    at = made(RECEIPTS)
+    rule = '{"marks": [{"name": "Large", "color": "red", "formula": "=[Amount]>50"}]}'
+    now = changed(at, {"do": "add", "after": tables(at)[0].part_id, "text": rule})
+    assert now is not None
+    now = changed(now, {"do": "write", "part": row(now, 0), "text": text})
+    assert now is not None and tables(now)[0].rows[0].mark == "green"
+    return now
+
+
+def test_colors_are_taken_off_by_an_add_as_by_a_write() -> None:
+    at = colored('{"_mark": "green"}')
+    table = tables(at)[0]
+    none = changed(at, {"do": "add", "part": table.part_id, "text": '{"marks": []}'})
+    assert none is not None
+    assert tables(none)[0].marks == () and tables(none)[0].rows[0].mark is None
+    text = '{"_mark": null}'
+    one = changed(at, {"do": "add", "part": row(at, 0), "text": text})
+    assert one is not None
+    assert tables(one)[0].marks == table.marks and tables(one)[0].rows[0].mark is None
+    assert cells(one) == cells(none) == cells(at)
+
+
+@pytest.mark.parametrize("text", ['{"_mark": null}', '{"rows": [{"_mark": "red"}]}'])
+def test_a_color_for_no_row_makes_no_empty_row(text: str) -> None:
+    at = made(RECEIPTS)
+    asked: list[JsonObject] = [
+        {"do": "add", "after": tables(at)[0].part_id, "text": text}
+    ]
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), asked, ids_from(500)))
+    assert isinstance(done, Refused) and "to the id of that row" in done.why
+
+
+def test_a_filter_is_not_added_over_one_somebody_else_set() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    asked: JsonObject = {"do": "add", "after": table, "text": FILTER}
+    others = Since(at, frozenset({table}))
+    done = run(edits_for({"sheet": FORM}, at, others, [asked], ids_from(500)))
+    assert isinstance(done, Refused) and "Somebody changed this" in done.why
+    more: JsonObject = {**asked, "text": '{"rows": [{"Where": "Bar", "Amount": 4}]}'}
+    done = run(edits_for({"sheet": FORM}, at, others, [more], ids_from(500)))
+    assert isinstance(done, Edited)
 
 
 def test_a_few_new_words_for_a_column_are_told_of_the_old_ones() -> None:
