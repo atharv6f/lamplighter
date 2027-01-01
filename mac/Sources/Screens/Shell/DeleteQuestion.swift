@@ -236,9 +236,13 @@ private struct JobPageToo: View {
         // A stack holds the read, since a job not read yet has no view.
         VStack(alignment: .leading, spacing: Space.inControl) {
             if let kept, let words = JobDeletionWords.also(kept) {
-                Toggle(isOn: $deletion.withPage) { Phrase(words, .askWhy) }
-                    .toggleStyle(.canvasSwitch)
-                    .disabled(!deletion.state.isAtAnEnd)
+                HStack(spacing: Space.related) {
+                    Toggle(isOn: $deletion.withPage) { Text(verbatim: words.text) }
+                        .toggleStyle(.canvasSwitch)
+                        .disabled(!deletion.state.isAtAnEnd)
+                    // The switch draws no words, and VoiceOver hears its own.
+                    Phrase(words, .askWhy).accessibilityHidden(true)
+                }
                 if kept == .page { Phrase(JobDeletionWords.sheetStays, .note) }
             }
         }

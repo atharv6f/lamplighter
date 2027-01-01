@@ -141,7 +141,7 @@ private struct MessageRowView: View {
             switch about {
             case .job(let id):
                 Phrase(ChatWords.aboutJob, TextRole.note.on(ground))
-                ChatLink(record: RecordText(id.rawValue), role: .chatRunLink, action: open)
+                ChatLink(record: jobsName(id), role: .chatRunLink, action: open)
             case .fact:
                 ChatLink(ChatWords.aboutFact, role: .chatRunLink, action: open)
             case .skill(let name):

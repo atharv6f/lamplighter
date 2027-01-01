@@ -82,8 +82,11 @@ struct JobHowScreen: View {
                 PageChatStartBox(JobsWords.askOrTell, start: chat, context: context)
             }
         ) {
-            LabelledPart(JobHowWords.does) {
-                MarkedTextView(how.does, role: .jobsSaid, outsideLabel: JobsWords.fromOutside)
+            SettingsGroup(JobHowWords.does) {
+                SettingsRow {
+                    MarkedTextView(
+                        how.does, role: .settingName, outsideLabel: JobsWords.fromOutside)
+                }
             }
             told(how)
             rows(JobHowWords.reads, how.reads)

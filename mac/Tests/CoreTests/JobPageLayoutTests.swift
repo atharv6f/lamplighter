@@ -8,6 +8,10 @@ import Words
 
 @testable import Core
 
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
+
 private let start = jobPageLayout(nil, waitsForYou: false)
 private let every = Set(JobPart.known)
 

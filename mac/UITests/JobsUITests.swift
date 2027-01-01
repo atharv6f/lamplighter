@@ -67,9 +67,12 @@ final class JobsUITests: XCTestCase {
         let more = app.buttons["More for this job"]
         XCTAssertTrue(more.waitForExistence(timeout: drawn))
         more.click()
-        for entry in ["Run now", "Pause", "Open the first chat", "How it works", "End", "Delete"] {
+        for entry in ["Run now", "Pause", "Open the first chat", "How it works", "Delete"] {
             XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: drawn), entry)
         }
+        // Its name holds the line under it too.
+        let end = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'End'"))
+        XCTAssertTrue(end.firstMatch.exists)
     }
 
     @MainActor func testAPartMovesFromItsMenuAndCanGoBack() throws {
@@ -79,7 +82,7 @@ final class JobsUITests: XCTestCase {
         right.click()
         XCTAssertTrue(right.waitForNonExistence(timeout: drawn))
         XCTAssertTrue(app.showing("Watch for these moved").waitForExistence(timeout: drawn))
-        XCTAssertTrue(app.buttons["Undo"].exists)
+        XCTAssertTrue(app.links["Undo"].exists)
     }
 
     @MainActor func testAPartIsRenamedWhereItStands() throws {
