@@ -159,8 +159,9 @@ _SCHEMA: JsonObject = {
         "times": {
             "type": "array",
             "description": "Local times HH:MM it runs at, such as 08:30, given"
-            " with days. Give one of times, every_minutes and once, or none when"
-            " only on_email starts it.",
+            " with days. An hour said with no am or pm is the one when people are"
+            " up: at 1 is 13:00. Give one of times, every_minutes and once, or none"
+            " when only on_email starts it.",
         },
         "days": {
             "type": "array",
@@ -173,8 +174,11 @@ _SCHEMA: JsonObject = {
         "on_email": ON_EMAIL,
         "brief": {
             "type": "string",
-            "description": "What the run is to do. Its first sentence says in plain"
-            " words what the job does for the person: their card shows that one.",
+            # Without the example, one job in eight began with "It is Monday
+            # morning.", and that was all its card said.
+            "description": "What the run is to do. It begins with the work, and not"
+            " with the day or the hour, such as: Tell the person which bills are due."
+            " Their card shows that first sentence.",
         },
         # Required, so that a model says none rather than forgets: a job
         # without its account runs, and can't do what it is for.
