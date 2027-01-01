@@ -137,6 +137,16 @@ def test_a_change_that_is_all_yours_is_no_refusal(page: JobPage) -> None:
     assert page.sheet_version() == 2
 
 
+def test_a_change_that_found_no_words_is_told_beside_what_is_yours(
+    page: JobPage,
+) -> None:
+    correct(page, 0, "Weight", 70)
+    gone: JsonObject = {"do": "replace", "old": "Lunge", "new": "Lunges"}
+    said = page.said(page.changing(page.add(squat(61)), gone))
+    assert said.startswith(replies.NOTHING_CHANGED)
+    assert "Lunge" in said and "70, where you would have put 61" in said
+
+
 def test_a_row_whose_name_you_corrected_stays_one_row(page: JobPage) -> None:
     correct(page, 0, "Exercise", "Front squat")
     page.said(page.changing(page.add(squat(64))))
