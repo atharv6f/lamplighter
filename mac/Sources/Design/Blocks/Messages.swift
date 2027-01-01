@@ -6,13 +6,16 @@
 import SwiftUI
 import Words
 
-/// A message the owner wrote, on the right.
+/// A message the owner wrote, on the right. One that wasn't read yet has only
+/// an outline.
 public struct OwnerMessage<Content: View>: View {
+    let isRead: Bool
     let content: Content
     @Environment(\.ground) private var ground
 
     /// The message.
-    public init(@ViewBuilder content: () -> Content) {
+    public init(isRead: Bool = true, @ViewBuilder content: () -> Content) {
+        self.isRead = isRead
         self.content = content()
     }
 
@@ -25,10 +28,18 @@ public struct OwnerMessage<Content: View>: View {
                 .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
                 .padding(.vertical, Space.blocks)
                 .padding(.horizontal, Space.inCard)
-                .background(
-                    RoundedRectangle(cornerRadius: Radius.large)
-                        .fill(ground == .night ? Palette.night2 : Palette.bubble)
-                )
+                .background { bubble }
+        }
+    }
+}
+
+extension OwnerMessage {
+    @ViewBuilder private var bubble: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.large)
+        if isRead {
+            shape.fill(ground == .night ? Palette.night2 : Palette.bubble)
+        } else {
+            shape.strokeBorder(ground == .night ? Palette.nline : Palette.line2)
         }
     }
 }

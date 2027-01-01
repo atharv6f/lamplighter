@@ -103,8 +103,8 @@
      "otherwise",
      "MarkedText?",
      "What goes wrong if they don't, in the model's words, at most 120 characters. Null when `user_must` is."
-     ],
-     [
+    ],
+    [
      "over",
      "string?",
      "The words that end the job, when the run said that they hold now."
@@ -631,6 +631,26 @@
     ]
    ]
   },
+  "JobLastChange": {
+   "doc": "The last change of how a job is set up. A pause and an end are none: they have their own ways back.",
+   "fields": [
+    [
+     "at",
+     "Time",
+     "When it was made."
+    ],
+    [
+     "changed",
+     "[string]",
+     "What it changed, by the job's own names for it: `starts`, `told`, `name`, `model`, `skill`, `connector_tools`, `sends`, `check` and so on."
+    ],
+    [
+     "run",
+     "RunId?",
+     "The run of the chat that asked for it, when one did."
+    ]
+   ]
+  },
   "JobForm": {
    "doc": "What the owner fills in for a new job or a change to one. The fields are the brief's.",
    "fields": [
@@ -797,7 +817,7 @@
     [
      "before",
      "Job?",
-     "For a change a chat asked for, the job as it is now. Null for a draft made on the form."
+     "For a change, the job as it is now. Null for a new job."
     ],
     [
      "page",
@@ -1148,6 +1168,11 @@
      "kept",
      "ListedArtifact?",
      "The page or sheet it keeps up to date. Null for a job that keeps none, and once that is deleted."
+    ],
+    [
+     "last_change",
+     "JobLastChange?",
+     "The last change of how it is set up, which `job.put_back` takes back. Null when nothing of it was changed since it was made."
     ]
    ]
   },
@@ -1454,6 +1479,65 @@
    "safe_mode": "works",
    "reasons": [
     "changed_since_shown"
+   ]
+  },
+  "job.use_model": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Give a job the model its runs answer with, from the next one on. A run going on keeps the one it has.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "model",
+     "string",
+     "A model of the settings, by its name. An empty text for the main one."
+    ],
+    [
+     "send_out",
+     "bool?",
+     "The owner's yes to send what the job has read and written so far to a model that isn't on this Mac. Left out, a change that needs it is refused as `goes_out`."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "why": "A model gives a job nothing more to use and nowhere more to send. Where one costs money, the day's limit holds.",
+   "reasons": [
+    "no_key",
+    "bad_job",
+    "goes_out",
+    "changed_since_shown"
+   ]
+  },
+  "job.put_back": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Put a job back as it was before its last change. That is a change too, so doing it again puts the newer setup back. Whether the job is paused or over stays as it is.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "job_hash",
+     "Hash",
+     "The job as the owner saw it."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "The owner had said yes to the job as it was, so putting it back is a press on a card that says what comes back. Where that lets the job use or send to more than it may now, it takes the stronger confirmation.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "no_such",
+    "goes_out",
+    "no_key",
+    "bad_job"
    ]
   },
   "job.resume": {

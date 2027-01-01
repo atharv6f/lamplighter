@@ -54,6 +54,7 @@ struct MemoryScreen: View {
                 }
                 MemoryListView(state: state, page: page, context: context)
             }
+            .tourSpot(.page)
             if !state.unreadable.isEmpty {
                 MemoryUnreadable(files: state.unreadable)
             }

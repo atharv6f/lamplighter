@@ -49,6 +49,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .home: return .home
         case .menuBar: return .menuBar
         case .setUp: return .setUp(try field.page(SetUpPage.self))
+        case .tour: return .tour(try field.page(TourStop.self))
         case .search: return .search
         case .chat: return .chat(SessionId(rawValue: try field["session"]))
         case .chatAround:

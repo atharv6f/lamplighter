@@ -1,5 +1,6 @@
-// What the side menu shows: the lamp, what needs the owner, the places, and
-// the chats, filed in their folders or not. It is built from the stores each
+// What the side menu shows: the lamp, the places, and the two lists that take
+// turns under them: the chats, filed in their folders or not, and what needs
+// the owner. It is built from the stores each
 // time what it read changes, and keeps nothing. While the service is not up,
 // what it shows is what the main store held when the service stopped, and the
 // chats come from the reader's store when the reader runs.
@@ -18,6 +19,7 @@ public enum SideRow: Sendable, Hashable {
     /// The app's name with the lamp, which opens the status.
     case brand
     case newChat
+    /// The search's icon beside the app's name.
     case search
     /// A line of what needs the owner.
     case needsYou(NeedsYouPlace)
@@ -43,8 +45,7 @@ public struct SideChat: Sendable, Equatable {
     public let id: SessionId
     /// Its name, as the row shows it.
     public let name: SideChatName
-    /// Whether it needs the owner. Only the open chat, which keeps its row
-    /// here until it is left: any other is among what needs the owner.
+    /// Whether it needs the owner. It stands among what needs them as well.
     public let asking: Bool
 }
 
@@ -59,6 +60,16 @@ public struct SideFolder: Sendable, Equatable {
     /// Its chats while it is open, and only those that stay listed while it
     /// is closed.
     public let chats: [SideChat]
+    /// Every chat in it, open or not, the most recent first.
+    public let everyChat: [SessionId]
+    /// Whether a chat in it that isn't listed now needs the owner, so that a
+    /// closed folder doesn't hide it.
+    public let hidesAsking: Bool
+}
+
+/// The lists that take turns under the places.
+public enum SideList: Sendable, Hashable {
+    case chats, needsYou
 }
 
 /// The side menu, as one value.
@@ -68,10 +79,13 @@ public struct SideMenuState: Sendable, Equatable {
     /// False while the service is not up: what needs the owner is what was
     /// saved when it stopped, its dots drawn in grey.
     public let live: Bool
-    /// The row whose page is shown, if the page has one.
+    /// The row whose page is shown while the chats are listed, if the page
+    /// has one.
     public let here: SideRow?
-    /// What needs the owner, the most urgent first. Each stands here and not
-    /// among the chats.
+    /// The row of that page among what needs the owner, if it is there.
+    public let hereAmongNeeds: SideRow?
+    /// What needs the owner, the most urgent first. A chat keeps its place
+    /// among the chats as well.
     public let needsYou: [NeedsYouRow]
     /// The places listed, in order.
     public let places: [SidePlace]
@@ -82,6 +96,9 @@ public struct SideMenuState: Sendable, Equatable {
     /// Every chat, in a folder or not, the most recent first: what is picked
     /// from.
     public let everyChat: [SideChat]
+    /// Whether that is all of them: the chats were read to the last page.
+    /// Until then "all chats" would leave some out.
+    public let hasEveryChat: Bool
     /// Whether the chats are listed: the store they come from lists
     /// `sessions`.
     public let showsChats: Bool
@@ -92,6 +109,12 @@ public struct SideMenuState: Sendable, Equatable {
     /// The rows whose page the gate refuses, drawn disabled so the menu does
     /// not jump as the service grows.
     public let closed: Set<SideRow>
+
+    /// The row marked as the open page's while this list is shown. What needs
+    /// the owner is marked there, and not the place its page belongs to.
+    public func here(in list: SideList) -> SideRow? {
+        list == .needsYou ? hereAmongNeeds ?? here : here
+    }
 }
 
 /// How the read of the chats stands, for what the menu says under "Chats"
@@ -126,40 +149,42 @@ public struct SideMenuSources {
 }
 
 /// Builds the side menu from its stores, the time now, the lamp, the route
-/// shown, the chats that stay
-/// listed when their folder closes, the open chat when it keeps its row among
-/// the chats, and whether the gate opens a route.
+/// shown, the chats that stay listed when their folder closes, and whether the
+/// gate opens a route.
 @MainActor public func sideMenuState(
     from sources: SideMenuSources, now: Date, lamp: Lamp, live: Bool,
     route: Route,
-    staying: Set<SessionId> = [], keepsItsRow: SessionId? = nil, opens: (Route) -> Bool
+    staying: Set<SessionId> = [], opens: (Route) -> Bool
 ) -> SideMenuState {
-    let waiting = needsYouRows(sources.main, now: now)
-    let needsYou = waiting.filter { $0.place != keepsItsRow.map { .chat($0) } }
-    let above = Set(needsYou.map(\.place))
-    let asking = Set(waiting.map(\.place)).subtracting(above)
-    let every = sources.chats.sessions.values.filter { listedKinds.contains($0.sessionKind) }
-    let listed = every.filter { !above.contains(.chat($0.id)) }
+    let needsYou = needsYouRows(sources.main, now: now)
+    let asking = Set(needsYou.map(\.place))
+    let every = inListOrder(
+        sources.chats.sessions.values.filter { listedKinds.contains($0.sessionKind) })
     let open = openFolder(route, sessions: sources.chats.sessions)
     let folders = foldersInOrder(sources.main).map { folder in
-        let inside = listed.filter { $0.folder == folder.id }
+        let inside = every.filter { $0.folder == folder.id }
+        let listed = inside.filter { folder.id == open || staying.contains($0.id) }
+        let hidden = Set(inside.map(\.id)).subtracting(listed.map(\.id))
         return SideFolder(
             id: folder.id, name: RecordText(folder.name), isOpen: folder.id == open,
-            chats: sideChats(
-                inside.filter { folder.id == open || staying.contains($0.id) }, asking: asking))
+            chats: sideChats(listed, asking: asking),
+            everyChat: inside.map(\.id),
+            hidesAsking: hidden.contains { asking.contains(.chat($0)) })
     }
     let filed = Set(folders.map(\.id))
     let places = SidePlace.allCases
     let fixedRows = [SideRow.brand, .newChat, .search, .settings] + places.map(SideRow.place)
     return SideMenuState(
         lamp: lamp, live: live,
-        here: rowAbove(route, among: above) ?? sideRow(of: route),
+        here: sideRow(of: route),
+        hereAmongNeeds: rowAmongNeeds(route, asking),
         needsYou: needsYou,
         places: places,
         folders: folders,
         chats: sideChats(
-            listed.filter { $0.folder.map { !filed.contains($0) } ?? true }, asking: asking),
-        everyChat: sideChats(every, asking: Set(waiting.map(\.place))),
+            every.filter { $0.folder.map { !filed.contains($0) } ?? true }, asking: asking),
+        everyChat: sideChats(every, asking: asking),
+        hasEveryChat: hasEveryChat(sources.chatsRead),
         showsChats: sources.chats.facts?.offers("sessions") == true,
         chatsRead: chatsRead(sources.chatsRead),
         showsFolders: sources.main.facts?.offers("folders") == true,
@@ -176,14 +201,14 @@ private func chatsRead(_ state: ReadState<PagedList<InTheStore>>) -> ChatsRead {
     }
 }
 
-/// The chat a route opens, when it needs nothing as it opens: it keeps its
-/// row among the chats until it is left.
-@MainActor public func chatThatKeepsItsRow(
-    _ route: Route, store: Store, now: Date
-) -> SessionId? {
-    guard let session = route.session else { return nil }
-    let waits = needsYouRows(store, now: now).contains { $0.place == .chat(session) }
-    return waits ? nil : session
+/// Whether the chats were read to the last page. A source that never asked
+/// holds all it has.
+private func hasEveryChat(_ state: ReadState<PagedList<InTheStore>>) -> Bool {
+    switch state {
+    case .notAsked: true
+    case .loading, .failed: false
+    case .loaded(let list): list.more == .end
+    }
 }
 
 /// The kinds of session the owner talks in. A job's sessions are under
@@ -212,10 +237,15 @@ func inMenuOrder(_ left: Folder, _ right: Folder) -> Bool {
     (left.name, left.id.rawValue) < (right.name, right.id.rawValue)
 }
 
+/// The most recent first.
+private func inListOrder(_ sessions: [Session]) -> [Session] {
+    sessions.sorted { ($0.lastAt, $0.id.rawValue) > ($1.lastAt, $1.id.rawValue) }
+}
+
 private func sideChats(
     _ sessions: [Session], asking: Set<NeedsYouPlace>
 ) -> [SideChat] {
-    sessions.sorted { ($0.lastAt, $0.id.rawValue) > ($1.lastAt, $1.id.rawValue) }.map { session in
+    sessions.map { session in
         SideChat(
             id: session.id, name: chatName(session), asking: asking.contains(.chat(session.id)))
     }
@@ -262,16 +292,15 @@ private func openFolder(_ route: Route, sessions: [SessionId: Session]) -> Folde
     return route.session.flatMap { sessions[$0]?.folder }
 }
 
-/// The row of the open page among what needs the owner, if it is there: that
-/// one is marked, and not the place the page belongs to.
-private func rowAbove(_ route: Route, among above: Set<NeedsYouPlace>) -> SideRow? {
+/// The row of the open page among what needs the owner, if it is there.
+private func rowAmongNeeds(_ route: Route, _ waiting: Set<NeedsYouPlace>) -> SideRow? {
     let place: NeedsYouPlace? =
         switch route {
         case .job(let job, _): .job(job)
         case .connector(let server): .account(server)
         default: route.session.map { .chat($0) }
         }
-    return place.flatMap { above.contains($0) ? .needsYou($0) : nil }
+    return place.flatMap { waiting.contains($0) ? .needsYou($0) : nil }
 }
 
 /// The row of the side menu that leads to the route's page.

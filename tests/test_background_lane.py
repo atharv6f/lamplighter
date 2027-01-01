@@ -10,6 +10,7 @@ from lamplighter.core.session_lanes import (
     BACKGROUND_LANE,
     CHAT_LANE,
     CODE_LANE,
+    HANDED_LANE,
     LANES,
     Lane,
     job_lane_of,
@@ -187,7 +188,7 @@ def test_a_job_s_lane_is_told_afresh_each_time() -> None:
 
 
 def test_the_lanes_go_from_the_one_you_wait_at() -> None:
-    assert LANES == (CHAT_LANE, CODE_LANE, BACKGROUND_LANE)
+    assert LANES == (CHAT_LANE, HANDED_LANE, CODE_LANE, BACKGROUND_LANE)
 
 
 @dataclasses.dataclass

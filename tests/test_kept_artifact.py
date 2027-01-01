@@ -16,7 +16,7 @@ from lamplighter.core.kept_artifact import (
     page_to_keep,
 )
 from lamplighter.ports import ArtifactHead, ScheduledJob
-from tests.artifact_kit import ARTIFACT, RUN, YOU, World, done, new, open_world, text
+from tests.artifact_kit import ARTIFACT, YOU, World, done, new, open_world, text
 from tests.job_life_kit import VENUE
 from tests.page_kit import SHEET_ID, make_page, make_sheet
 from tests.saved_jobs_kit import store_of
@@ -80,7 +80,7 @@ def test_what_a_job_may_not_know_of_is_as_if_it_never_was(world: World) -> None:
 def kept_by(*jobs: ScheduledJob) -> tuple[object, list[str | None]]:
     """Let a run that started on the made-up job keep a page, with these saved."""
     saved = store_of(*jobs)
-    kept = run(keep_from_now(saved, VENUE, ARTIFACT, RUN, NOW))
+    kept = run(keep_from_now(saved, VENUE, ARTIFACT, NOW))
     every = run(saved.all())
     assert isinstance(every, tuple | list)
     return kept, [each.job.keeps for each in every]

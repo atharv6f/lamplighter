@@ -18,8 +18,6 @@ public enum ArtifactWords {
         "This version of Lamplighter can't show this yet."
     /// The artifact was deleted.
     public static let gone: AppWords = "This isn't here any more."
-    /// Opens the artifact whole, from a job's page that shows it in part.
-    public static let open: AppWords = "Open"
     /// What VoiceOver calls the field an artifact is renamed in.
     public static let title: AppWords = "Title"
     /// The artifact couldn't be read.
@@ -34,6 +32,19 @@ public enum ArtifactWords {
         case .whiteboard: "Whiteboard"
         default: nil
         }
+    }
+
+    /// Under its title on the card of an answer that changed it, in the words
+    /// of the step that did: "Changed a sheet".
+    public static func changed(_ type: ArtifactType) -> AppWords {
+        artifactPhrases["changed_" + type.rawValue]?.doneOne ?? "Changed"
+    }
+    /// The button on that card, and on a job's page that shows the artifact in part.
+    public static let open: AppWords = "Open"
+
+    /// At the head of a chat that made some: "3 artifacts".
+    public static func count(_ artifacts: Int) -> AppWords {
+        countWords(artifacts) + (artifacts == 1 ? " artifact" : " artifacts")
     }
 
     /// What was typed isn't saved, since the same place was changed elsewhere.
@@ -67,10 +78,8 @@ public enum ArtifactWords {
         default: ActWords.notConfirmed.text + "."
         }
     }
-    /// The button and the menu of the files an artifact can be saved as.
+    /// Over the files an artifact can be saved as.
     public static let saveAs: AppWords = "Save as"
-    /// The tooltip of that button.
-    public static let saveAsTip: AppWords = "Save a copy as a file on this Mac."
     /// The file couldn't be made.
     public static let couldNotMakeFile: AppWords = "Couldn't make this file just now."
     /// Loads the page again.

@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import httpx
 
-from lamplighter.adapters.extra_tools import ExtraTools
+from lamplighter.adapters.extra_tools import ExtraTools, ServerCall
 from lamplighter.adapters.mcp_wire import (
     LEGACY_VERSIONS,
     MAX_MESSAGE_BYTES,
@@ -128,7 +128,10 @@ class HttpTransport:
         if self._failure is not None:
             return self._failure
         if self._extra is not None and _called_tool(message) in self._extra_names():
-            return await self._extra_answer(self._extra, message)
+            got = await self._extra_answer(self._extra, message)
+            if not isinstance(got, ServerCall):
+                return got
+            message = _in_place_of(message, got)
         try:
             got = await self._exchange(message, revision)
         except asyncio.CancelledError:
@@ -179,10 +182,10 @@ class HttpTransport:
 
     async def _extra_answer(
         self, extra: ExtraTools, message: dict[str, Any]
-    ) -> Reply | SessionFailure:
+    ) -> Reply | SessionFailure | ServerCall:
         params = message["params"]
         got = await extra.call(self._client, params["name"], params["arguments"])
-        if isinstance(got, SessionFailure):
+        if isinstance(got, SessionFailure | ServerCall):
             return got
         return Reply(message["id"], got, None)
 
@@ -411,6 +414,12 @@ def header_value(text: str) -> str:
         return text
     packed = base64.b64encode(text.encode("utf-8")).decode("ascii")
     return f"{_ENCODED_MARK}{packed}?="
+
+
+def _in_place_of(message: dict[str, Any], call: ServerCall) -> dict[str, Any]:
+    # The same request for the server's own tool, with all else it carries.
+    named = {"name": call.name, "arguments": call.arguments}
+    return {**message, "params": {**message["params"], **named}}
 
 
 def _headers_of(tool: object) -> dict[str, dict[str, str]]:

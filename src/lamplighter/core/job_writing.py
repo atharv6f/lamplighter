@@ -14,7 +14,6 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     ArtifactLibrary,
-    ByRun,
     Clock,
     Failure,
     JobStore,
@@ -36,9 +35,7 @@ class JobWriting:
     jobs: JobStore
     clock: Clock
 
-    async def keep(
-        self, library: ArtifactLibrary, artifact_id: str, by: ByRun
-    ) -> bool | Failure:
+    async def keep(self, library: ArtifactLibrary, artifact_id: str) -> bool | Failure:
         """Make a page of rows the job's own, when it has none yet.
 
         Says whether it did. A page with no rows of its own, such as a new
@@ -50,7 +47,7 @@ class JobWriting:
         if isinstance(found, str | Failure):
             return found if isinstance(found, Failure) else False
         at = utc_text(self.clock.now())
-        return await keep_from_now(self.jobs, self.job, artifact_id, by, at)
+        return await keep_from_now(self.jobs, self.job, artifact_id, at)
 
 
 async def job_writing(

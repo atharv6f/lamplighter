@@ -10,6 +10,8 @@ enum ShellWords {
     static let appName: AppWords = "Lamplighter"
     static let newChat: AppWords = "New chat"
     static let search: AppWords = "Search"
+    /// The search's tooltip, with the key that opens it too.
+    static let searchTip: AppWords = "Search ⌘K"
     static let settings: AppWords = "Settings"
     /// The heading over the chats.
     static let chats: AppWords = "Chats"

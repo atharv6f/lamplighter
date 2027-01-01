@@ -90,14 +90,22 @@ type SignIn = OAuthSignIn | StaticSignIn | NoSignIn
 class SignedInAs:
     """Who signed in to a service, as the service itself says.
 
-    `key` never changes and is what two sign-ins are compared by. `shown`
+    `key` never changes and is what two sign-ins are compared by. It is None
+    where a service was asked later and gave the address alone. `shown`
     is what you know the account by, such as its address, and may change.
     `company` says that an organization runs the account.
     """
 
-    key: str
+    key: str | None
     shown: str
     company: bool
+
+
+def same_person(one: SignedInAs, other: SignedInAs) -> bool:
+    """Say whether two sign-ins are of one account, by its key where both have it."""
+    if one.key is None or other.key is None:
+        return one.shown.casefold() == other.shown.casefold()
+    return one.key == other.key
 
 
 def signed_in_as(plain: object) -> SignedInAs | None:
@@ -108,7 +116,9 @@ def signed_in_as(plain: object) -> SignedInAs | None:
     key, shown, company = (table.get(name) for name in ("key", "shown", "company"))
     if table.keys() != {"key", "shown", "company"} or not isinstance(company, bool):
         return None
-    if not isinstance(key, str) or not isinstance(shown, str) or not key or not shown:
+    if key == "" or not isinstance(key, str | None):
+        return None
+    if not isinstance(shown, str) or not shown:
         return None
     return SignedInAs(key, shown, company)
 
@@ -169,10 +179,15 @@ class SendRule:
 
 @dataclass(frozen=True, slots=True)
 class ConnectorSet:
-    """A set of a server's tools, which a run loads whole: its full name and about."""
+    """A set of a server's tools, which a run loads whole: its full name and about.
+
+    The tools of one that is `by_hand` are for what you press in the app. No
+    chat or job is given them.
+    """
 
     full_name: str
     about: str
+    by_hand: bool = False
 
 
 @dataclass(frozen=True, slots=True)

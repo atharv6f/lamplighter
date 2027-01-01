@@ -210,3 +210,17 @@ private func title(_ facts: JobFacts?) -> String {
     #expect(jobsDate("tomorrow", in: london) == nil)
     #expect(jobsDate("2026-12-09", in: london) == Time(text: "2026-12-09T00:00:00Z")!.date)
 }
+
+@Test func onlyAJobThatWasChangedHasAChangeToUndo() {
+    func canUndo(_ change: JobLastChange?) -> Bool? {
+        let answer = JobGetReturns(
+            job: JobsMadeUp.job("tax"), upcoming: [], ifResumed: nil, lastChange: change, atPos: 1)
+        let page = jobState(
+            job: .loaded(answer), runs: .loaded(PagedList(pages: [], more: .end)), accounts: [],
+            sessions: [:], now: now, zone: london)
+        guard case .loaded(let facts, _) = page else { return nil }
+        return facts.canUndo
+    }
+    #expect(canUndo(nil) == false)
+    #expect(canUndo(JobLastChange(at: Time(now), changed: ["name"])) == true)
+}

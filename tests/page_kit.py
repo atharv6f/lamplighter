@@ -112,12 +112,13 @@ def make_page(
     asker: Asker = "you",
     outside: bool = False,
     title: str = "Training log",
+    artifact_id: str = ARTIFACT,
     by: ChangedBy = YOU,
 ) -> None:
     """Make a page with this text."""
     parts = page_form(library).read(html, lambda: PAGE_PART)
     assert isinstance(parts, tuple), parts
-    made = new(*parts, artifact_id=ARTIFACT)
+    made = new(*parts, artifact_id=artifact_id)
     _saved(
         store,
         dataclasses.replace(

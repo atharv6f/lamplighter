@@ -584,8 +584,14 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
     connection = opened(path)
     for index in ("events_named", "events_privacy", "events_sent_out"):
         connection.execute(f"DROP INDEX {index}")
-    for table in ("files_kept_here", "commands_kept_here", "artifact_look_ups"):
+    for table in (
+        "files_kept_here",
+        "commands_kept_here",
+        "artifact_sends",
+        "artifact_look_ups",
+    ):
         connection.execute(f"DROP TABLE {table}")
+    connection.execute("ALTER TABLE artifact_comments DROP COLUMN written_in_chat")
     connection.execute("PRAGMA user_version = 17")
     connection.commit()
     connection.close()
@@ -612,11 +618,27 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
         assert any(f"USING INDEX {index}" in row[-1] for row in plan), (index, plan)
 
 
-def test_a_version_19_store_gains_the_look_ups_of_sheets(tmp_path: Path) -> None:
+def test_a_version_20_store_s_comments_were_written_in_the_chat(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     connection = opened(path)
     connection.execute("DROP TABLE artifact_look_ups")
-    connection.execute("PRAGMA user_version = 19")
+    connection.execute("ALTER TABLE artifact_comments DROP COLUMN written_in_chat")
+    connection.execute(
+        "INSERT INTO artifact_comments (comment_id, artifact_id, at_version)"
+        " VALUES ('c-000000000001', 'a-000000000001', 1)"
+    )
+    connection.execute("PRAGMA user_version = 20")
+    connection.commit()
+    connection.close()
+    saved = opened(path).execute("SELECT written_in_chat FROM artifact_comments")
+    assert saved.fetchall() == [(1,)]
+
+
+def test_a_version_21_store_gains_the_look_ups_of_sheets(tmp_path: Path) -> None:
+    path = tmp_path / "state.db"
+    connection = opened(path)
+    connection.execute("DROP TABLE artifact_look_ups")
+    connection.execute("PRAGMA user_version = 21")
     connection.commit()
     connection.close()
     moved = opened(path)

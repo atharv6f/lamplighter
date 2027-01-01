@@ -6,13 +6,19 @@ than it is answered 404, and then the messages are found by their time.
 """
 
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
 
+from lamplighter.adapters.google_asking import (
+    GoogleAsking,
+    Renewals,
+    Tokens,
+    why_refused,
+)
 from lamplighter.adapters.wire_json import (
     Unreadable,
     as_object,
@@ -27,7 +33,6 @@ from lamplighter.ports import (
     FailureKind,
     MailMark,
     NewMail,
-    Secret,
     is_from,
     is_message_id,
     utc_text,
@@ -36,7 +41,7 @@ from lamplighter.ports import (
 _SOURCE = "GmailMailbox"
 _URL = "https://gmail.googleapis.com/gmail/v1/users/me/"
 _SECONDS = 10.0
-_OK, _BAD, _SIGNED_OUT, _DENIED, _GONE, _SLOWER = 200, 400, 401, 403, 404, 429
+_OK, _BAD, _GONE = 200, 400, 404
 _A_PAGE = 500
 _MOST_PAGES = 5
 # Each message whose sender is looked at is a request of its own, so one look
@@ -51,14 +56,6 @@ _BETWEEN_WORDS = re.compile(r"[\s<>(),;:\"]+")
 _LATE = timedelta(minutes=10)
 # What you sent or wrote yourself, and what Gmail put aside.
 _NOT_NEW = frozenset({"SENT", "DRAFT", "SPAM", "TRASH", "CHAT"})
-_TOO_OFTEN = frozenset(
-    {"rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"}
-)
-_API_OFF = frozenset({"accessNotConfigured", "SERVICE_DISABLED"})
-_NOT_GRANTED = frozenset({"insufficientPermissions"})
-
-type Tokens = Callable[[str], Awaitable[Secret | Failure]]
-type Renewals = Callable[[str, Secret], Awaitable[Secret | Failure]]
 
 
 class GmailMailbox:
@@ -99,7 +96,7 @@ class GmailMailbox:
             timeout=_SECONDS,
             transport=self._transport,
         ) as http:
-            asking = _Asking(http, account, token, self._renew)
+            asking = GoogleAsking(http, account, token, self._renew, "Gmail")
             try:
                 if mark.place is not None:
                     found = await _by_history(asking, mark, mark.place, senders, now)
@@ -110,49 +107,20 @@ class GmailMailbox:
                 return _failed("unavailable", "Gmail's answer did not read.")
 
 
-@dataclass
-class _Asking:
-    # One look's requests, signed in to one account.
-    http: httpx.AsyncClient
-    account: str
-    token: Secret
-    renew: Renewals
-    renewed: bool = False
-
-    async def get(self, path: str, asked: dict[str, Any]) -> httpx.Response | Failure:
-        answer = await self._sent(path, asked)
-        if isinstance(answer, Failure) or answer.status_code != _SIGNED_OUT:
-            return answer
-        if self.renewed:
-            return answer
-        newer = await self.renew(self.account, self.token)
-        if isinstance(newer, Failure):
-            return newer
-        self.token, self.renewed = newer, True
-        return await self._sent(path, asked)
-
-    async def _sent(self, path: str, asked: dict[str, Any]) -> httpx.Response | Failure:
-        signed = {"Authorization": f"Bearer {self.token.reveal()}"}
-        try:
-            return await self.http.get(path, params=asked, headers=signed)
-        except httpx.HTTPError:
-            # Its own words may name the request, so they are not passed on.
-            return _failed("unavailable", "Gmail could not be reached.")
-
-    async def read(self, path: str, asked: dict[str, Any]) -> dict[str, Any] | Failure:
-        answer = await self.get(path, asked)
-        if isinstance(answer, Failure):
-            return answer
-        if answer.status_code != _OK:
-            return _refused(answer)
-        return as_object(answer.json())
+async def _read(
+    asking: GoogleAsking, path: str, asked: dict[str, Any]
+) -> dict[str, Any] | Failure:
+    answer = await asking.get(path, asked)
+    if isinstance(answer, Failure):
+        return answer
+    return as_object(answer.json()) if answer.status_code == _OK else _refused(answer)
 
 
 @dataclass
 class _Look:
     # What a look has found so far. `place` is the last record of the history
     # it has gone through, and `cut` says that it stopped there.
-    asking: _Asking
+    asking: GoogleAsking
     senders: Sequence[str]
     place: str
     ids: list[str] = field(default_factory=list[str])
@@ -179,7 +147,7 @@ class _Look:
 
 
 async def _by_history(
-    asking: _Asking, mark: MailMark, place: str, senders: Sequence[str], now: str
+    asking: GoogleAsking, mark: MailMark, place: str, senders: Sequence[str], now: str
 ) -> NewMail | Failure | None:
     """Give the messages added since `place`, or None when Gmail forgot it."""
     look = _Look(asking, senders, place)
@@ -229,12 +197,12 @@ def _so_far(look: _Look, mark: MailMark) -> NewMail:
 
 
 async def _by_time(
-    asking: _Asking, mark: MailMark, senders: Sequence[str], now: str
+    asking: GoogleAsking, mark: MailMark, senders: Sequence[str], now: str
 ) -> NewMail | Failure:
     """Give the messages that came after the mark's time, the newest by name."""
     # The place comes first, so mail that comes meanwhile is in the history
     # after it.
-    profile = await asking.read("profile", {"fields": "historyId"})
+    profile = await _read(asking, "profile", {"fields": "historyId"})
     if isinstance(profile, Failure):
         return profile
     upto = MailMark(now, _place_in(profile, "historyId"))
@@ -254,7 +222,7 @@ async def _by_time(
     return _new_mail(named[::-1], len(wanted) - len(named), upto)
 
 
-async def _listed(asking: _Asking, search: str) -> list[str] | Failure:
+async def _listed(asking: GoogleAsking, search: str) -> list[str] | Failure:
     """Give the ids a search finds, the newest first."""
     asked = {
         "q": search,
@@ -263,7 +231,7 @@ async def _listed(asking: _Asking, search: str) -> list[str] | Failure:
     }
     found: list[str] = []
     for _ in range(_MOST_PAGES):
-        listed = await asking.read("messages", asked)
+        listed = await _read(asking, "messages", asked)
         if isinstance(listed, Failure):
             return listed
         messages = list_or_empty(listed.get("messages"))
@@ -283,7 +251,7 @@ def _search(after: datetime, senders: Sequence[str]) -> str:
 
 
 async def _wanted(
-    asking: _Asking, ids: Sequence[str], senders: Sequence[str]
+    asking: GoogleAsking, ids: Sequence[str], senders: Sequence[str]
 ) -> list[str] | Failure:
     # A search by sender also finds a name that only looks like one, so each
     # message's own From line decides.
@@ -299,7 +267,7 @@ async def _wanted(
     return wanted
 
 
-async def _sender(asking: _Asking, message: str) -> str | None | Failure:
+async def _sender(asking: GoogleAsking, message: str) -> str | None | Failure:
     answer = await asking.get(
         f"messages/{message}",
         {
@@ -366,31 +334,23 @@ def _new_mail(ids: Sequence[str], more: int, upto: MailMark) -> NewMail:
 
 
 def _refused(answer: httpx.Response) -> Failure:
-    reasons = _reasons(answer)
-    if answer.status_code == _SLOWER or reasons & _TOO_OFTEN:
-        return _failed("throttled", "Gmail asked for a slower pace.")
-    if answer.status_code == _DENIED and reasons & _API_OFF:
-        return _failed(
-            "denied",
-            "The Gmail API is off in your Google project. Turn it on at"
-            " console.cloud.google.com/apis/library/gmail.googleapis.com.",
-        )
-    if answer.status_code == _SIGNED_OUT or reasons & _NOT_GRANTED:
-        return _failed("needs_user", "Google turned down the sign-in.")
-    if answer.status_code == _DENIED:
-        return _failed("denied", "Google doesn't let this account's mail be asked for.")
-    return _failed("unavailable", f"Gmail answered {answer.status_code}.")
-
-
-def _reasons(answer: httpx.Response) -> set[str]:
-    # Why Google refused, in its own short words, which are only compared.
-    try:
-        error = as_object(as_object(answer.json()).get("error"))
-        errors = (*list_or_empty(error.get("errors")),)
-        details = (*list_or_empty(error.get("details")),)
-        return {str(as_object(each).get("reason")) for each in (*errors, *details)}
-    except (Unreadable, ValueError):
-        return set()
+    match why_refused(answer):
+        case "too_often":
+            return _failed("throttled", "Gmail asked for a slower pace.")
+        case "api_off":
+            return _failed(
+                "denied",
+                "The Gmail API is off in your Google project. Turn it on at"
+                " console.cloud.google.com/apis/library/gmail.googleapis.com.",
+            )
+        case "signed_out":
+            return _failed("needs_user", "Google turned down the sign-in.")
+        case "denied":
+            return _failed(
+                "denied", "Google doesn't let this account's mail be asked for."
+            )
+        case "other":
+            return _failed("unavailable", f"Gmail answered {answer.status_code}.")
 
 
 def _failed(kind: FailureKind, message: str) -> Failure:

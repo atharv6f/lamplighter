@@ -62,7 +62,7 @@ Each job is one row of the `jobs` table in `state.db`. The README lists what it 
 - A job is read against the clock. A pause with a date is over when that day starts in the job's zone, and a job with a last day has ended when that day is over there. Nothing is written when the day comes.
 - A repository or a model that a job names may be gone from your settings. The job stays readable, and each occurrence is refused with that reason until you change the one or the other.
 
-Each time a job is due, the ledger in `state.db` gets one row for that occurrence, and the job runs in a session of its own. Its first message tells the model that nobody is watching. Your yes to the job, when you set it up, holds for each of its runs: they read, write drafts and other changes that only you see and an undo puts back, and run commands in the work folder, without asking again. That holds for a tool you said to ask first about, and in an account an organization runs, since the job names the tool. A command can't write in any `.git` folder then. To let a job commit, give it a repository to code in, or add a rule for the command. What the yes doesn't cover, such as a message to someone, is put aside while the run goes on, and the run's reply says so. Once the reply is out, a short follow-up in the same session asks you about what was put aside, all at once, and waits up to `wait_hours`. After your yes it makes the changes and says how they went. A read is never asked about: one that may not run, such as a search with a private detail in it, is left out, and the reply says what is missing. The reply goes to the job's `channel`: Telegram, or the terminal, where it waits until a chat attaches to the session.
+Each time a job is due, the ledger in `state.db` gets one row for that occurrence, and the job runs in a session of its own. Its first message tells the model that nobody is watching. Your yes to the job, when you set it up, holds for each of its runs: they read, write drafts and other changes that only you see and an undo puts back, and run commands in the work folder, without asking again. That holds for a tool you said to ask first about, and in an account an organization runs, since the job names the tool. A command can't write in any `.git` folder then. To let a job commit, give it a repository to code in, or add a rule for the command. What the yes doesn't cover, such as a message to someone, is put aside while the run goes on, and the run's reply says so. Once the reply is out, a short follow-up in the same session asks you about what was put aside, all at once, and waits up to `wait_hours`. After your yes it makes the changes and says how they went. A read is never asked about: one that may not run, such as a search with a private detail in it, is left out, and the reply says what is missing. The reply goes to the job's `channel`: Telegram, or the terminal, where it waits until a chat attaches to the session. The reply of a job's run holds what the model wrote on its way as well, but for a text that a later one tells again, each line of it with the same numbers and names. The app still shows such a text among the run's steps.
 
 A job may send by itself to a place you agreed to, such as one Slack channel. You name the place when the job is set up or changed, and Lamplighter asks the account what the place is called before it asks you, and again after your yes. It makes no such look where you said to ask first in that account. A job can name 10 places at most. The job holds the tool, the place, its name and the most messages for one run, 1 unless you say more. The message goes out in the follow-up, after the reply, and only when the run did all it was asked and its check found no fault. Before that the text is read twice. The model the job ran on goes through everything the text says, beside all that the job read: what it rests on, and whether these people were meant to be told it. Then code looks for what a model may miss, such as a door code, a number nobody wrote, an amount of money, a link or a call to everybody. For an account an organization runs, it also looks for words that only another account gave. A text that is held is written once more, and one that is held again is put to you with the reason. You are asked as for any other change when the call says more than the place and the text, when the limit is reached, when you said no to a text for that place, when the text is six hours old, when you wrote in that chat, when the job was paused or its words changed since, or when it read more than 40,000 characters. New words for the job take its places away, and so do another skill and taking the account away. Your own rules and the modes Ask and Read only still count. Today only Slack's messages can go out this way.
 
@@ -98,7 +98,7 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 
 - The job carries the session's marks, which the service puts in and the model is never asked for. A job from a chat kept on this Mac is kept there too, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would. The job also keeps which chat set it up, so its page in the app can open that chat.
 - The proposal may name one skill for the job, and a chat can change a job's skill or take it away. The skill must be in use, and a job that gets another one always takes your yes.
-- Its replies go to your phone when one is paired, and to this Mac when none is, unless the job says where.
+- Its replies come on this Mac, unless you ask for them on your phone.
 - It names the connected accounts its runs use, and a run can use no other. The job is saved with each account's tools as they are then, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, is asked about once the run's reply is out.
 - A job with times says its days too, all seven for every day, so the question shows them.
 - A job that could not be saved, such as one with an id used before, is refused before you are asked, so no yes is for nothing.
@@ -106,7 +106,16 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 - The brief can be about 3,300 characters, since it is shown whole in the question. The form on the Jobs page takes 4,000.
 - The bench never says yes to a job.
 
+The card says what the job does by the first sentence of its brief, then when it runs, what it may use and where it sends. The whole brief, the check and the wake test stand behind **Show the full text**, and the card takes a yes only once it holds them to their end.
+
 The job is saved in one transaction, after its check and its wake test are written to the checks folder.
+
+### Changing a job
+
+You can change a job on its page or in a chat, which asks with a card that shows only what differs: each thing as it is and as it becomes, and of the brief only the sentences that go and come, or the new one whole when it keeps none of the old.
+
+- **Its model.** "Runs on" on the job's page gives it another model with one press, and in a chat you say which. The next run uses it. A run going on keeps the model it has. A job kept on this Mac is given a model elsewhere only after you were told whom what it has done is sent to.
+- **Undo the last change.** The job's page has it in its menu, and the chat that made the change has it under the reply. It puts back what the last change moved, asks first with what comes back, and is a change too, so undoing again brings the newer setup back. Whether the job is paused or over stays as it is. It says no when the job could then never run: its old model or skill is gone, or its old time has passed. Where the older setup lets the job use or send to more than it may now, it takes the same stronger yes as any such change.
 
 ### When a chat offers to keep going
 
@@ -121,6 +130,14 @@ There is at most one offer a day, never the same one twice, and none for four we
 A reminder is for what you do yourself, and a job is work Lamplighter does. `set_reminder` puts one in your own Reminders app, in your usual list. It asks nothing first, unless the chat's mode asks before each change or the chat uses a skill someone else wrote, and **Undo** under the reply takes it out again. The words that say when must be yours or stand in what was read, and the day must fit them.
 
 macOS asks once whether Lamplighter Reminders may use your reminders. That is a small app inside the Mac app, since macOS lets a program into Reminders by the app it belongs to. Without the Mac app the tool isn't there.
+
+## Copies of a document in other apps
+
+**Send or save**, over a document in the Mac app, puts a copy in Google Docs or Notion or into an email, after a question that shows where it goes, and opens one in Word or Pages on this Mac. A copy never changes the document here.
+
+What you then change in Google Docs, Word or Pages can come back. Lamplighter looks at the newest copy when you open the document and when you return to the app, and it asks Pages only when you press **Look for changes**. It shows each change beside what the document says now. Nothing goes in until you press **Take them in**, and then only what is ticked, as one new version. A change to a part that you changed here too starts unticked. A changed chart or diagram isn't read back.
+
+Pages keeps a document of its own, so it is asked for it by a small app inside the Mac app, Lamplighter Pages. macOS asks once whether that app may control Pages. The files that Word and Pages open are in `~/Library/Application Support/Lamplighter/Opened`, and one that nobody changed for 30 days is removed when another is made.
 
 ## Limits
 

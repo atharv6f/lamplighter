@@ -1,4 +1,4 @@
-"""The reads of artifacts: one with its look and its parts, and those of a folder."""
+"""The reads of artifacts: one with its look and parts, a folder's and a chat's."""
 
 import json
 from dataclasses import dataclass
@@ -27,6 +27,8 @@ from lamplighter.ports.owner_records import (
     ArtifactListParams,
     ArtifactListReturns,
     ArtifactLook,
+    ArtifactOfChatParams,
+    ArtifactOfChatReturns,
     FolderArtifact,
 )
 
@@ -174,6 +176,35 @@ async def artifact_list(
     made = await _made_in_folder(links, folder.folder_id)
     if isinstance(made, Failure):
         return made
+    found = await _as_they_are(context, made)
+    if isinstance(found, Failure):
+        return found
+    return ArtifactListReturns(artifacts=found, at_pos=at_pos)
+
+
+async def artifact_of_chat(
+    context: LinkContext, params: ArtifactOfChatParams
+) -> ArtifactOfChatReturns | Failure:
+    """Give the artifacts made in the chat, the newest change first."""
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    chat = thing_name("chat", params.session)
+    if chat is None:
+        return ArtifactOfChatReturns(artifacts=(), at_pos=at_pos)
+    made = await _made_in_chat(context.own.get(FolderParts).links, chat.id)
+    if isinstance(made, Failure):
+        return made
+    found = await _as_they_are(context, made)
+    if isinstance(found, Failure):
+        return found
+    return ArtifactOfChatReturns(artifacts=found, at_pos=at_pos)
+
+
+async def _as_they_are(
+    context: LinkContext, made: list[tuple[str, str]]
+) -> tuple[FolderArtifact, ...] | Failure:
+    # What each artifact is now, without the deleted ones and what you may not see.
     library = context.own.get(ArtifactParts).library
     found: list[FolderArtifact] = []
     for artifact_id, chat in made:
@@ -191,7 +222,7 @@ async def artifact_list(
                 )
             )
     found.sort(key=lambda each: each.changed_at, reverse=True)
-    return ArtifactListReturns(artifacts=tuple(found), at_pos=at_pos)
+    return tuple(found)
 
 
 async def _made_in_folder(
@@ -204,11 +235,22 @@ async def _made_in_folder(
         return filed
     made: list[tuple[str, str]] = []
     for chat in (link.source.id for link in filed if link.how == "in"):
-        to_chat = await links.linked_to(ThingName("chat", chat))
-        if isinstance(to_chat, Failure):
-            return to_chat
-        made.extend((link.source.id, chat) for link in to_chat if link.how == "made_in")
+        in_chat = await _made_in_chat(links, chat)
+        if isinstance(in_chat, Failure):
+            return in_chat
+        made.extend(in_chat)
     return made
 
 
-READS = {"artifact.get": artifact_get, "artifact.list": artifact_list}
+async def _made_in_chat(links: LinkStore, chat: str) -> list[tuple[str, str]] | Failure:
+    to_chat = await links.linked_to(ThingName("chat", chat))
+    if isinstance(to_chat, Failure):
+        return to_chat
+    return [(link.source.id, chat) for link in to_chat if link.how == "made_in"]
+
+
+READS = {
+    "artifact.get": artifact_get,
+    "artifact.list": artifact_list,
+    "artifact.of_chat": artifact_of_chat,
+}

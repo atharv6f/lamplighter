@@ -11,6 +11,7 @@ from lamplighter.app.job_tools_parts import JobToolsParts, skill_not_in_use
 from lamplighter.app.send_places import FindPlaces
 from lamplighter.core.event_types import REPLY_READY, RUN_END, TOOL_RESULT
 from lamplighter.core.kept_artifact import NO_SUCH
+from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import (
     ArtifactHead,
     Asker,
@@ -33,6 +34,11 @@ from tests.sqlite.helpers import opened
 
 ZONE = "America/Los_Angeles"
 ACCOUNTS = {"mail": ("mail__draft", "mail__find"), "notes": ("notes__find",)}
+MODELS = (
+    NamedModel("frontier", "Claude Opus 5.6"),
+    NamedModel("quick", "Claude Haiku 5.5"),
+    NamedModel("local", "Qwen4 35B"),
+)
 JOBS = f"""
 zone = "{ZONE}"
 
@@ -70,6 +76,7 @@ class JobsBench:
         self.private_accounts: dict[str, tuple[str, ...]] = {}
         # The models on this Mac, with None when your main one is.
         self.here: set[str | None] = set()
+        self.phone_paired = True
         self.skills = {"weekly-report", "trips"}
         self.pages = {"a-0123456789ab"}
         self.places: FindPlaces = no_places
@@ -95,7 +102,13 @@ class JobsBench:
             places=self.places,
             asker=asker,
             starts_here=self.starts_here,
+            models=self.models,
+            phone_paired=lambda: self.phone_paired,
         )
+
+    async def models(self) -> tuple[NamedModel, ...]:
+        """Give the models a job can be given."""
+        return MODELS
 
     async def starts_here(self, model: str | None) -> bool:
         """Say whether a job with this model starts on this Mac: `self.here` do."""

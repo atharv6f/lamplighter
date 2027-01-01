@@ -40,6 +40,7 @@ from tests.artifact_kit import ARTIFACT, YOU, change, new, text
 from tests.job_life_kit import VENUE
 from tests.link.chat_kit import ChatBench, chat_bench, run
 from tests.link.linked_kit import answered, link_bench, set_up
+from tests.no_changes import NoChanges
 from tests.page_kit import SHEET_ID, make_page, make_sheet
 
 HERE = "sess-here"
@@ -57,6 +58,7 @@ def bench(tmp_path: Path) -> Iterator[ChatBench]:
         tmp_path,
         None,
         InMemoryRolloutLedger(),
+        NoChanges(),
     )
     parts = [own.get(ChatLinkParts), own.get(Things), jobs]
     library = SqliteArtifactLibrary(connection)

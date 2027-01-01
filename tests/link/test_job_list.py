@@ -34,6 +34,7 @@ from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.mail_start_kit import mail_job
+from tests.no_changes import NoChanges
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS, paused
 from tests.skipping_ledger import SkippingLedger
@@ -94,6 +95,7 @@ class Bench:
             self.folder,
             NO_REPOS,
             InMemoryRolloutLedger(),
+            NoChanges(),
         )
         return LinkContext(
             log=log,

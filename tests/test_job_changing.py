@@ -15,6 +15,7 @@ from lamplighter.app.job_changing import (
     CHECK_TAKEN_OFF,
     LAST_DAY_PASSED,
     MOVED,
+    NEXT_RUN_ON,
     NO_SUCH_ACCOUNT,
     NOTHING_NEW,
     REST_KEPT,
@@ -27,6 +28,7 @@ from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
 from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES, SEVERAL_TIMES
 from lamplighter.core.kept_artifact import NO_SUCH
 from lamplighter.core.link.proposed_job import proposed_job
+from lamplighter.core.model_called import NOT_ONE_MODEL
 from lamplighter.ports import (
     CLAIMS,
     AtTimes,
@@ -723,3 +725,68 @@ def test_more_times_go_beside_the_one_the_job_has(tmp_path: Path) -> None:
         AtTimes(("09:00",), ("sat",)),
         AtTimes(("18:00",), ("fri",)),
     )
+
+
+def test_a_job_is_given_the_model_you_name_and_goes_back_to_the_main_one(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    tool, before = JobChanges(bench.parts()), bench.job("tide-watch")
+    told = changed(tool, "tide-watch", model="Opus")
+    assert bench.job("tide-watch") == dataclasses.replace(before, model="frontier")
+    assert NEXT_RUN_ON.format(model="Claude Opus 5.6") in told
+    told = changed(tool, "tide-watch", model="")
+    assert bench.job("tide-watch") == before
+    assert NEXT_RUN_ON.format(model="the main model") in told
+
+
+def test_a_model_that_is_not_one_is_refused_with_those_there_are(
+    tmp_path: Path,
+) -> None:
+    tool = JobChanges(JobsBench(tmp_path).parts())
+    names = "Claude Opus 5.6, Claude Haiku 5.5, Qwen4 35B"
+    for words in ("Claude", "Made-up 9"):
+        said = planned(tool, "tide-watch", model=words)
+        assert said == NOT_ONE_MODEL.format(words=words, models=names)
+
+
+def test_a_failure_to_read_the_models_is_given_as_it_is(tmp_path: Path) -> None:
+    down = Failure("unavailable", "none", "The made-up store is down.", "made up")
+
+    async def models() -> Failure:
+        return down
+
+    parts = dataclasses.replace(JobsBench(tmp_path).parts(), models=models)
+    arguments = {**MARKS, "job": "tide-watch", "model": "Opus"}
+    assert asyncio.run(JobChanges(parts).plan(CHANGE_JOB, arguments)) == down
+
+
+def test_another_model_alone_is_left_to_a_press_unless_words_go_out(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobChanges(bench.parts("private_run"))
+    alone = planned(tool, "tide-watch", model="Opus")
+    more = planned(tool, "tide-watch", model="Opus", every_minutes=60)
+    kept = planned(tool, "old-letters", model="Opus")
+    assert isinstance(alone, Plan) and isinstance(more, Plan)
+    assert isinstance(kept, Plan) and kept.whole is not None
+    assert (alone.press_is_enough, more.press_is_enough) == (True, False)
+    # What the job read here goes to that model, and the question says so.
+    assert (kept.press_is_enough, kept.whole["sends_out"]) == (False, True)
+    changed(tool, "old-letters", model="Opus")
+    letters = bench.job("old-letters")
+    assert (letters.private, letters.model) == (False, "frontier")
+    assert letters.sent_out_at is not None
+
+
+def test_a_kept_job_stays_kept_on_a_model_here_or_the_main_one(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    bench.here = {"local"}
+    tool = JobChanges(bench.parts("private_run"))
+    changed(tool, "old-letters", model="Qwen4")
+    assert bench.job("old-letters").private
+    told = changed(tool, "old-letters", model="")
+    assert bench.job("old-letters").private
+    # The main model is elsewhere, so it isn't the one that answers.
+    assert "Its next run uses a model on this Mac." in told

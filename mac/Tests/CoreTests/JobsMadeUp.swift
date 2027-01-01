@@ -300,3 +300,8 @@ func jobsLineText(_ line: JobsLine) -> String {
         }
     }.joined()
 }
+
+/// The card of a draft whose texts are as they came.
+func jobsCardOf(_ draft: JobDraft, models: [Model] = [], zone: DrawingZone) -> JobsCard {
+    jobsCard(draft, text: { jobsCardText($0, of: draft) }, models: models, zone: zone)
+}

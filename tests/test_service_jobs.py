@@ -45,6 +45,7 @@ from lamplighter.app.skill_changing import SkillChanges
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import UPCASTERS, GivesWay, GoesFirst, worker
 from lamplighter.core.event_types import READ_VERSION, REPLY_READY, SESSION_STARTED
+from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import (
     NOTHING_NEW,
     RUN_END,
@@ -628,6 +629,11 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     assert (job.id, job.zone) == ("made-up", "Pacific/Auckland")
 
 
+async def no_models() -> tuple[NamedModel, ...]:
+    """Give no model a job can be given."""
+    return ()
+
+
 async def never_here(model: str | None) -> bool:
     """Say that no model is on this Mac."""
     return False
@@ -650,6 +656,8 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         places=no_places,
         asker="private_run",
         starts_here=never_here,
+        models=no_models,
+        phone_paired=lambda: True,
     )
     changes = SkillChanges(version_stores(made.folder), lambda: None)
     on_store = store_tools(

@@ -20,14 +20,15 @@ from lamplighter.app.job_tools_parts import (
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.job_change import (
     changed_job,
+    never_runs,
+    only_another_model,
     only_pauses,
     only_sends_less,
-    turned_on,
 )
-from lamplighter.core.job_kept import sends_out, sent_out
+from lamplighter.core.job_kept import needs_your_yes, sends_out, sent_out
 from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
-from lamplighter.core.mail_starts import starts_by_mail
+from lamplighter.core.model_called import model_called
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     CLAIMS,
@@ -59,6 +60,7 @@ NOTHING_NEW = "That is how the job is already, so nothing was changed."
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 TIME_PASSED = "That time has passed, so the job would never run."
 REST_KEPT = "Everything else about it, and every other job, is as it was."
+NEXT_RUN_ON = "Its next run uses {model}. A run going on keeps the model it has."
 CHECK_TAKEN_OFF = "Its check was made for the old brief, so it was taken off."
 MOVED = "The job was changed by someone else just now. Look at it again."
 LAST_DAY_PASSED = (
@@ -68,8 +70,9 @@ LAST_DAY_PASSED = (
 _PROBE_KIND = "job_changed"
 _ACCOUNTS = "accounts"
 _SENDS = "sends"
+_MODEL = "model"
 # What a call may change, beside the accounts, which a job holds as tools.
-_FIELDS = (*START_FIELDS, "name", "brief", "skill", "page", "paused")
+_FIELDS = (*START_FIELDS, "name", "brief", "skill", _MODEL, "page", "paused")
 # Where a new brief came from, as the harness puts it in the call.
 _CAME_FROM = ("from_chat", "message")
 _PAGE: JsonObject = {
@@ -96,7 +99,7 @@ _SPEC = ToolSpec(
             "brief": {
                 "type": "string",
                 "description": "The whole new brief. It replaces the old one, so"
-                " keep every part of that which stays.",
+                " keep every part of that which stays, word for word.",
             },
             "times": {
                 "type": "array",
@@ -133,6 +136,11 @@ _SPEC = ToolSpec(
                 "type": "string",
                 "description": "The skill its runs work by from now on, named as in"
                 " your list. An empty text for none.",
+            },
+            _MODEL: {
+                "type": "string",
+                "description": "The model its runs use from the next one on, as the"
+                " person calls it, such as Opus. An empty text for the main one.",
             },
             "page": _PAGE,
             "paused": {
@@ -234,7 +242,8 @@ class JobChanges:
                 "sends_out": sends_out(change.before, change.after),
             },
             press_is_enough=only_pauses(change.before, change.after, now)
-            or only_sends_less(change.before, change.after),
+            or only_sends_less(change.before, change.after)
+            or only_another_model(change.before, change.after),
             said=_starts_words(change, self._parts.account_tools(change.after.private)),
         )
 
@@ -263,6 +272,8 @@ class JobChanges:
         if isinstance(saved, Failure):
             return refused(MOVED) if saved.kind == "conflict" else saved
         told = [f"Changed job {after.id}.", self._runs_words(after)]
+        if after.model != before.model:
+            told.append(NEXT_RUN_ON.format(model=await self._parts.model_shown(after)))
         if after.check != before.check:
             told.append(CHECK_TAKEN_OFF)
         return ToolResult(" ".join((*told, REST_KEPT)), is_error=False, effect="done")
@@ -309,7 +320,9 @@ class JobChanges:
         tools = self._tools_of(arguments, before)
         if isinstance(tools, str):
             return refused(tools)
-        given = self._given_in(arguments, before)
+        given = await self._given_in(arguments, before)
+        if isinstance(given, Failure):
+            return given
         if isinstance(given, str):
             return refused(given)
         sends = await self._sends_of(arguments, before, tools)
@@ -334,24 +347,35 @@ class JobChanges:
     async def _kept_or_sent(
         self, before: ScheduledJob, after: ScheduledJob, now: datetime
     ) -> ScheduledJob | Failure:
-        # What a chat kept on this Mac says stays here. When the job's runs
-        # don't, the question says so, and your yes to it sends the words out.
-        if before.private or not after.private:
+        # What a chat kept on this Mac says stays here, and so does what a kept job
+        # has read. When the job's runs won't, the question says so, and your yes
+        # to it sends the words out.
+        new_words = after.private and not before.private
+        if not new_words and after.model == before.model:
             return after
         here = await self._parts.starts_here(after.model)
-        if here is True or isinstance(here, Failure):
-            return after if here is True else here
-        return sent_out(after, now)
+        if isinstance(here, Failure):
+            return here
+        out = needs_your_yes(after, here) or (new_words and not here)
+        return sent_out(after, now) if out else after
 
-    def _given_in(
+    async def _given_in(
         self, arguments: JsonObject, before: ScheduledJob
-    ) -> dict[str, JsonValue] | str:
-        # What the call changes, each account of email by its id, or why one
-        # can't start a job.
+    ) -> dict[str, JsonValue] | str | Failure:
+        # What the call changes, each account of email by its id and a model by its
+        # name in the settings, or why one can't be so.
         given = {key: arguments[key] for key in _FIELDS if key in arguments}
         if told_text(before) == str(given.get("brief", "")).strip():
             # The same words back keep the lines they are, and their check.
             del given["brief"]
+        if arguments.get(_MODEL):
+            models = await self._parts.models()
+            if isinstance(models, Failure):
+                return models
+            found = model_called(str(arguments[_MODEL]), models)
+            if isinstance(found, str):
+                return found
+            given[_MODEL] = found.name
         named = mail_accounts_named(given, self._parts.account_tools(before.private))
         return named if isinstance(named, str) else dict(named)
 
@@ -455,12 +479,6 @@ def _why_not(
     if before.until is not None and after.until != before.until:
         # The question would show only that the job is turned on.
         return LAST_DAY_PASSED.format(day=before.until.date)
-    if any(key in given for key in START_FIELDS) and _never_runs(after, now):
+    if any(key in given for key in START_FIELDS) and never_runs(after, now):
         return TIME_PASSED
     return None
-
-
-def _never_runs(job: ScheduledJob, now: datetime) -> bool:
-    # One that is paused or over is asked about as if it were on: its new
-    # times are for when it is.
-    return not starts_by_mail(job) and next_after(turned_on(job, now), now) is None

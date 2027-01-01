@@ -103,12 +103,13 @@ extension Question {
 
 extension QuestionCard {
     /// An argument's value as the card shows it: a list with a line for each text,
-    /// where the service says that it is one, and any other just as it came.
+    /// where the service says that it is one, a file by its name and size, a page by
+    /// its words, and any other just as it came.
     public func shown(_ argument: Argument, in change: AskedChange) -> MarkedText {
         guard argument.value.unseen.isEmpty,
             let field = fields(of: change).first(where: { $0.name == argument.name }),
             field.form == .lines
-        else { return argument.value }
+        else { return inPlainWords(argument.value) }
         return MarkedText(
             text: field.asked, source: argument.value.source, unseen: [], cut: false)
     }
@@ -136,6 +137,12 @@ private func listed(_ lines: String) -> String {
     encoder.outputFormatting = .withoutEscapingSlashes
     let data = try? encoder.encode(each.filter { !$0.isEmpty })
     return data.map { String(decoding: $0, as: UTF8.self) } ?? lines
+}
+
+/// A file or a page in plain words, and any other value just as it came.
+private func inPlainWords(_ value: MarkedText) -> MarkedText {
+    guard let text = value.inPlainWords else { return value }
+    return MarkedText(text: text, source: value.source, unseen: [], cut: false)
 }
 
 /// The value as its form is written. The question has a list as its JSON, and

@@ -44,6 +44,8 @@ private let allowedImports: [String: Set<String>] = [
 /// that adapter may import beyond `Ports` and Foundation. A file with no row
 /// fails, so a new adapter is added here with its frameworks.
 private let adapters: [String: (name: String, frameworks: Set<String>)] = [
+    // AppKit opens a copy in the owner's app. CryptoKit tells whether one changed.
+    "OpenedDocuments.swift": ("OpenedDocuments", ["AppKit", "CryptoKit"]),
     // The owner's text size is kept through SwiftUI's own reader of the
     // defaults, so a change from the View menu redraws the window at once.
     "DefaultsSettings.swift": ("DefaultsSettings", ["SwiftUI"]),

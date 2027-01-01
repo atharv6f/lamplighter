@@ -69,6 +69,25 @@ public enum Icon: CaseIterable, Sendable {
     case bell
     case chart
     case shield
+    case briefcase
+    case house
+    case buildings
+    case school
+    case person
+    case people
+    case heart
+    case bank
+    case bag
+    case plane
+    case flask
+    case palette
+    case music
+    case camera
+    case wrench
+    case leaf
+    case flag
+    case bolt
+    case lamp
 }
 
 extension Icon {
@@ -139,6 +158,25 @@ extension Icon {
         case .bell: "bell"
         case .chart: "chart.bar"
         case .shield: "shield"
+        case .briefcase: "briefcase"
+        case .house: "house"
+        case .buildings: "building.2"
+        case .school: "graduationcap"
+        case .person: "person"
+        case .people: "person.2"
+        case .heart: "heart"
+        case .bank: "building.columns"
+        case .bag: "bag"
+        case .plane: "airplane"
+        case .flask: "flask"
+        case .palette: "paintpalette"
+        case .music: "music.note"
+        case .camera: "camera"
+        case .wrench: "wrench.adjustable"
+        case .leaf: "leaf"
+        case .flag: "flag"
+        case .bolt: "bolt"
+        case .lamp: "lamp.desk"
         }
     }
 }

@@ -121,7 +121,10 @@ struct EarlierVersionView: View {
             if shown.artifact.type == .page {
                 EarlierPageView(artifact: shown, loader: loader, zone: context.zone)
             } else {
-                WalledPageView(html: PageFonts.added(to: html, look: shown.look))
+                WalledPageView(
+                    html: PageFonts.added(to: html, look: shown.look),
+                    page: WalledPage(
+                        scripts: shown.artifact.type == .document ? [CodeCopyScript.script()] : []))
             }
         } else {
             Phrase(ArtifactWords.cannotShowYet, .chatDetailText)

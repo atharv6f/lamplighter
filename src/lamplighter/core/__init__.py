@@ -119,6 +119,7 @@ from lamplighter.core.failure_cases import (
     trial_run,
 )
 from lamplighter.core.folder_turns import FolderTurns
+from lamplighter.core.handed_call import handed_spec
 from lamplighter.core.held import Held
 from lamplighter.core.hold_step import Holding
 from lamplighter.core.intake import (
@@ -214,6 +215,7 @@ from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
+    ModelThinking,
     ModelWriting,
     Observers,
     ToolCallEnded,
@@ -417,6 +419,7 @@ from lamplighter.core.session_lanes import (
     CHAT_LANE,
     CODE_LANE,
     COMMENT_LANE,
+    HANDED_LANE,
     LANES,
     Lane,
     SessionLanes,
@@ -855,6 +858,7 @@ __all__ = [
     "undone_at_yes",
     "ModelCallEnded",
     "ModelCallStarted",
+    "ModelThinking",
     "ModelWriting",
     "Observers",
     "PassDone",
@@ -954,7 +958,9 @@ __all__ = [
     "results_waiting",
     "BACKGROUND_LANE",
     "CHAT_LANE",
+    "handed_spec",
     "COMMENT_LANE",
+    "HANDED_LANE",
     "CODE_LANE",
     "LANES",
     "Lane",

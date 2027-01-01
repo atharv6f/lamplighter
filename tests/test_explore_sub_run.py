@@ -86,8 +86,8 @@ def test_an_explorer_reads_with_four_tools_and_reports(tmp_path: Path) -> None:
         "max_steps": 15,
         "max_seconds": 1200,
         # What its parent's own first call left of its limits.
-        "max_tokens": 997_834,
-        "max_micro_dollars": 990_568,
+        "max_tokens": 997_836,
+        "max_micro_dollars": 990_576,
         "depth": 1,
         "settings": {},
     }

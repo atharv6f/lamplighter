@@ -6,8 +6,8 @@ import logging
 import os
 import signal
 import sqlite3
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -51,6 +51,7 @@ from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.held_secrets import HeldSecrets
+from lamplighter.app.job_models import models_for_jobs
 from lamplighter.app.job_ticker import JobParts, JobTicker, code_repos, job_spec
 from lamplighter.app.job_tools import tools_on_jobs
 from lamplighter.app.job_tools_parts import (
@@ -60,6 +61,7 @@ from lamplighter.app.job_tools_parts import (
 )
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.kept_things import DailyEmptier, EmptierParts
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.link import (
     ACTS,
     ATTENTION,
@@ -91,6 +93,7 @@ from lamplighter.app.link.app_asks import chats_carried_on
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
+from lamplighter.app.link.live_thinking import LiveComments, LiveThoughts
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorParts
@@ -203,6 +206,7 @@ from lamplighter.core import (
     account_tools,
     artifact_run_spec,
     asking_run_spec,
+    handed_spec,
     held_to,
     named_account,
     no_room_for_a_run,
@@ -224,6 +228,7 @@ from lamplighter.core.link import (
     outside_of,
 )
 from lamplighter.core.link.use_tally import OwnUse
+from lamplighter.core.model_called import NamedModel
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
@@ -358,6 +363,12 @@ class StoreTools:
     folders: DiskFolderStore
 
 
+# How often an account nobody is known for is asked for again, and how soon it
+# is looked at whether the runs are over.
+_ASK_WHOSE_S = 3_600.0
+_RUNS_OVER_S = 5.0
+
+
 async def _no_swap() -> Connectors | None:
     return None
 
@@ -438,7 +449,9 @@ class ServiceParts:
     your connectors again after you changed one, and gives them as the
     next tools built hold them, or None when no tools hold them yet;
     `connector_swaps()` counts the swaps. A service a test builds has
-    connectors that never change. `memory_probe` builds the memory test's
+    connectors that never change. `name_accounts()` asks each app whose account
+    it is, where that isn't known, and gives the accounts now known.
+    `memory_probe` builds the memory test's
     throwaway runs, or is None in a service a test builds, which then
     offers no memory test. `signing` is where your signing keys are read
     from, or None in a service a test builds without them, which takes a
@@ -447,6 +460,8 @@ class ServiceParts:
     go nowhere, and in a service a test builds, whose link then gives no
     trace. `page_layouts` holds the pages that wait for the app to lay them
     out, or is None in a service a test builds, whose link then offers none.
+    `levels_said` holds what Ollama and LM Studio say of how hard their models
+    can be told to think, which the owner link asks them.
     `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
     `folder_tools` builds the file tools on one folder of this Mac you
@@ -490,11 +505,13 @@ class ServiceParts:
     loop_waits: Callable[[], bool] = lambda: False
     servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
     swap_connectors: Callable[[], Awaitable[Connectors | None]] = _no_swap
+    name_accounts: Callable[[], Awaitable[tuple[str, ...]]] | None = None
     connector_swaps: Callable[[], int] = lambda: 0
     memory_probe: ProbeParts | None = None
     signing: KeySources | None = None
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
+    levels_said: LevelsSaid = field(default_factory=LevelsSaid)
     trace_viewer: Callable[[str], TraceViewer] | None = None
     reminder_tools: Callable[[Callable[[], str | None]], tuple[ToolProvider, ...]] = (
         _no_reminders
@@ -968,10 +985,16 @@ class _Service:
         self._awake = StayAwake(parts.keep_awake, self._stays_awake)
         # The queue of each lane: the lanes run at once.
         self._readies = tuple(ReadySessions(self._lanes_moved) for _ in LANES)
-        # The text each session's model is writing now, for the app.
-        self._live = LiveReplies(
-            lambda: working_sessions(self._readies), opened.signals.writing_changed
-        )
+
+        def carried() -> Collection[str]:
+            return working_sessions(self._readies)
+
+        # What each session's model writes and thinks now, and what is done for
+        # each comment, for the app.
+        moved = opened.signals.writing_changed
+        self._live = LiveReplies(carried, moved)
+        self._thoughts = LiveThoughts(carried, moved)
+        self._live_comments = LiveComments(moved)
         # The ticks since the start, so the status is signalled every few.
         self._ticks = 0
         self._questions = OpenQuestions()
@@ -1120,6 +1143,7 @@ class _Service:
             workspaces=self._all_workspaces,
             paused=self._paused,
             starts_here=self._starts_here,
+            phone_paired=self._phone_paired,
             mail=lambda could_start: self._mail.ready(could_start),
         )
 
@@ -1324,6 +1348,8 @@ class _Service:
             proofs=self._proofs,
             key_used=self._key_used,
             writing=self._live.now,
+            thinking=self._thoughts.now,
+            comments=self._live_comments.now,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -1654,6 +1680,7 @@ class _Service:
                 WorkerParts(
                     deps=first.deps,
                     run_parts=configs,
+                    handed_parts=configs.handed,
                     rehearsal_parts=configs.rehearsal,
                     rehearsal_row=self._jobs.rehearsal_row,
                     jobs=self._job_sessions,
@@ -1688,6 +1715,8 @@ class _Service:
                     self._opened.signals.collections_changed,
                     ("artifacts", "comments"),
                 ),
+                watch=self._live_comments.watch,
+                unwatch=self._live_comments.ended,
             )
         )
         # Undo puts back the work folder, which is the place's and not a
@@ -1832,6 +1861,17 @@ class _Service:
             return config
         return config is not None and config.starts_here(own_model)
 
+    async def _models_for_jobs(self) -> Sequence[NamedModel] | Failure:
+        config = await self._of_active(self._config_of)
+        if config is None or isinstance(config, Failure):
+            return config or ()
+        wiring = self._parts.wiring
+        return await models_for_jobs(
+            config,
+            None if wiring is None else wiring.settings_file,
+            self._models_of(config).clients,
+        )
+
     def _models_of(self, config: Config) -> ModelSet:
         # Built again only where the settings differ, as once a server moved.
         held = self._model_sets.get(config.stored_as)
@@ -1907,14 +1947,17 @@ class _Service:
         }
 
         def spec_of_chat(private: bool) -> RunSpec:
-            # The limits as you have them now, not as they were at the start.
-            return held_to(specs[private], self._run_limits.get())
+            # The limits as you have them now, not as they were at the start, and
+            # what the apps have said of their models since.
+            spec = parts.levels_said.put_in(specs[private], config.models)
+            return held_to(spec, self._run_limits.get())
 
         def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
             yours = self._run_limits.get()
             spec = job_spec(
                 config, row, tooling, private, revision, session_private, yours
             )
+            spec = parts.levels_said.put_in(spec, config.models)
             return self._with_artifacts(spec)
 
         def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
@@ -1927,6 +1970,9 @@ class _Service:
             spec=spec_of_chat,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
+            handed_spec=lambda private: handed_spec(
+                spec_of_chat(private), tooling.connectors.by_hand
+            ),
             copies=self._copy_parts(specs[False].portable_config_id, config, models),
         )
 
@@ -1955,7 +2001,9 @@ class _Service:
             ids=parts.ids,
             # A client of the link draws a run's steps from its events, and
             # is told a reply's text as the model writes it.
-            observers=Observers(writing=(self._live.write,)),
+            observers=Observers(
+                writing=(self._live.write,), thinking=(self._thoughts.think,)
+            ),
             running=self._running,
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
@@ -1998,6 +2046,7 @@ class _Service:
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run)),
+            "handed worker": asyncio.ensure_future(_failure_of(workers.handed.run)),
             # Begun before the coding lane's worker, so it takes the lane
             # first: the copies are seen to before any coding turn, as a
             # turn a kill cut off may wait long on its model.
@@ -2017,6 +2066,10 @@ class _Service:
                 lambda channel: run_chat_intake(self._intake(channel, False))
             )
         )
+        if parts.name_accounts is not None:
+            tasks["account names"] = asyncio.ensure_future(
+                self._accounts_named(parts.name_accounts)
+            )
         tasks["mail watch"] = asyncio.ensure_future(self._mail.run())
         tasks["ticker"] = asyncio.ensure_future(run_ticker(self._ticker_parts(False)))
         return tasks
@@ -2255,6 +2308,8 @@ class _Service:
                 ).lines,
                 asker="private_run",
                 starts_here=self._starts_here,
+                models=self._models_for_jobs,
+                phone_paired=self._phone_paired,
             ),
             self._skill_changes(),
             self._told_zone,
@@ -2329,6 +2384,24 @@ class _Service:
         self._connectors = swapped
         if self._config_parts_of is not None:
             self._config_parts_of.forget()
+
+    async def _accounts_named(
+        self, name_accounts: Callable[[], Awaitable[tuple[str, ...]]]
+    ) -> None:
+        # Knowing whose an account is helps, and no run needs it: a bug here
+        # must not end the service.
+        clock = self._parts.clock
+        try:
+            while True:
+                if await name_accounts():
+                    # Building the connectors again ends their open sessions,
+                    # which would cut a call that a run is making.
+                    while self._running.any():
+                        await clock.sleep(_RUNS_OVER_S)
+                    await self._connectors_changed()
+                await clock.sleep(_ASK_WHOSE_S)
+        except Exception:
+            _log.exception("Asking whose the accounts are stopped after an error.")
 
     def _held_back(self, text: str) -> None:
         # A connector says it from inside a call, which cannot wait for the

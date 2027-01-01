@@ -3,6 +3,7 @@
 // sign-in are the service's own words, since they depend on what each
 // company asks for.
 
+import LinkRecords
 import Words
 
 /// The words of connecting an account.
@@ -121,6 +122,25 @@ public enum AccountWords {
     public static let rename: AppWords = "Rename"
     /// What VoiceOver says of that field.
     public static let accountName: AppWords = "Account name"
+    /// What VoiceOver says of its round mark, which opens the pictures.
+    public static let changeIcon: AppWords = "Change icon"
+    /// Goes back from a picture to the first letter of its name.
+    public static let useLetter: AppWords = "Use letter"
+    /// What VoiceOver calls each picture an account can have.
+    public static let symbols: [AccountSymbol: AppWords] = [
+        .briefcase: "Briefcase", .house: "House", .buildings: "Buildings",
+        .school: "Graduation cap", .person: "Person", .people: "People",
+        .heart: "Heart", .bank: "Bank", .bag: "Shopping bag", .plane: "Plane",
+        .code: "Code", .flask: "Flask", .book: "Book", .palette: "Palette",
+        .music: "Music", .camera: "Camera", .wrench: "Wrench", .leaf: "Leaf",
+        .star: "Star", .flag: "Flag", .shield: "Shield", .bolt: "Lightning",
+        .globe: "Globe", .lamp: "Lamp",
+    ]
+    /// What VoiceOver calls each colour it can have.
+    public static let colours: [AccountColour: AppWords] = [
+        .olive: "Olive", .plum: "Plum", .amber: "Amber", .teal: "Teal",
+        .blue: "Blue", .rust: "Rust",
+    ]
     /// Over the example.
     public static let tryIt: AppWords = "Try asking"
     /// Starts a chat with the example in its box.

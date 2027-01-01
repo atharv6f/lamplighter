@@ -356,6 +356,8 @@ private func workSummary(_ lines: [StepGroup]) -> WorkSummary {
 
 /// The words of a row's notes.
 public enum WorkWords {
+    /// Over what the model thinks now.
+    static let thinking: AppWords = "Thinking"
     /// The model thinking before a step.
     static func thought(seconds: Double) -> AppWords {
         "Thought for " + ChatWords.shortTime(seconds: seconds)

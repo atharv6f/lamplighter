@@ -12,7 +12,7 @@ public func pageBoxPrompt(_ route: Route) -> AppWords? {
     case .home, .chat, .chatAround, .chatDetails, .runStep, .runChanges, .runDetails, .undoPlan,
         .artifact, .artifactAlone, .artifacts, .jobs, .job, .memory, .memoryFact, .skills, .skill:
         nil
-    case .menuBar, .setUp, .search: nil
+    case .menuBar, .setUp, .tour, .search: nil
     case .jobEdit, .jobCheck, .jobRehearse, .jobForm, .addSkill, .newSkill, .candidate,
         .addAccount, .copyChanges, .keepHere, .leaveSafeMode, .audit, .rerun, .words:
         nil

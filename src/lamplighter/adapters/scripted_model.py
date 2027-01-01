@@ -13,6 +13,7 @@ from lamplighter.ports import (
     ModelRequest,
     ReasoningEvent,
     ReasoningPart,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -51,8 +52,8 @@ class ScriptedBreak:
 class ScriptedModel:
     """Plays one scripted turn for each call to `stream`. Satisfies ModelClient.
 
-    Text is cut into pieces whose sizes come from `rng`, so code that reads the
-    stream cannot come to rely on where the cuts fall.
+    Text and thinking are cut into pieces whose sizes come from `rng`, so code
+    that reads the stream cannot come to rely on where the cuts fall.
     """
 
     def __init__(
@@ -110,6 +111,8 @@ class ScriptedModel:
                 case ToolCallPart():
                     yield ToolCallEvent(index=index, part=part)
                 case ReasoningPart():
+                    for piece in self._pieces(part.text):
+                        yield ReasoningTextEvent(index=index, text=piece)
                     yield ReasoningEvent(index=index, part=part)
 
     def _pieces(self, text: str) -> Iterator[str]:

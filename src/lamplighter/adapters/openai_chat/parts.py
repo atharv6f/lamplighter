@@ -45,11 +45,15 @@ def prompt(
 ) -> dict[str, JsonValue]:
     """Give the prompt of a request to a server on this Mac."""
     body = conversation(model, request, images, ADAPTER)
-    if not request.reasoning_allowed:
+    if request.effort == "none":
         # The chat template reads this per request; Qwen's then writes an
         # empty thinking block and the reply starts with its text. A
         # template that has no such switch leaves it unread.
         body["chat_template_kwargs"] = {"enable_thinking": False}
+    elif request.effort is not None:
+        # Newer servers read the first and older ones only the second.
+        body["reasoning_effort"] = request.effort
+        body["chat_template_kwargs"] = {"reasoning_effort": request.effort}
     return body
 
 
@@ -170,6 +174,11 @@ def _piece(piece: str | ImagePart, images: LoadedImages) -> JsonValue:
 def reasoning_part(made_by: str, text: str, field: str) -> ReasoningPart:
     """Wrap reasoning text, noting which field it came in."""
     return ReasoningPart(text=text, made_by=made_by, opaque={"field": field})
+
+
+def summary_part(made_by: str, text: str) -> ReasoningPart:
+    """Wrap a summary of the thinking, which the server never wants back."""
+    return ReasoningPart(text=text, made_by=made_by, opaque={})
 
 
 def signature_part(

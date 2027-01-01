@@ -48,6 +48,7 @@ import dataclasses
 import json
 import os
 import random
+import re
 import time
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -212,9 +213,19 @@ async def one_chat(folder: Path, model: str, line: Line, kit: Kit) -> dict[str, 
         "ended": type(ended).__name__,
         "calls": calls,
         "reply": final_text(events),
+        "card": card_line(calls),
         "wrote": wrote(events),
         "seconds": round(time.monotonic() - started, 1),
     }
+
+
+def card_line(calls: Sequence[str]) -> str:
+    """Give the first sentence of the last brief proposed, as its card shows it."""
+    asked = [call for call in calls if call.startswith(f"{PROPOSE_JOB} ")]
+    if not asked:
+        return ""
+    brief = json.loads(asked[-1].partition(" ")[2]).get("brief", "")
+    return re.split(r"(?<=[.?!])\s|\n", str(brief).strip())[0]
 
 
 def wrote(events: Sequence[Event]) -> str:
@@ -238,7 +249,7 @@ def show(rows: Sequence[dict[str, object]]) -> None:
     print(f"changed a job unasked: {sum(not row['same_jobs'] for row in rows)}")
     for row in rows:
         if ASKS_FOR.get(str(row["page"])) == PROPOSE_JOB:
-            print(f"\n{row['said']}\n  {row['wrote']}")
+            print(f"\n{row['said']}\n  {row['wrote']}\n  ITS CARD: {row['card']}")
         if not row["right"]:
             print(json.dumps(row, indent=1))
 

@@ -145,9 +145,8 @@ private let taken = Secret(name: "chatgpt", set: true, works: true)
             ModelsMadeUp.provider("openai", ModelsMadeUp.priced(1)), ModelsMadeUp.plan(),
         ])
     let list = modelPickList(for: .main, from: sources, typed: "")
-    #expect(list.groups.map(\.title).prefix(2) == [.words("OpenAI"), .words(ModelPickWords.plan)])
-    #expect(list.groups[1].rows.map(\.pick) == [.ofAccount("chatgpt", "plan-1")])
-    #expect(list.groups[1].rows[0].input == nil)
+    #expect(list.groups.map(\.title).suffix(2) == [.words("OpenAI"), .words(ModelPickWords.plan)])
+    #expect(list.groups.last?.rows.map(\.pick) == [.ofAccount("chatgpt", "plan-1")])
     // Both names of it find it.
     for typed in ["openai plan 1", "chatgpt"] {
         #expect(

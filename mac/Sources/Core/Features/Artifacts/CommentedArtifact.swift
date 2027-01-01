@@ -11,9 +11,23 @@ import Observation
     /// The comments of the chat, which hold the part pressed and take the
     /// presses on the cards.
     public let comments: ChatComments
-    /// Where the part of the one card shown is: its top edge, from the top of
-    /// the page as it is scrolled now. Nil when it isn't in the page.
-    public private(set) var place: Double?
+    /// Where each mark in the page is now, by its key.
+    private var places: [String: PlaceInPage] = [:]
+    /// What the button for a comment stands beside.
+    private var over: PartUnderPointer?
+    /// What the page last said is under the pointer.
+    @ObservationIgnored private var underPointer: PartUnderPointer?
+    /// Whether the pointer is on that button, which stands over the page: what
+    /// is under the button there is not what the owner means, until they leave
+    /// it.
+    @ObservationIgnored public var isOnButton = false {
+        didSet { if !isOnButton { over = underPointer } }
+    }
+    /// Whether the pointer is on an open card or field. What lies under that
+    /// in the page is not offered.
+    public var isOnCard = false {
+        didSet { leavePointer() }
+    }
     /// How often the script began in a page, which then has no marks yet.
     public private(set) var began = 0
     /// Where the page is scrolled to, as its script wrote it, to go back
@@ -33,33 +47,79 @@ import Observation
 
     /// The open comments.
     public var cards: CommentCards {
-        CommentCards(loader.newestAnswer(Calls.artifactComments, read)?.comments ?? [])
+        comments.cards(
+            on: read.artifact,
+            from: loader.newestAnswer(Calls.artifactComments, read)?.comments ?? [])
     }
 
-    /// The card that stands beside its part: the only one, unless it is on
-    /// all of the artifact.
-    public var besideItsPart: CommentCard? {
-        let cards = cards.cards
-        guard cards.count == 1, cards[0].part != nil else { return nil }
-        return cards[0]
+    /// The part pressed in this artifact.
+    public var pressed: PressedPart? {
+        comments.pressed.flatMap { $0.artifact == read.artifact ? $0 : nil }
     }
+
+    /// Where a comment's place is now. Nil when it isn't in the page.
+    public func place(of comment: CommentId) -> PlaceInPage? { places[comment.rawValue] }
+
+    /// Where the field for a new comment belongs.
+    public var placeToWrite: PlaceInPage? { places[PageMark.pressed] }
+
+    /// Where the button for a new comment belongs: by what is under the pointer,
+    /// or by the part pressed. Nil while the field is open.
+    public var placeOfButton: PlaceInPage? {
+        guard comments.canWrite, !comments.isWriting else { return nil }
+        return offered?.place ?? (pressed == nil ? nil : placeToWrite)
+    }
+
+    /// The owner pressed that button.
+    public func write() {
+        if let offered, case .shown(let shown) = open.state {
+            comments.press(offered.press, in: shown)
+        }
+        leavePointer()
+        comments.write()
+    }
+
+    private func leavePointer() {
+        underPointer = nil
+        isOnButton = false
+    }
+
+    /// What is under the pointer, when a comment can be on it.
+    private var offered: PartUnderPointer? { hovers ? over : nil }
 
     /// What is marked in the page, as its script takes it.
     public var marks: String {
+        let pressed = pressed?.mark
+        guard !comments.areHidden else {
+            return PageMarks(pressed: pressed, hovers: hovers).text
+        }
         let cards = cards
-        let pressed = comments.pressed.flatMap { $0.artifact == read.artifact ? $0.part : nil }
         return PageMarks(
-            pressed: pressed?.rawValue, working: cards.working, changed: cards.changed,
-            follow: besideItsPart?.part?.rawValue
+            pressed: pressed, comments: cards.cards.compactMap(\.mark), changed: cards.changed,
+            hovers: hovers
         ).text
     }
 
-    /// The part of the comment the owner went to from the chat, until the
-    /// page is there.
-    public var partToShow: String? {
+    /// Whether what is under the pointer is offered. The other kinds have a mark
+    /// of their own for what a press would choose. With words marked, a comment
+    /// is on those, also when the pointer crosses other parts to the button.
+    private var hovers: Bool {
+        guard comments.canWrite, case .shown(let shown) = open.state,
+            pressed?.hasMarkedWords != true, !isOnCard
+        else { return false }
+        return [.document, .page].contains(shown.artifact.type)
+    }
+
+    /// The place of the comment the owner went to from the chat, as the script
+    /// takes it, until the page is there.
+    public var placeToShow: String? {
         guard let shown = comments.shown, !shown.isInView else { return nil }
         let answer = loader.newestAnswer(Calls.artifactComments, read)
-        return answer?.comments.first { $0.id == shown.comment }?.part?.rawValue
+        return answer?.comments.first { $0.id == shown.comment }.flatMap { comment in
+            comment.part.map {
+                PageMark(key: comment.id.rawValue, part: $0.rawValue, marked: comment.marked).text
+            }
+        }
     }
 
     /// Takes in what the script in the page said.
@@ -68,10 +128,16 @@ import Observation
         case .pressed(let press):
             guard case .shown(let shown) = open.state else { return }
             comments.press(press, in: shown)
-        case .letGo: comments.letGo()
-        case .place(let top): place = top
+        case .letGo: comments.escape()
+        case .over(let now):
+            underPointer = now
+            if !isOnButton { over = now }
+        case .places(let now): places = now
         case .scrolled(let to): scrolledTo = to
-        case .began: began += 1
+        case .began:
+            began += 1
+            // What it said was of the page before.
+            leavePointer()
         case nil: break
         }
     }

@@ -29,9 +29,12 @@ _OWN_WORDS = {
     "until.words": "It is over when this holds:",
     "sends": "It sends to these places by itself. You won't see a message first:",
 }
+# An artifact's id says nothing to you, and only undoing a change gives a job one here.
+_KEEPS_AGAIN = "It keeps the page or sheet it had up to date again."
 _NO_MORE = {
     "until.words": "No words say when it is over any more.",
     "sends": "It sends nothing by itself any more.",
+    "keeps": "It keeps no page or sheet up to date any more.",
 }
 SENDS_OUT = "What this job has done on this Mac goes to that model."
 _LABELS = {
@@ -58,7 +61,6 @@ _LABELS = {
     "mode": "Its permission mode",
     "telling": "When it tells you",
     "skill": "The skill it works by",
-    "keeps": "The page it keeps up to date",
     "limits.steps": "Model calls a run may make",
     "limits.seconds": "Seconds a run may take",
     "limits.cost": "Dollars a run may spend",
@@ -156,6 +158,7 @@ def job_draft_record(
         job=job,
         replaces=replaces,
         changed=() if before is None else changed_names(differences),
+        before=before,
         check_text=None if check is None else check.text,
         first_look_script=None if job.first_look is None else job.first_look.script,
         planted=() if check is None else check.planted,
@@ -222,6 +225,8 @@ def _difference_line(difference: Difference) -> records.MarkedText:
     name = difference.field
     if name in _OWN_WORDS and difference.after is not None:
         return marked(_OWN_WORDS[name], "harness")
+    if name == "keeps" and difference.after is not None:
+        return marked(_KEEPS_AGAIN, "harness")
     if name in _NO_MORE:
         return marked(_NO_MORE[name], "harness")
     before, after = _text(name, difference.before), _text(name, difference.after)

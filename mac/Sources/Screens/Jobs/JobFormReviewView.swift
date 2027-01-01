@@ -35,7 +35,8 @@ struct JobFormReviewView: View {
                 AccountLineView(SendingWords.whatTheJobRead(to: paid), role: .note)
             }
             switch flow.reviewCard(
-                accounts: context.source.loader.ownersAccounts, zone: context.zone)
+                accounts: context.source.loader.ownersAccounts,
+                models: context.source.loader.ownersModels, zone: context.zone)
             {
             case .challenged(let card):
                 if let saving = flow.saving {
@@ -45,8 +46,8 @@ struct JobFormReviewView: View {
                         cancel: { flow.backToTheForm() },
                         cancelWords: JobFormReviewWords.backToTheForm)
                 }
-            case .drafted(let lines):
-                draftedCard(lines)
+            case .drafted(let card):
+                draftedCard(card)
             case .none:
                 EmptyView()
             }
@@ -64,6 +65,7 @@ struct JobFormReviewView: View {
                 }
             }
         }
+        .task(id: draft.draftHash) { await flow.readReviewWhole() }
     }
 
     /// What was tried, or only that nothing is in force when no check was.
@@ -74,18 +76,19 @@ struct JobFormReviewView: View {
     }
 
     /// The card as the page draws it before the press, from the draft.
-    private func draftedCard(_ lines: [JobsCardLine]) -> some View {
+    private func draftedCard(_ card: JobsCard) -> some View {
         AskCard {
             Text(
                 JobsLineView.drawn(
                     JobsLine(words.asks)
                         + JobsLine([.record(jobsName(draft.job.id))]) + "?"))
         } exact: {
-            JobsCardView(
-                lines: lines, check: flow.reviewText(.check),
-                firstLook: flow.reviewText(.firstLook), foot: foot
-            ) { which in
-                Task { await flow.showWholeInReview(which) }
+            // What is not read whole is said where the button is off for it.
+            ExactBox {
+                JobsCardView(
+                    card: card,
+                    reaches: flow.reviewReaches(accounts: context.source.loader.ownersAccounts),
+                    reading: .whole)
             }
         } why: {
             Text(verbatim: words.why.text)
@@ -122,15 +125,6 @@ struct JobFormReviewView: View {
                 }
             }
         }
-    }
-}
-
-extension JobFormReviewView {
-    /// What a cut text's foot says now.
-    private var foot: JobsCardFoot {
-        if flow.reviewCannotReadWhole { return .notRead }
-        if let reading = flow.reviewReading { return .reading(reading) }
-        return .showAll
     }
 }
 

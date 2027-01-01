@@ -65,6 +65,7 @@ public struct ReadFeedRow: Sendable {
 public let readFeedRows: [ReadFeedRow] = [
     // A chat filed elsewhere or deleted, and a run that may have made one.
     .marks("artifact.list", ["sessions", "folders"], anyRun: true),
+    .marks("artifact.of_chat", ["artifacts", "sessions"], anyRun: true),
     .marks("activity.board", ["attention", "jobs", "job_runs"], statusSignal: true, anyRun: true),
     // It names what it keeps up to date, which can be deleted or renamed.
     .marks("job.get", ["jobs", "job_runs", "artifacts"]),
@@ -103,6 +104,8 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("artifact.look_up", ["artifacts"], anyRun: true),
     // A chat it was made in can be deleted, and a job can keep another one.
     .marks("artifact.all", ["artifacts", "sessions", "jobs"]),
+    // How far a copy is, is where its session's run is.
+    .marks("artifact.sends", [], anyRun: true),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.limits", ["settings"]),

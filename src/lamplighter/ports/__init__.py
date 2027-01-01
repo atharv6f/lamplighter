@@ -57,6 +57,12 @@ from lamplighter.ports.artifact_library import (
     YourHand,
 )
 from lamplighter.ports.artifact_look_up import MOST_LOOK_UPS, FilledColumn, LookUp
+from lamplighter.ports.artifact_sends import (
+    ArtifactSend,
+    ArtifactSends,
+    SendPlace,
+    SettledFile,
+)
 from lamplighter.ports.artifact_store import (
     COLUMN,
     FIRST,
@@ -148,6 +154,7 @@ from lamplighter.ports.connector_server import (
     StdioServer,
     UndoRule,
     definition_hash,
+    same_person,
     signed_in_as,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
@@ -179,6 +186,7 @@ from lamplighter.ports.derived_ids import (
     out_id_for,
     phone_copy_out_id,
     rehearsal_session_id,
+    send_id_for,
     service_session_id,
     session_id_for,
     session_workspace_id,
@@ -222,6 +230,7 @@ from lamplighter.ports.effect_ledger import (
     EffectState,
     Outcome,
 )
+from lamplighter.ports.effort import EFFORTS, Effort, EffortRange, as_effort, in_order
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
     ANSWER_NOT_TAKEN,
@@ -281,6 +290,11 @@ from lamplighter.ports.experiment_ledger import (
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.files_kept_here import FileKeptHere, FilesKeptHere
 from lamplighter.ports.folder_store import FolderRow, FolderStore
+from lamplighter.ports.handed_file import (
+    HANDED_FILE_SCHEMA,
+    HandedFile,
+    handed_file,
+)
 from lamplighter.ports.health import MODEL_HEALTH_SECONDS, HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
@@ -302,6 +316,7 @@ from lamplighter.ports.image_preparer import (
 )
 from lamplighter.ports.inbound import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     JOBS_CHANNEL,
     MOST_MESSAGE_IMAGES,
     SHADOW_CHANNEL,
@@ -312,6 +327,8 @@ from lamplighter.ports.inbound import (
     ChangedCall,
     CommentedText,
     FollowUp,
+    HandedCall,
+    HowToAnswer,
     Inbound,
     PullAsk,
     RepairOf,
@@ -453,6 +470,7 @@ from lamplighter.ports.model import (
     Part,
     ReasoningEvent,
     ReasoningPart,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -645,6 +663,7 @@ from lamplighter.ports.secret_store import (
     SecretStore,
     is_missing,
 )
+from lamplighter.ports.sent_documents import SentDocument, SentDocuments
 from lamplighter.ports.sent_link import (
     LINKED_KINDS,
     MOST_MESSAGE_LINKS,
@@ -824,6 +843,7 @@ from lamplighter.ports.word_reader import (
     MOST_WORD_BYTES,
     MOST_WORD_CHARS,
     NOT_TEXT,
+    PART_BOOKMARK,
     NotText,
     ReadWordFile,
     WordReader,
@@ -885,10 +905,15 @@ from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
     "MOST_LOOK_UPS",
+    "SendPlace",
+    "send_id_for",
     "CLOSED_PATHS",
     "UNDO_ONLY",
     "UNDO_TOOL",
     "left_this_mac",
+    "EFFORTS",
+    "as_effort",
+    "in_order",
     "DiagramLayout",
     "DrawnArrow",
     "DrawnBox",
@@ -924,6 +949,8 @@ __all__ = [
     "check_search",
     "ArtifactComment",
     "ArtifactComments",
+    "ArtifactSends",
+    "ArtifactSend",
     "CommentLine",
     "CommentState",
     "MarkedWords",
@@ -1060,6 +1087,9 @@ __all__ = [
     "ArrivedMail",
     "MailMark",
     "Mailbox",
+    "SentDocument",
+    "SentDocuments",
+    "SettledFile",
     "NewMail",
     "SavedMailMark",
     "is_arrived",
@@ -1131,6 +1161,7 @@ __all__ = [
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",
+    "same_person",
     "signed_in_as",
     "ServerTransport",
     "SignIn",
@@ -1468,6 +1499,8 @@ __all__ = [
     "ServerState",
     "KeyFile",
     "EffectState",
+    "Effort",
+    "EffortRange",
     "ErrorEvent",
     "Event",
     "EventLog",
@@ -1476,11 +1509,17 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
+    "HowToAnswer",
     "CameBefore",
     "FollowUp",
+    "HandedCall",
     "Inbound",
     "ChangedCall",
     "COMMENT_CHANNEL",
+    "HANDED_CHANNEL",
+    "HANDED_FILE_SCHEMA",
+    "HandedFile",
+    "handed_file",
     "CommentedText",
     "SavedProof",
     "JOBS_CHANNEL",
@@ -1507,6 +1546,7 @@ __all__ = [
     "UNDO_PLANNED",
     "EFFECTS_UNDONE",
     "ReasoningEvent",
+    "ReasoningTextEvent",
     "ReasoningPart",
     "RepairOf",
     "Sender",
@@ -1687,6 +1727,7 @@ __all__ = [
     "ReadWordFile",
     "NotText",
     "NOT_TEXT",
+    "PART_BOOKMARK",
     "MOST_WORD_BYTES",
     "MOST_WORD_CHARS",
 ]

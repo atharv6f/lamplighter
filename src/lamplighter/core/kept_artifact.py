@@ -24,7 +24,6 @@ from lamplighter.ports import (
     run_asker,
 )
 from lamplighter.ports.job_fields import job_hash, job_json
-from lamplighter.ports.thing_change import ChangedBy
 
 NO_SUCH = "No page or sheet has the id {id}."
 NOT_THAT_TYPE = "A job keeps a page or a sheet up to date, and {id} is a {type}."
@@ -160,14 +159,16 @@ async def page_to_keep(
 
 
 async def keep_from_now(
-    jobs: JobStore, job: ScheduledJob, artifact_id: str, by: ChangedBy, at: str
+    jobs: JobStore, job: ScheduledJob, artifact_id: str, at: str
 ) -> bool | Failure:
     """Save that the job keeps the artifact, and say whether it was saved.
 
-    Nothing is saved for a job you changed or took away meanwhile: what you
-    decided stands.
+    Nobody asked for it, so it is saved as Lamplighter's own doing, and is not the
+    job's last change that you can undo. Nothing is saved for a job you changed or
+    took away meanwhile: what you decided stands.
     """
-    put = JobPut(replace(job, keeps=artifact_id), job_hash(job_json(job)), by)
+    kept = replace(job, keeps=artifact_id)
+    put = JobPut(kept, job_hash(job_json(job)), ByLamplighter())
     saved = await jobs.put(put, at)
     if isinstance(saved, Failure):
         return False if saved.kind == "conflict" else saved

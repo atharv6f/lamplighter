@@ -10,6 +10,7 @@ from lamplighter.core.comment_texts import (
     ON_ALL,
     REPLY_NEXT,
     on_part,
+    on_thing,
     on_words,
     shown_near,
     shown_whole,
@@ -96,7 +97,9 @@ def _shown(work: CommentWork, form: ArtifactForm) -> str | None:
         there = any(part.part_id == part_id for part in at.parts)
         pieces.append(on_part(form.label(at, part_id) if there else "", mine))
     marked = work.comment.marked
-    if marked is not None and marked.words:
+    if marked is not None and marked.at is not None:
+        pieces.append(on_thing(marked.at, marked.words))
+    elif marked is not None and marked.words:
         pieces.append(on_words(marked.words))
     pieces.append(_what_comes_next(work))
     return "\n\n".join(pieces)

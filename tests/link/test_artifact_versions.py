@@ -54,6 +54,7 @@ from tests.artifact_kit import (
     text,
 )
 from tests.link.test_notices import context_of
+from tests.no_changes import NoChanges
 from tests.saved_jobs_kit import store_of
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
@@ -85,6 +86,7 @@ def context(world: World, *jobs: ScheduledJob) -> LinkContext:
         Path("made-up"),
         None,
         InMemoryRolloutLedger(),
+        NoChanges(),
     )
     own = OwnParts([things, ArtifactParts(world.library), ChangeParts(changes), saved])
     log = SqliteEventLog(world.connection, {}, 200_000)

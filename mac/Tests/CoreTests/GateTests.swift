@@ -131,6 +131,6 @@ private let everyRoute = Set(RouteName.allCases)
 @Test func onlyTheSideMenusKindsOfPartGoInTheSideMenu() {
     #expect(
         PartKind.allCases.filter(\.isInTheSideMenu) == [
-            .sideChats, .sideFolders, .sideChatsHeading,
+            .sideChats, .sideFolders,
         ])
 }

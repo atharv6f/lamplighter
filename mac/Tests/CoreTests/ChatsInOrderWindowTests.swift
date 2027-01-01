@@ -38,3 +38,18 @@ import Testing
     #expect(!plain.movingChat)
     #expect(plain.exporting == nil)
 }
+
+@MainActor @Test func pickingAndNamingAFolderShowTheChats() {
+    let window = ChatsInOrderWindow.of(Navigation(), local: ["side.list": .string("needs_you")])
+    #expect(window.list == .needsYou)
+    window.nameAFolder()
+    #expect(window.list == .chats)
+    #expect(window.namingFolder)
+    window.list = .needsYou
+    let chat = SessionId(rawValue: "ses_made_up_1")
+    window.pick([chat])
+    #expect(window.list == .chats)
+    #expect(!window.namingFolder)
+    #expect(window.picking.isTicked(chat))
+    #expect(ChatsInOrderWindow.of(Navigation(), local: [:]).list == .chats)
+}

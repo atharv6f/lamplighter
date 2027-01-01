@@ -11,6 +11,8 @@ from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
+    SqliteArtifactLibrary,
+    SqliteChangeStore,
     SqliteEventLog,
     SqliteJobLedger,
     SqliteJobStore,
@@ -24,6 +26,8 @@ from lamplighter.app.link import (
     RunnerParts,
     SignalHub,
 )
+from lamplighter.app.link.artifacts import ArtifactParts
+from lamplighter.app.link.models import ModelsParts
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import Failure, OccurrenceRow, RolloutLedger, ScheduledJob
 from lamplighter.ports.json_value import JsonObject
@@ -32,9 +36,11 @@ from lamplighter.ports.owner_records import (
     JobEndParams,
     JobKeepOnParams,
     JobPauseParams,
+    JobPutBackParams,
     JobResumeParams,
     JobRunNowParams,
     JobSkipParams,
+    JobUseModelParams,
     Status,
 )
 from scripts.made_up_jobs import set_jobs
@@ -57,6 +63,8 @@ _PARAMS: dict[str, Any] = {
     "job.end": JobEndParams,
     "job.keep_on": JobKeepOnParams,
     "job.resume": JobResumeParams,
+    "job.use_model": JobUseModelParams,
+    "job.put_back": JobPutBackParams,
 }
 
 
@@ -106,11 +114,13 @@ def job_act_bench(
     jobs: Sequence[ScheduledJob],
     rollout: RolloutLedger | None = None,
     settings: str | None = None,
+    keys: tuple[str, ...] = ("anthropic",),
 ) -> JobActBench:
     """Give a bench whose store in `folder` holds `jobs`; close its connection.
 
     `rollout` says which config is in use, none when it is not given.
-    `settings` are the settings in use, none when they are not given.
+    `settings` are the settings in use, none when they are not given. `keys`
+    are the providers whose key is held.
     """
     connection = opened(folder / "state.db")
     asyncio.run(set_jobs(connection, jobs))
@@ -119,10 +129,18 @@ def job_act_bench(
     ledger = SqliteJobLedger(connection)
     hub = SignalHub()
     in_use = InMemoryRolloutLedger() if rollout is None else rollout
-    parts = JobsParts(ledger, SqliteJobStore(connection), folder, NO_REPOS, in_use)
+    parts = JobsParts(
+        ledger,
+        SqliteJobStore(connection),
+        folder,
+        NO_REPOS,
+        in_use,
+        SqliteChangeStore(connection),
+    )
     version = version_stores(folder / "version", settings or GOOD)
     if settings is not None:
         put_in_use(version)
+    models = ModelsParts(health=dict, down=dict, has_key=keys.__contains__)
     context = LinkContext(
         log=log,
         status=_no_status,
@@ -133,7 +151,9 @@ def job_act_bench(
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([parts, version]),
+        own=OwnParts(
+            [parts, version, models, ArtifactParts(SqliteArtifactLibrary(connection))]
+        ),
     )
     acts = SqliteActStore(connection, clock, LIMIT)
     runner_parts = RunnerParts(
