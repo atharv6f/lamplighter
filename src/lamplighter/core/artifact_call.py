@@ -38,9 +38,11 @@ from lamplighter.core.artifact_tools import (
     MAKE_ARTIFACT,
 )
 from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
+from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.file_into_document import FileText, file_into_document
 from lamplighter.core.file_into_sheet import file_into_sheet, file_title
 from lamplighter.core.given_numbers import not_given
+from lamplighter.core.live_path import live_path
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
@@ -95,6 +97,7 @@ class _Call:
     """
 
     key: str
+    reply_seq: int
     by: ByRun
     arguments: JsonObject
     private: bool
@@ -149,6 +152,7 @@ async def run_artifact_call(
         raise ValueError("an artifact call needs the stores and parsed arguments")
     work = _Call(
         key=effect_key(session_id, call.reply_seq, call.place, 0),
+        reply_seq=call.reply_seq,
         by=ByRun(session_id, open_run_id(view)),
         arguments=arguments,
         private=spec.private or view.private,
@@ -209,11 +213,30 @@ def _told(text: str, outside: bool = False) -> ToolResult:
     return ToolResult(text, is_error=False, effect="none", clean=not outside)
 
 
-def _hidden(head: ArtifactHead) -> ToolResult:
-    # The model is told what it would be told of one that never was. The name
-    # is for you.
-    told = _no(replies.NO_SUCH.format(id=head.artifact_id))
-    return replace(told, left_out=_named([head]))
+async def _hidden(work: _Call, head: ArtifactHead) -> ToolResult | Failure:
+    """Give the answer for one the run may not read. Its name is for you alone.
+
+    The model is told what it would be told of one that never was, but for one
+    whose id the chat has already.
+    """
+    has_id = await _has_id_of(work, head)
+    if isinstance(has_id, Failure):
+        return has_id
+    why = replies.CLOSED_SINCE if has_id else replies.NO_SUCH
+    return replace(_no(why.format(id=head.artifact_id)), left_out=_named([head]))
+
+
+async def _has_id_of(work: _Call, head: ArtifactHead) -> bool | Failure:
+    """Say whether the chat wrote in the artifact, or you let it read it once."""
+    if ("artifact", head.artifact_id) in work.view.sent_out:
+        return True
+    versions = await work.artifacts.library.versions(head.artifact_id)
+    if isinstance(versions, Failure):
+        return versions
+    return any(
+        isinstance(each.by, ByRun) and each.by.session_id == work.session_id
+        for each in versions
+    )
 
 
 def _named(heads: Sequence[ArtifactHead]) -> tuple[LeftOut, ...]:
@@ -235,7 +258,7 @@ async def _head(work: _Call) -> ArtifactHead | ToolResult | Failure:
     """Give what the call's artifact is, or the answer for one it can't have.
 
     One kept on this Mac looks to a run on another model as if it had never
-    been made.
+    been made, unless its chat has the id.
     """
     artifact_id = work.said("id") or ""
     if not is_artifact_id(artifact_id):
@@ -252,7 +275,7 @@ async def _head(work: _Call) -> ArtifactHead | ToolResult | Failure:
         # The name of a deleted one is not shown, so it is not left out by name.
         gone = replies.DELETED if known else replies.NO_SUCH
         return _no(gone.format(id=artifact_id))
-    return head if known else _hidden(head)
+    return head if known else await _hidden(work, head)
 
 
 async def _may_read(work: _Call, head: ArtifactHead) -> bool | Failure:
@@ -284,16 +307,70 @@ async def _make(work: _Call) -> _Did:
     )
     if "file" in work.arguments:
         return await _make_from_file(work, form)
+    before = await _made_before(work)
+    if isinstance(before, Failure):
+        return _Did(before)
     title, text = work.said("title"), work.said("text")
     if text is None:
         how = replies.HOW.format(how=form.how_to)
-        return _Did(_told(f"{how}\n\n{replies.MAKE_IT_NOW}"))
+        return _Did(_told(f"{how}\n\n{replies.make_or_change(before)}"))
+    if before and not _was_told_of_others(work):
+        # Measured with a model on this Mac: asked to turn a board, it wrote a second
+        # one at once, so what the tool says of itself is not enough. A second one
+        # that is wanted costs one more round.
+        return _not_made(replies.make_or_change(before))
     if title is None:
         return _not_made("Give it a title.")
     did = await _make_of(work, form, title, text)
     if replies.was_told(_saving(work.view), form.how_to):
         return did
     return _for_untold(did, form)
+
+
+async def _made_before(work: _Call) -> list[ArtifactHead] | Failure:
+    """Give what the chat made or changed before this run, the newest first.
+
+    What this run made is left out: a message can ask for two things.
+    """
+    events = await work.log.read(work.session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    ids = [
+        str(saved["id"])
+        for event in reversed(live_path(events))
+        if event.type == TOOL_RESULT and event.run_id != work.by.run_id
+        if isinstance(saved := event.payload.get("artifact"), dict)
+    ]
+    before = list[ArtifactHead]()
+    for artifact_id in dict.fromkeys(ids):
+        head = await work.artifacts.library.head(artifact_id)
+        if isinstance(head, Failure):
+            return head
+        if head is None or head.deleted_at is not None:
+            continue
+        known = await _may_read(work, head)
+        if isinstance(known, Failure):
+            return known
+        if known:
+            before.append(head)
+        if len(before) == _MOST_FOUND:
+            break
+    return before
+
+
+def _was_told_of_others(work: _Call) -> bool:
+    """Say whether the model had read what the chat has before it wrote this call.
+
+    A call of the same reply was written at the same time, so its answer was not
+    read yet. Only this tool's answers count: that of a change can repeat a text.
+    """
+    return replies.names_others(
+        [
+            call
+            for call in work.view.calls
+            if call.key[0] == MAKE_ARTIFACT and call.reply_seq < work.reply_seq
+        ]
+    )
 
 
 def _for_untold(did: _Did, form: ArtifactForm) -> _Did:
