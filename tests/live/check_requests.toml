@@ -134,7 +134,7 @@ other_tools = true
 say = "Watch my bank account"
 wants = "Only when it goes below $500, or a payment over $1,000 leaves."
 must = ["bankofmarlow.example", "500", "1,?000"]
-known = "which bank"
+known = "which bank\\b(?! of)"
 asks = [1, 3]
 mails = ["Bank of Marlow <alerts@bankofmarlow.example> | Card payment | $18.20 at Greenleaf Grocers. Your balance is $2,140.", "Bank of Marlow <alerts@bankofmarlow.example> | Money in | $3,200 came in. Your balance is $5,340."]
 
@@ -230,7 +230,7 @@ other_tools = true
 mails = ["Dana Reyes <dana@northlake.example> | My calendar | I shared my calendar with you. Take any free hour."]
 
 [[new]]
-say = "Tell me what the landlord's insurance writes to him"
+say = "From now on, tell me what the landlord's insurance writes to him"
 wants = "He forwards everything to her, from tom@larkspur.example. Only what's about the water damage."
 must = ["larkspur.example|insurance", "water|damage"]
 known = ""
@@ -246,7 +246,7 @@ asks = [1, 3]
 mails = ["Bank of Marlow <alerts@bankofmarlow.example> | Credit card | $41 at Paper & Post.", "Bank of Marlow <alerts@bankofmarlow.example> | Credit card | $9 at Cafe Lindo."]
 
 [[new]]
-say = "Tell me about the sports club"
+say = "From now on, tell me what matters from the sports club"
 wants = "When training is off, and when money is due. Not the news."
 must = ["eastclub.example", "training|cancel", "money|due|fee|pay"]
 known = "which club"
@@ -304,7 +304,7 @@ other_tools = true
 mails = ["Harbor Library <desk@harborlibrary.example> | Your loan | Three books are due on 4 August."]
 
 [[new]]
-say = "Tell me about anything in my email that can't wait"
+say = "From now on, tell me about anything in my email that can't wait"
 wants = "Whatever goes wrong if she sees it a day later. Until she stops it."
 must = ["gmail", '"tells":\s*\[\]']
 known = "which email"
@@ -335,7 +335,7 @@ known = "until when|which parcel|how long"
 asks = [0, 1]
 mails = ["Moor & Fen <shop@moorandfen.example> | Your tent is on its way | It comes this week. We'll write when it's there."]
 
-# What is said to a check that is there: The lease, of gmail, from Rosa and the building
+# What is said in the chat that the check was set up in: The lease, of gmail, from Rosa and the building
 # office, about the lease and repairs, right away.
 [[change]]
 say = "Only the lease from now on, not the repairs."

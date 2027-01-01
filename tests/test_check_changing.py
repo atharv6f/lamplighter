@@ -11,6 +11,7 @@ from lamplighter.app.check_changing import (
     MOVED,
     NO_SUCH_CHECK,
     NOTHING_NEW,
+    WHICH_ONE,
 )
 from lamplighter.app.check_undo import CHANGED_SINCE, PUT_BACK, CheckUndo
 from lamplighter.app.folder_handles import undoer_on
@@ -191,6 +192,34 @@ def test_a_call_that_can_not_be_changes_nothing(desk: CheckDesk) -> None:
     assert desk.checks == before and asked_after(desk) == []
 
 
+def test_with_no_id_it_is_the_chats_only_check_that_is_on(desk: CheckDesk) -> None:
+    first = desk.checks[0]
+    saved_by_hand(desk, ended_at=AT)
+    desk.write("Watch it.", calls("set_up_check", {**LEASE, "name": "Rent"}))
+    desk.write("yes", DONE)
+    desk.write("Add parking.", calls(CHANGE_CHECK, {"tells": MORE}), DONE)
+    (ended, on) = desk.checks
+    assert ended == dataclasses.replace(first, ended_at=AT)
+    assert on.watch is not None and len(on.watch.tells) == 2
+    # A change that waits for a press is made to the same one.
+    desk.write("Pause it.", calls(CHANGE_CHECK, {"state": "paused"}))
+    desk.write("yes", DONE)
+    assert [check.paused_at is None for check in desk.checks] == [True, False]
+
+
+def test_with_no_id_and_two_checks_it_asks_which_one(desk: CheckDesk) -> None:
+    anyone: JsonObject = {"account": "gmail", "senders": []}
+    second = {**LEASE, "name": "Bills", "email": anyone}
+    desk.write("All mail.", calls("set_up_check", second))
+    desk.write("yes", DONE)
+    before = desk.checks
+    desk.write("Pause it.", calls(CHANGE_CHECK, {"state": "paused"}), DONE)
+    assert desk.told[-1] in {
+        WHICH_ONE.format(ids=ids) for ids in ("the-lease, bills", "bills, the-lease")
+    }
+    assert desk.checks == before
+
+
 def test_a_check_is_changed_only_from_its_own_chat(desk: CheckDesk) -> None:
     before = desk.checks
     call = calls(CHANGE_CHECK, {"check": "the-lease", "tells": MORE})
@@ -353,6 +382,18 @@ def test_a_check_kept_on_this_mac_is_as_none_to_a_paid_run(desk: CheckDesk) -> N
     before = desk.checks
     desk.change(DONE, state="paused")
     assert desk.told[-1] == NO_SUCH_CHECK.format(id="the-lease", ids="none")
+    (result,) = [
+        event for event in desk.events if event.payload.get("left_out") is not None
+    ]
+    assert "the-lease" in str(result.payload["left_out"])
+    assert desk.checks == before
+
+
+def test_nor_is_it_the_only_check_when_no_id_is_given(desk: CheckDesk) -> None:
+    kept_here(desk)
+    before = desk.checks
+    desk.write("Pause it.", calls(CHANGE_CHECK, {"state": "paused"}), DONE)
+    assert desk.told[-1] == WHICH_ONE.format(ids="none")
     (result,) = [
         event for event in desk.events if event.payload.get("left_out") is not None
     ]

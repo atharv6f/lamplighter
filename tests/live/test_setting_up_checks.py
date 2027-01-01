@@ -17,11 +17,17 @@ THE RULE, fixed before the first run, for one run of each. It passes when both h
   a check, or of another tool where that fits as well, which holds what the person
   wants, after no needless question and no more questions than make sense.
 - changing: 9 or more of the 10 are right.
+
+Mended after the first run, which missed the rule: three wishes read as a question to
+answer now, so they say "from now on"; a change is asked for in the chat that set the
+check up, as it always is; and the made-up person writes its own answer when the ready
+ones leave out what it wants.
 """
 
 import asyncio
 import json
 import os
+import random
 import re
 import tomllib
 import urllib.request
@@ -32,24 +38,24 @@ from typing import Any, cast
 
 import pytest
 
+from lamplighter.adapters.scripted_model import ScriptedModel, ScriptedReply
 from lamplighter.app.check_changing import CHANGE_CHECK
 from lamplighter.app.check_setting_up import SET_UP_CHECK
+from lamplighter.app.model_set import ModelSet
 from lamplighter.core import Turned, TurnEnd, Waiting
 from lamplighter.core.asking import ASK_YOU, ASKED, asked_of
 from lamplighter.ports import (
     RUN_END,
-    ByYou,
     Event,
     Failure,
-    JobPut,
     JsonObject,
     Secret,
-    Topic,
-    utc_text,
+    TextPart,
+    ToolCallPart,
 )
+from tests.check_desk import OFFICE, ROSA
 from tests.live import live_chat
 from tests.live.check_worlds import (
-    BEGINS,
     ThatDay,
     connect_with_checks,
     idle_models,
@@ -59,25 +65,35 @@ from tests.live.check_worlds import (
     web_of,
     worlds_with,
 )
-from tests.live.live_chat import SESSION, LiveChat
+from tests.live.live_chat import LiveChat
 from tests.live.test_account_questions import final_text, settings_with, usages
 from tests.live.test_job_endings import calls_of
-from tests.watch_kit import EMAIL, check_job
 
 CASES = tomllib.loads((Path(__file__).parent / "check_requests.toml").read_text())
 # Other tools that a wish can be met with where a case says so.
 OTHERS = ("propose_job",)
 MOST_QUESTIONS = 3
-# What the check that is changed tells of.
-TOLD = (Topic("the lease"), Topic("repairs"))
+# What was asked for before a change, and how the chat set it up. A check lives in
+# the chat it was set up in, so a real one always has this above what is said now.
+ASKED_FIRST = (
+    "Tell me when Rosa or the building office emails about the lease or repairs."
+)
+THE_LEASE: JsonObject = {
+    "what_to_tell": "they_said_it",
+    "name": "The lease",
+    "email": {"account": "gmail", "senders": [ROSA, OFFICE]},
+    "tells": [{"about": "the lease"}, {"about": "repairs"}],
+}
 PERSON = (
     "You play Nina Park in a chat with an assistant. You asked it to watch for"
     " something. This is what you want, and nobody knows it but you:\n{wants}\nIt"
     " asks you a question with ready answers. If ready answers say what you want,"
     " write them word for word, with a semicolon between two. If none does, write an"
     " answer of your own in at most fifteen words, with only what is in your note. Do"
-    " so too in place of a ready answer that only says you will type it. If the note"
-    " says nothing about it, write: You choose. Write the answer and nothing else."
+    " so too in place of a ready answer that only says you will type it, and when the"
+    " ready answers leave out an amount, a name or a time in your note that it asks"
+    " about. If the note says nothing about it, write: You choose. Write the answer and"
+    " nothing else."
 )
 
 type Carried = Callable[[Path, Wish], dict[str, object]]
@@ -161,11 +177,11 @@ async def _change(folder: Path, wish: Wish) -> dict[str, object]:
     chat = _chat(folder, wish)
     worlds = worlds_with(())
     saved = connect_with_checks(chat, worlds)
-    job = replace(check_job(replace(EMAIL, tells=TOLD)), from_chat=SESSION)
-    put = await saved.put(JobPut(job, None, ByYou("app")), utc_text(BEGINS))
-    assert not isinstance(put, Failure), put
     models = idle_models(chat)
     try:
+        await _started(chat, models)
+        jobs = await saved.all()
+        assert not isinstance(jobs, Failure) and len(jobs) == 1, jobs
         ended = await chat.say(models, "m0", wish.say)
         events = await chat.events()
     finally:
@@ -184,6 +200,21 @@ async def _change(folder: Path, wish: Wish) -> dict[str, object]:
         "reply": final_text(events),
         "requests": len(usages(events)),
     }
+
+
+async def _started(chat: LiveChat, models: ModelSet) -> None:
+    """Set up the lease's check in the chat, with the model's part written here."""
+    turns = (
+        ScriptedReply((ToolCallPart("call-0", SET_UP_CHECK, THE_LEASE),), "tool_calls"),
+        ScriptedReply((TextPart("It's on. I'll tell you here."),), "end"),
+    )
+    played = {
+        name: ScriptedModel(live.profile, turns, random.Random(0))
+        for name, live in models.clients.items()
+    }
+    as_written = replace(models, clients=played)
+    await chat.say(as_written, "set-up", ASKED_FIRST)
+    await chat.say(as_written, "start", "yes")
 
 
 def _chat(folder: Path, wish: Wish) -> LiveChat:

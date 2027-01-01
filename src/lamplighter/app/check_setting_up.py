@@ -71,13 +71,14 @@ _MOST_ID_CHARS = 36
 _SPEC = ToolSpec(
     SET_UP_CHECK,
     "Watch for something and tell the person in this chat when it comes: an email from"
-    " someone, or a page that changes. Words such as watch, keep an eye on and tell me"
-    " when ask for this, so looking once now is not enough. Use it, and not"
-    " propose_job, when all they want is to be told."
+    " someone, or a page that changes. Words such as watch, keep an eye on, tell me"
+    " when and while I'm away ask for this, so looking once now is not enough. Use it,"
+    " and not propose_job, when all they want is to be told."
     " A check needs four things: what to look at, what is worth telling, when to tell"
     " it, and what ends it. Fill in all four yourself first, from their words and good"
-    " sense. Look up who people are and which address or page they mean. They see the"
-    " whole check before it starts and can press any word to change it."
+    " sense. Look up who people are in their email, and which page they mean with a web"
+    " search, before you ask for an address. They see the whole check before it starts"
+    " and can press any word to change it."
     " Ask with ask_you only if the check would be useless or would bother them often"
     " without the answer, and only they know it. That is mostly what is worth telling,"
     " when they named only a source that many things come from which they may not care"
@@ -103,8 +104,9 @@ _SPEC = ToolSpec(
                 "description": "How you know what is worth telling. they_said_it when"
                 " their own words name it, such as the contract, a price or every new"
                 " one. they_answered after ask_you, also when they left it to you."
-                " not_said when they named only where it comes from, such as Watch my"
-                " bank account: then ask with ask_you first, and don't guess it.",
+                " not_said when they named only where it comes from, such as my bank"
+                " account, the school or answers to my ad: then ask with ask_you first,"
+                " and don't guess it.",
             },
             "name": {
                 "type": "string",

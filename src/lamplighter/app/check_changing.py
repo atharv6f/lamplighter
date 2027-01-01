@@ -29,6 +29,7 @@ from lamplighter.ports import (
     Failure,
     JobPut,
     JsonObject,
+    JsonValue,
     OnEmail,
     Plan,
     ScheduledJob,
@@ -47,20 +48,24 @@ from lamplighter.ports import (
 CHANGE_CHECK = "change_check"
 NOTHING_NEW = "That is how the check is already, so nothing was changed."
 MOVED = "The check was changed by someone else just now. Look at it again."
+WHICH_ONE = "This chat has no single check that is on, so give its id. The ids: {ids}."
 NO_SUCH_CHECK = "This chat has no check with the id {id}. The ids: {ids}."
 _PROBE_KIND = "check_changed"
 _OUTPUT_CAP = 2_000
 _WATCHED = ("name", *CHANGED_SOURCE, *TELLING_FIELDS)
 _SPEC = ToolSpec(
     CHANGE_CHECK,
-    "Change a check of this chat, pause it, turn it back on or end it. Give its id and"
-    " only what changes, each field whole: for one more topic give all its topics."
+    "Change a check of this chat, pause it, turn it back on or end it. Give only"
+    " what changes, each field whole: for one more topic give all its topics."
     " Telling more, sooner or for longer is done at once. Anything else asks the person"
     " first, by itself.",
     {
         "type": "object",
         "properties": {
-            "check": {"type": "string", "description": "The check's id."},
+            "check": {
+                "type": "string",
+                "description": "Its id. Left out, the chat's only check.",
+            },
             "state": {
                 "type": "string",
                 "enum": ["on", "paused", "ended"],
@@ -70,7 +75,7 @@ _SPEC = ToolSpec(
             **CHANGED_SOURCE,
             **TELLING_FIELDS,
         },
-        "required": ["check"],
+        "required": [],
         "additionalProperties": False,
     },
 )
@@ -106,9 +111,9 @@ class CheckChanges:
         )
 
     def target(self, name: str, arguments: JsonObject) -> str:
-        """Give `check:` and the check's id."""
+        """Give `check:` and the check's id, or that it is the chat's only one."""
         del name
-        return f"check:{arguments.get('check')}"
+        return f"check:{arguments.get('check', 'the only one')}"
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
@@ -203,11 +208,15 @@ class CheckChanges:
         jobs = await set_up_jobs(self._parts.saved)
         if isinstance(jobs, Failure):
             return jobs
-        chat, named = str(arguments["from_chat"]), str(arguments.get("check"))
+        chat, named = str(arguments["from_chat"]), arguments.get("check")
         # What a check says it says in its own chat, so only there is it changed.
         every = [job for job in jobs if job.watch is not None and job.from_chat == chat]
         here = [job for job in every if self._parts.may_see(job)]
-        before = job_with_id(here, named)
+        if named is None:
+            on = [job for job in here if job_state(job, now) != "ended"]
+            before = on[0] if len(on) == 1 else None
+        else:
+            before = job_with_id(here, str(named))
         if before is None:
             return self._no_such(every, here, named)
         after = self._after(before, arguments, now)
@@ -224,14 +233,18 @@ class CheckChanges:
         return _Change(before, after)
 
     def _no_such(
-        self, every: list[ScheduledJob], here: list[ScheduledJob], named: str
+        self, every: list[ScheduledJob], here: list[ScheduledJob], named: JsonValue
     ) -> ToolResult:
         # One kept on this Mac is to the model as one that never was, and you are
         # shown that it was left out.
         ids = ", ".join(job.id for job in here) or "none"
-        text = NO_SUCH_CHECK.format(id=named, ids=ids)
-        hidden = job_with_id(every, named)
-        left_out = () if hidden is None else self._parts.left_out([hidden])
+        hidden = [job for job in every if job not in here]
+        if named is None:
+            text = WHICH_ONE.format(ids=ids)
+        else:
+            text = NO_SUCH_CHECK.format(id=named, ids=ids)
+            hidden = [job for job in hidden if job.id == named]
+        left_out = self._parts.left_out(hidden)
         return dataclasses.replace(refused(text), left_out=left_out)
 
     def _after(
