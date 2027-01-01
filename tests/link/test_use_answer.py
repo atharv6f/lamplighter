@@ -253,3 +253,13 @@ def test_the_time_of_all_tools_together_is_that_of_their_calls() -> None:
     run.end(at_ms=_DAY_MS + 120_000)
     said = told(log, {"count": "work_time", "by": "tool"}, names_of()).text
     assert "All together: 2 min 0 s in 2 calls, 1 min 0 s each" in said
+
+
+def test_a_list_of_runs_says_how_many_there_are() -> None:
+    log = MadeUpLog()
+    for number in range(3):
+        run = log.run("chat-a", f"run-{number}")
+        run.start(at_ms=_DAY_MS + number, job_id="job-a")
+        run.end(at_ms=_DAY_MS + number)
+    said = told(log, {"count": "job_runs", "by": "run", "rows": 2}, names_of()).text
+    assert "All together: 3 job runs" in said

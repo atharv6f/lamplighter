@@ -157,7 +157,7 @@ def _head(question: UseQuestion, today: date) -> str:
 
 def _all_together(counted: _Counted) -> list[str]:
     by, facts = counted.question.by, counted.in_rows
-    if by in ("total", "run", "step") or not facts:
+    if by in ("total", "step") or not facts:
         return []
     who = {"job": "Jobs", "chat": "Chats", "folder": "Chats"}.get(by, "All")
     # The time of tools is counted from their calls, and any other from the runs.
