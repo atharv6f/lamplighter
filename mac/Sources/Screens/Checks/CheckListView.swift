@@ -63,7 +63,7 @@ private struct CheckListRowView: View {
             .buttonStyle(.press(.row))
             .disabled(!context.opens(.chat(row.chat)))
             .modifier(CheckMenu(row: row, acts: acts, context: context))
-            CheckActsAfter(acts: acts, zone: context.zone).padding(.horizontal, Space.inCard)
+            CheckActsAfter(acts: acts).padding(.horizontal, Space.inCard)
         }
         .onDisappear { acts.leave() }
     }

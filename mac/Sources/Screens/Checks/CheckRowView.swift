@@ -28,7 +28,7 @@ struct CheckRowView: View {
         // A stack holds the read, since a row not known yet is no view.
         VStack(alignment: .leading, spacing: Space.related) {
             if let job { card(job) }
-            CheckActsAfter(acts: acts, zone: context.zone)
+            CheckActsAfter(acts: acts)
         }
         .holdingRead(Calls.jobList, JobListParams(), in: context.source.loader)
         .onDisappear { acts.leave() }
@@ -93,20 +93,19 @@ struct CheckRowView: View {
 /// What the last press on a check came to, when it was not simply done.
 struct CheckActsAfter: View {
     let acts: CheckActs
-    let zone: DrawingZone
 
     var body: some View {
         if let pausing = acts.pausing {
-            PageActAfter(control: pausing, zone: zone, pressAgain: nil)
+            PageActAfter(control: pausing, pressAgain: nil)
         }
         if let resuming = acts.resuming {
-            PageActAfter(control: resuming, zone: zone, pressAgain: nil)
+            PageActAfter(control: resuming, pressAgain: nil)
         }
         if let ending = acts.over.ending {
-            PageActAfter(control: ending, zone: zone, pressAgain: nil)
+            PageActAfter(control: ending, pressAgain: nil)
         }
         if let keeping = acts.over.keeping {
-            PageActAfter(control: keeping, zone: zone, pressAgain: nil)
+            PageActAfter(control: keeping, pressAgain: nil)
         }
     }
 }
