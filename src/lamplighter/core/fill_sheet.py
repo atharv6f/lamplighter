@@ -61,14 +61,16 @@ TOO_MANY = (
 SPEC = ToolSpec(
     name=FILL_SHEET,
     description=(
-        "Put what a tool of the user's accounts just found into a table of a sheet."
-        " Call that tool first. Then say here where each column's cell is in its"
-        " answer, and code writes the rows. Use it, and not change_artifact, whenever"
-        " the rows stand in the answer as they are: it is exact however many there"
-        " are, and the user can bring the sheet up to date between two runs with one"
-        " press. A row with the same key as one that is there changes that row, and"
-        " what the user typed stays. For rows you have to think about, such as a"
-        " summary, use change_artifact."
+        "Put what a tool of the user's accounts just found into a table of a sheet:"
+        " add one new row to a list that grows, or bring all of them up to date. Call"
+        " that tool first. Then say here where each column's cell is in its answer,"
+        " and code writes the rows. Always use it, and not change_artifact, when the"
+        " rows stand in the answer as they are, even for one or two: it is exact, and"
+        " only then can the user bring the sheet up to date between two runs with one"
+        " press. Every other row stays as it is. A row with the same key as one that"
+        " is there changes that row and is never added twice, and what the user typed"
+        " stays. Leave out a column that the answer says nothing of. For rows you have"
+        " to think about, such as a summary, use change_artifact."
     ),
     arguments_schema={
         "type": "object",

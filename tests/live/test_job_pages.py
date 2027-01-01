@@ -171,9 +171,12 @@ def test_a_run_on_this_mac_keeps_the_jobs_page_up_to_date(
         if number < len(lines) or time.monotonic() > until:
             continue
         row = next_run(tmp_path / str(number), model, case, on_this_mac)
-        assert row["ended"] != "failed", row
-        rows.append(row)
-        with out.open("a", encoding="utf-8") as file:
+        # A run that broke stops the measure and is played again, but is kept to read.
+        broke = row["ended"] == "failed"
+        kept_in = out.with_name(f"{model}-job-pages-broke.jsonl") if broke else out
+        with kept_in.open("a", encoding="utf-8") as file:
             file.write(json.dumps(row) + "\n")
+        assert not broke, row
+        rows.append(row)
     print(f"{len(rows)} of {len(runs)} runs")
     show(rows)
