@@ -735,6 +735,7 @@ def changed(at: ArtifactAt, change: JsonObject) -> ArtifactAt | None:
         ("write", "part", "new"),
         ("add", "after", "text"),
         ("add", "part", "text"),
+        ("add", "after", "new"),
     ],
 )
 def test_a_filter_is_taken_however_a_model_gives_it(
