@@ -1,72 +1,61 @@
 // The side menu at the window's left: the name and the service's lamp at the
-// top, then new chat and search, what needs the owner, the places, the chats
-// with their folders, and settings at the foot. The menu is a frame and its
+// top with the search beside it, then new chat and the places, the lists that
+// take turns under them, and settings at the foot. The menu is a frame and its
 // parts. The window's shell decides which parts show and what each one opens,
 // since that comes from the service's records and the app's routes.
 
 import SwiftUI
 import Words
 
-/// The least height of the part of the side menu that scrolls: the places,
-/// and the chats' heading with three rows.
-let sideMenuListLeastHeight: CGFloat = 300
+/// The least height of the part of the side menu that scrolls: about three
+/// rows of the list shown.
+let sideMenuListLeastHeight: CGFloat = 130
 
 /// How tall the fade at the foot of that part is.
 let sideMenuListFade: CGFloat = 18
 
-/// The side menu's frame: its six parts, top to bottom.
-public struct SideMenu<Brand: View, Top: View, Needs: View, Places: View, Chats: View, Foot: View>:
-    View
-{
+/// The side menu's frame: its five parts, top to bottom.
+public struct SideMenu<Brand: View, Places: View, Tabs: View, List: View, Foot: View>: View {
     let shown: AnyHashable?
     let brand: Brand
-    let top: Top
-    let needs: Needs
     let places: Places
-    let chats: Chats
+    let tabs: Tabs
+    let list: List
     let foot: Foot
 
-    /// The menu, each part handed in. `needs` is what needs the owner, left
-    /// out while nothing does, and `chats` is the chats' heading and their
-    /// rows. `shown` is the id of the row that is kept on screen, the page the
-    /// window has open, if it is one of those that scroll.
+    /// The menu, each part handed in. `tabs` says which list is shown, and
+    /// `list` is its rows. `shown` is the id of the row that is kept on
+    /// screen, the page the window has open, if it is one of the list's.
     public init(
         shown: AnyHashable? = nil,
         @ViewBuilder brand: () -> Brand,
-        @ViewBuilder top: () -> Top,
-        @ViewBuilder needs: () -> Needs = { EmptyView() },
         @ViewBuilder places: () -> Places,
-        @ViewBuilder chats: () -> Chats,
+        @ViewBuilder tabs: () -> Tabs,
+        @ViewBuilder list: () -> List,
         @ViewBuilder foot: () -> Foot
     ) {
         self.shown = shown
         self.brand = brand()
-        self.top = top()
-        self.needs = needs()
         self.places = places()
-        self.chats = chats()
+        self.tabs = tabs()
+        self.list = list()
         self.foot = foot()
     }
 
-    /// The parts, with those between search and the foot taking the room there
-    /// is. What needs the owner and the chats grow with use, so they scroll,
-    /// and the places between them do too.
+    /// The parts, with the list taking the room there is. It grows with use,
+    /// so it scrolls, and what is above it stays where it is.
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             brand
-            VStack(alignment: .leading, spacing: Space.inControl) { top }.padding(
-                .top, Space.inCard)
+            VStack(alignment: .leading, spacing: Space.inControl) { places }
+                .padding(.top, Space.blocks)
+            tabs.padding(.top, Space.inCard)
             ScrollViewReader { scroller in
                 ScrollView {
                     // Room under the last row, so it can scroll clear of the fade.
-                    VStack(alignment: .leading, spacing: Space.inCard) {
-                        needs
-                        VStack(alignment: .leading, spacing: Space.inControl) { places }
-                        VStack(alignment: .leading, spacing: Space.inControl) { chats }
-                            .padding(.top, Space.blocks)
-                    }
-                    .padding(.top, Space.inCard)
-                    .padding(.bottom, sideMenuListFade)
+                    VStack(alignment: .leading, spacing: Space.inControl) { list }
+                        .padding(.top, Space.related)
+                        .padding(.bottom, sideMenuListFade)
                 }
                 // The open chat's row is scrolled to, as little as it takes,
                 // so the owner sees where they are: an older chat's row is
@@ -94,9 +83,9 @@ public struct SideMenu<Brand: View, Top: View, Needs: View, Places: View, Chats:
                 }
             }
             // A scroll view gives up all its height first, so in a short
-            // window the lists were squeezed to nothing, heading and all.
-            // This floor keeps them on screen, and the window, which takes
-            // its least size from its content, can be made no shorter.
+            // window the list was squeezed to nothing. This floor keeps it on
+            // screen, and the window, which takes its least size from its
+            // content, can be made no shorter.
             .frame(minHeight: sideMenuListLeastHeight)
             VStack(alignment: .leading, spacing: Space.inControl) { foot }.padding(
                 .top, Space.inCard)
@@ -328,8 +317,8 @@ private struct SideMarkView: View {
     }
 }
 
-/// The heading over the side menu's chats, with perhaps a small control at
-/// its right, such as the new folder's.
+/// A heading over the side menu's list, such as how many chats are selected,
+/// with perhaps a small control at its right.
 public struct SideHeading<Trailing: View>: View {
     let words: AppWords
     let trailing: Trailing
@@ -350,9 +339,6 @@ public struct SideHeading<Trailing: View>: View {
         .padding(.leading, Space.blocks)
         .padding(.trailing, Space.related)
         .padding(.bottom, Space.related)
-        // A control at its right, such as the new folder's, is brought into
-        // sight with the heading when Tab moves onto it.
-        .sideMenuRow(words)
     }
 }
 

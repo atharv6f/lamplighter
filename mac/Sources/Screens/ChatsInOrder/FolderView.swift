@@ -3,7 +3,8 @@
 // made in them and the facts that came from them. The chats are those the shell
 // already reads to the end for the side menu; the artifacts and the facts are
 // read here. "Rename" in the menu turns the title into a field, saved with
-// Return and dropped with Escape. "Delete folder" asks first, and deletes only
+// Return and dropped with Escape. "Rename" in the menu of the folder's row
+// opens the page like that. "Delete folder" asks first, and deletes only
 // the folder: its chats go back to the list and the page goes home.
 
 import Core
@@ -69,6 +70,11 @@ struct FolderView: View {
             }
             .overlayPreferenceValue(FolderMenuPlace.self, alignment: .topLeading) { dots in
                 openMenu(page, under: dots)
+            }
+            .onChange(of: context.chatsInOrder.folderToRename, initial: true) { _, asked in
+                guard asked == folder else { return }
+                context.chatsInOrder.folderToRename = nil
+                edits.beginRename(from: page.savedName)
             }
             .onDisappear { edits.rename?.leave() }
         } else {

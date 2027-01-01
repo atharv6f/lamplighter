@@ -239,3 +239,21 @@ func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
     window.askSeeded(acts: rig.runner, in: store)
     #expect(window.shown(acts: rig.runner, in: store) == nil)
 }
+
+@MainActor @Test func aPicturesFixtureAsksAboutSeveralOnceAllAreThere() {
+    let rig = ActRig()
+    let store = Store()
+    let window = DeletionAsked.of(
+        Navigation(),
+        local: [
+            "deleting.every_chat": .array([.string("ses_made_up_1"), .string("ses_made_up_2")])
+        ]
+    )
+    let both = ["ses_made_up_1", "ses_made_up_2"].map { MadeUp.session($0) }
+    store.applyRead(SessionListReturns(sessions: [both[0]], atPos: 42))
+    window.askSeeded(acts: rig.runner, in: store)
+    #expect(window.shown(acts: rig.runner, in: store) == nil)
+    store.applyRead(SessionListReturns(sessions: both, atPos: 43))
+    window.askSeeded(acts: rig.runner, in: store)
+    #expect(window.shown(acts: rig.runner, in: store)?.thing == .chats(2, .all, staying: 0))
+}

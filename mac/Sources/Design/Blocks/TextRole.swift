@@ -104,12 +104,14 @@ public struct TextRole: Sendable {
     public static let link = TextRole(.body, Palette.ink2, oneLine: true)
     /// The small heading in a side menu, over its chats or its pages.
     public static let sideHeading = TextRole(.small.semibold, Palette.ink3, heading: true)
-    /// "Needs you", over the side menu's group and on a card.
+    /// "Needs you", on a card.
     public static let needsYou = TextRole(.body.semibold, Palette.amberInk, heading: true)
     /// The name of a chat, a job or an account that needs the owner.
     public static let sideNeedName = TextRole(.body, Palette.ink)
     /// What it needs, under its name.
-    public static let sideNeed = TextRole(.small, Palette.ink3)
+    public static let sideNeed = TextRole(.small, Palette.amberInk)
+    /// The same, as it was saved when the service stopped.
+    public static let sideNeedSaved = TextRole(.small, Palette.ink3)
     /// The quiet line in a side menu in place of rows there are none of yet.
     public static let sideNote = TextRole(.body, Palette.ink3)
     /// The link back to the page above.

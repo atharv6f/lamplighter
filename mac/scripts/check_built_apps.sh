@@ -123,8 +123,10 @@ if [ -n "$marker" ] && ! holds_marker "$trial"; then
     fail "the trial app does not hold TestKit's marker text, so this check finds nothing."
 fi
 
-# No fixture file, and no part of TestKit as a file of its own.
-found="$(find "$owner" \( -name '*.json' -o -iname '*testkit*' \) -print)"
+# No fixture file, and no part of TestKit as a file of its own. The tour's
+# made-up app is the one such file the owner's app carries on purpose.
+found="$(find "$owner" \( -name '*.json' -o -iname '*testkit*' \) \
+    ! -path '*/Lamplighter_Screens.bundle/*/Tour/example.json' -print)"
 if [ -n "$found" ]; then
     fail "the owner's app holds fixture or TestKit files: $found"
 fi

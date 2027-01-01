@@ -48,6 +48,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
             ["gmail", "gmail2"], ["calendar", "calendar2"], ["notion"], ["slack"],
         ])
     #expect(rows[0].accounts.map(\.head.name) == [RecordText("Personal"), RecordText("Work")])
+    #expect(rows[0].accounts.map(\.head.stamp.symbol) == [nil, .briefcase])
     #expect(
         rows.flatMap(\.accounts).compactMap(\.trouble) == [
             "Its tools have changed", "Setup isn't finished",

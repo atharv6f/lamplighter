@@ -12,9 +12,11 @@ Expected failures, and what each becomes:
 """
 
 import hashlib
+import math
 from collections.abc import Mapping, Sequence
 
-from lamplighter.app.app_models import file_called, offer_unfit
+from lamplighter.app import suggested_models
+from lamplighter.app.app_models import AppModelsParts, file_called, offer_unfit
 from lamplighter.app.chosen_routes import models_in_use
 from lamplighter.app.draft_in_use import version_now
 from lamplighter.app.hub_files import Stop
@@ -32,6 +34,7 @@ from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.models import entries_of, routes_of
 from lamplighter.app.model_downloads import Download, ModelHub
 from lamplighter.app.model_settings import ModelEntry
+from lamplighter.app.suggested_models import LEAST_MEMORY_BYTES, suggested_for
 from lamplighter.ports import Failure, canonical_json, owner_wire
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -49,6 +52,9 @@ from lamplighter.ports.owner_records import (
     ModelOffer,
     ModelSearchParams,
     ModelSearchReturns,
+    ModelSuggestParams,
+    ModelSuggestReturns,
+    SuggestedModel,
 )
 
 # How many models are shown before you search.
@@ -97,6 +103,26 @@ async def model_search(
     )
 
 
+async def model_suggest(
+    context: LinkContext, params: ModelSuggestParams
+) -> ModelSuggestReturns | Failure:
+    """Give this Mac's memory, and the model to suggest for it."""
+    del params
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    parts = context.own.find(AppModelsParts)
+    memory = 0 if parts is None else parts.memory_bytes
+    hub = context.own.find(ModelHub)
+    model = None if hub is None else suggested_for(memory)
+    return ModelSuggestReturns(
+        memory_bytes=memory,
+        least_memory_bytes=LEAST_MEMORY_BYTES,
+        suggested=None if hub is None or model is None else _suggested(hub, model),
+        at_pos=at_pos,
+    )
+
+
 async def model_downloads(
     context: LinkContext, params: ModelDownloadsParams
 ) -> ModelDownloadsReturns | Failure:
@@ -133,6 +159,12 @@ async def model_download(
         return refusal(reason, model.message)
     if model.needs_account:
         return refusal("bad_request", "That model needs a Hugging Face account.")
+    if not hub.downloads.has_room_for(model):
+        size = math.ceil(model.size_bytes / 1e9)
+        return refusal(
+            "bad_request",
+            f"This Mac's disk is too full. The model needs {size} GB.",
+        )
 
     async def write() -> ModelDownloadReturns | Refusal:
         stopped = hub.downloads.begin(model)
@@ -196,6 +228,20 @@ async def _names_in_use(context: LinkContext) -> set[str] | Failure:
     )
 
 
+def _suggested(hub: ModelHub, model: suggested_models.SuggestedModel) -> SuggestedModel:
+    path = hub.downloads.path_of(model.repo, model.file)
+    assert path is not None, "a model of our own table has a plain path"
+    return SuggestedModel(
+        short=model.short,
+        label=model.label,
+        repo=model.repo,
+        file=model.file,
+        name=str(path),
+        size_bytes=model.size_bytes,
+        here=hub.downloads.is_whole(path),
+    )
+
+
 def _offer(hub: ModelHub, model: HubModel) -> ModelOffer | None:
     first = model.files[0].path
     path = hub.downloads.path_of(model.repo, first)
@@ -208,7 +254,7 @@ def _offer(hub: ModelHub, model: HubModel) -> ModelOffer | None:
         label=model.label,
         size_bytes=model.size_bytes,
         unfit=offer_unfit(model, hub.memory_bytes),
-        here=path.is_file(),
+        here=hub.downloads.is_whole(path),
     )
 
 
@@ -258,6 +304,7 @@ def _nothing_downloads() -> Refusal:
 
 READS: Mapping[str, ReadHandler] = {
     "model.search": model_search,
+    "model.suggest": model_suggest,
     "model.downloads": model_downloads,
 }
 

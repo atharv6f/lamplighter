@@ -144,6 +144,12 @@ func anApprovalTheServiceChallengesGoesOnceTheOwnerConfirms()
     async let main: Void = acts.makeMain()
     #expect(await answered() == ["server": .string("Notion"), "main": .bool(true)])
     await main
+    async let pictured: Void = acts.mark(with: .briefcase)
+    #expect(await answered() == ["server": .string("Notion"), "symbol": .string("briefcase")])
+    await pictured
+    async let coloured: Void = acts.mark(in: .teal)
+    #expect(await answered() == ["server": .string("Notion"), "colour": .string("teal")])
+    await coloured
 }
 
 /// The app on offer, and the way to sign in to it with this account's key.
