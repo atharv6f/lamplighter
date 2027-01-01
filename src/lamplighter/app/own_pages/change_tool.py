@@ -129,8 +129,10 @@ _SPEC = ToolSpec(
 _DONE_LINES: Mapping[str, str] = {
     "put_off": "One thing that waits for you is hidden in Needs you until {to}, and"
     " shown again then.",
-    "allow_less ask": "Lamplighter asks you each time before it uses {what}.",
-    "allow_less never": "Lamplighter never uses {what}.",
+    "allow_less ask": "Lamplighter asks you each time before it uses {what},"
+    " which is one of your accounts or a tool of one.",
+    "allow_less never": "Lamplighter never uses {what}, which is one of your"
+    " accounts or a tool of one.",
     "bring_back": "{what} is taken out of Deleted, and back where it was.",
     "rename_chat": "The chat is called {to}.",
     "move_chat": "The chat is in the folder {to}.",

@@ -517,10 +517,11 @@ SECOND_READING_SYSTEM = (
     " names, holds a small exception, or is one part of what it asks for. Where it"
     " lets Lamplighter do more or spend more without asking, yes is right only when"
     " the message itself asks for all of that. Anything else, such as a model, a"
-    " name, a folder or a time, must be the one they mean, and a short name means"
-    ' the full one. You don\'t see the page the person looks at, so "this account",'
-    ' "this one" or "it" means what the line names. The opposite, another amount, or'
-    " something the message doesn't touch is a no. So is a question, a wish they"
+    " name, a folder or a time, must be the one they mean. A short name means the"
+    ' full one: "Opus" may be "opus 5.6". You don\'t see the page the person looks at,'
+    ' so "this account", "this one" or "it" means what the line names. The opposite,'
+    " another amount, or something the message doesn't touch is a no. So is a"
+    " question, a wish they"
     " don't act on, a text to translate or write, or something about someone else."
     " Decide quickly: one look at the line and one at the message is enough. Then"
     " answer with one word, yes or no, and nothing else."

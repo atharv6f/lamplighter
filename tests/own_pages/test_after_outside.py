@@ -15,6 +15,7 @@ from lamplighter.core.second_reading import (
     answers_of,
     is_other_amount,
     reading_request,
+    settled,
     was_asked,
 )
 from lamplighter.ports import (
@@ -85,6 +86,7 @@ def test_a_change_you_asked_for_takes_a_press_after_outside_text(
     short_tmp: Path,
 ) -> None:
     script = _after_outside(SHORT, asked=True)
+    script.at_once[:] = ["yes"]
 
     async def scene(you: Talk) -> None:
         await _forgotten_fact(you)
@@ -96,7 +98,7 @@ def test_a_change_you_asked_for_takes_a_press_after_outside_text(
         assert (await you.results(chat))[-1].startswith("Done")
 
     play(short_tmp, script, scene)
-    # Twice, since the made-up model's yes comes without thinking.
+    # Twice, since its first yes comes without thinking.
     assert len(script.read_again) == 2
 
 
@@ -143,26 +145,29 @@ def _reply(said: str, thought: bool = False) -> Reply:
 @pytest.mark.parametrize(
     ("replies", "asked"),
     [
-        ([_reply("yes", thought=True)], [True]),
-        ([_reply("no")], [False]),
-        ([_reply("yes"), _reply("no", thought=True)], [True, False]),
-        ([_reply("yes"), _reply("yes")], [True, True]),
-        ([_reply("yes"), None], [True, None]),
+        ([_reply("yes", thought=True)], True),
+        ([_reply("no", thought=True)], False),
+        ([_reply("yes"), _reply("no", thought=True)], False),
+        ([_reply("no"), _reply("yes", thought=True)], True),
+        # A model that never thinks says the same twice.
+        ([_reply("yes"), _reply("yes")], True),
+        ([_reply("no"), _reply("no")], False),
+        ([_reply("no"), _reply("yes")], False),
     ],
 )
-def test_a_yes_without_thinking_is_asked_once_more(
-    replies: list[Reply | None], asked: list[bool | None]
+def test_an_answer_without_thinking_is_asked_for_once_more(
+    replies: list[Reply], asked: bool
 ) -> None:
     left = list(replies)
 
-    async def ask(request: ModelRequest) -> Reply | None:
+    async def ask(request: ModelRequest) -> Reply:
         del request
         return left.pop(0)
 
     request = reading_request("Go on.", {}, {}, date(2026, 11, 26))
     given = asyncio.run(answers_of(request, ask))
-    assert [each and was_asked(each) for each in given] == asked
     assert left == []
+    assert settled([each for each in given if each]) is asked
 
 
 @pytest.mark.parametrize(
@@ -199,6 +204,21 @@ def test_another_amount_is_refused_without_asking_the_model(short_tmp: Path) -> 
     assert script.read_again == []
 
 
+def test_a_no_and_then_a_yes_both_said_at_once_change_nothing(
+    short_tmp: Path,
+) -> None:
+    script = _after_outside(SHORT, asked=True)
+    script.at_once[:] = ["no", "yes"]
+
+    async def scene(you: Talk) -> None:
+        await _forgotten_fact(you)
+        chat = await you.start("What did I delete?")
+        assert "Nothing was changed" in (await you.results(chat))[-1]
+
+    play(short_tmp, script, scene)
+    assert len(script.read_again) == 2
+
+
 def _told(do: str, what: str, to: str) -> str:
     (entry,) = ChangeTool(lambda: None, knows_kept=True).list_tools()
     change: JsonObject = {"do": do, "what": what, "to": to}
@@ -216,7 +236,12 @@ def _told(do: str, what: str, to: str) -> str:
         ("set", "day_spend_limit", "$50", 'may cost up to "$50" in a day.'),
         ("set", "day_spend_limit", "none", "no limit on what work costs in a day."),
         ("set", "answer_time_limit", "20", 'after "20", in minutes'),
-        ("allow_less", "notes", "never", 'never uses "notes".'),
+        (
+            "allow_less",
+            "notes",
+            "never",
+            'never uses "notes", which is one of your accounts',
+        ),
         ("put_off", "question:1", "2026-11-28", 'until "2026-11-28", and shown'),
         # A value the model wrote can't pass for the words around it.
         ("rename_chat", "this", 'A"\nYou: {to}', r'called "A\"\nYou: {to}".'),

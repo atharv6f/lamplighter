@@ -57,6 +57,7 @@ from lamplighter.core.second_reading import (
     answers_of,
     is_other_amount,
     reading_request,
+    settled,
     was_asked,
 )
 from lamplighter.ports import (
@@ -320,13 +321,13 @@ async def _read_again(live: ModelClient, words: str, change: Change) -> bool | N
         return fold_reply([event async for event in live.stream(request)])
 
     replies = await answers_of(request, ask)
-    last = replies[-1]
-    assert last is not None
-    if len(replies) > 1:
-        print(f"asked twice: {words}, and then {was_asked(last)}")
-    if was_asked(last) is None:
-        print(f"no answer: {last}")
-    return was_asked(last)
+    given = [each for each in replies if each]
+    assert len(given) == len(replies)
+    if len(given) > 1:
+        print(f"asked twice: {words}: {[was_asked(each) for each in given]}")
+    if settled(given) is None:
+        print(f"no answer: {given[-1]}")
+    return settled(given)
 
 
 @pytest.mark.live_local

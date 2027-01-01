@@ -22,6 +22,7 @@ from lamplighter.ports import (
     JsonObject,
     ModelRequest,
     NewEvent,
+    ReasoningPart,
     TextPart,
     ToolCallPart,
     owner_wire,
@@ -59,12 +60,14 @@ def change(do: str, what: str, to: str | None = None) -> Move:
 class Script:
     """The model: it plays each move in turn, and says "Done." after the last.
 
-    `asked` is what it says when your words are read again. `read_again` keeps the
-    text of each such request.
+    `asked` is what it says, after some thinking, when your words are read again.
+    `at_once` holds what it says there first, with no thinking. `read_again` keeps
+    the text of each such request.
     """
 
     moves: list[Move]
     asked: bool | None = True
+    at_once: list[str] = field(default_factory=list[str])
     read_again: list[str] = field(default_factory=list[str])
 
     def __call__(self, request: ModelRequest) -> ScriptedReply:
@@ -73,12 +76,16 @@ class Script:
             part = request.messages[0].parts[0]
             assert isinstance(part, TextPart)
             self.read_again.append(part.text)
+            if self.at_once:
+                at_once = TextPart(text=self.at_once.pop(0))
+                return ScriptedReply((at_once,), "end", USAGE)
             said = {
                 True: "As asked.\nYes.",
                 False: "It is not asked.\nno",
                 None: "Hm.",
             }[self.asked]
-            return ScriptedReply((TextPart(text=said),), "end", USAGE)
+            thought = ReasoningPart("Is it asked for?", "made-up", {})
+            return ScriptedReply((thought, TextPart(text=said)), "end", USAGE)
         move = self.moves.pop(0) if self.moves else "Done."
         if isinstance(move, str):
             return ScriptedReply((TextPart(text=move),), "end", USAGE)

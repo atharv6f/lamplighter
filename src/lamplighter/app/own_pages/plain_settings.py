@@ -107,7 +107,8 @@ _KEPT: Mapping[str, _Kept] = {
 }
 _OFFLINE_CHOICES = _switch(
     "You work offline: nothing leaves this Mac but messages to your phone.",
-    "You work online: chats may use the web, your accounts and paid models.",
+    "You are no longer offline. What that turned off works as before: the web, your"
+    " accounts and paid models.",
 )
 
 

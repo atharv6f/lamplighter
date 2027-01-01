@@ -171,15 +171,27 @@ def _number(text: str) -> Decimal:
 
 
 async def answers_of(request: ModelRequest, ask: Ask) -> tuple[Reply | None, ...]:
-    """Ask, and ask again after a yes that came with no thinking. The last one counts.
+    """Ask, and ask once more after an answer that came with no thinking.
 
-    The model of this Mac now and then answers at once, and its one wrong yes in 92
-    was such an answer. None stands for an asking that was cut short.
+    The model of this Mac now and then answers at once. Its one wrong yes in 92 was
+    such an answer, and so was one wrong no in 132. None stands for an asking that
+    was cut short.
     """
     first = await ask(request)
-    if first is None or not was_asked(first) or _thought(first):
+    if first is None or _thought(first):
         return (first,)
     return (first, await ask(request))
+
+
+def settled(replies: Sequence[Reply]) -> bool | None:
+    """Say what the answers come to: the last one counts.
+
+    But two answers that differ, with no thinking in either, are no yes.
+    """
+    asked = was_asked(replies[-1])
+    if asked and not _thought(replies[-1]) and not was_asked(replies[0]):
+        return False
+    return asked
 
 
 def _thought(reply: Reply) -> bool:
@@ -218,7 +230,8 @@ async def read_again(
     saved = tuple(_spent(view, named, each, deps) for each in replies if each)
     last = replies[-1]
     if last is not None and not is_stopped(last):
-        saved = (_answer(view, call, was_asked(last), deps), *saved)
+        asked_for = settled([each for each in replies if each])
+        saved = (_answer(view, call, asked_for, deps), *saved)
     return await _save(session_id, view, saved, deps) if saved else None
 
 
