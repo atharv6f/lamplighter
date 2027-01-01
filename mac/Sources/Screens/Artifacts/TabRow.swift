@@ -2,6 +2,7 @@
 // click renames it, a drag moves it, and a menu beside the open one holds
 // what else can be done with it.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
@@ -74,13 +75,12 @@ struct TabRow: View {
             if tabs.naming == tab.id {
                 TabNameField(tabs: tabs, tab: tab)
             } else if tabs.canChange {
-                TabButton(tab: tab, isOpen: isOpen) { show(tab.id) }
-                    .simultaneousGesture(
-                        TapGesture(count: 2).onEnded { tabs.beginNaming(tab.id) }
-                    )
-                    .simultaneousGesture(dragging(tab.id))
-                    .contextMenu { nativeEntries(tab) }
-                    .accessibilityActions { nativeEntries(tab) }
+                TabButton(tab: tab, isOpen: isOpen) {
+                    if isDoubleClick { tabs.beginNaming(tab.id) } else { show(tab.id) }
+                }
+                .simultaneousGesture(dragging(tab.id))
+                .contextMenu { nativeEntries(tab) }
+                .accessibilityActions { nativeEntries(tab) }
             } else {
                 TabButton(tab: tab, isOpen: isOpen) { show(tab.id) }
             }
@@ -93,6 +93,14 @@ struct TabRow: View {
         .overlay(alignment: .bottom) {
             if isOpen { Rectangle().fill(Palette.teal).frame(height: 2) }
         }
+    }
+
+    /// Whether the press being heard is the second of a double click, as macOS counts
+    /// them. SwiftUI's own double tap goes by when the app got to each click, and
+    /// misses one while the Mac is busy.
+    private var isDoubleClick: Bool {
+        guard let press = NSApp.currentEvent, press.type == .leftMouseUp else { return false }
+        return press.clickCount > 1
     }
 
     private func dragging(_ tab: PartId) -> some Gesture {
