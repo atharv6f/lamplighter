@@ -31,7 +31,8 @@ struct ComposerField: NSViewRepresentable {
         view.setUpAsComposerField(style: Self.style)
         view.delegate = context.coordinator
         view.setAccessibilityLabel(name.text)
-        view.takesKeyboard = context.environment.composerTakesTheKeyboard
+        view.takesKeyboard =
+            context.environment.composerTakesTheKeyboard && !context.environment.isOnlyShown
         view.awaitsKeyboard = view.takesKeyboard
         let scroll = NSScrollView()
         scroll.drawsBackground = false
@@ -49,8 +50,10 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.cursor = cursor
         view.onReturn = onReturn
         view.filePaste = context.environment.composerFilePaste
-        view.isEditable = context.environment.isEnabled
-        view.isSelectable = context.environment.isEnabled
+        // On a page that is only shown, words typed here would go nowhere.
+        let takesWords = context.environment.isEnabled && !context.environment.isOnlyShown
+        view.isEditable = takesWords
+        view.isSelectable = takesWords
         view.textColor = Palette.forAppKit(colour)
         view.insertionPointColor = Palette.forAppKit(colour)
         // The screen empties the draft after a send. Writing the same words
@@ -193,6 +196,10 @@ extension EnvironmentValues {
 
     /// Whether the composers inside take the keyboard as they open.
     @Entry fileprivate var composerTakesTheKeyboard = false
+
+    /// Whether the page is only shown, as in the tour, and none of it is to be
+    /// used: a composer inside then never takes the keyboard.
+    @Entry public var isOnlyShown = false
 }
 
 extension View {

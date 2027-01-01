@@ -30,13 +30,14 @@ from lamplighter.app.hub_files import (
     refused,
     unreachable,
 )
+from lamplighter.app.suggested_models import QWEN4
 from lamplighter.app.weights_source import is_plain_path, is_repo, kept_name
 from lamplighter.ports import JsonObject, JsonValue
 from lamplighter.ports.owner_records import LinkProblem
 
 # The model offered first, before you search. It is this product's own choice for
 # a Mac that has the memory: the one `lamplighter.toml` has, in the same size.
-_FIRST = "unsloth/Qwen4-35B-A3B-GGUF"
+_FIRST = QWEN4.repo
 # Its second file holds only a table that llama.cpp reads from the disk, a few
 # rows at a time. Hugging Face's list does not say so, and once the model is
 # here its files do.

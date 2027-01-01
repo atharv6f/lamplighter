@@ -16,6 +16,8 @@ from lamplighter.core.link import marked
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     AccountAnswer,
+    AccountColour,
+    AccountSymbol,
     AccountUse,
     ActionClass,
     Connector,
@@ -63,6 +65,8 @@ class _Server:
     said: dict[str, AccountAnswer] = field(default_factory=dict[str, AccountAnswer])
     use: AccountUse = "fits"
     main: bool = True
+    symbol: AccountSymbol | None = None
+    colour: AccountColour | None = None
 
 
 def connectors_calls(service: "FakeService") -> Mapping[str, "Handler"]:
@@ -196,6 +200,8 @@ class _Connectors:
             return server
         server.name = params.name or server.name
         server.use = params.use or server.use
+        server.symbol = params.symbol or server.symbol
+        server.colour = params.colour or server.colour
         if params.main:
             for each in self._held.values():
                 if each.service == server.service:
@@ -261,6 +267,8 @@ def _record(name: str, server: _Server) -> Connector:
         name=server.name,
         use=server.use,
         main=server.main,
+        symbol=server.symbol,
+        colour=server.colour,
         state=_state(server),
         signed_in_since="2026-12-01T09:00:00.000Z" if signed else None,
         sign_in_ends="2027-01-15T00:00:00.000Z" if signed else None,
