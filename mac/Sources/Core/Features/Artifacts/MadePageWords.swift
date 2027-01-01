@@ -10,6 +10,9 @@ public enum MadePageWords {
     /// A page asked for something with no press before it, or twice after one.
     static let asksAfterAPress: AppWords =
         "Lamplighter can be asked only once, right after a press or a key."
+    /// A page proposed something while its last one still waits.
+    static let actsOneAtATime: AppWords =
+        "The last thing this page asked for still waits for an answer."
     /// Under a number, when nothing in its table has the rows' ids.
     public static let noRowsBehind: AppWords = "These rows aren't in the sheet any more."
     /// Under a number whose rows couldn't be read.

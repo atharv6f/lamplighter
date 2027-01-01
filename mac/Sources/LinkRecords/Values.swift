@@ -2654,7 +2654,7 @@ public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
 }
 
-/// Where a copy of an artifact can go.
+/// Where a copy of an artifact can go, and where a page's button can do something.
 public struct SendPlace: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
     public let rawValue: String
@@ -2667,10 +2667,11 @@ public struct SendPlace: RawRepresentable, Codable, Sendable, Hashable {
     /// Google Drive, as a Google document, sheet or slides.
     public static let googleDrive = SendPlace(rawValue: "google_drive")
 
-    /// Notion, as a page.
+    /// Notion, as a page. For a page's button, a new page with its words.
     public static let notion = SendPlace(rawValue: "notion")
 
-    /// An email from Gmail, with the artifact as a file.
+    /// An email from Gmail, with the artifact as a file. For a page's button, an email with its
+    /// words.
     public static let gmail = SendPlace(rawValue: "gmail")
 
     /// Word on this Mac, as a file it opens. Nobody is asked, since nothing is sent.
@@ -2679,8 +2680,14 @@ public struct SendPlace: RawRepresentable, Codable, Sendable, Hashable {
     /// Pages on this Mac, in the same way.
     public static let pages = SendPlace(rawValue: "pages")
 
+    /// Google Calendar, as an event. Only for a page's button.
+    public static let calendar = SendPlace(rawValue: "calendar")
+
+    /// Slack, as a message. Only for a page's button.
+    public static let slack = SendPlace(rawValue: "slack")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [SendPlace] = [SendPlace.googleDrive, SendPlace.notion, SendPlace.gmail, SendPlace.word, SendPlace.pages]
+    public static let known: [SendPlace] = [SendPlace.googleDrive, SendPlace.notion, SendPlace.gmail, SendPlace.word, SendPlace.pages, SendPlace.calendar, SendPlace.slack]
 }
 
 /// How far a copy is.

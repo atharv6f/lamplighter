@@ -19,12 +19,13 @@ import WebKit
 
     /// A page with no `acts` can't save. `beside` is another script of the
     /// app's own for it, `timeLimit` is how long such a script may take to
-    /// answer, and `writes` puts words in the message box beside the page.
+    /// answer, `writes` puts words in the message box beside the page, and
+    /// `proposes` asks the owner about what the page would do in an account.
     init(
         _ html: String, of artifact: ArtifactId, version: Int, in sheet: ArtifactId? = nil,
         loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil,
         timeLimit: Duration = .seconds(10),
-        writes: (@MainActor (String) -> Void)? = nil
+        writes: (@MainActor (String) -> Void)? = nil, proposes: PageProposes? = nil
     ) {
         self.html = html
         self.version = version
@@ -34,6 +35,7 @@ import WebKit
         let rows = PageRows(
             artifact, version: acts == nil ? version : nil, in: sheet, loader: loader, acts: acts)
         rows.writes = writes
+        rows.proposes = proposes
         self.rows = rows
         let numbers = PageNumbers(artifact, loader: loader)
         self.numbers = numbers

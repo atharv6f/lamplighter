@@ -1,19 +1,21 @@
 {
  "scalar": {
   "SendId": {
-   "doc": "The id of a copy of an artifact that was sent out.",
+   "doc": "The id of a copy of an artifact that was sent out, or of what a page's button proposed.",
    "base": "string"
   }
  },
  "enum": {
   "SendPlace": {
-   "doc": "Where a copy of an artifact can go.",
+   "doc": "Where a copy of an artifact can go, and where a page's button can do something.",
    "values": {
     "google_drive": "Google Drive, as a Google document, sheet or slides.",
-    "notion": "Notion, as a page.",
-    "gmail": "An email from Gmail, with the artifact as a file.",
+    "notion": "Notion, as a page. For a page's button, a new page with its words.",
+    "gmail": "An email from Gmail, with the artifact as a file. For a page's button, an email with its words.",
     "word": "Word on this Mac, as a file it opens. Nobody is asked, since nothing is sent.",
-    "pages": "Pages on this Mac, in the same way."
+    "pages": "Pages on this Mac, in the same way.",
+    "calendar": "Google Calendar, as an event. Only for a page's button.",
+    "slack": "Slack, as a message. Only for a page's button."
    }
   },
   "SendState": {
@@ -40,7 +42,7 @@
  },
  "record": {
   "ArtifactSend": {
-   "doc": "A copy of an artifact that the owner pressed to send out.",
+   "doc": "A copy of an artifact that the owner pressed to send out. For a page, what a button on it proposed.",
    "fields": [
     [
      "id",
@@ -208,7 +210,7 @@
   "artifact.send": {
    "kind": "act",
    "needs": "artifacts",
-   "doc": "Send a copy of an artifact out. It makes the file and hands the call over, and no model takes part. Nothing leaves this Mac before the owner says yes to the question that its session then asks. For an app on this Mac it only makes the file, which the client then opens there, and asks nobody. `no_such` when an artifact of this type can't go there.",
+   "doc": "Send a copy of an artifact out. It makes the file and hands the call over, and no model takes part. Nothing leaves this Mac before the owner says yes to the question that its session then asks. For an app on this Mac it only makes the file, which the client then opens there, and asks nobody. `no_such` when an artifact of this type can't go there. For a page it sends no copy: it asks the owner about `what` a button on the page proposes, whose words count as outside ones. `bad_change` when what it proposes isn't whole, and `run_open` while the page's last one waits for an answer.",
    "params": [
     [
      "artifact",
@@ -234,6 +236,11 @@
      "people",
      "[string]?",
      "Who an email goes to. Only for an email, which needs one at least."
+    ],
+    [
+     "what",
+     "string?",
+     "What a page's button proposes, as the JSON text of an object. Only for a page, which needs it and has no account or people beside it. For `gmail` it has `to`, `subject` and `text`. For `calendar` it has `title`, `start` and `end`, and may have `where` and `notes`. For `notion` it has `title` and `text`, and for `slack` `channel` and `text`."
     ]
    ],
    "result": [
@@ -253,7 +260,9 @@
    "reasons": [
     "no_account",
     "all_kept_here",
-    "not_worked_out"
+    "not_worked_out",
+    "bad_change",
+    "run_open"
    ]
   },
   "artifact.sends": {

@@ -55,11 +55,24 @@ draw()
   why: catch it and show the message.
 - Keep every text at 12 pixels or more, also in a chart that shrinks with the page.
 - Show the text of a row with textContent, never with innerHTML.
-- For what a page can't do itself, such as writing a text, looking something up or
-  sending an email, give it a button that calls lamplighter.ask("Plan my next week from
-  this log."). That puts the words and a link to the page in the user's message box,
-  for them to send to you.
-  It works without a sheet too, and only right after a press.
+- To send or add something the page has whole, give it a button that calls
+  lamplighter.act, with one of these:
+  await lamplighter.act("gmail", {to: ["lee@halyard.example"], subject: "...",
+    text: "..."})
+  await lamplighter.act("calendar", {title: "...", start: "2026-01-12T09:30",
+    end: "2026-01-12T10:00", where: "...", notes: "..."}) // or both as "2026-01-12"
+  await lamplighter.act("notion", {title: "...", text: "..."})
+  await lamplighter.act("slack", {channel: "C0123456789", text: "..."})
+  The app shows the user all of it to change or refuse, and picks the account. act then
+  gives true once it was done and false when it wasn't or nobody can tell. That can
+  take minutes, so disable the button until then. Save right after a true if the sheet
+  should say so. act fails with an error for a wrong form: catch it, show its message
+  and enable the button again.
+- For what has to be written or looked up first, give the page a button that calls
+  lamplighter.ask("Plan my next week from this log."). That puts the words and a link to
+  the page in the user's message box, for them to send to you.
+- act and ask work without a sheet too, and only right after a press. One press does
+  one of them, once.
 - Put no made-up rows in the page or the sheet. Say on the page when there are none
   yet.
 
@@ -70,8 +83,8 @@ To change a page, use replace for a few words, or write for all of it."""
 _FAULTS: dict[PageFaultKind, str] = {
     "stopped": "the script stopped when {when} ({error}).",
     "refused": (
-        "asking for rows, or saving one, failed when {when}. Check the names of the"
-        " table and the columns. ask works only after a press."
+        "asking for rows, saving one, or act failed when {when}. Check the names of the"
+        " table and the columns, or of act's form. ask and act work only after a press."
     ),
     "blocked": "something from an address was blocked. Put it in the page.",
     "stuck": (

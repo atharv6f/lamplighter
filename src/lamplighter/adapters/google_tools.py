@@ -40,6 +40,9 @@ _BAD_ARGUMENTS = -32602
 _SAVED_WITHIN_SECONDS = 5.0
 # One plain address: no name, no list, no line break.
 _ADDRESS = re.compile(r"[^\s@<>(),;:\"\\\[\]]+@[^\s@<>(),;:\"\\\[\]]+")
+# How mail writes other letters in a header. Text that looks like it would be read as
+# something else than what you said yes to.
+_CODED = re.compile(r"=\?[^?\s]*\?[bq]\?", re.IGNORECASE)
 _MOST_PEOPLE = 20
 
 _CHANGED_DRAFT = "You changed this draft since, so it was left as it is."
@@ -231,13 +234,19 @@ def _email(
         addresses = cast(list[str], arguments.get(field) or [])
         for address in addresses:
             # A letter that only looks like another could name someone else.
-            if not address.isascii() or _ADDRESS.fullmatch(address) is None:
+            if (
+                not address.isascii()
+                or _ADDRESS.fullmatch(address) is None
+                or "=?" in address
+            ):
                 return _bad(f"{field} holds something that is not one plain address")
         people += len(addresses)
         if addresses:
             email[field.capitalize()] = ", ".join(addresses)
     if not arguments["to"] or people > _MOST_PEOPLE:
         return _bad(f"it must go to between 1 and {_MOST_PEOPLE} addresses")
+    if _CODED.search(str(arguments["subject"])):
+        return _bad("its subject looks like the code of other words")
     try:
         email["Subject"] = arguments["subject"]
         email.set_content(arguments["body"])

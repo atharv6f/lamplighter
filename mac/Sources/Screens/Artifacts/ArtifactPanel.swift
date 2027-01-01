@@ -81,11 +81,16 @@ struct ArtifactPanel: View {
         }
         _versions = State(initialValue: versions)
         _rename = State(initialValue: ArtifactRename(artifact, acts: context.acts))
-        _sending = State(
-            initialValue: context.acts.map {
-                ArtifactSending(
-                    of: artifact, loader: context.source.loader, acts: $0, apps: context.documents)
-            })
+        let sending = context.acts.map {
+            ArtifactSending(
+                of: artifact, loader: context.source.loader, acts: $0, apps: context.documents)
+        }
+        _sending = State(initialValue: sending)
+        let proposes = sending.map { sending -> ShownPage.Proposes in
+            { [weak sending] place, form, version in
+                await sending?.propose(place, form, version: version) ?? .done("false")
+            }
+        }
         _back = State(
             initialValue: context.acts.map {
                 ComingBack(
@@ -101,7 +106,7 @@ struct ArtifactPanel: View {
         _page = State(
             initialValue: ShownPage(
                 loader: context.source.loader, acts: context.acts, beside: script,
-                writes: writes))
+                writes: writes, proposes: proposes))
         _document = State(
             initialValue: WalledPage(scripts: [script, CodeCopyScript.script()]))
     }
@@ -186,6 +191,7 @@ struct ArtifactPanel: View {
         .onDisappear {
             beside.comments.closed(beside.read.artifact)
             rename.cancel()
+            sending?.pageClosed()
         }
     }
 
@@ -370,6 +376,7 @@ struct ArtifactPanel: View {
                 PageView(
                     artifact: shown, shown: page, ask: chat?.ask, comments: beside, context: context
                 )
+                .overlay { if sending?.isAskingForThePage == true { HeldPage() } }
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,
