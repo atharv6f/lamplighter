@@ -366,7 +366,8 @@
   "name": "made-up text",
   "shown_as": "made-up text",
   "size_bytes": 7,
-  "unfit": "needs_account"
+  "unfit": "needs_account",
+  "window": 7
  },
  "AppNeeded": {
   "server": "made-up text",
@@ -383,7 +384,8 @@
     "name": "made-up text",
     "shown_as": "made-up text",
     "size_bytes": 7,
-    "unfit": "needs_account"
+    "unfit": "needs_account",
+    "window": 7
    }
   ],
   "state": "unreadable"
@@ -7473,7 +7475,8 @@
    "max"
   ],
   "up": true,
-  "weights_hash": "made-up Hash"
+  "weights_hash": "made-up Hash",
+  "window": 7
  },
  "ModelAssignFromAppParams": {
   "app": "lamplighter",
@@ -7697,7 +7700,8 @@
      "max"
     ],
     "up": true,
-    "weights_hash": "made-up Hash"
+    "weights_hash": "made-up Hash",
+    "window": 7
    }
   ],
   "moved_up": 7,
@@ -7757,11 +7761,13 @@
   "label": "made-up text",
   "models": [
    {
+    "cached_price": 7,
     "input_price": 7,
     "label": "made-up text",
     "model": "made-up text",
     "name": "made-up text",
-    "output_price": 7
+    "output_price": 7,
+    "window": 7
    }
   ],
   "name": "made-up text"
@@ -7779,7 +7785,8 @@
     "models": [
      {
       "label": "made-up text",
-      "name": "made-up text"
+      "name": "made-up text",
+      "window": 7
      }
     ],
     "name": "made-up text"
@@ -8680,11 +8687,13 @@
   "signed_confirmation": true
  },
  "ProviderModel": {
+  "cached_price": 7,
   "input_price": 7,
   "label": "made-up text",
   "model": "made-up text",
   "name": "made-up text",
-  "output_price": 7
+  "output_price": 7,
+  "window": 7
  },
  "Question": {
   "accepts": [

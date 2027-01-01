@@ -18,6 +18,7 @@ public struct SearchPage: Sendable, Equatable {
 
 private let inSettings: AppWords = "Settings"
 private let inGeneral: AppWords = "Settings, General"
+private let inModels: AppWords = "Settings, Models"
 private let inPrivacy: AppWords = "Settings, Privacy"
 
 /// Every page and setting search can go to.
@@ -42,6 +43,7 @@ let searchPages: [SearchPage] = [
     SearchPage(name: DeletedWords.row, place: inGeneral, route: .settings(.deleted)),
     SearchPage(
         name: SetPrivacyWords.savedKeys, place: inPrivacy, route: .settings(.secrets)),
+    SearchPage(name: AllModelsWords.title, place: inModels, route: .settings(.allModels)),
     SearchPage(name: "API keys", place: inSettings, route: .settings(.models)),
     SearchPage(name: PrivacyLeftWords.title, place: inPrivacy, route: .settings(.privacyLeft)),
     SearchPage(

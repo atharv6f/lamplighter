@@ -119,7 +119,8 @@ public enum TourStop: String, Sendable, Hashable, CaseIterable {
 
 /// A page of the settings.
 public enum SettingsPage: Sendable, Hashable, CaseIterable {
-    case general, deleted, shortcuts, instructions, models, modelTest, permissions, notifications
+    case general, deleted, shortcuts, instructions, models, allModels, modelTest, permissions
+    case notifications
     /// What was used, and the limits on it.
     case usage, usageLimits
     case privacy, privacyLeft, protections
@@ -133,8 +134,8 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 
     /// Every page, the secret's form with none picked.
     public static let allCases: [SettingsPage] = [
-        .general, .deleted, .shortcuts, .instructions, .models, .modelTest, .permissions,
-        .notifications, .usage, .usageLimits, .privacy,
+        .general, .deleted, .shortcuts, .instructions, .models, .allModels, .modelTest,
+        .permissions, .notifications, .usage, .usageLimits, .privacy,
         .privacyLeft, .protections, .limits, .signedConfirmation, .secrets, .secretAdd(name: nil),
         .developer,
     ]
@@ -154,7 +155,8 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
     // line, with its own needs, in the area that draws it.
-    case settingsGeneral, settingsDeleted, settingsModels, settingsModelTest, settingsPermissions
+    case settingsGeneral, settingsDeleted, settingsModels, settingsAllModels, settingsModelTest
+    case settingsPermissions
     case settingsShortcuts, settingsInstructions, settingsNotifications
     case settingsUsage, settingsUsageLimits, settingsLimits, settingsPrivacy, settingsPrivacyLeft
     case settingsProtections, settingsSignedConfirmation, settingsSecrets, settingsSecretAdd
@@ -171,6 +173,7 @@ extension SettingsPage {
         case .general: .settingsGeneral
         case .deleted: .settingsDeleted
         case .models: .settingsModels
+        case .allModels: .settingsAllModels
         case .modelTest: .settingsModelTest
         case .permissions: .settingsPermissions
         case .shortcuts: .settingsShortcuts

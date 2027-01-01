@@ -4605,6 +4605,10 @@ class Model:
     # Whether it sees images.
     images: bool | None = None
 
+    # For a model on this Mac, the most tokens it takes in at once. Null for a paid
+    # model, whose account says it.
+    window: int | None = None
+
     # How much it can be told to think, from the least. Empty for a model with no such
     # choice, or when nothing says which it has.
     thinking: tuple[Thinking, ...]
@@ -4629,6 +4633,9 @@ class AppModel:
 
     # Its size on the disk, if the app says.
     size_bytes: int | None = None
+
+    # The most tokens it takes in at once, if the app says.
+    window: int | None = None
 
     # Why it cannot be used, when it cannot.
     unfit: UnfitReason | None = None
@@ -4699,8 +4706,14 @@ class ProviderModel:
     # The name to show.
     label: str
 
+    # The most tokens it takes in at once.
+    window: int
+
     # What a million tokens it reads cost, when none is cached.
     input_price: Money | None = None
+
+    # What a million tokens it reads cost, when they are cached.
+    cached_price: Money | None = None
 
     # What a million tokens it writes cost.
     output_price: Money | None = None
