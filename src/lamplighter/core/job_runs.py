@@ -11,7 +11,6 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.attempts import attempt_of
-from lamplighter.core.counted import counted
 from lamplighter.core.event_types import (
     APPROVAL_EXPIRED,
     CHECK_VERDICT,
@@ -42,6 +41,7 @@ from lamplighter.ports import (
     RepairOf,
     ScheduledJob,
     Sender,
+    SendLine,
     WorkspaceAsk,
     WorkspaceInfo,
     WorkspaceRequest,
@@ -68,6 +68,10 @@ NO_CONFIG_WHY = "no config is in use: type lamplighter config use at the Mac"
 
 # How the line before a brief begins.
 _FIRST_WORDS = "[Scheduled job "
+_AGREED = (
+    " The person agreed to this job when they set it up, so reading, drafts, and files"
+    " and commands in the work folder need no yes now."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,15 +260,26 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
             f" The job is over when this holds: {ends_it}. If it holds now,"
             f" set over in {END_JOB}, and the person is asked to end it."
         )
-    waits = ""
-    if ask is not None:
-        # Only a coding job's change is asked about while it runs.
-        hours = counted(job.wait_hours, "hour")
-        waits = f" A question for a yes waits up to {hours}."
+    # The command tool's own text says that a use of git waits for a yes.
+    agreed = _AGREED if job.permission_mode == "auto" else ""
     return (
         f"{_FIRST_WORDS}{job.id}, {started} {mode}.{mail_words(row.mail)} Nobody is"
-        f" watching.{coding}{waits}{over}]"
+        f" watching.{coding}{agreed}{_places_words(job.sends)}{over}]"
     )
+
+
+def _places_words(places: Sequence[SendLine]) -> str:
+    # The brief may say "Mira" alone, and a run knows no address it wasn't told.
+    if not places:
+        return ""
+    told = "; ".join(
+        f"{line.tool} to {_place_words(line)}, {line.most} in a run" for line in places
+    )
+    return f" The places it may send to: {told}."
+
+
+def _place_words(line: SendLine) -> str:
+    return line.to if line.name == line.to else f"{line.name} ({line.to})"
 
 
 def mail_words(mail: Sequence[ArrivedMail]) -> str:

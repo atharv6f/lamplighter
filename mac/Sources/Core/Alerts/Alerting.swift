@@ -1,5 +1,5 @@
 // The main source's notifications, raised through the Mac's notifier while the
-// owner has them on. The switch on the general settings page calls `turnOn`
+// owner has them on. The switch on the settings page for them calls `turnOn`
 // and `turnOff`; the rules of when are in `AlertRules`.
 
 import LinkRecords
@@ -12,6 +12,7 @@ import Ports
     private let store: Store
     private let notifier: any Notifier
     private let switches: AppSwitches
+    private let settings: @MainActor () -> ReadState<SettingsGetReturns>
     private let rules: AlertRules
     private let open: @MainActor (Route) -> Void
     /// Fired when something the rules read, but the store does not hold,
@@ -27,15 +28,18 @@ import Ports
         didSet { lookAgain?.fire() }
     }
 
-    /// Makes the alerts of the main source's store. `open` brings the window
-    /// forward at a place.
+    /// Makes the alerts of the main source's store. `settings` is the owner's
+    /// settings as they are read now, which say what they want to be told.
+    /// `open` brings the window forward at a place.
     public init(
-        store: Store, notifier: any Notifier, switches: AppSwitches, ids: any IdSource,
+        store: Store, notifier: any Notifier, switches: AppSwitches,
+        settings: @escaping @MainActor () -> ReadState<SettingsGetReturns>, ids: any IdSource,
         open: @escaping @MainActor (Route) -> Void
     ) {
         self.store = store
         self.notifier = notifier
         self.switches = switches
+        self.settings = settings
         self.rules = AlertRules(ids: ids)
         self.open = open
     }
@@ -92,7 +96,7 @@ import Ports
             let changed = OnceSignal()
             lookAgain = changed
             let steps = withObservationTracking {
-                rules.look(at: store, front: front)
+                rules.look(at: store, front: front, wants: wants)
             } onChange: {
                 Task { @MainActor in changed.fire() }
             }
@@ -103,11 +107,21 @@ import Ports
         }
     }
 
+    /// Which kinds the owner has on. While the settings can't be read, every
+    /// kind is told: one too many is better than a question nobody sees.
+    private var wants: ((AlertKind) -> Bool)? {
+        switch settings() {
+        case .notAsked, .loading: nil
+        case .loaded(let answer): { $0.isOn(in: answer.settings) }
+        case .failed: { _ in true }
+        }
+    }
+
     private func take(_ step: AlertStep) async {
         switch step {
-        case .show(let title, let token):
+        case .show(let text, let token):
             guard switches.value(of: .notifyMe) else { return }
-            _ = await notifier.show(title: title.text, token: token)
+            _ = await notifier.show(text, token: token)
         case .takeBack(let token):
             await notifier.takeBack(token: token)
         }

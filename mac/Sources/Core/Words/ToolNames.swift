@@ -29,21 +29,13 @@ public enum ToolNames {
         ownTools.first { $0.tool == tool }?.words
     }
 
-    /// Lamplighter's own tools whose words hold each word typed, in the
-    /// table's order, so "fetch" finds "Fetch a web page". Nothing typed
-    /// finds none.
-    public static func ownTools(matching typed: String) -> [(tool: String, words: AppWords)] {
-        let wanted = typed.lowercased().split(whereSeparator: \.isWhitespace)
-        guard !wanted.isEmpty else { return [] }
-        return ownTools.filter { own in
-            let words = own.words.text.lowercased()
-            return wanted.allSatisfy { words.contains($0) }
-        }
-    }
-
     /// What a call was given, by its name as words: "new_text" is "New text".
     public static func argument(_ name: String) -> RecordText {
-        RecordText(name == "url" ? "URL" : readable(name))
+        switch name {
+        case "url": RecordText("URL")
+        case "channel_id": RecordText("Channel")
+        default: RecordText(readable(name))
+        }
     }
 
     /// A name from the code as words: its marks read as spaces, the first
@@ -58,8 +50,7 @@ public enum ToolNames {
         return first.uppercased() + words.dropFirst()
     }
 
-    /// Lamplighter's own tools, by the name the model sees, in the order a
-    /// list of them shows.
+    /// Lamplighter's own tools, by the name the model sees.
     private static let ownTools: [(tool: String, words: AppWords)] = [
         ("read_file", "Read a file"),
         ("search_files", "Search files"),
@@ -95,7 +86,9 @@ public enum ToolNames {
         ("look_at_use", "Look at your usage"),
         ("change_job", "Change a job"),
         ("run_job", "Run a job now"),
-        ("propose_skill", "Suggest a new skill"),
+        ("look_at_lamplighter", "Look at Lamplighter's own pages"),
+        ("change_lamplighter", "Change something in Lamplighter"),
+        ("propose_skill", "Make a new skill"),
         ("change_skill", "Change a skill"),
         ("open_folder", "Open a folder"),
         ("browser_open", "Open a page"),

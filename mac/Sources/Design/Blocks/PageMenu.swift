@@ -14,6 +14,8 @@ import Words
 public enum PageMenuWidth: Sendable {
     /// A chat's or a folder's own menu.
     case regular
+    /// A menu that holds a row of choices, as the one beside the send button.
+    case medium
     /// A menu whose entries carry a line under their words, such as the
     /// permission modes.
     case wide
@@ -23,6 +25,7 @@ public enum PageMenuWidth: Sendable {
     fileprivate var points: CGFloat? {
         switch self {
         case .regular: 264
+        case .medium: 304
         case .wide: 400
         case .fitted: nil
         }
@@ -103,12 +106,13 @@ public struct PageMenu<Entries: View>: View {
 extension View {
     /// The keys of a list that is open while the owner types on, such as the
     /// one an "@" opens over the message box. Escape, or a click outside,
-    /// closes it. Down and Up move its highlight, and Return presses the
-    /// highlighted row. With `press` nil, Return does what it does in the box.
+    /// closes it. Down and Up move its highlight. Return presses the
+    /// highlighted row, and so do Tab, and Right after the last letter in the
+    /// box. With `press` nil, those keys do what they do in the box.
     public func takesListKeys(
         close: @escaping () -> Void, move: @escaping (Int) -> Void, press: (() -> Void)?
     ) -> some View {
-        background(MenuWatch(close: close, move: move, press: press))
+        background(MenuWatch(close: close, move: move, press: press, take: press))
     }
 }
 
@@ -116,11 +120,13 @@ extension View {
 /// As with a Mac menu, that click only closes it: it does not also press what
 /// it landed on, so a click on the control that opened the menu does not open
 /// it again. Down and Up move the highlight, and Return presses the entry
-/// highlighted, while one is.
+/// highlighted, while one is. With `take`, Tab and Right take that entry too,
+/// as they finish a word in other apps.
 private struct MenuWatch: NSViewRepresentable {
     let close: () -> Void
     let move: (Int) -> Void
     let press: (() -> Void)?
+    var take: (() -> Void)?
 
     func makeNSView(context: Context) -> MenuWatchView {
         let view = MenuWatchView()
@@ -132,6 +138,7 @@ private struct MenuWatch: NSViewRepresentable {
         view.close = close
         view.move = move
         view.press = press
+        view.take = take
     }
 
     static func dismantleNSView(_ view: MenuWatchView, coordinator: ()) {
@@ -145,6 +152,7 @@ final class MenuWatchView: NSView {
     var close: () -> Void = {}
     var move: (Int) -> Void = { _ in }
     var press: (() -> Void)?
+    var take: (() -> Void)?
     private var watcher: Any?
 
     override func viewDidMoveToWindow() {
@@ -155,13 +163,14 @@ final class MenuWatchView: NSView {
             matching: [.leftMouseDown, .rightMouseDown, .keyDown]
         ) { [weak self] event in
             let key = event.type == .keyDown ? event.keyCode : nil
+            let held = event.modifierFlags
             let place = event.locationInWindow
             let windowNumber = event.windowNumber
             // AppKit calls a local watcher on the main thread.
             let taken = MainActor.assumeIsolated { () -> Bool in
                 guard let self else { return false }
                 if let key {
-                    return self.takes(key, inWindow: windowNumber)
+                    return self.takes(key, with: held, inWindow: windowNumber)
                 }
                 let closes = self.isOutside(place, inWindow: windowNumber)
                 if closes { self.close() }
@@ -173,10 +182,13 @@ final class MenuWatchView: NSView {
 
     /// Does what a key pressed in the window numbered so does in the menu,
     /// and says whether the menu took it: Escape closes it, Down and Up move
-    /// its highlight, and Return presses the highlighted entry. A key typed
-    /// into a field of the menu, such as a new folder's name, is the field's;
-    /// the message box under the menu gets none.
-    func takes(_ key: UInt16, inWindow windowNumber: Int) -> Bool {
+    /// its highlight, and Return presses the highlighted entry. In a list over
+    /// the message box Tab and Right take it. A key typed into a field of the
+    /// menu, such as a new folder's name, is the field's; the message box under
+    /// the menu gets none.
+    func takes(
+        _ key: UInt16, with held: NSEvent.ModifierFlags = [], inWindow windowNumber: Int
+    ) -> Bool {
         if isEscape(key, inWindow: windowNumber) {
             close()
             return true
@@ -190,6 +202,9 @@ final class MenuWatchView: NSView {
         case Self.returnKey, Self.enter:
             guard let press else { return false }
             press()
+        case Self.tab, Self.right:
+            guard let take, isForTheList(key, with: held, in: window) else { return false }
+            take()
         default: return false
         }
         return true
@@ -203,9 +218,13 @@ final class MenuWatchView: NSView {
         return key == Self.escape && !isComposing(in: window)
     }
 
-    /// Whether a word is being composed: the keys pick its letters then.
-    private func isComposing(in window: NSWindow) -> Bool {
-        (window.firstResponder as? NSTextView)?.hasMarkedText() ?? false
+    /// Whether Tab or Right is meant for the list. Shift-Tab leaves the box, and
+    /// Right moves through what is written until it is at the end.
+    private func isForTheList(
+        _ key: UInt16, with held: NSEvent.ModifierFlags, in window: NSWindow
+    ) -> Bool {
+        guard held.isDisjoint(with: [.shift, .control, .option, .command]) else { return false }
+        return key == Self.tab || cursorIsAtTheEnd(in: window)
     }
 
     /// Whether the keyboard is in a field that lies in the menu. This view
@@ -227,9 +246,50 @@ final class MenuWatchView: NSView {
     static let escape: UInt16 = 53
     static let down: UInt16 = 125
     static let up: UInt16 = 126
+    static let right: UInt16 = 124
+    static let tab: UInt16 = 48
     static let returnKey: UInt16 = 36
     /// The Enter key of a keypad.
     static let enter: UInt16 = 76
+}
+
+/// Whether a word is being composed, as in Japanese: the keys pick its letters
+/// then.
+@MainActor private func isComposing(in window: NSWindow) -> Bool {
+    (window.firstResponder as? NSTextView)?.hasMarkedText() ?? false
+}
+
+/// Whether the cursor of the field that has the keyboard stands after its last
+/// letter, where Right has nowhere to go.
+@MainActor func cursorIsAtTheEnd(in window: NSWindow) -> Bool {
+    guard let typing = window.firstResponder as? NSTextView else { return false }
+    let cursor = typing.selectedRange()
+    return cursor.length == 0 && cursor.location == (typing.string as NSString).length
+}
+
+extension View {
+    /// The keys of a search field over a list of its own, such as the models
+    /// in a menu. Down and Up move the list's highlight. Return, Tab, and Right
+    /// after the last letter pick the highlighted row. With `pick` nil, those
+    /// do what they do in the field.
+    public func movesThroughItsList(
+        move: @escaping (Int) -> Void, pick: (() -> Void)?
+    ) -> some View {
+        onKeyPress(keys: [.downArrow, .upArrow]) { press in
+            guard let window = NSApp.keyWindow, !isComposing(in: window) else { return .ignored }
+            move(press.key == .downArrow ? 1 : -1)
+            return .handled
+        }
+        .onKeyPress(keys: [.tab, .rightArrow], phases: .down) { press in
+            guard let pick, let window = NSApp.keyWindow, !isComposing(in: window),
+                press.modifiers.isDisjoint(with: [.shift, .control, .option, .command]),
+                press.key == .tab || cursorIsAtTheEnd(in: window)
+            else { return .ignored }
+            pick()
+            return .handled
+        }
+        .onSubmit { pick?() }
+    }
 }
 
 /// The small heading over a part of a menu.

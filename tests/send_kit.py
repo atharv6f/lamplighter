@@ -15,8 +15,10 @@ from lamplighter.ports import (
     Failure,
     InboxEntry,
     JsonObject,
+    LookUp,
     OccurrenceRow,
     Plan,
+    ScheduledJob,
     SendLine,
     SendRule,
     ToldLine,
@@ -33,7 +35,8 @@ SEND = "slack__send_message"
 READ = "slack__read_channel"
 NOTES = "notes__read"
 CLUB = "C0123ABC"
-RULE = SendRule("to", "text", "slack__search_channels", "query", "Name:", "ID:")
+FINDS = LookUp("slack__search_channels", "query", "Name:", "ID:")
+RULE = SendRule("to", ("text",), FINDS)
 LINE = SendLine(SEND, CLUB, "#book-club", 1)
 BRIEF = "Every month, tell the book club the next book and the date."
 CLUB_JOB = dataclasses.replace(
@@ -115,7 +118,10 @@ class Club(JobLife):
     """The job, its runs, and what was posted."""
 
     def __init__(
-        self, spec: RunSpec = WAITING, provider: type[ClubTools] = ClubTools
+        self,
+        spec: RunSpec = WAITING,
+        provider: type[ClubTools] = ClubTools,
+        job: ScheduledJob = CLUB_JOB,
     ) -> None:
         self.world = MadeUpWorld(texts={})
         self.tools: ClubTools
@@ -124,7 +130,7 @@ class Club(JobLife):
             self.tools = provider(self.world, clock)
             return self.tools
 
-        super().__init__(job=CLUB_JOB, tools=tools, spec=spec)
+        super().__init__(job=job, tools=tools, spec=spec)
 
     @property
     def posted(self) -> list[tuple[str, str]]:

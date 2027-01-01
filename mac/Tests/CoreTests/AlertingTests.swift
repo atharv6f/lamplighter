@@ -4,6 +4,7 @@
 import Core
 import Foundation
 import LinkRecords
+import Observation
 import Ports
 import TestKit
 import Testing
@@ -48,6 +49,21 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
     }
 }
 
+/// The owner's settings, as the read of them stands.
+@MainActor @Observable private final class SettingsHeld {
+    var read: ReadState<SettingsGetReturns> = .loading
+
+    func say(tellQuestions: Bool) {
+        read = .loaded(
+            SettingsGetReturns(
+                settings: OwnerSettings(
+                    defaultMode: .auto, defaultThinking: .normal, defaultAnswers: .normal,
+                    noticesToPhone: true, traceViewerUp: false, dayFollowsZone: false,
+                    tellQuestions: tellQuestions),
+                rev: Rev(rawValue: "made-up-rev"), atPos: 3))
+    }
+}
+
 /// The places the window was opened at, in order.
 @MainActor private final class OpenedPlaces {
     var routes: [Route] = []
@@ -60,6 +76,7 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
     let client: LinkClient
     let notifier = NotificationList()
     let switches = AppSwitches(settings: SettingsTable())
+    let settings = SettingsHeld()
     let alerting: Alerting
     let openedPlaces: OpenedPlaces
     var opened: [Route] { openedPlaces.routes }
@@ -71,10 +88,13 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
             clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
             log: LogList(), role: .service, appVersion: "0.0.1")
         switches.set(.notifyMe, to: switchedOn)
+        settings.say(tellQuestions: true)
         let opened = OpenedPlaces()
         self.openedPlaces = opened
+        let settings = settings
         alerting = Alerting(
-            store: store, notifier: notifier, switches: switches, ids: CountingIds(),
+            store: store, notifier: notifier, switches: switches,
+            settings: { settings.read }, ids: CountingIds(),
             open: { opened.routes.append($0) })
         let alerting = alerting
         running = Task { await alerting.run() }
@@ -117,20 +137,20 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
         _ = await read
     }
 
-    /// The titles shown, after a short time for one that should not be there
+    /// The kinds shown, after a short time for one that should not be there
     /// to come.
     func shownNow() async -> [String] {
         try? await Task.sleep(for: .milliseconds(100))
-        return await notifier.shown.map(\.title)
+        return await notifier.shown.map(\.text.whenHidden)
     }
 
-    /// The titles shown, once at least `count` are, or what is shown when the
+    /// The kinds shown, once at least `count` are, or what is shown when the
     /// wait runs out.
     func shown(atLeast count: Int) async -> [String] {
         await waitUntil { await self.notifier.shown.count >= count }
         // A notification that should not be there would come in this time.
         try? await Task.sleep(for: .milliseconds(50))
-        return await notifier.shown.map(\.title)
+        return await notifier.shown.map(\.text.whenHidden)
     }
 }
 
@@ -177,12 +197,37 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
     rig.stop()
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aKindTheOwnerTurnedOffIsNotShown() async {
+    let rig = AlertRig()
+    rig.settings.say(tellQuestions: false)
+    let farEnd = await rig.connect()
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 10)), to: farEnd)
+    await rig.write(message("watch.changes", asked(11, "q1")), to: farEnd)
+    #expect(await rig.shownNow().isEmpty)
+    rig.stop()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aQuestionWaitsForTheSettingsAndIsThenShown() async {
+    let rig = AlertRig()
+    rig.settings.read = .loading
+    let farEnd = await rig.connect()
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 10)), to: farEnd)
+    #expect(await rig.shownNow().isEmpty)
+    await rig.write(message("watch.changes", asked(11, "q1")), to: farEnd)
+    #expect(await rig.shownNow().isEmpty)
+    // Settings that can't be read turn nothing off.
+    rig.settings.read = .failed(.noAnswer)
+    #expect(await rig.shown(atLeast: 1) == ["A question is waiting"])
+    rig.stop()
+}
+
 @MainActor @Test func theSwitchStaysOffWhenTheOwnerDoesNotAllowThem() async {
     let notifier = NotificationList(ownerAnswers: .refused)
     let settings = SettingsTable()
     let switches = AppSwitches(settings: settings)
     let alerting = Alerting(
-        store: Store(), notifier: notifier, switches: switches, ids: CountingIds(),
+        store: Store(), notifier: notifier, switches: switches, settings: { .loading },
+        ids: CountingIds(),
         open: { _ in })
     #expect(await alerting.turnOn() == .refused)
     #expect(switches.value(of: .notifyMe) == false)
@@ -250,7 +295,7 @@ private actor OwnerAnswersLater: Notifier {
         waiting = []
     }
 
-    func show(title: String, token: String) -> NotificationShowing { .notAllowed }
+    func show(_ text: NotificationText, token: String) -> NotificationShowing { .notAllowed }
     func takeBack(token: String) {}
     func nextClick() async -> String? { nil }
 }
@@ -259,7 +304,8 @@ private actor OwnerAnswersLater: Notifier {
     let notifier = OwnerAnswersLater()
     let switches = AppSwitches(settings: SettingsTable())
     let alerting = Alerting(
-        store: Store(), notifier: notifier, switches: switches, ids: CountingIds(),
+        store: Store(), notifier: notifier, switches: switches, settings: { .loading },
+        ids: CountingIds(),
         open: { _ in })
     async let first = alerting.turnOn()
     await waitUntil { await notifier.permissionAsks == 1 }

@@ -41,7 +41,8 @@ struct SkillsPage: View {
             },
             foot: {
                 ListPageChatBox(
-                    SkillsWords.sayASkill, beginning: SkillsWords.newSkillIs, context: context)
+                    SkillsWords.sayASkill, page: .skills, beginning: SkillsWords.newSkillIs,
+                    context: context)
             }
         ) {
             SkillsShown(read: state.skills, tryAgain: tryAgain) { shelf in
@@ -60,6 +61,7 @@ struct SkillsPage: View {
         VStack(alignment: .leading, spacing: Space.cards) {
             ForEach(shelf.cards) { SkillsCardView(card: $0, context: context) }
             TileGrid(items: shelf.tiles, columns: 3) { SkillsTileView(tile: $0, context: context) }
+                .tourSpot(.page)
         }
     }
 

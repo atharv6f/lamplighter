@@ -53,6 +53,7 @@ from tests.ladder_kit import SteeredHealth
 from tests.link.act_kit import Linked, linked
 from tests.link.version_kit import put_in_use, version_stores
 from tests.model_samples import PROFILE
+from tests.no_changes import NoChanges
 from tests.run_history import History, call
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS
@@ -208,6 +209,7 @@ def rehearsing(tmp_path: Path, settings: str = GOOD, *more: ScheduledJob) -> Reh
         store,
         NO_REPOS,
         InMemoryRolloutLedger(),
+        NoChanges(),
     )
     log = InMemoryEventLog({}, 1_000_000)
     version = version_stores(tmp_path / "version", settings)

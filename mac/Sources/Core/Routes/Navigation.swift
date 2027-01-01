@@ -23,6 +23,9 @@ import Words
     /// "New chat" pressed on the home page. A page that must start afresh
     /// when the owner picks it again is drawn anew when this changes.
     public private(set) var moves = 0
+    /// Whether what stands beside a chat has the whole window, without the chat
+    /// and the side menu. Any other page opens with both.
+    public private(set) var fillsWindow = false
     /// The start of another kind the home page opens with, by its area's
     /// name, until the home page takes it.
     @ObservationIgnored private var homeStart: String?
@@ -51,8 +54,14 @@ import Words
         trail.count > 1
     }
 
+    /// Whether the page shown is a step of the set-up, or was opened from one,
+    /// as an account's page is from the step that connects apps.
+    public var isInSetUp: Bool {
+        trail.contains(where: \.isSetUpPage)
+    }
+
     /// The settings page the page shown was opened from, when the page
-    /// shown is not one of the settings, as "Keep all work on this Mac" is
+    /// shown is not one of the settings, as "Work offline" is
     /// opened from Privacy. The settings' own side menu stays, and "Back"
     /// names that page. Nil otherwise.
     public var settingsOpenedFrom: SettingsPage? {
@@ -127,6 +136,12 @@ import Words
         moved()
     }
 
+    /// Gives what stands beside the chat the whole window.
+    public func fillWindow() { fillsWindow = true }
+
+    /// Brings the chat back, and the side menu.
+    public func showChat() { fillsWindow = false }
+
     /// Goes back to the page this one was opened from.
     public func back() {
         guard canGoBack else { return }
@@ -173,6 +188,7 @@ import Words
         homeStart = nil
         homeDraft = ""
         homeLink = nil
+        fillsWindow = false
         moves += 1
         isSearching = false
     }
@@ -230,6 +246,12 @@ extension Route {
     /// whole, with no side menu or bands.
     public var isSetUpPage: Bool {
         if case .setUp = self { return true }
+        return false
+    }
+
+    /// Whether the route is a stop of the tour, which the window draws whole.
+    public var isTour: Bool {
+        if case .tour = self { return true }
         return false
     }
 }

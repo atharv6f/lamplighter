@@ -13,7 +13,12 @@ import pytest
 from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.script_check import measured_path, write_measured
-from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteEventLog,
+    SqliteJobLedger,
+    SqliteJobStore,
+)
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.job_drafts import (
     DRAFTS_FOLDER,
@@ -190,7 +195,14 @@ def edit(tmp_path: Path) -> Iterator[Edit]:
     run(set_jobs(connection, (NOTES, WATER)))
     ledger, saved = SqliteJobLedger(connection), Meddling(connection)
     book = FileLedger(tmp_path / "ledger.jsonl")
-    jobs = JobsParts(ledger, saved, store, NO_REPOS, InMemoryRolloutLedger())
+    jobs = JobsParts(
+        ledger,
+        saved,
+        store,
+        NO_REPOS,
+        InMemoryRolloutLedger(),
+        SqliteChangeStore(connection),
+    )
     checks = ChecksParts(store / CHECKS_FOLDER, book)
     # A job's removal looks in the log for a run that has begun.
     log = SqliteEventLog(connection, {}, LIMIT)
@@ -202,7 +214,7 @@ def edit(tmp_path: Path) -> Iterator[Edit]:
 NEW = job_of('id = "tidy"\nevery_minutes = 30\nbrief = "Tidy the made-up desk."')
 
 
-def test_a_new_draft_is_listed_with_its_check_and_takes_the_strong_yes(
+def test_a_new_draft_is_listed_with_its_check_and_takes_a_press(
     edit: Edit,
 ) -> None:
     edit.draft(NEW)
@@ -213,18 +225,19 @@ def test_a_new_draft_is_listed_with_its_check_and_takes_the_strong_yes(
         None,
         (),
     )
+    assert shown.before is None
     assert shown.check_text is not None and shown.check_text.source == "outside"
     assert shown.check_text.text == SCRIPT.decode()
     assert (shown.strength, shown.level, len(shown.planted)) == (
         "verifies",
-        "strong",
+        "press",
         7,
     )
 
 
 def test_saving_a_new_job_adds_it_last_and_moves_its_check_in(edit: Edit) -> None:
     edit.draft(NEW)
-    confirm, lines = asked(edit.save(), "strong")
+    confirm, lines = asked(edit.save(), "press")
     assert lines[:2] == [
         ("Set up the new job tidy. Each run of it does this:", "harness"),
         ("Tidy the made-up desk.", "you"),
@@ -250,7 +263,7 @@ def test_saving_a_job_takes_away_all_its_drafts_and_no_other_job_s(
     edit.draft(dataclasses.replace(NOTES, max_steps=12), before, "draft-2")
     edit.draft(NEW, draft_id="draft-3")
     shown = next(one for one in edit.listed() if one.draft == "draft-2").draft_hash
-    confirm, _ = asked(edit.save("draft-2", draft_hash=shown), "strong")
+    confirm, _ = asked(edit.save("draft-2", draft_hash=shown), "press")
     found = edit.save("draft-2", draft_hash=shown, confirm=present(confirm))
     assert isinstance(found, dict), found
     drafts = sorted(path.name for path in (edit.store / DRAFTS_FOLDER).iterdir())
@@ -266,8 +279,12 @@ def test_a_change_that_only_lowers_a_limit_and_tightens_the_mode_is_a_press(
     edit.draft(tighter, replaces=edit.hash_of("notes"))
     (shown,) = edit.listed()
     # The check is new, so the change adds power after all.
-    assert shown.level == "strong"
+    assert shown.level == "press"
     assert shown.changed == ("limits", "check", "mode")
+    # The job as it is now stands beside it, so a card can say only what differs.
+    assert shown.before is not None
+    assert (shown.before.limits.steps, shown.job.limits.steps) == (NOTES.max_steps, 10)
+    assert shown.before.job_hash == shown.replaces
 
 
 def notes_with_its_check(edit: Edit) -> ScheduledJob:
@@ -304,7 +321,7 @@ def test_a_press_level_change_names_each_difference_and_keeps_the_rest(
     )
 
 
-def test_giving_a_job_a_skill_takes_the_strong_yes_and_names_it(edit: Edit) -> None:
+def test_giving_a_job_a_skill_takes_a_press_and_names_it(edit: Edit) -> None:
     named = notes_with_its_check(edit)
     edit.draft(
         dataclasses.replace(named, skill="weekly-report"),
@@ -312,7 +329,7 @@ def test_giving_a_job_a_skill_takes_the_strong_yes_and_names_it(edit: Edit) -> N
     )
     (shown,) = edit.listed()
     assert shown.changed == ("skill",)
-    _, lines = asked(edit.save(draft_hash=shown.draft_hash), "strong")
+    _, lines = asked(edit.save(draft_hash=shown.draft_hash), "press")
     assert lines == [
         ("Change the job notes:", "harness"),
         ("The skill it works by: none now, weekly-report after.", "harness"),
@@ -324,12 +341,14 @@ def test_a_place_the_job_sends_to_by_itself_is_named_and_only_fewer_is_a_press(
 ) -> None:
     club = SendLine("chat__post", "C1", "#book-club")
     shed = SendLine("chat__post", "C2", "#shed", 3)
+    mira = SendLine("chat__post", "mira@example.com", "mira@example.com")
     named = dataclasses.replace(
         notes_with_its_check(edit), connector_tools=("chat__post",), sends=(club,)
     )
     edit.set(named, WATER)
     edit.draft(
-        dataclasses.replace(named, sends=(club, shed)), replaces=edit.hash_of("notes")
+        dataclasses.replace(named, sends=(club, shed, mira)),
+        replaces=edit.hash_of("notes"),
     )
     (shown,) = edit.listed()
     assert shown.changed == ("sends",)
@@ -342,6 +361,7 @@ def test_a_place_the_job_sends_to_by_itself_is_named_and_only_fewer_is_a_press(
         ),
         ("#book-club (C1), with chat__post, at most 1 in a run", "outside"),
         ("#shed (C2), with chat__post, at most 3 in a run", "outside"),
+        ("mira@example.com, with chat__post, at most 1 in a run", "outside"),
     ]
     none = dataclasses.replace(named, sends=())
     edit.draft(none, edit.hash_of("notes"), "draft-2")
@@ -406,7 +426,7 @@ def test_a_job_no_fair_check_was_drafted_for_is_saved_with_the_claims_check(
         StoredDraft("draft-1", "2026-12-17T09:00:00.000Z", NEW, None, None),
     )
     (shown,) = edit.listed()
-    confirm, lines = asked(edit.save(draft_hash=shown.draft_hash), "strong")
+    confirm, lines = asked(edit.save(draft_hash=shown.draft_hash), "press")
     assert ("Its check: claims.", "harness") in lines
     edit.save(draft_hash=shown.draft_hash, confirm=present(confirm))
     saved = next(job for job in edit.jobs() if job.id == NEW.id)
@@ -421,7 +441,7 @@ def test_a_job_whose_repository_has_gone_can_still_be_given_a_new_time(
     later = dataclasses.replace(coding, starts=WATER.starts)
     draft = edit.draft(later, edit.hash_of("notes"))
     write_draft(edit.store, dataclasses.replace(draft, job=later, check=None))
-    asked(edit.save(), "strong")
+    asked(edit.save(), "press")
     # Another job is not given a repository that is not there.
     other = dataclasses.replace(WATER, code="shop")
     draft = edit.draft(other, edit.hash_of("water"), "draft-2")
@@ -464,7 +484,7 @@ def test_a_new_job_whose_id_ran_before_is_refused(edit: Edit) -> None:
 
 def test_a_job_changed_after_the_challenge_is_not_saved(edit: Edit) -> None:
     edit.draft(dataclasses.replace(NOTES, max_steps=10), replaces=edit.hash_of("notes"))
-    confirm, _ = asked(edit.save(), "strong")
+    confirm, _ = asked(edit.save(), "press")
     changed = dataclasses.replace(NOTES, max_steps=25)
     edit.set(changed, WATER)
     found = refused(edit.save(confirm=present(confirm)), "changed_since_shown")
@@ -474,7 +494,7 @@ def test_a_job_changed_after_the_challenge_is_not_saved(edit: Edit) -> None:
 
 def test_a_job_changed_while_the_save_is_planned_is_not_saved(edit: Edit) -> None:
     edit.draft(dataclasses.replace(NOTES, max_steps=10), replaces=edit.hash_of("notes"))
-    confirm, _ = asked(edit.save(), "strong")
+    confirm, _ = asked(edit.save(), "press")
     changed = dataclasses.replace(NOTES, max_steps=25)
     # The plan has read the jobs as they were shown, and the save comes after.
     edit.saved.meddle = lambda: edit.set(changed, WATER)
@@ -488,7 +508,7 @@ def test_a_check_name_taken_by_other_words_is_refused(edit: Edit) -> None:
     checks = edit.store / CHECKS_FOLDER
     checks.mkdir()
     (checks / "tidy-ok.sh").write_bytes(b"#!/bin/bash\nexit 0\n")
-    confirm, _ = asked(edit.save(), "strong")
+    confirm, _ = asked(edit.save(), "press")
     found = refused(edit.save(confirm=present(confirm)), "changed_since_shown")
     assert found.message.text == CHECK_TAKEN.format(name="tidy-ok")
     assert edit.jobs() == (NOTES, WATER)
@@ -511,7 +531,7 @@ def test_a_draft_left_by_a_save_cut_short_ends_well_when_sent_again(
 def test_a_repeat_of_a_save_gives_the_first_answer(edit: Edit) -> None:
     edit.draft(NEW)
     shown = edit.listed()[0].draft_hash
-    confirm, _ = asked(edit.save(), "strong")
+    confirm, _ = asked(edit.save(), "press")
     first = edit.save(draft_hash=shown, confirm=present(confirm))
     assert edit.save(draft_hash=shown, confirm=present(confirm)) == first
 

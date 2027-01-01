@@ -1,0 +1,90 @@
+"""A command in a chat: it goes ahead with a copy taken first, and asks without one."""
+
+import asyncio
+import dataclasses
+from dataclasses import dataclass
+
+import pytest
+
+from lamplighter.core import Turned, TurnEnd, Waiting, run_turn
+from lamplighter.core.policy import NO_RULE, NO_UNDO, Rule
+from lamplighter.ports import (
+    UNDO_ONLY,
+    Event,
+    Failure,
+    JsonObject,
+    Plan,
+    ToolCallPart,
+    utc_text,
+)
+from tests.loop_kit import in_memory, in_order
+from tests.model_by_request import ModelByRequest
+from tests.question_kit import DONE, asks, of_type, typed
+from tests.run_history import SESSION, SPEC, inbound
+from tests.test_job_asks_nothing import MadeUpTools
+from tests.waiting_clock import JumpingPastThreadsClock
+
+ALLOWED = dataclasses.replace(
+    SPEC, rules=(*SPEC.rules, Rule("commands", "allow", tool="shell"))
+)
+
+
+@dataclass
+class Folder(MadeUpTools):
+    """The made-up tools, with a work folder a copy fits of, or not."""
+
+    fits: bool = True
+
+    async def plan(self, name: str, arguments: JsonObject) -> Plan:
+        held = arguments.get(UNDO_ONLY) is True
+        undo: JsonObject | None = {"kind": "copy_fits"} if held and self.fits else None
+        return Plan(name, probe=None, undo=undo)
+
+
+def in_a_chat(
+    tools: Folder, line: str, *answers: str
+) -> tuple[Turned, tuple[Event, ...]]:
+    clock = JumpingPastThreadsClock()
+    call = ToolCallPart("c1", "shell", {"command": line})
+    loop = in_memory(ModelByRequest(in_order(asks(call), DONE)), clock, tools)
+
+    async def body() -> tuple[Turned, tuple[Event, ...]]:
+        assert not isinstance(await loop.inbox.accept(inbound("m1", "Go.")), Failure)
+        ended = await run_turn(SESSION, ALLOWED, loop.deps)
+        for answer in answers:
+            said = typed("m2", answer, utc_text(clock.now()))
+            assert not isinstance(await loop.inbox.accept(said), Failure)
+            ended = await run_turn(SESSION, ALLOWED, loop.deps)
+        return ended, await loop.events(SESSION)
+
+    return asyncio.run(body())
+
+
+def test_a_command_goes_ahead_held_to_what_can_be_undone() -> None:
+    tools = Folder()
+    ended, events = in_a_chat(tools, "sort list.txt > sorted.txt")
+    assert isinstance(ended, TurnEnd) and of_type(events, "approval_asked") == []
+    assert tools.ran == [
+        ("shell", {"command": "sort list.txt > sorted.txt", UNDO_ONLY: True})
+    ]
+    # Neither the model nor a record is told how it was held.
+    assert UNDO_ONLY not in repr(events)
+
+
+@pytest.mark.parametrize(
+    ("line", "fits", "rule"),
+    [("rm -r drafts", False, NO_UNDO), ("git commit -am made", True, NO_RULE)],
+)
+def test_one_with_no_undo_or_for_git_asks_and_your_yes_lets_it_all_through(
+    line: str, fits: bool, rule: str
+) -> None:
+    tools = Folder(fits=fits)
+    ended, events = in_a_chat(tools, line)
+    assert isinstance(ended, Waiting) and tools.ran == []
+    (question,) = of_type(events, "approval_asked")
+    assert question.payload["rule_id"] == rule
+
+    tools = Folder(fits=fits)
+    ended, _ = in_a_chat(tools, line, "yes")
+    assert isinstance(ended, TurnEnd)
+    assert tools.ran == [("shell", {"command": line})]

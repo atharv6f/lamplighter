@@ -45,6 +45,8 @@ CONNECTOR_LEVELS: Mapping[str, LevelRow] = {
     "connector.change": {
         "name": no_more_power,
         "main": no_more_power,
+        "symbol": no_more_power,
+        "colour": no_more_power,
         "use": use_level,
     },
 }

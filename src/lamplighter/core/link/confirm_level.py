@@ -10,8 +10,9 @@ Three rules hold for every row, and for rows not yet written:
 - An act whose level the service decides has a row. A test walks the
   contract's calls and fails for a built one without.
 - A difference whose field the row does not name is strong.
-- No setting changes a level: the rule takes the difference and the facts
-  the handler read, and reads no file and no setting.
+- A rule takes the difference and the facts the handler read, and reads no
+  file and no setting. Your setting for authentication is applied after it, to
+  every act alike.
 """
 
 from collections.abc import Callable, Mapping

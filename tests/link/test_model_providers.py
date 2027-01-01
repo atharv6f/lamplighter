@@ -97,7 +97,9 @@ def test_the_models_are_those_of_the_providers_with_a_key(tmp_path: Path) -> Non
     assert openai.models[0] == ProviderModel(
         name=model.id,
         label=model.label,
+        window=model.window,
         input_price=model.prices.input_uncached,
+        cached_price=model.prices.cache_read,
         output_price=model.prices.output,
     )
     assert (openrouter.key_set, openrouter.models) == (False, ())
@@ -118,9 +120,12 @@ def test_a_model_you_wrote_in_is_listed_with_your_own_name_and_prices(
         "My Own",
         "frontier",
     )
-    prices = file_models(link)[0]["prices"]
-    assert (last.input_price, last.output_price) == (
+    entry = file_models(link)[0]
+    prices = entry["prices"]
+    assert last.window == entry["window"]
+    assert (last.input_price, last.cached_price, last.output_price) == (
         prices["input_uncached"],
+        prices["cache_read"],
         prices["output"],
     )
     names = [model.name for model in shown(link)["openai"].models]
@@ -162,6 +167,8 @@ def test_a_new_main_model_is_written_into_the_settings_and_the_routes(
         "cache_hints": 0,
         "count_error_permille": 50,
         "concurrent_requests": 4,
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "usual_effort": "medium",
         # OpenAI has no price for an hour, and the settings leave it out.
         "prices": {
             kind: price
@@ -234,7 +241,7 @@ def test_leaving_this_mac_is_asked_about_with_the_name_you_know(
 ) -> None:
     text = with_local().replace('models = ["frontier"]', 'models = ["local"]')
     link = link_on(tmp_path, text)
-    _, lines = asked(assign(link), "strong")
+    _, lines = asked(assign(link), "press")
     assert f"Chats and jobs start on {newest('openai').label}." in lines
     assert file_routes(link)["default"] == ["local"]
 
@@ -324,7 +331,9 @@ def test_an_account_you_added_is_listed_last_with_its_models(tmp_path: Path) -> 
     assert len(deepseek.models) == len(other_providers()["deepseek"].models())
     own = shown(account_link(tmp_path / "own", OWN))[OWN.name]
     assert (own.label, own.key_page) == ("models.example.com", None)
-    assert own.models == (ProviderModel(name="made-up-9", label="made-up-9"),)
+    assert own.models == (
+        ProviderModel(name="made-up-9", label="made-up-9", window=100_000),
+    )
 
 
 def test_an_account_added_without_a_key_says_so(tmp_path: Path) -> None:
@@ -353,7 +362,9 @@ def test_your_plan_is_listed_with_its_usage_page_and_a_model_of_it_is_used(
     plan = shown(link)["chatgpt"]
     assert (plan.label, plan.key_set, plan.key_page) == ("ChatGPT", True, None)
     assert plan.credit_page == "https://chatgpt.com/settings/usage"
-    assert plan.models[0] == ProviderModel(name="made-up-large", label="Made-up Large")
+    assert plan.models[0] == ProviderModel(
+        name="made-up-large", label="Made-up Large", window=32_768
+    )
     # A plan has no price for a call, and its models are not tried first.
     done(assign(link, "chatgpt", name="made-up-large"))
     added = file_models(link)[1]

@@ -1,7 +1,9 @@
 """The port the core calls to list the tools, run reads, and plan and apply changes."""
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import ClassVar, Literal, Protocol
 
 from lamplighter.ports.connector_server import SendRule
@@ -14,6 +16,9 @@ from lamplighter.ports.use_card import UseCard
 from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
+# What a change on one of Lamplighter's own pages takes there: nothing more than
+# asking, a press, or your touch.
+type PageYes = Literal["none", "press", "strong"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +54,14 @@ class ToolEntry:
     of its time is spent waiting for a service to answer.
     `in_work_folder` says a change writes in the run's work folder, so it
     never runs beside another such change. `sends` says how a job may send
-    with the tool by itself, to a place you agreed to, or is None.
+    with the tool by itself, to a place you agreed to, or is None. `own_pages`
+    says it is about Lamplighter's own pages, such as its settings. Such a
+    change takes the yes its page takes, which its plan gives, and only a chat
+    with you may make it. Its call carries the session's id, as `from_chat`.
+    `meanings` says what is so after such a change, for the reading of your words
+    that comes before some changes. Its keys are a change's `do`, `what` and `to`
+    with a space between, or only the first of them, or `do` and `to`. A text may
+    hold `{what}` and `{to}`.
     """
 
     spec: ToolSpec
@@ -65,6 +77,8 @@ class ToolEntry:
     beside_others: bool = False
     in_work_folder: bool = False
     sends: SendRule | None = None
+    own_pages: bool = False
+    meanings: Mapping[str, str] = MappingProxyType({})
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +99,9 @@ class Plan:
     `press_is_enough` says the change is one you make with a single press on
     its own page, such as pausing a job, so its question may be answered with
     a press too, though the tool's other changes ask for the stronger yes.
+    `page_yes` is what a change on one of Lamplighter's own pages takes there,
+    and `asks_after_outside` says that it takes at least a press in a chat that
+    has read text from outside.
     """
 
     target: str
@@ -93,6 +110,8 @@ class Plan:
     whole: JsonObject | None = None
     press_is_enough: bool = False
     said: str | None = None
+    page_yes: PageYes = "none"
+    asks_after_outside: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +142,10 @@ class TestsOnTree:
 # What the harness puts in a command's or a search's call: the files and folders
 # kept on this Mac that it may not reach, whole. No schema offers it to a model.
 CLOSED_PATHS = "closed_paths"
+# What it puts in a command's call that no yes of yours is for: that it may change
+# only what an undo can put back. Its plan has no undo when no copy of the folder
+# fits. No schema has it either.
+UNDO_ONLY = "undo_only"
 
 type LeftOutKind = Literal["chat", "fact", "job", "artifact", "file"]
 
@@ -141,6 +164,23 @@ class LeftOut:
 
 
 @dataclass(frozen=True, slots=True)
+class PageLink:
+    """A row or a button under a step that opens one of Lamplighter's own pages.
+
+    `page` is the page, and `id` the one thing on it to open, if it is about
+    one. `title` names it, and `note` says one thing more, such as what a waiting
+    question asks. `act` is what a press does there in place of only opening it:
+    `delete` asks to delete the chat `id` as its own page does.
+    """
+
+    page: str
+    title: str
+    id: str | None = None
+    note: str | None = None
+    act: Literal["delete"] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ToolResult:
     """What a tool gave back: a text, whether it says something went wrong, and
     whether the call changed anything.
@@ -153,10 +193,11 @@ class ToolResult:
     the images it found, already prepared and kept. The model reads only
     the text and the images. `clean` is for a tool whose entry says that
     its results hold text from outside: it says that this one does not, so
-    it is not marked or wrapped as such. `others_skill` says it holds the
-    instructions of a skill someone else wrote. `left_out` are the things kept
+    it is not marked or wrapped as such. `others_skill` names a skill someone else
+    wrote whose instructions it holds. `left_out` are the things kept
     on this Mac that the call passed over. You are shown them, and the model
-    is never told of them. `refused` says of an error with
+    is never told of them. `pages` are rows and buttons you see under the step.
+    `refused` says of an error with
     `effect` "none" whether the call was turned down as it was written, so
     writing it again the same way is no use. None leaves that to the kind of
     tool: a change that gave such an error was turned down, and a read was
@@ -173,8 +214,9 @@ class ToolResult:
     tests: TestsOnTree | None = None
     images: tuple[ImagePart, ...] = ()
     clean: bool = False
-    others_skill: bool = False
+    others_skill: str | None = None
     left_out: tuple[LeftOut, ...] = ()
+    pages: tuple[PageLink, ...] = ()
     refused: bool | None = None
     use: UseCard | None = None
 

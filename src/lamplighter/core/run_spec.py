@@ -7,6 +7,7 @@ from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
+from lamplighter.core.prompt_front import SkillEntry
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.core.screen_settings import ScreenSettings
 from lamplighter.ports import (
@@ -20,8 +21,9 @@ from lamplighter.ports import (
     WorkspaceAsk,
     WorkspaceHandle,
 )
+from lamplighter.ports.owner_records import Thinking
 
-type RunKind = Literal["chat", "trial", "shadow", "comment"]
+type RunKind = Literal["chat", "trial", "shadow", "comment", "handed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,8 +94,9 @@ class RunSpec:
     `system_texts` are the system texts of the front, in their order: the
     system prompt, the order of authority, a coding run's text about its
     copy, your standing instructions, the skills index and the facts about
-    Lamplighter. `context` is how each prompt is built and kept inside its
-    model's limit.
+    Lamplighter. `skills` are the entries of that index: a chat that is going
+    keeps the index it began with, and is told what is new. `context` is how
+    each prompt is built and kept inside its model's limit.
 
     `portable_config_id` is the id of the stored config's record, which
     names the same behaviour on any machine, without the wall and the
@@ -109,7 +112,8 @@ class RunSpec:
     questions at a chat, or the bench answers them in a trial, or the run
     is a shadow rehearsal of a candidate config, which changes nothing, or
     it works on a comment of yours: its answer goes to the comment, so it
-    puts nothing in the outbox.
+    puts nothing in the outbox, or it makes one call the app handed over, whose
+    end the app shows where you pressed.
 
     In a coding session, `workspace` is the handle of the copy the run
     works in, `asked` the ask it was made from, `frozen` the paths of the
@@ -145,7 +149,8 @@ class RunSpec:
     A child has none: what it finds goes to the run that asked.
 
     `asks_you` is True for a run you talk with, which has the tools that ask
-    you a question and hand you what only you can finish. A job's run, a
+    you a question and hand you what only you can finish, and the one that changes
+    Lamplighter's own pages. A job's run, a
     helper's and a trial's have no one to answer, so theirs is False.
 
     `go_without` are the apps you told the job to do without, by their names
@@ -195,8 +200,11 @@ class RunSpec:
     is not a job's, whose held step waits until you let it go. It is not
     in the config id, as it says nothing of how a run behaves.
 
-    `started_by_mail` says new email started the job's run, which asks before
-    it reads the web, in every mode. It is not in the config id, as the
+    `thinking` is how much the run's model thinks. It is not in the config id,
+    as each message says it for the run it starts.
+
+    `started_by_mail` says new email started the job's run, which reads a web
+    page only when its address was given to it. It is not in the config id, as the
     occurrence fixes it for all its runs.
 
     `reads_off_mac` lets a rehearsal, a run of the kind `shadow`, read the web
@@ -211,6 +219,7 @@ class RunSpec:
     routes: tuple[Route, ...]
     private: bool
     system_texts: tuple[str, ...]
+    skills: tuple[SkillEntry, ...]
     context: ContextSettings
     max_steps: int | None
     max_seconds: int | None
@@ -255,6 +264,7 @@ class RunSpec:
     hold_lapses_at: str | None = None
     started_by_mail: bool = False
     reads_off_mac: bool = False
+    thinking: Thinking = "normal"
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

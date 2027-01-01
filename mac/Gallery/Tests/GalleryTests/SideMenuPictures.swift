@@ -1,44 +1,60 @@
 // Pictures of the two side menus: the main one with a chat open inside a
-// folder and two things that need the owner, the same while the service is not running, the first one before
-// any chat, one naming a new folder, and the settings' menu. Every word is
+// folder, the same while the service is not running, the one that lists what
+// needs the owner, the first one before any chat, one naming a new folder, and the settings' menu. Every word is
 // made up.
 
 import Design
 import SwiftUI
 import Testing
+import Words
 
 @Test @MainActor func theSideMenu() {
-    let view = sideMenu(
-        brand: SideBrand(
-            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, isHere: false
-        ) {},
-        live: true, asking: .asking("Is asking you something"))
+    let view = chatsMenu(line: "Running, $0.40 today", lamp: .lamp, live: true)
     expectPicture(of: view, named: "Side menu", in: "blocks")
 }
 
 @Test @MainActor func theSideMenuWhileNotRunning() {
-    let view = sideMenu(
-        brand: SideBrand(
-            "Lamplighter", line: "Not running since 14:16", lamp: .unknown,
-            isHere: false
-        ) {},
-        live: false,
-        asking: .wasAsking("Was asking you something when Lamplighter stopped"))
+    let view = chatsMenu(line: "Not running since 14:16", lamp: .unknown, live: false)
     expectPicture(of: view, named: "Side menu, not running", in: "blocks")
+}
+
+@Test @MainActor func theSideMenuWithWhatNeedsTheOwner() {
+    let view = SideMenu {
+        brand(line: "Running, $0.40 today", lamp: .lamp)
+    } places: {
+        SideItem("New chat", icon: .newChat, isHere: false) {}
+        SideItem("Jobs", icon: .clock, isHere: false) {}
+    } tabs: {
+        lists(showing: 1, waiting: 12)
+    } list: {
+        SideNeedItem(icon: .talk, isHere: true) {
+        } name: {
+            Phrase("Kitchen repair", .sideNeedName)
+        } need: {
+            Phrase("Which of the two dates suits you, Tuesday or Friday?", .sideNeed)
+        }
+        SideNeedItem(icon: .link, isHere: false) {
+        } name: {
+            Phrase("Gmail", .sideNeedName)
+        } need: {
+            Phrase("Sign in again", .sideNeed)
+        }
+    } foot: {
+        SideItem("Settings", icon: .settings, isHere: false) {}
+    }
+    .frame(width: 260, height: 480)
+    expectPicture(of: view, named: "Side menu, what needs you", in: "blocks")
 }
 
 @Test @MainActor func theFirstSideMenu() {
     let view = SideMenu {
-        SideBrand(
-            "Lamplighter", line: "Not set up yet", lamp: .unknown, isHere: false
-        ) {}
-    } top: {
-        SideItem("New chat", icon: .newChat, isHere: true) {}
-        SideItem("Search", icon: .search, isHere: false) {}
+        brand(line: "Not set up yet", lamp: .unknown)
     } places: {
+        SideItem("New chat", icon: .newChat, isHere: true) {}
         SideItem("Jobs", icon: .clock, isHere: false) {}
-    } chats: {
-        SideHeading("Chats")
+    } tabs: {
+        lists(showing: 0, waiting: 0)
+    } list: {
         SideNote("No chats yet")
     } foot: {
         SideItem("Settings", icon: .settings, isHere: false) {}
@@ -49,17 +65,13 @@ import Testing
 
 @Test @MainActor func theSideMenuNamingAFolder() {
     let view = SideMenu {
-        SideBrand(
-            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, isHere: false
-        ) {}
-    } top: {
-        SideItem("New chat", icon: .newChat, isHere: false) {}
+        brand(line: "Running, $0.40 today", lamp: .lamp)
     } places: {
+        SideItem("New chat", icon: .newChat, isHere: false) {}
         SideItem("Jobs", icon: .clock, isHere: false) {}
-    } chats: {
-        SideHeading("Chats") {
-            IconButton(.folderPlus, "New folder", size: .small) {}
-        }
+    } tabs: {
+        lists(showing: 0, waiting: 0)
+    } list: {
         NamingField(
             .constant("Trips"), icon: .folder, label: "Name of the new folder",
             hint: "Return to save. Esc to cancel.", onSave: {}, onCancel: {})
@@ -73,53 +85,53 @@ import Testing
 }
 
 @Test @MainActor func theSettingsMenu() {
-    let view = SettingsMenu("Settings") {
+    let view = SettingsMenu {
         SideItem("Back", icon: .back, isHere: false) {}
     } pages: {
-        SideItem("General", level: .chat, isHere: true) {}
-        SideItem("Models", level: .chat, isHere: false) {}
-        SideItem("Permissions", level: .chat, isHere: false) {}
+        SideItem("General", icon: .sliders, isHere: true) {}
+        SideItem("Models", icon: .model, isHere: false) {}
+        SideItem("Permissions", icon: .hand, isHere: false) {}
     }
     .frame(width: 260, height: 360)
     expectPicture(of: view, named: "Settings menu", in: "blocks")
 }
 
-@MainActor private func sideMenu(brand: SideBrand, live: Bool, asking: SideMark)
-    -> some View
-{
+/// The menu with a chat open inside a folder and one that asks something.
+@MainActor private func chatsMenu(line: AppWords, lamp: DotKind, live: Bool) -> some View {
     SideMenu {
-        brand
-    } top: {
-        SideItem("New chat", icon: .newChat, isHere: false) {}
-        SideItem("Search", icon: .search, isHere: false) {}
-    } needs: {
-        SideNeeds("Needs you") {
-            SideNeedItem(isHere: false, live: live) {
-            } name: {
-                Phrase("Kitchen repair", .sideNeedName)
-            } need: {
-                Phrase("Which of the two dates suits you, Tuesday or Friday?", .sideNeed)
-            }
-            SideNeedItem(isHere: false, live: live) {
-            } name: {
-                Phrase("Gmail", .sideNeedName)
-            } need: {
-                Phrase("Sign in again", .sideNeed)
-            }
-        }
+        brand(line: line, lamp: lamp)
     } places: {
+        SideItem("New chat", icon: .newChat, isHere: false) {}
         SideItem("Jobs", icon: .clock, isHere: false) {}
         SideItem("Memory", icon: .memory, isHere: false) {}
-    } chats: {
-        SideHeading("Chats") {
-            IconButton(.folderPlus, "New folder", size: .small) {}
-        }
+    } tabs: {
+        lists(showing: 0, waiting: 2, live: live)
+    } list: {
         SideItem("Trips", icon: .folder, level: .chat, isHere: false) {}
         SideItem("Train times", level: .chatInFolder, isHere: true) {}
         SideItem("Tax papers", level: .chat, isHere: false) {}
-        SideItem("Invoices for 2026", level: .chat, isHere: false, mark: asking) {}
+        SideItem(
+            "Invoices for 2026", level: .chat, isHere: false,
+            mark: live ? .asking("Needs you") : .wasAsking("Needed you")
+        ) {}
     } foot: {
         SideItem("Settings", icon: .settings, isHere: false) {}
     }
-    .frame(width: 260, height: 620)
+    .frame(width: 260, height: 520)
+}
+
+@MainActor private func lists(showing shown: Int, waiting: Int, live: Bool = true) -> some View {
+    SideTabs(
+        "Lists",
+        tabs: [SideTab(0, "Chats"), SideTab(1, "Needs you", count: waiting, live: live)],
+        shown: shown
+    ) { _ in }
+}
+
+/// The app's name with the lamp, and the search beside it, as the app draws them.
+@MainActor private func brand(line: AppWords, lamp: DotKind) -> some View {
+    HStack(spacing: 0) {
+        SideBrand("Lamplighter", line: line, lamp: lamp, isHere: false) {}
+        IconButton(.search, "Search", tip: "Search ⌘K") {}
+    }
 }

@@ -103,8 +103,17 @@ def context(world: World, calculator: SheetCalculator = CALCULATOR) -> LinkConte
     return dataclasses.replace(context_of(log), own=own)
 
 
-def asked(world: World, page: str = ARTIFACT, **more: int) -> object:
-    return run(page_rows(context(world), PageRowsParams(page=page, **more)))
+def asked(
+    world: World,
+    page: str = ARTIFACT,
+    version: int | None = None,
+    offset: int | None = None,
+    page_version: int | None = None,
+) -> object:
+    params = PageRowsParams(
+        page=page, version=version, offset=offset, page_version=page_version
+    )
+    return run(page_rows(context(world), params))
 
 
 def rows(world: World) -> Any:
@@ -392,11 +401,11 @@ def test_how_a_page_broke_is_kept_without_what_the_error_said(world: World) -> N
 
     assert not isinstance(broke(1, "Noor owes 40"), Refusal | Failure)
     kept = here.own.get(ChangeParts).artifacts.page_breaks
-    assert kept.of(ARTIFACT, 1) == (PageFault("stopped", 14, "Error"),)
+    assert kept.of(ARTIFACT, 1, None) == (PageFault("stopped", 14, "Error"),)
     broke(1, "TypeError", line=-1)
-    assert kept.of(ARTIFACT, 1)[1] == PageFault("stopped", None, "TypeError")
+    assert kept.of(ARTIFACT, 1, None)[1] == PageFault("stopped", None, "TypeError")
     assert reason(broke(7, "TypeError")) == "no_such"
-    assert kept.of(ARTIFACT, 7) == ()
+    assert kept.of(ARTIFACT, 7, None) == ()
 
 
 # --- what is behind a number
@@ -462,7 +471,7 @@ def test_a_web_page_has_the_rows_in_it_and_runs_in_a_closed_frame(
     assert file.count("<iframe") == 1 and 'sandbox="allow-scripts"' in file
     assert "&quot;Exercise&quot;: &quot;Squat&quot;" in file
     # A page finds here all it finds in the app.
-    for name in ("rows", "save", "add", "remove", "behind", "ask", "onChange"):
+    for name in ("rows", "save", "add", "remove", "behind", "ask", "act", "onChange"):
         assert f"{name}: " in file
     assert "get today()" in file
     # The policy stands in front of everything the page wrote.

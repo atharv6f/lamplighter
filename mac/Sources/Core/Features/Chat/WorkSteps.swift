@@ -1,8 +1,9 @@
 // The work a run did between two things the owner reads in a chat, as one row
 // of short lines: "Searched for invoice", "Read 12 files", "Ran pytest". While
 // the run works, the newest lines are in view; once it ends, they fold to how
-// many were completed and what they came to. Every word is made from the saved call
-// and the app's own names for it, never from what the model said it did.
+// many were completed. A line's words are made from the saved call and the app's
+// own names for it, never from what the model said it did. What the model wrote
+// before a step stands above the line, as its own words.
 
 import Foundation
 import LinkRecords
@@ -30,33 +31,12 @@ public struct WorkRow: Sendable, Equatable {
     }
 }
 
-/// What a row's folded lines came to: how many were completed, then what they
-/// did.
+/// How many of a row's folded lines were completed.
 public struct WorkSummary: Sendable, Equatable {
     /// "Completed 4 steps", or "Completed 3 of 4 steps".
     public let completed: AppWords
     /// Whether every one of them was.
     public let all: Bool
-    /// "Searched files", "Read 12 files", each with its own icon.
-    public let parts: [WorkPart]
-}
-
-/// One thing the steps came to, by what its icon says.
-public struct WorkPart: Sendable, Equatable {
-    /// What the icon says of the words.
-    public let mark: WorkMark
-    /// "Read 12 files", "1 edit failed".
-    public let words: AppWords
-}
-
-/// What the icon beside a part says.
-public enum WorkMark: Sendable, Equatable {
-    /// The kind of work that was done.
-    case did(StepKind)
-    /// Work that did not plainly happen.
-    case notDone
-    /// More kinds of work than are named.
-    case more
 }
 
 /// One line of the row: a step, or several of one kind in a row.
@@ -71,6 +51,9 @@ public struct StepGroup: Sendable, Equatable, Identifiable {
     public let steps: [WorkStep]
     /// What the model thought before the first of them, on a line above.
     public let thought: Thought?
+    /// What the model wrote before the first of them, on a line above. Nil
+    /// when it wrote nothing, and when its words stand in the talk.
+    public let said: MarkedText?
 
     /// The line's id, from its first step.
     public var id: ItemId { steps[0].id }
@@ -162,44 +145,47 @@ let linesInViewAtWork = 6
 ///
 /// `endings` holds how the questions put for the steps ended, `thought` the
 /// seconds the model thought before a step, `chats` the names of the chats a
-/// step may have read, and `atWork` says that the run is still at these steps.
+/// step may have read, `inTheTalk` the steps whose words before them stand in the
+/// talk and not here, and `atWork` says that the run is still at these steps.
 func workRow(
     _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double],
-    chats: [String: MarkedText] = [:], atWork: Bool
+    chats: [String: MarkedText] = [:], inTheTalk: Set<ItemId> = [], atWork: Bool
 ) -> WorkRow? {
     let shown = steps.filter { $0.state != .asking }
     guard let first = shown.first else { return nil }
-    let groups = grouped(shown, endings: endings, thought: thought, chats: chats)
-    // A single line is its own summary. What is still running stays in view.
+    let groups = grouped(
+        shown, endings: endings, thought: thought, chats: chats, inTheTalk: inTheTalk)
+    // What is still running stays in view.
     let over = atWork ? groups.prefix { !$0.line.atWork }.count : groups.count
     let folded = atWork ? min(over, max(0, groups.count - linesInViewAtWork)) : over
-    let foldedSteps = groups.prefix(folded).reduce(0) { $0 + $1.steps.count }
     var notes: [WorkNote] = []
     if let flagged = shown.first(where: \.flagged) { notes.append(.flagged(flagged.id)) }
     if shown.contains(where: { $0.rule == readOnlyRule }) { notes.append(.readOnly) }
     if let left = LeftOut(shown) { notes.append(.leftOut(left)) }
     return WorkRow(
-        run: first.run, groups: groups, folded: groups.count == 1 ? 0 : folded,
-        summary: workSummary(
-            Array(shown.prefix(foldedSteps)), lines: Array(groups.prefix(folded))),
-        notes: notes)
+        run: first.run, groups: groups, folded: folded,
+        summary: workSummary(Array(groups.prefix(folded))), notes: notes)
 }
 
 /// The steps as lines: those beside each other of one label that ended the
 /// same way share a line. One at work, or one the owner was asked about,
-/// keeps a line of its own. What the model thought between steps that share a
-/// line is left out: it would part them again.
+/// keeps a line of its own, and one with words before it starts a new line, so
+/// the words stand before the step they led to. What the model thought between
+/// steps that share a line is left out: it would part them again.
 private func grouped(
     _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double],
-    chats: [String: MarkedText]
+    chats: [String: MarkedText], inTheTalk: Set<ItemId>
 ) -> [StepGroup] {
+    func said(before step: StepItem) -> MarkedText? {
+        inTheTalk.contains(step.id) ? nil : step.said.map(asChatText)
+    }
     func share(_ one: StepItem, _ other: StepItem) -> Bool {
         one.label == other.label && one.tool == other.tool && one.state == other.state
             && one.state != .running && endings[one.id] == nil && endings[other.id] == nil
     }
     var runs: [[StepItem]] = []
     for step in steps {
-        if let last = runs.last?.last, share(last, step) {
+        if let last = runs.last?.last, share(last, step), said(before: step) == nil {
             runs[runs.count - 1].append(step)
         } else {
             runs.append([step])
@@ -215,7 +201,7 @@ private func grouped(
             steps: each,
             thought: thought[calls[0].id].map {
                 Thought(words: WorkWords.thought(seconds: $0), step: calls[0].id)
-            })
+            }, said: said(before: calls[0]))
     }
 }
 
@@ -223,8 +209,8 @@ private func grouped(
 private let ranLabels: Set<String> = ["ran_command", "ran_tests"]
 
 /// One step's line: "Searched for invoice" or "Read inv-2026-04.txt", and
-/// "Editing inv-2026-04.txt" for one that is at work or did not happen, so
-/// neither is ever said as done. A command that failed did run: "Ran pytest",
+/// "Editing inv-2026-04.txt" for one that is at work or failed, and "Didn't edit
+/// inv-2026-04.txt" for one that never began, so none is ever said as done. A command that failed did run: "Ran pytest",
 /// then "failed". `chats` are the names of the chats it may have read.
 func oneLine(
     _ step: StepItem, ending: QuestionEnding?, chats: [String: MarkedText] = [:]
@@ -248,13 +234,29 @@ func oneLine(
             lead: lead.map(StepName.words) ?? StepWords.done(label: step.label, tool: step.tool),
             target: target, aside: step.state == .undone ? "undone" : aside)
     }
+    guard step.state != .refused, step.state != .skipped else {
+        return neverBegan(step, target: target, asked: askedFor, answered: answered)
+    }
     let asked = askedFor.flatMap { _ in StepWords.atWorkOnAsked(label: step.label) }
-    let refused = step.state == .refused || step.state == .skipped
     return StepLine(
         lead: asked.map(StepName.words) ?? StepWords.atWork(label: step.label, tool: step.tool),
-        target: asked == nil ? target : askedFor,
-        aside: refused ? answered ?? howItWent(step.state) : howItWent(step.state),
+        target: asked == nil ? target : askedFor, aside: howItWent(step.state),
         atWork: step.state == .running)
+}
+
+/// The line of a step that never began: "Didn't run ls", then why, when that is
+/// known: "you didn't allow it". One the app only knows by its tool's name has
+/// no such words, so the line's end says it.
+private func neverBegan(
+    _ step: StepItem, target: MarkedText?, asked: MarkedText?, answered: AppWords?
+) -> StepLine {
+    let onAsked = asked.flatMap { _ in StepWords.didNotOnAsked(label: step.label) }
+    let lead =
+        onAsked.map(StepName.words) ?? StepWords.didNot(label: step.label, tool: step.tool)
+    let saysIt = if case .words = lead, step.state == .skipped { true } else { false }
+    return StepLine(
+        lead: lead, target: onAsked == nil ? target : asked,
+        aside: answered ?? (saysIt ? nil : howItWent(step.state)))
 }
 
 /// What the call asked for. One that reads another chat asks for it by its id,
@@ -290,12 +292,14 @@ private let readChatLabel = "read_chat"
 /// What a call of the tool touched, where that says something. A call to an
 /// account touches what the rules know it by: its tool's own name, then ids,
 /// and the step in full has those. One that reads the rest of a long output
-/// touches it by the code it was saved under, and one that reads another chat
-/// by that chat's id. The tools for artifacts all touch one word.
+/// touches it by the code it was saved under, one that reads another chat by
+/// that chat's id, and one for Lamplighter's own pages by the name of a page.
+/// The tools for artifacts all touch one word.
 func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
-    guard tool != "read_output", tool != "read_chat",
-        !artifactTools.contains(tool)
-    else { return nil }
+    let namesNothing: Set = [
+        "read_output", "read_chat", "look_at_lamplighter", "change_lamplighter",
+    ]
+    guard !namesNothing.contains(tool), !artifactTools.contains(tool) else { return nil }
     guard let target, target.text != tool, !target.text.hasPrefix(tool + "/") else { return nil }
     return target
 }
@@ -343,60 +347,19 @@ private func answerWords(_ ending: QuestionEnding) -> AppWords {
     }
 }
 
-/// How many kinds of work a summary names before it counts the rest.
-private let kindsNamed = 3
-
-/// What the steps came to. The count is of the lines that open under it, so
-/// the owner finds as many as it says.
-private func workSummary(_ steps: [StepItem], lines: [StepGroup]) -> WorkSummary {
+/// How many of the lines that open under it were completed, so the owner finds
+/// as many as it says.
+private func workSummary(_ lines: [StepGroup]) -> WorkSummary {
     let completed = lines.filter(\.happened).count
     return WorkSummary(
         completed: WorkWords.completed(completed, of: lines.count),
-        all: completed == lines.count, parts: workParts(steps))
-}
-
-/// "Searched files", "Read 12 files", "1 edit failed". A step at work has no
-/// part: it is not done, and has not failed.
-private func workParts(_ steps: [StepItem]) -> [WorkPart] {
-    var labels: [String] = []
-    var done: [String: Int] = [:]
-    var others = 0
-    var notDone: [(how: AppWords, labels: Set<String>, count: Int)] = []
-    for step in steps where step.state != .running {
-        if let how = howItWent(step.state) {
-            if let at = notDone.firstIndex(where: { $0.how == how }) {
-                notDone[at].labels.insert(step.label)
-                notDone[at].count += 1
-            } else {
-                notDone.append((how, [step.label], 1))
-            }
-        } else if StepWords.verb(label: step.label) == nil {
-            others += 1
-        } else {
-            if done[step.label] == nil { labels.append(step.label) }
-            done[step.label, default: 0] += 1
-        }
-    }
-    var parts = labels.prefix(kindsNamed).compactMap { label in
-        StepWords.doneWords(label: label, calls: done[label] ?? 0).map {
-            WorkPart(mark: .did(StepWords.kind(label: label)), words: $0)
-        }
-    }
-    if others > 0 {
-        parts.append(WorkPart(mark: .did(.other), words: StepWords.toolCalls(others)))
-    }
-    let rest = labels.dropFirst(kindsNamed).reduce(0) { $0 + (done[$1] ?? 0) }
-    if rest > 0 { parts.append(WorkPart(mark: .more, words: StepWords.moreSteps(rest))) }
-    return parts
-        + notDone.map {
-            WorkPart(
-                mark: .notDone,
-                words: StepWords.several($0.count, labels: $0.labels) + " " + $0.how)
-        }
+        all: completed == lines.count)
 }
 
 /// The words of a row's notes.
 public enum WorkWords {
+    /// Over what the model thinks now.
+    static let thinking: AppWords = "Thinking"
     /// The model thinking before a step.
     static func thought(seconds: Double) -> AppWords {
         "Thought for " + ChatWords.shortTime(seconds: seconds)

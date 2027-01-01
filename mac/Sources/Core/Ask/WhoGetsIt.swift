@@ -1,6 +1,5 @@
-// Who gets what a question would send, so that the card can say it in large
-// letters. An owner can touch the key faster than they read a card, and a wrong
-// recipient is what a send cannot take back.
+// Who gets what a question would send: for the line of a yes that waits to be
+// sent, and for a channel's row on the card, which has only the channel's id.
 
 import Foundation
 import LinkRecords
@@ -25,13 +24,11 @@ public struct WhoGetsIt: Sendable, Equatable {
     /// How many more there are. They stand in the box with every other field.
     public let more: Int
     /// Whether others would also see something whose fields do not say who, or
-    /// say it at too great a length. The card must say so: a line that is only
-    /// missing would read as "nobody".
+    /// say it at too great a length.
     public let leavesSomeOut: Bool
 
-    /// More lines than this would push the answers out of sight.
     private static let mostNames = 3
-    /// The longest name that takes one or two lines in large letters.
+    /// The longest that is still a name.
     private static let mostCharacters = 80
 
     /// Nil when nobody else would see any of the changes.
@@ -70,10 +67,22 @@ extension WhoGetsIt.Name {
     /// owner may have written another, and a name must never stand for that one.
     fileprivate func named(by place: GoesTo?) -> Self {
         guard let channel, let place, place.id == channel else { return self }
-        guard let name = place.name else {
-            return Self(text: text, channel: channel, note: QuestionWords.channelNameNotRead)
-        }
+        guard let name = place.name else { return self }
         return Self(text: name, channel: channel, note: nil)
+    }
+}
+
+extension WhoGetsIt {
+    /// The channel in an argument that holds a channel's id, by its name where that
+    /// was read. Nil for any other argument.
+    static func channel(_ argument: Argument, of change: AskedChange) -> Name? {
+        guard argument.name.lowercased() == channelIDField, !argument.value.cut else { return nil }
+        return name(argument.value, isID: true).named(by: change.goesTo)
+    }
+
+    /// Who gets it, when that is one and nobody else sees any of it.
+    var onlyName: MarkedText? {
+        names.count == 1 && more == 0 && !leavesSomeOut ? names[0].text : nil
     }
 }
 
@@ -89,7 +98,7 @@ private let channelIDField = "channel_id"
 /// The fields that hold people or a channel, those a change is for first. Only
 /// these: a field such as "guestPermissions" holds nobody. A field inside
 /// another is not looked into, and the card then says that some are left out.
-private let fieldsThatName = [
+let fieldsThatName = [
     "to", "recipient", "recipients", "channel", channelIDField, "attendee", "attendees", "guest",
     "guests", "cc", "bcc",
 ]
@@ -127,17 +136,18 @@ private func list<Entry: Decodable>(of entry: Entry.Type, in value: MarkedText) 
 }
 
 extension Argument {
-    /// The argument with a line for each address, where it holds a list of them. Any
-    /// other stays just as it was sent, a calendar's guests too: each of those may
-    /// have more to it than an address.
-    var withAddressesOnLines: Argument {
-        guard fieldsThatName.contains(name.lowercased()),
-            let addresses = list(of: String.self, in: value)
-        else { return self }
+    /// The argument as the owner reads it, where its value is a list of addresses,
+    /// a file or one page of plain words. Any other stays just as it was sent, a
+    /// calendar's guests too: each of those may have more to it than an address.
+    var asRead: Argument {
+        guard let text = addressesOnLines ?? value.inPlainWords else { return self }
         return Argument(
             name: name,
-            value: MarkedText(
-                text: addresses.joined(separator: "\n"), source: value.source, unseen: [],
-                cut: false))
+            value: MarkedText(text: text, source: value.source, unseen: [], cut: false))
+    }
+
+    private var addressesOnLines: String? {
+        guard fieldsThatName.contains(name.lowercased()) else { return nil }
+        return list(of: String.self, in: value)?.joined(separator: "\n")
     }
 }

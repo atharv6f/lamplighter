@@ -1,9 +1,9 @@
 // The connections pages' UI test: the trial app started on the review of a
 // connector whose tools changed, through the scripted link. Approving the
 // tools is answered with a challenge for the strong yes, and the page draws
-// its card under the button, with the service's words and "Confirm, with
-// Touch ID", since a strong yes is given with Touch ID. And each field of
-// signing in takes what is typed after a click into it.
+// its card under the button, with the service's words and "Confirm". And each field of
+// signing in takes what is typed after a click into it. And what is asked in the page's
+// box is answered over it, with the page still there.
 
 import XCTest
 
@@ -24,7 +24,7 @@ final class ConnectionsUITests: XCTestCase {
         app.bringAboveTheMessageBox(approve)
         approve.click()
 
-        let confirm = app.buttons["Confirm, with Touch ID"]
+        let confirm = app.buttons["Confirm"]
         let carded = confirm.waitForExistence(timeout: drawn)
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         picture.name = "connector_approval_card"
@@ -40,6 +40,44 @@ final class ConnectionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel"].exists)
     }
 
+    @MainActor func testAnAnswerComesOverTheBoxAndOpensAsItsChat() throws {
+        let app = launched(on: "Connections")
+        let box = app.textViews["Message"]
+        XCTAssertTrue(box.waitForExistence(timeout: drawn))
+        ask("What can you use without asking me?", in: app)
+        let answer = app.showing("I can read your mail and your events")
+        XCTAssertTrue(answer.waitForExistence(timeout: drawn), "No answer over the box")
+        XCTAssertTrue(app.buttons["Permissions"].exists, "The answer opens no page")
+        // The page's title, so the page is still under the answer.
+        XCTAssertTrue(app.showing("Connections").exists)
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = "answer_over_the_box"
+        picture.lifetime = .keepAlways
+        add(picture)
+
+        app.links["Open as a chat"].click()
+        XCTAssertTrue(app.links["Open as a chat"].waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(answer.waitForExistence(timeout: drawn), "Its chat did not open")
+    }
+
+    @MainActor func testAClosedAnswerLeavesThePageAsItWas() throws {
+        let app = launched(on: "Connections")
+        XCTAssertTrue(app.textViews["Message"].waitForExistence(timeout: drawn))
+        ask("What can you use without asking me?", in: app)
+        let answer = app.showing("I can read your mail and your events")
+        XCTAssertTrue(answer.waitForExistence(timeout: drawn), "No answer over the box")
+        app.buttons["Close"].firstMatch.click()
+        XCTAssertTrue(answer.waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(app.textViews["Message"].exists)
+    }
+
+    @MainActor private func ask(_ words: String, in app: XCUIApplication) {
+        let box = app.textViews["Message"]
+        box.click()
+        box.typeText(words)
+        app.buttons["Send"].click()
+    }
+
     @MainActor func testAnAccountCanBeDisconnectedBeforeItIsAllowed() throws {
         let app = launched(on: "Connector.slackChoose")
         XCTAssertTrue(app.buttons["Allow"].waitForExistence(timeout: drawn))
@@ -50,6 +88,21 @@ final class ConnectionsUITests: XCTestCase {
         // nothing behind it, "Allow" and the page's "Disconnect" included.
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: drawn), "No question")
         XCTAssertTrue(app.buttons["Disconnect"].exists)
+    }
+
+    @MainActor func testAnAccountsMarkOpensItsIconsAndEscapeClosesThem() throws {
+        let app = launched(on: "Connector.gmailWork")
+        let mark = app.buttons["Change icon"]
+        XCTAssertTrue(mark.waitForExistence(timeout: drawn), "The mark can't be pressed")
+        mark.click()
+        let briefcase = app.buttons["Briefcase"]
+        XCTAssertTrue(briefcase.waitForExistence(timeout: drawn), "No icons under the mark")
+        XCTAssertTrue(briefcase.isHittable && app.buttons["Lamp"].isHittable)
+        XCTAssertTrue(app.buttons["Teal"].isHittable, "No colours under the icons")
+        // It has its letter already.
+        XCTAssertFalse(app.buttons["Use letter"].isEnabled)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(briefcase.waitForNonExistence(timeout: drawn), "Escape leaves it open")
     }
 
     @MainActor func testAnAppIsConnectedInTheCardOfTheChatThatNeedsIt() throws {
@@ -77,9 +130,12 @@ final class ConnectionsUITests: XCTestCase {
         let box = app.textViews["Message"]
         XCTAssertTrue(box.exists)
         // The room in the box above its line of text, and the band over it in
-        // which the page fades out.
+        // which the page fades out. On a screen as small as GitHub's Mac has,
+        // the steps are a few points taller than the page: it stops with the
+        // first step at its top, and the foot of "Cancel" reaches the faint
+        // edge of that band. So the middle of the word is what must be clear.
         let foot: CGFloat = 60
-        var isClear: Bool { cancel.frame.maxY <= box.frame.minY - foot }
+        var isClear: Bool { cancel.frame.midY <= box.frame.minY - foot }
         // The page comes up a moment after the steps are drawn.
         for _ in 0..<10 where !isClear {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))

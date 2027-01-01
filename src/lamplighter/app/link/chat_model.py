@@ -1,8 +1,9 @@
 """The act `session.set_model`: you set the model that answers one chat.
 
 The change is a `chat_model_set` in the chat's side log, and holds from its
-next run on. Nothing changes while a run is open: a run a restart cut off
-goes on with the model it began with.
+next run on: a run that is open, also one a restart cut off, goes on with the
+model it began with. While a run is open only that run makes the change, when
+you ask for it in the chat.
 
 A chat that is kept on this Mac goes whole to any model you give it, so for one
 that isn't on this Mac it needs your yes. The yes is a `chat_sent_out` beside
@@ -52,6 +53,8 @@ GOES_OUT = (
     "This model isn't on this Mac, and the chat was only read by one that is."
     " Nothing was changed."
 )
+# The client a change you asked for in a chat is saved with.
+A_CHAT = "chat"
 BUSY = "The model can't be changed until the reply is done."
 
 
@@ -74,7 +77,7 @@ async def session_set_model(
     # A chat kept here may name the model already, when your main one changed.
     if session.model == params.model and not sends_out:
         return Unchanged(SessionSetModelReturns(session=session, at_pos=0))
-    refused = _refused(session) or await refused_model(context, params.model)
+    refused = _refused(session, client) or await refused_model(context, params.model)
     if refused is not None:
         return refused
     if sends_out and params.send_out is not True:
@@ -130,10 +133,15 @@ def model_set(session_id: str, model: str | None, client: str, at: str) -> NewEv
     return NewEvent(CHAT_MODEL_SET, READ_VERSION[CHAT_MODEL_SET], payload, at)
 
 
-def _refused(session: Session) -> Refusal | None:
-    if session.session_kind not in _CHATS:
+def takes_a_model(session: Session) -> bool:
+    """Say whether you may choose the session's model once it has begun."""
+    return session.session_kind in _CHATS
+
+
+def _refused(session: Session, client: str) -> Refusal | None:
+    if not takes_a_model(session):
         return refusal("bad_request", NOT_A_CHAT)
-    if session.state != "idle":
+    if session.state != "idle" and client != A_CHAT:
         return refusal("run_open", BUSY)
     return None
 

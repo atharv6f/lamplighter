@@ -1,0 +1,100 @@
+[
+  {
+    "name": "create_file",
+    "description": "Makes a file in Drive.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "contentMimeType": {
+          "type": "string"
+        },
+        "base64Content": {
+          "type": "string"
+        },
+        "textContent": {
+          "type": "string"
+        },
+        "parentId": {
+          "type": "string"
+        },
+        "disableConversionToGoogleType": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "title"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "trash_file",
+    "description": "Moves a file to the trash.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "fileId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fileId"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "google_api/save_copy",
+    "description": "Put a copy of a file in Google Drive. A Word file becomes a Google Doc, an Excel file a Google Sheet and a PowerPoint file Google Slides.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "media_type": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "name",
+            "size",
+            "sha256",
+            "media_type"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "title",
+        "file"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

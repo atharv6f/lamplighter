@@ -44,6 +44,24 @@ import Testing
     #expect(chats.open("s2").pickedSkill == nil)
 }
 
+@MainActor @Test func aSkillPickedForAMessageNeverWrittenIsLetGoWithThePage() {
+    let chats = TwoChats()
+    let left = chats.open("s1", typed: " \n")
+    left.pick(SkillName(rawValue: "made-up-skill"))
+    left.close()
+    #expect(chats.open("s1").pickedSkill == nil)
+}
+
+@MainActor @Test func whatWasTypedAtAPartIsThereWhenTheChatOpensAgain() {
+    let chats = TwoChats()
+    let left = chats.open("s1")
+    left.comments.draft = "A made-up comment, half"
+    left.close()
+    #expect(chats.open("s1").comments.draft == "A made-up comment, half")
+    #expect(chats.open("s2").comments.draft.isEmpty)
+    #expect(chats.acts.holdsUnsent)
+}
+
 @MainActor @Test func aChatOpenedAgainDoesNotTakeBackWhatTheOwnerCleared() {
     let chats = TwoChats()
     let first = chats.open("s1", typed: "made-up words")
@@ -103,7 +121,7 @@ private let log = Artifact(
     let chat = TwoChats().open("s1")
     let part = #"{"id":"p-000000000001","kind":"page","name":"","settings":{},"body":{}}"#
     chat.comments.press(
-        SaidPress(part: nil, label: "Log", words: "", before: "", after: ""),
+        SaidPress(part: nil, at: "main", label: "Log", words: "", before: "", after: ""),
         in: ShownArtifact(
             artifact: log, version: 1, look: boardLook,
             parts: [try JSONDecoder().decode(ArtifactPart.self, from: Data(part.utf8))]))

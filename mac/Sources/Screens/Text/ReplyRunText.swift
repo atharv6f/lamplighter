@@ -66,7 +66,7 @@ extension ShownText {
     /// A run of running text, a block to a paragraph, in the reply's roles.
     init(run blocks: [TextBlock], roles: ReplyRoles, ground: Ground) {
         let drawn = NSMutableAttributedString()
-        let marker = ReplyRunLook.markerWidth(of: blocks, role: roles.body)
+        let markers = ReplyRunLook.markerWidths(of: blocks, role: roles.body)
         for (index, block) in blocks.enumerated() {
             let start = drawn.length
             drawn.append(ReplyRunLook.words(of: block, roles: roles, ground: ground))
@@ -82,7 +82,7 @@ extension ShownText {
             }
             let range = NSRange(location: start, length: drawn.length - start)
             let lines = ReplyRunLook.paragraphStyle(
-                of: block, after: index > 0, before: next, marker: marker, roles: roles)
+                of: block, after: index > 0, before: next, marker: markers[index], roles: roles)
             drawn.addAttribute(.paragraphStyle, value: lines, range: range)
         }
         self.drawn = drawn
@@ -148,12 +148,15 @@ private enum ReplyRunLook {
         roles: ReplyRoles
     ) -> NSParagraphStyle {
         let lines = paragraph(of: roleOf(block, roles: roles))
-        lines.paragraphSpacing = spacing(after: block, before: next)
+        lines.paragraphSpacing =
+            roles.onWholeLines
+            ? wholeLines(after: block, before: next, lineHeight: roles.body.lineHeight)
+            : spacing(after: block, before: next)
         switch block {
         case .heading:
             // A heading stands further from what is above it than from what
             // it heads.
-            lines.paragraphSpacingBefore = after ? Space.related : 0
+            lines.paragraphSpacingBefore = after && !roles.onWholeLines ? Space.related : 0
         case .listItem(let level, _, _):
             let indent = CGFloat(level - 1) * Space.cards
             lines.firstLineHeadIndent = indent
@@ -175,9 +178,23 @@ private enum ReplyRunLook {
     /// Where a quote's words start: past its bar and the space after it.
     static let quoteIndent = barWidth + Space.blocks
 
+    /// The room the marker of each block's list takes. Each list has its own,
+    /// so one that starts further down moves none above it.
+    static func markerWidths(of blocks: [TextBlock], role: TextRole) -> [CGFloat] {
+        var widths: [CGFloat] = []
+        while widths.count < blocks.count {
+            let list = blocks[widths.count...].prefix {
+                if case .listItem = $0 { true } else { false }
+            }
+            let width = list.isEmpty ? 0 : markerWidth(of: Array(list), role: role)
+            widths += Array(repeating: width, count: max(list.count, 1))
+        }
+        return widths
+    }
+
     /// The room a list's marker takes before the words: room for the widest
     /// of its markers and a gap after it, and never less than a bullet's.
-    static func markerWidth(of blocks: [TextBlock], role: TextRole) -> CGFloat {
+    private static func markerWidth(of blocks: [TextBlock], role: TextRole) -> CGFloat {
         let widest =
             blocks.compactMap { block -> CGFloat? in
                 guard case .listItem(_, let marker, _) = block else { return nil }
@@ -192,6 +209,16 @@ private enum ReplyRunLook {
         guard let next else { return 0 }
         if case .heading = block { return Space.inControl }
         return bothListItems(block, next) ? Space.inControl : Space.blocks
+    }
+
+    /// The space after a block of a text on whole lines: an empty line, or
+    /// none under a heading and between the items of a list.
+    private static func wholeLines(
+        after block: TextBlock, before next: TextBlock?, lineHeight: CGFloat
+    ) -> CGFloat {
+        guard let next else { return 0 }
+        if case .heading = block { return 0 }
+        return bothListItems(block, next) ? 0 : lineHeight
     }
 
     /// Whether two blocks are items of a list, one after the other.

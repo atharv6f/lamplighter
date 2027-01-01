@@ -6,12 +6,19 @@ A session the owner moved sends to the place of its newest move: the
 phone's channel, or the Mac.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from lamplighter.core.event_types import SESSION_MOVED
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.session_roots import parent_of
-from lamplighter.ports import JOBS_CHANNEL, EventLog, Failure, side_log_id
+from lamplighter.ports import (
+    HANDED_CHANNEL,
+    JOBS_CHANNEL,
+    EventLog,
+    Failure,
+    OccurrenceRow,
+    side_log_id,
+)
 from lamplighter.ports.owner_records import Place
 
 # The phone's channel, and the channel of a message from the Mac's app.
@@ -110,7 +117,8 @@ class ReplyPlaces:
             if row is None or isinstance(row, Failure):
                 return row
             channel = row.deliver_to
-        if channel == _TERMINAL_CHANNEL:
+        if channel in (_TERMINAL_CHANNEL, HANDED_CHANNEL):
+            # You press for a handed call in the Mac's app, which asks you there.
             channel = MAC_CHANNEL
         self._known[session_id] = _First(channel=channel)
         return channel
@@ -152,6 +160,19 @@ class ReplyPlaces:
         ]
         to = places[-1] if places else None
         return to if isinstance(to, str) else None
+
+
+def row_that_reaches_you(row: OccurrenceRow, phone_paired: bool) -> OccurrenceRow:
+    """Give a new row of a job with its replies on the Mac when no phone is paired.
+
+    A job can name the phone and outlive it, or name it because jobs once did
+    so when nothing was chosen. A reply for a phone that is not there would
+    wait for good, and its run would never count as over. The job itself keeps
+    its choice, so a phone paired later gets the runs after that.
+    """
+    if phone_paired or row.deliver_to != PHONE_CHANNEL:
+        return row
+    return replace(row, deliver_to=_TERMINAL_CHANNEL)
 
 
 def place_of(channel: str) -> Place:

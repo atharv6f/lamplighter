@@ -159,8 +159,9 @@ _SCHEMA: JsonObject = {
         "times": {
             "type": "array",
             "description": "Local times HH:MM it runs at, such as 08:30, given"
-            " with days. Give one of times, every_minutes and once, or none when"
-            " only on_email starts it.",
+            " with days. An hour said with no am or pm is the one when people are"
+            " up: at 1 is 13:00. Give one of times, every_minutes and once, or none"
+            " when only on_email starts it.",
         },
         "days": {
             "type": "array",
@@ -171,7 +172,14 @@ _SCHEMA: JsonObject = {
         "once": {"type": "string", "description": "YYYY-MM-DD HH:MM, local."},
         "more_times": MORE_TIMES,
         "on_email": ON_EMAIL,
-        "brief": {"type": "string", "description": "What the run is to do."},
+        "brief": {
+            "type": "string",
+            # Without the example, one job in eight began with "It is Monday
+            # morning.", and that was all its card said.
+            "description": "What the run is to do. It begins with the work, and not"
+            " with the day or the hour, such as: Tell the person which bills are due."
+            " Their card shows that first sentence.",
+        },
         # Required, so that a model says none rather than forgets: a job
         # without its account runs, and can't do what it is for.
         _ACCOUNTS: {
@@ -182,8 +190,8 @@ _SCHEMA: JsonObject = {
         },
         _SENDS: send_places_schema(
             "Places it may send to by itself, only when the person asked for that and"
-            " named the place. Look each place up first. Left out, they are asked"
-            " about each message."
+            " named the place. Look each place up first, unless it is an email address."
+            " Left out, they are asked about each message."
         ),
         _UNTIL: {
             "type": "string",
@@ -198,9 +206,10 @@ _SCHEMA: JsonObject = {
         },
         "channel": {
             "type": "string",
-            "enum": ["telegram", "terminal"],
-            "description": "Where its replies go: telegram is their phone,"
-            " terminal this Mac. Left out, the phone if it can get them.",
+            "enum": ["telegram"],
+            "description": "telegram only when the person asks for its replies on"
+            " their phone. Otherwise leave it out and don't ask: they come on this"
+            " Mac.",
         },
         "catch_up_hours": _WHOLE,
         "wait_hours": _WHOLE,
@@ -240,9 +249,12 @@ _SCHEMA: JsonObject = {
 }
 _SPEC = ToolSpec(
     PROPOSE_JOB,
-    "Set up a job that runs on its own at the times given, or when new email"
-    " comes, with this brief."
-    " The person is asked for a yes first.",
+    "Set up a job that goes on by itself at the times given, or when new email"
+    " comes, with this brief. First do its work once in this chat, unless it was"
+    " just done here, and write what came of it, so the person sees what they would"
+    " get. Then call this in the same turn. Don't ask about details first: choose"
+    " what is likely and say what you chose. They are asked for a yes, and can"
+    " change it before.",
     _SCHEMA,
 )
 
@@ -450,10 +462,9 @@ class JobProposals:
         tools = {t for name in _accounts_of(arguments) for t in connected[name]}
         if tools:
             fields["connector_tools"] = list[JsonValue](sorted(tools))
-        # A job with no channel replies on the phone, so this Mac is written
-        # down when the phone cannot get its replies.
-        if not self._phone_paired() and "channel" not in fields:
-            fields["channel"] = "terminal"
+        # A saved job with no channel replies on the phone, so this Mac is
+        # written down.
+        fields.setdefault("channel", "terminal")
         return fields
 
     async def apply(

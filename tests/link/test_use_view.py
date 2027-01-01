@@ -6,6 +6,7 @@ from pathlib import Path
 from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
     SqliteFolderStore,
     SqliteJobStore,
     SqliteLinkStore,
@@ -32,6 +33,7 @@ def link_of(folder: Path, settings: str = GOOD, zone: str = "UTC") -> VersionLin
         folder,
         NO_REPOS,
         InMemoryRolloutLedger(),
+        SqliteChangeStore(connection),
     )
     folders = FolderParts(
         SqliteFolderStore(connection), SqliteLinkStore(connection), CountingIds("f")

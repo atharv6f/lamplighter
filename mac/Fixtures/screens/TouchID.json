@@ -76,6 +76,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -90,6 +92,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -105,6 +109,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -120,6 +126,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -134,6 +142,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": true,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -148,6 +158,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -161,6 +173,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -175,6 +189,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -188,6 +204,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -202,6 +220,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -215,6 +235,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -350,6 +372,7 @@
         "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
+        "answers": "normal",
         "code_revision": "8873a0c4e91b",
         "changes": 3,
         "can_undo": false,
@@ -429,7 +452,7 @@
             "cut": false
           },
           "tool": "push_branch",
-          "label": "used_tool",
+          "label": "pushed_branch",
           "action_class": "irreversible",
           "arguments": [
             {
@@ -459,7 +482,6 @@
           "job": null,
           "parent": null,
           "proposes_job": null,
-          "proposes_skill": null,
           "changed_files": [
             {
               "path": "src/dates.py",
@@ -499,7 +521,13 @@
           "answered_with": null,
           "answered_key": null,
           "ended_at": null,
-          "ended_on": null
+          "ended_on": null,
+          "target": {
+            "text": "https://github.com/made-up/site-tools.git lamplighter/wsp_made_up_1",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          }
         }
       ]
     },
@@ -524,7 +552,7 @@
           "cut": false
         },
         "tool": "push_branch",
-        "label": "used_tool",
+        "label": "pushed_branch",
         "action_class": "irreversible",
         "arguments": [
           {
@@ -554,7 +582,6 @@
         "job": null,
         "parent": null,
         "proposes_job": null,
-        "proposes_skill": null,
         "changed_files": [
           {
             "path": "src/dates.py",
@@ -594,7 +621,13 @@
         "answered_with": null,
         "answered_key": null,
         "ended_at": null,
-        "ended_on": null
+        "ended_on": null,
+        "target": {
+          "text": "https://github.com/made-up/site-tools.git lamplighter/wsp_made_up_1",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        }
       }
     ]
   },

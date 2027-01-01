@@ -20,6 +20,7 @@ from lamplighter.core.comment_message import (
 )
 from lamplighter.core.comment_order import CommentReach, next_to_start
 from lamplighter.core.comment_spec import comment_spec
+from lamplighter.core.comment_tab import CommentedTab, commented_tab
 from lamplighter.core.comment_texts import (
     CANNOT_CHANGE,
     NO_MODEL,
@@ -78,7 +79,8 @@ class CommentParts:
 
     `run_parts(events, private)` gives the spec and the parts of a chat's
     turn, which a helper's are built from. `changed` is called after an
-    answer.
+    answer. `watch(comment_id, since)` gives what watches each turn of a
+    comment's helper, and `unwatch(comment_id)` is called once none works on it.
     """
 
     deps: Deps
@@ -86,6 +88,8 @@ class CommentParts:
     artifacts: ArtifactParts
     way: RightOfWay
     changed: Callable[[], None]
+    watch: Callable[[str, str], Observers]
+    unwatch: Callable[[str], None]
 
 
 @dataclass
@@ -220,7 +224,10 @@ class CommentDesk:
         here = await self._is_here(comment, at, seen)
         if isinstance(here, Failure):
             return here
-        scope = await self._scope(comment, at)
+        tabbed = await commented_tab(comment, at, self._artifacts.library)
+        if isinstance(tabbed, Failure):
+            return tabbed
+        scope = await self._scope(tabbed)
         if isinstance(scope, Failure):
             return scope
         parts = None if comment.part_id is None else frozenset(scope)
@@ -247,6 +254,7 @@ class CommentDesk:
             waits = step == "wait"
             return step if isinstance(step, Failure) else None
         finally:
+            self._parts.unwatch(comment_id)
             if not waits:
                 self.wake.wake()
 
@@ -275,18 +283,24 @@ class CommentDesk:
         # code may find one that a newer one took.
         if at.head.type not in self._artifacts.forms:
             return await self._say(comment, at, "asks", CANNOT_CHANGE)
-        scope = await self._scope(comment, at)
+        tabbed = await commented_tab(comment, at, self._artifacts.library)
+        if isinstance(tabbed, Failure):
+            return tabbed
+        scope = await self._scope(tabbed)
         if isinstance(scope, Failure):
             return scope
         if not scope:
             return await self._say(comment, at, "done", _why_nothing(comment))
-        return await self._step_on(comment, at, scope)
+        return await self._step_on(
+            comment, CommentWork(tabbed.comment, tabbed.at, scope, 1)
+        )
 
     async def _step_on(
-        self, comment: ArtifactComment, at: ArtifactAt, scope: tuple[str, ...]
+        self, comment: ArtifactComment, first: CommentWork
     ) -> _Step | Failure:
-        # The next step of a comment that a helper can answer.
-        parts = self._parts
+        # The next step of a comment that a helper can answer. `first` is its
+        # first try.
+        parts, at = self._parts, first.at
         session_id = comment_session_id(comment.comment_id)
         events = await parts.deps.log.read(session_id, 0)
         if isinstance(events, Failure):
@@ -295,7 +309,7 @@ class CommentDesk:
         if isinstance(attempt, Failure):
             return attempt
         if attempt == 0:
-            return await self._send(CommentWork(comment, at, scope, 1))
+            return await self._send(first)
         message_id = comment_message_id(
             comment.comment_id, comment.lines[-1].number, attempt
         )
@@ -310,7 +324,7 @@ class CommentDesk:
         landed = await self._land(comment, at, change, end, attempt)
         if landed != "try_again":
             return landed
-        return await self._send(CommentWork(comment, at, scope, attempt + 1))
+        return await self._send(dataclasses.replace(first, attempt=attempt + 1))
 
     async def _land(
         self,
@@ -379,11 +393,15 @@ class CommentDesk:
             return at
         if at is None:
             raise ValueError("an artifact keeps every version a helper was shown")
-        scope = await self._scope(comment, at)
+        tabbed = await commented_tab(comment, at, self._artifacts.library)
+        if isinstance(tabbed, Failure):
+            return tabbed
+        scope = await self._scope(tabbed)
         if isinstance(scope, Failure):
             return scope
-        form = self._artifacts.forms[at.head.type]
-        return CommentChange(form, at, scope, comment.part_id, message_id)
+        form = self._artifacts.forms[tabbed.at.head.type]
+        part_id = tabbed.comment.part_id
+        return CommentChange(form, tabbed.at, scope, part_id, message_id)
 
     async def _turn(
         self,
@@ -407,8 +425,8 @@ class CommentDesk:
         deps = dataclasses.replace(
             turn.deps,
             tools=CommentTools(change),
-            # Nobody watches a helper write, so no line of it is shown.
-            observers=Observers(),
+            # What it writes is shown only as its answer, once that is saved.
+            observers=parts.watch(comment.comment_id, utc_text(parts.deps.clock.now())),
             way=GivesWay(parts.way),
         )
         session_id = comment_session_id(comment.comment_id)
@@ -488,14 +506,13 @@ class CommentDesk:
         known = await may_know_artifact(self._artifacts, at.head, reader, log)
         return known if isinstance(known, Failure) else not known
 
-    async def _scope(
-        self, comment: ArtifactComment, at: ArtifactAt
-    ) -> tuple[str, ...] | Failure:
+    async def _scope(self, tabbed: CommentedTab) -> tuple[str, ...] | Failure:
         """Give the parts the comment may change: its own, and those it added.
 
         So a reply such as "make them shorter" reaches all three paragraphs
         that the comment made of one.
         """
+        comment, at = tabbed.comment, tabbed.at
         form = self._artifacts.forms[at.head.type]
         if comment.part_id is None:
             return form.scope(at, None)

@@ -16,9 +16,16 @@ from lamplighter.core import (
     undo_offered,
     undone_as_planned,
 )
-from lamplighter.core.link import marked
+from lamplighter.core.link import PUT_BACK, Difference, marked
 from lamplighter.core.undo_plan import UndoItem
-from lamplighter.ports import EFFECTS_UNDONE, Event, Failure, JsonObject
+from lamplighter.ports import (
+    EFFECTS_UNDONE,
+    Event,
+    Failure,
+    JsonObject,
+    WayBack,
+    put_back_of,
+)
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -30,15 +37,44 @@ CANNOT_PUT_BACK = "The service cannot put files back now."
 
 async def undo_apply(
     context: LinkContext, params: records.UndoApplyParams, client: str
-) -> Plan:
+) -> Plan | Failure:
     """Give the plan of the act: the undo's own steps, then the act noted.
 
     The runner holds every lane for the whole act, as its row says, so the
-    plan worked out again here is the one the undo carries out.
+    plan worked out again here is the one the undo carries out. Putting back a
+    change on one of Lamplighter's own pages takes the yes its page takes: a
+    stricter setting taken back lets Lamplighter do more.
     """
+    del client
     parts = context.own.get(UndoParts)
-    write = partial(_undone, parts, params)
-    return Plan(Written(write), state="", session_id=params.session)
+    differences: list[Difference] = []
+    statement: list[records.MarkedText] = []
+    for back, recipe in _own_changes(parts, params):
+        takes = await parts.own_page_takes(recipe)
+        if isinstance(takes, Failure):
+            return takes
+        differences.append(Difference(PUT_BACK, None, takes))
+        statement.append(marked(back.change.was or back.change.line, "harness"))
+    return Plan(
+        Written(partial(_undone, parts, params)),
+        state=params.plan_hash,
+        differences=tuple(differences),
+        statement=tuple(statement),
+        session_id=params.session,
+    )
+
+
+def _own_changes(
+    parts: UndoParts, params: records.UndoApplyParams
+) -> list[tuple[WayBack, JsonObject]]:
+    # A plan no longer held has none: carrying it out says so.
+    shown = parts.shown.find(params.session, params.plan_hash)
+    recipes = [] if shown is None else [item.compensate for item in shown.items]
+    return [
+        (back, recipe)
+        for recipe in recipes
+        if recipe is not None and (back := put_back_of(recipe)) is not None
+    ]
 
 
 async def _undone(

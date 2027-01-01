@@ -61,6 +61,18 @@ class _Walked:
     size: int = 0
 
 
+@dataclass(frozen=True, slots=True)
+class FolderCopy:
+    """The copy taken before a command: its manifest, and what it could not keep.
+
+    `not_kept` are the whole paths of the files and folders whose bytes are not in
+    the store, so no undo could put them back.
+    """
+
+    manifest: BlobHandle
+    not_kept: tuple[str, ...]
+
+
 class FolderCopies:
     """Keeps a copy of the work folder before a command, and its recipe after.
 
@@ -75,7 +87,11 @@ class FolderCopies:
         self._work = work
         self._blobs = blobs
 
-    async def before(self) -> BlobHandle | None | Failure:
+    async def fits(self) -> bool:
+        """Say whether a copy of the folder would be inside the bounds, reading none."""
+        return await asyncio.to_thread(_fits, self._work)
+
+    async def before(self) -> FolderCopy | None | Failure:
         """Keep each file not yet in the store, and save the "before" manifest.
 
         None when the folder or its manifest is past the bounds, and the
@@ -94,11 +110,12 @@ class FolderCopies:
             entry = {**walked.entries[path], "kept": kept, "blob": blob}
             walked.entries[path] = entry
         saved = await self._save(walked.entries)
-        if isinstance(saved, Failure) and saved.kind == "too_large":
-            return None
-        return saved
+        if isinstance(saved, Failure):
+            return None if saved.kind == "too_large" else saved
+        lost = [path for path, each in walked.entries.items() if _is_lost(each)]
+        return FolderCopy(saved, tuple(f"{self._work.root}/{path}" for path in lost))
 
-    async def recipe(self, before: BlobHandle | None) -> JsonObject | None:
+    async def recipe(self, before: FolderCopy | None) -> JsonObject | None:
         """Walk the folder again, and give the undo recipe of the command that ran.
 
         It is `no_copy` when either walk was past the bounds. None when the
@@ -118,7 +135,7 @@ class FolderCopies:
             "kind": "restore_tree",
             "v": 1,
             "root": self._work.root,
-            "before": _handle_json(before),
+            "before": _handle_json(before.manifest),
             "after": _handle_json(after),
         }
 
@@ -155,6 +172,10 @@ class FolderCopies:
         # ASCII escapes, so a name that is not UTF-8 is kept exactly.
         text = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
         return await self._blobs.put(text.encode("ascii"), MANIFEST_TYPE)
+
+
+def _is_lost(entry: JsonObject) -> bool:
+    return entry["kind"] == "other" or entry.get("kept", "yes") != "yes"
 
 
 def _handle(read: _File) -> BlobHandle:
@@ -216,6 +237,38 @@ def entry_in(folder: int, name: str) -> JsonObject | None:
     if walked.size > MOST_FILE_BYTES:
         return {"kind": "other"}
     return walked.entries.get(name)
+
+
+def _fits(work: WorkFolder) -> bool:
+    entries = size = 0
+    folders = [work.open_root()]
+    try:
+        while folders:
+            fd = folders.pop()
+            try:
+                for name in os.listdir(fd):
+                    entries += 1
+                    size += _size_of(fd, name, folders)
+                    if entries > MOST_ENTRIES or size > MOST_FILE_BYTES:
+                        return False
+            finally:
+                os.close(fd)
+    finally:
+        for fd in folders:
+            os.close(fd)
+    return True
+
+
+def _size_of(folder: int, name: str, folders: list[int]) -> int:
+    # The bytes of a file, and none for anything else. A folder is opened for the
+    # walk. What can't be looked at has no copy either, so it adds nothing.
+    try:
+        seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        if stat.S_ISDIR(seen.st_mode):
+            folders.append(os.open(name, _FOLDER_FLAGS, dir_fd=folder))
+    except OSError:
+        return 0
+    return seen.st_size if stat.S_ISREG(seen.st_mode) else 0
 
 
 def _walk(work: WorkFolder) -> _Walked | None:

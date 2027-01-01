@@ -3,6 +3,7 @@
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -17,6 +18,7 @@ from lamplighter.app.link.about_open import GOES_OUT
 from lamplighter.app.link.configs import VersionStores
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.readers import FactReader, JobReader
+from lamplighter.core.user_message import shown_text, user_message_payload
 from lamplighter.ports import (
     AboutThing,
     Failure,
@@ -53,7 +55,14 @@ def _jobs(bench: ChatBench, *jobs: ScheduledJob) -> None:
         ledger,
         SqliteChangeStore(bench.connection),
     )
-    parts = JobsParts(ledger, saved, Path(), NO_REPOS, InMemoryRolloutLedger())
+    parts = JobsParts(
+        ledger,
+        saved,
+        Path(),
+        NO_REPOS,
+        InMemoryRolloutLedger(),
+        SqliteChangeStore(bench.connection),
+    )
     _with(bench, parts, things_with({"job": reader}))
 
 
@@ -173,3 +182,17 @@ def test_a_fact_that_waits_for_your_yes_can_be_asked_about(bench: ChatBench) -> 
     _facts(bench, held)
     assert isinstance(_start(bench, "fact", FACT_ID), dict)
     assert len(_saved(bench)) == 1
+
+
+def test_a_message_from_a_page_s_box_names_the_page(bench: ChatBench) -> None:
+    assert isinstance(_start(bench, "page", "connections"), dict)
+    (row,) = _saved(bench)
+    assert row.about == AboutThing("page", "connections")
+    shown = shown_text(user_message_payload(row, ZoneInfo("UTC")))
+    assert "the box on Lamplighter's page Connections" in shown
+
+
+def test_a_page_with_no_box_is_refused(bench: ChatBench) -> None:
+    found = _start(bench, "page", "the moon")
+    assert isinstance(found, Refusal) and found.reason == "bad_request"
+    assert _saved(bench) == []

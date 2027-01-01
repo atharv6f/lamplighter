@@ -2,7 +2,6 @@
 
 import json
 import re
-from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -12,101 +11,40 @@ import pytest
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.adapters.sheet_form.how_to import HOW_TO
-from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
+from lamplighter.core.artifact_changes import Edited, Refused, Since, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
-from lamplighter.core.sheet import SheetTable, read_sheet
+from lamplighter.core.sheet import read_sheet
 from lamplighter.ports import (
     FIRST,
     LAST,
     AddPart,
     ArtifactAt,
-    ArtifactEdit,
-    ArtifactForm,
-    ArtifactHead,
     Failure,
     JsonObject,
     JsonValue,
     MovePart,
-    NewPartId,
     Place,
     ShapePart,
     TakeOutPart,
     Unreadable,
     WriteCells,
 )
-from tests.artifact_kit import ARTIFACT, PLAIN, open_world, part_id
+from tests.artifact_kit import open_world, part_id
 from tests.sheet_kit import TODAY
+from tests.sheet_texts import (
+    FORM,
+    RECEIPTS,
+    after,
+    ids_from,
+    inserted,
+    made,
+    problems,
+    rewritten,
+    row,
+    tables,
+    the,
+)
 from tests.sqlite.helpers import run
-
-FORM: ArtifactForm = SheetForm(IronCalcCalculator(()), lambda: TODAY)
-
-RECEIPTS = """
-{"name": "Receipts", "note": "January",
- "columns": [
-  {"name": "Date", "type": "date"},
-  {"name": "Where", "type": "text", "key": true},
-  {"name": "Amount", "type": "money", "currency": "$", "total": "=SUM([Amount])"},
-  {"name": "Share", "type": "percent", "decimals": 0,
-   "formula": "=[Amount]/SUM([Amount])"}],
- "numbers": [{"name": "Most", "type": "money", "currency": "$",
-              "formula": "=MAX([Amount])"}],
- "rows": [
-  {"Date": "2026-01-11", "Where": "Alma", "Amount": 30, "_from": {"email": "Bill"}},
-  {"Date": "2026-01-09", "Where": "City Taxi", "Amount": "$1,022.50"},
-  {"Date": "2025-12-30", "Where": "Rail", "Amount": 64}]}
-"""
-
-
-def ids_from(first: int) -> NewPartId:
-    numbers = iter(range(first, first + 10_000))
-    return lambda: part_id(next(numbers))
-
-
-def made(text: str) -> ArtifactAt:
-    """Give the sheet that a text makes, as it is once saved."""
-    parts = FORM.read(text, ids_from(1))
-    assert not isinstance(parts, Unreadable), parts
-    head = ArtifactHead(ARTIFACT, "sheet", "Receipts", False, False, 3, "", "", None)
-    return with_edits(ArtifactAt(head, 3, PLAIN, ()), parts)
-
-
-def tables(at: ArtifactAt) -> tuple[SheetTable, ...]:
-    return read_sheet(at.parts)
-
-
-def the(at: ArtifactAt, name: str) -> str:
-    """Give the id of a column, a number or a table by its name."""
-    return next(part.part_id for part in at.parts if part.name == name)
-
-
-def row(at: ArtifactAt, number: int) -> str:
-    return tables(at)[0].rows[number].part_id
-
-
-def rewritten(
-    at: ArtifactAt, part: str | None, text: object
-) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
-    said = text if isinstance(text, str) else json.dumps(text)
-    return run(FORM.rewrite(at, FORM.scope(at, part), said, ids_from(500)))
-
-
-def inserted(
-    at: ArtifactAt, place: Place, text: object
-) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
-    return run(FORM.insert(at, place, json.dumps(text), ids_from(500)))
-
-
-def after(
-    at: ArtifactAt, edits: Sequence[ArtifactEdit] | Unreadable | Failure
-) -> ArtifactAt:
-    """Give the sheet with edits saved, which must be edits."""
-    assert isinstance(edits, tuple), edits
-    return with_edits(at, edits)
-
-
-def problems(result: object) -> str:
-    assert isinstance(result, Unreadable), result
-    return "\n".join(result.problems)
 
 
 def cells(at: ArtifactAt) -> list[list[object]]:
@@ -347,6 +285,20 @@ def test_a_rule_writes_money_that_can_be_paid() -> None:
     assert [each[2] for each in cells(now)] == [48.83, 1073.63, 67.2]
 
 
+def test_a_refused_change_to_a_column_names_the_one_for_every_row() -> None:
+    at = made(RECEIPTS)
+    amount = the(at, "Amount")
+    wrong = problems(rewritten(at, amount, {"values": [1, 2, 3]}))
+    assert "A column has no `values`." in wrong
+    assert ", set, " in wrong and ", where." in wrong
+    assert "`set` takes a formula that changes every row." in wrong
+    # A new column has no rows to change yet.
+    columns = [{"name": "Rate", "values": [1]}]
+    assert "`set`" not in problems(
+        FORM.read(json.dumps({"name": "T", "columns": columns}), ids_from(1))
+    )
+
+
 def test_a_rule_leaves_an_empty_cell_empty_and_a_wrong_answer_out() -> None:
     at = made(RECEIPTS)
     amount = the(at, "Amount")
@@ -487,7 +439,7 @@ def test_a_formula_for_another_table_is_told_where_its_sum_goes(formula: str) ->
     change = {"numbers": [{"name": "All", "formula": formula}]}
     text = json.dumps({**json.loads(RECEIPTS), **change})
     said = problems(FORM.read(text, ids_from(1)))
-    assert "reaches no other table: put a sum of a table's rows in that" in said
+    assert "Put a sum of a table's rows in that table's own `numbers`" in said
 
 
 @pytest.mark.parametrize("text", ["", "[]", "{", '{"a": NaN}', "[" * 100_000, "null"])
@@ -746,7 +698,7 @@ def test_a_chat_adds_to_a_table_by_the_shared_changes() -> None:
         {"do": "remove", "part": row(at, 0)},
         {"do": "write", "part": row(at, 1), "text": '{"Amount": 5}'},
     ]
-    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), changes, ids_from(500)))
     assert isinstance(done, Edited), done
     assert [line[1:3] for line in cells(done.at)] == [
         ["City Taxi", 5],
@@ -761,16 +713,172 @@ def test_a_replace_with_only_a_part_and_its_new_text_writes_it() -> None:
     changes: list[JsonObject] = [
         {"do": "replace", "part": row(at, 1), "text": '{"Amount": 5}'}
     ]
-    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), changes, ids_from(500)))
     assert isinstance(done, Edited), done
     assert cells(done.at)[1][1:3] == ["City Taxi", 5]
+
+
+FILTER = '{"filter": [{"column": "Amount", "from": 40}]}'
+
+
+def changed(at: ArtifactAt, change: JsonObject) -> ArtifactAt | None:
+    """Give the sheet after one change of a model, or None when it is refused."""
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), [change], ids_from(500)))
+    return done.at if isinstance(done, Edited) else None
+
+
+@pytest.mark.parametrize(
+    ("do", "place", "words"),
+    [
+        ("replace", "part", "text"),
+        ("replace", "part", "new"),
+        ("write", "part", "new"),
+        ("add", "after", "text"),
+        ("add", "part", "text"),
+        ("add", "after", "new"),
+    ],
+)
+def test_a_filter_is_taken_however_a_model_gives_it(
+    do: str, place: str, words: str
+) -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0]
+    now = changed(at, {"do": do, place: table.part_id, words: FILTER})
+    assert now is not None
+    (kept,) = tables(now)[0].filters
+    assert (kept.column, kept.low) == (table.ids()["Amount"], 40)
+    assert cells(now) == cells(at)
+
+
+def test_a_filter_copied_as_it_was_read_is_found() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    both = FILTER[:-1] + ', "sort": {"column": "Amount"}}'
+    looked_at = changed(at, {"do": "write", "part": table, "text": both})
+    assert looked_at is not None
+    shown = run(FORM.shown(looked_at, None))
+    assert isinstance(shown, str)
+    line = next(each for each in shown.splitlines() if "looked at" in each)
+    for old in (line.partition(": ")[2], FILTER):
+        asked_of: JsonObject = {"do": "replace", "part": table, "old": old}
+        now = changed(looked_at, {**asked_of, "new": '{"filter": []}'})
+        assert now is not None
+        assert tables(now)[0].filters == () and cells(now) == cells(at)
+    # With the last column's id, a model is told where the words are.
+    assert table in line
+    other: JsonObject = {"do": "replace", "part": the(at, "Share"), "old": FILTER}
+    asked: list[JsonObject] = [{**other, "new": '{"filter": []}'}]
+    none = since(looked_at, looked_at)
+    done = run(edits_for({"sheet": FORM}, looked_at, none, asked, ids_from(500)))
+    assert isinstance(done, Refused) and f"They are in {table}" in done.why
+
+
+def test_a_replace_with_a_table_s_rows_is_still_told_of_write() -> None:
+    at = made(RECEIPTS)
+    some = '{"filter": [], "rows": [{"Where": "Bar"}]}'
+    asked: JsonObject = {"do": "replace", "part": tables(at)[0].part_id}
+    assert changed(at, {**asked, "text": some}) is None
+    assert changed(at, {**asked, "new": some}) is None
+    assert changed(at, {**asked, "new": "Costs"}) is None
+    assert changed(at, {**asked, "text": FILTER, "new": "filter"}) is None
+
+
+def colored(text: str) -> ArtifactAt:
+    """Give the receipts with a rule for a color, and one row with its own."""
+    at = made(RECEIPTS)
+    rule = '{"marks": [{"name": "Large", "color": "red", "formula": "=[Amount]>50"}]}'
+    now = changed(at, {"do": "add", "after": tables(at)[0].part_id, "text": rule})
+    assert now is not None
+    now = changed(now, {"do": "write", "part": row(now, 0), "text": text})
+    assert now is not None and tables(now)[0].rows[0].mark == "green"
+    return now
+
+
+def test_colors_are_taken_off_by_an_add_as_by_a_write() -> None:
+    at = colored('{"_mark": "green"}')
+    table = tables(at)[0]
+    none = changed(at, {"do": "add", "part": table.part_id, "text": '{"marks": []}'})
+    assert none is not None
+    assert tables(none)[0].marks == () and tables(none)[0].rows[0].mark is None
+    text = '{"_mark": null}'
+    one = changed(at, {"do": "add", "part": row(at, 0), "text": text})
+    assert one is not None
+    assert tables(one)[0].marks == table.marks and tables(one)[0].rows[0].mark is None
+    assert cells(one) == cells(none) == cells(at)
+
+
+@pytest.mark.parametrize("text", ['{"_mark": null}', '{"rows": [{"_mark": "red"}]}'])
+def test_a_color_for_no_row_makes_no_empty_row(text: str) -> None:
+    at = made(RECEIPTS)
+    asked: list[JsonObject] = [
+        {"do": "add", "after": tables(at)[0].part_id, "text": text}
+    ]
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), asked, ids_from(500)))
+    assert isinstance(done, Refused) and "to the id of that row" in done.why
+
+
+def test_some_rows_without_the_columns_take_no_other_rows_out() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    one = '{"rows": [{"Where": "Rail", "Amount": 950}]}'
+    for part in ({"part": table}, {}):
+        asked: list[JsonObject] = [{"do": "write", **part, "text": one}]
+        done = run(edits_for({"sheet": FORM}, at, since(at, at), asked, ids_from(500)))
+        assert isinstance(done, Refused)
+        assert "leaves out 2 of the rows" in done.why
+    columns = json.dumps(json.loads(RECEIPTS)["columns"])
+    alone = f'{{"columns": {columns}, {one[1:]}'
+    now = changed(at, {"do": "write", "part": table, "text": alone})
+    assert now is not None and [line[1] for line in cells(now)] == ["Rail"]
+
+
+def test_a_field_written_twice_is_refused() -> None:
+    at = colored('{"_mark": "green"}')
+    asked: list[JsonObject] = [
+        {
+            "do": "replace",
+            "part": tables(at)[0].part_id,
+            "old": '{"name": "Receipts"',
+            "new": '{"marks": [], "name": "Receipts"',
+        }
+    ]
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), asked, ids_from(500)))
+    assert isinstance(done, Refused) and 'has "marks" twice' in done.why
+
+
+def test_a_filter_is_not_added_over_one_somebody_else_set() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    asked: JsonObject = {"do": "add", "after": table, "text": FILTER}
+    others = Since(at, frozenset({table}))
+    done = run(edits_for({"sheet": FORM}, at, others, [asked], ids_from(500)))
+    assert isinstance(done, Refused) and "Somebody changed this" in done.why
+    more: JsonObject = {**asked, "text": '{"rows": [{"Where": "Bar", "Amount": 4}]}'}
+    done = run(edits_for({"sheet": FORM}, at, others, [more], ids_from(500)))
+    assert isinstance(done, Edited)
+
+
+def test_a_few_new_words_for_a_column_are_told_of_the_old_ones() -> None:
+    at = made(RECEIPTS)
+    words: list[JsonObject] = [
+        {"do": "replace", "part": the(at, "Share"), "new": "Part"}
+    ]
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), words, ids_from(500)))
+    assert isinstance(done, Refused) and "replace needs old" in done.why
+
+
+def test_a_row_of_a_table_with_a_column_named_filter_is_a_row() -> None:
+    at = made('{"name": "Coffee", "columns": [{"name": "Filter"}], "rows": []}')
+    table = tables(at)[0].part_id
+    now = changed(at, {"do": "add", "after": table, "text": '{"filter": "V60"}'})
+    assert now is not None and len(tables(now)[0].rows) == 1
 
 
 def replaced(at: ArtifactAt, part: str, old: str, new: str) -> Edited | Refused:
     changes: list[JsonObject] = [
         {"do": "replace", "part": part, "old": old, "new": new}
     ]
-    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), changes, ids_from(500)))
     assert not isinstance(done, Failure), done
     return done
 
@@ -809,7 +917,7 @@ def test_a_number_that_uses_another_is_told_how_to_do_without() -> None:
 def test_the_sum_for_this_week_and_month_that_a_model_is_told_is_right() -> None:
     sunday = date(2026, 12, 27)
     told = re.findall(r'"(=SUMIFS.*?[^\\])"', HOW_TO)
-    week, month = (each.replace('\\"', '"') for each in told)
+    week, month = (each.replace('\\"', '"') for each in told if "TODAY" in each)
     days = [date(2026, 11, 20) + timedelta(days=n) for n in range(60)]
     rows = [{"Date": day.isoformat(), "Amount": 1} for day in days if day <= sunday]
     columns = [{"name": "Date", "type": "date"}, {"name": "Amount", "type": "number"}]

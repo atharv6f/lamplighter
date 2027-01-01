@@ -43,6 +43,11 @@
      "link",
      "string?",
      "The web page or mail address they lead to. Any other address is left out."
+    ],
+    [
+     "number",
+     "string?",
+     "What they follow in a sheet of another tab: the id of a number above a table, or of a column with a total. The sheet then says what they are."
     ]
    ]
   },
@@ -102,6 +107,11 @@
      "version",
      "int",
      "The version it was typed into. Changes to other parts since then don't matter."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab it is in, by its id. Left out when the artifact has no tabs."
     ],
     [
      "typed",

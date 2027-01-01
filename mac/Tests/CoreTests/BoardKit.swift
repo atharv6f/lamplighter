@@ -10,20 +10,12 @@ let boardLook = ArtifactLook(
     accentColor: "#3f6672", headingFont: "Newsreader", textFont: "Helvetica Neue",
     headingSize: 26, textSize: 14, spacing: .normal, corners: 10)
 
-/// A box dragged this far on a board that goes one way and is laid out so.
-func spot(_ x: Double, _ y: Double, way: Board.Way = .down, sideBySide: Bool = false)
-    -> Board.Spot
-{
-    Board.Spot(
-        x: x, y: y, arrangement: .init(way: way, sideBySide: sideBySide), boardWay: way)
-}
-
 /// A board from lines such as `a > b: yes`. A box's words are its key unless
 /// `words` has others.
 func board(
     _ lines: [String], way: Board.Way = .down, words: [String: String] = [:],
     shapes: [String: Board.Shape] = [:], groups: [String: String] = [:],
-    spots: [String: Board.Spot] = [:], alone: [String] = []
+    places: [String: BoardRect] = [:], alone: [String] = [], drawings: [Board.Drawing] = []
 ) -> Board {
     var keys: [String] = []
     var arrows: [Board.Arrow] = []
@@ -44,8 +36,9 @@ func board(
         boxes: keys.map {
             Board.Box(
                 part: "box \($0)", key: $0, text: words[$0] ?? $0, shape: shapes[$0] ?? .box,
-                group: groups[$0].map { "group \($0)" }, spot: spots[$0])
-        }, groups: names.map { Board.Group(part: "group \($0)", name: $0) }, arrows: arrows)
+                group: groups[$0].map { "group \($0)" }, place: places[$0])
+        }, groups: names.map { Board.Group(part: "group \($0)", name: $0) }, arrows: arrows,
+        drawings: drawings)
 }
 
 extension BoardLayout {

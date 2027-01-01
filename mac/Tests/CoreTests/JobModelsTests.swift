@@ -1,5 +1,5 @@
-// The model of a job on its form: what can be picked, and what a pick sends of
-// a job that is kept on this Mac so far.
+// The model of a job on its form and on its page: what can be picked, and what a
+// pick sends of a job that is kept on this Mac so far.
 
 import LinkRecords
 import TestKit
@@ -71,7 +71,8 @@ private func names(_ models: JobModels?) -> [String] {
     #expect(gone?.chosen.model == RecordText("gone"))
     #expect(names(gone) == ["main none"])
     // One with no key can't answer, so it is no choice.
-    let keyless = Model(name: "k", label: "K", onThisMac: false, priced: true, keySet: false)
+    let keyless = Model(
+        name: "k", label: "K", onThisMac: false, priced: true, keySet: false, thinking: [])
     #expect(models(form(isKept: false), main: "local", of: [local, keyless]) == nil)
 }
 
@@ -152,4 +153,65 @@ private func sendOut(_ line: [String: Json]) -> Json? {
     guard case .object(let params) = line["params"], case .object(let form) = params["form"]
     else { return nil }
     return form["send_out"]
+}
+
+private func params(_ line: [String: Json]) -> [String: Json] {
+    guard case .object(let params) = line["params"] else { return [:] }
+    return params
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aJobsPageSaysWhomAPaidModelSendsWhatTheJobKept() async throws {
+    let read = await loader(main: "paid")
+    let kept = JobsMadeUp.job("tea-notes", ["private": .bool(true)])
+    let models = try #require(read.jobModels(of: kept))
+    #expect(names(models) == ["none", "paid", "other"])
+    let sent = models.choices.map { read.sentTo(kept, given: $0) != nil }
+    #expect(sent == [false, true, false])
+    // A job that is not kept here has nothing to say it of.
+    let withLocalMain = await loader(main: "local")
+    let open = JobsMadeUp.job("tea-notes")
+    let choices = try #require(withLocalMain.jobModels(of: open)).choices
+    #expect(names(withLocalMain.jobModels(of: open)) == ["main none", "paid", "other"])
+    #expect(choices.allSatisfy { withLocalMain.sentTo(open, given: $0) == nil })
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPickOnAJobsPageIsSentAtOnce() async throws {
+    let rig = ActRig(capabilities: ["link", "jobs"])
+    let farEnd = await rig.link.connect()
+    let change = JobModelChange(job: JobId(rawValue: "tea-notes"), acts: rig.runner)
+    let choices = try #require(models(form(isKept: false), main: "paid")).choices
+    for (choice, model) in zip(choices, ["", "local"]) {
+        async let picked: Void = change.pick(choice, sentTo: nil)
+        let line = await sentCall(farEnd)
+        #expect(line["method"] == .string("job.use_model"))
+        #expect(params(line)["job"] == .string("tea-notes"))
+        #expect(params(line)["model"] == .string(model) && params(line)["send_out"] == nil)
+        await farEnd.write(resultLine(callNumber(line), JobUseModelReturns(atPos: 2)))
+        await picked
+        #expect(change.set?.state == .done)
+    }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aPaidModelForAKeptJobWaitsForTheOwner() async throws {
+    let rig = ActRig(capabilities: ["link", "jobs"])
+    let farEnd = await rig.link.connect()
+    let change = JobModelChange(job: JobId(rawValue: "tea-notes"), acts: rig.runner)
+    let choice = try #require(models(form(isKept: true), main: "paid")).choices[1]
+    let to = PaidModel(model: RecordText("Made-Up Paid 2"), account: nil)
+    await change.pick(choice, sentTo: to)
+    #expect(change.asked?.paid == to && change.set?.state == .ready)
+    change.keep()
+    #expect(change.asked == nil)
+    await change.sendOut()
+    #expect(change.set?.state == .ready)
+
+    await change.pick(choice, sentTo: to)
+    async let sent: Void = change.sendOut()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["model"] == .string("paid") && params(line)["send_out"] == .bool(true))
+    await farEnd.write(resultLine(callNumber(line), JobUseModelReturns(atPos: 2)))
+    await sent
+    #expect(change.asked == nil && change.set?.state == .done)
 }

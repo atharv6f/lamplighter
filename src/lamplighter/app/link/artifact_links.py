@@ -72,7 +72,7 @@ async def _rows_in(
     sheet = await context.own.get(ChatLinkParts).artifacts.get(named)
     if isinstance(sheet, Failure):
         return sheet
-    if sheet is None or not may_hold_rows(artifact.head, sheet.head):
+    if sheet is None or not may_hold_rows(artifact.head, sheet):
         return []
     rows = sum(part.kind == ROW for part in sheet.parts)
     return [_artifact("rows_in", sheet.head, rows)]

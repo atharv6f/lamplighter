@@ -43,7 +43,9 @@ struct MemoryScreen: View {
         } action: {
             controls
         } foot: {
-            ListPageChatBox(MemoryWords.askOrRemember, about: page.asksAbout, context: context)
+            ListPageChatBox(
+                MemoryWords.askOrRemember, page: .memory, about: page.asksAbout,
+                context: context)
         } content: {
             VStack(alignment: .leading, spacing: Space.cards) {
                 if let fact = state.outOfUse {
@@ -54,6 +56,7 @@ struct MemoryScreen: View {
                 }
                 MemoryListView(state: state, page: page, context: context)
             }
+            .tourSpot(.page)
             if !state.unreadable.isEmpty {
                 MemoryUnreadable(files: state.unreadable)
             }

@@ -44,6 +44,8 @@ private let allowedImports: [String: Set<String>] = [
 /// that adapter may import beyond `Ports` and Foundation. A file with no row
 /// fails, so a new adapter is added here with its frameworks.
 private let adapters: [String: (name: String, frameworks: Set<String>)] = [
+    // AppKit opens a copy in the owner's app. CryptoKit tells whether one changed.
+    "OpenedDocuments.swift": ("OpenedDocuments", ["AppKit", "CryptoKit"]),
     // The owner's text size is kept through SwiftUI's own reader of the
     // defaults, so a change from the View menu redraws the window at once.
     "DefaultsSettings.swift": ("DefaultsSettings", ["SwiftUI"]),
@@ -56,19 +58,18 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // that names who may use the key. The system's own call reads the home
     // folder from the user's record.
     "EnclaveKey.swift": ("EnclaveKey", ["CryptoKit", "Darwin", "LocalAuthentication", "Security"]),
-    // LocalAuthenticationEmbeddedUI holds the mark that stands in the app's
-    // own card, and AppKit says whether its window is in front.
-    "FingerMark.swift": (
-        "FingerMark",
-        ["AppKit", "LocalAuthentication", "LocalAuthenticationEmbeddedUI", "Security"]
-    ),
     // No adapter, but what those that wait on macOS end their wait with. The
     // answer may come on any thread, and Synchronization guards it.
     "FirstAnswer.swift": ("", ["Synchronization"]),
     "MacAdapters.swift": ("", []),
+    // Carbon's table of hot keys gives one key without the permission to
+    // watch every key typed. No newer framework has a call for it.
+    "OptionSpaceKey.swift": ("OptionSpaceKey", ["Carbon"]),
     // The system's own `posix_spawn` starts a program in a group of its own,
     // which Foundation's `Process` cannot.
     "ProcessRunner.swift": ("ProcessRunner", ["Darwin"]),
+    // macOS's list of login items is the ServiceManagement framework's.
+    "ServiceLoginItem.swift": ("ServiceLoginItem", ["ServiceManagement"]),
     // The Network framework opens the link's Unix socket.
     "SocketTransport.swift": ("SocketTransport", ["Network"]),
     "SystemClock.swift": ("SystemClock", []),

@@ -19,13 +19,16 @@ from urllib.parse import quote
 
 import httpx
 
+from lamplighter.adapters.google_files import sent_bytes
 from lamplighter.adapters.mcp_wire import SessionFailure
+from lamplighter.ports import HANDED_FILE_SCHEMA, BlobStore
 
 # No tool of a server's own is named so, and a mapping file shows at a glance
 # which of its tools are ours.
 _OURS = "google_api/"
 DELETE_DRAFT = f"{_OURS}delete_draft"
 SEND_EMAIL = f"{_OURS}send_email"
+SEND_FILE = f"{_OURS}send_file"
 DELETE_EVENT = f"{_OURS}delete_event"
 
 _MAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
@@ -37,6 +40,9 @@ _BAD_ARGUMENTS = -32602
 _SAVED_WITHIN_SECONDS = 5.0
 # One plain address: no name, no list, no line break.
 _ADDRESS = re.compile(r"[^\s@<>(),;:\"\\\[\]]+@[^\s@<>(),;:\"\\\[\]]+")
+# How mail writes other letters in a header. Text that looks like it would be read as
+# something else than what you said yes to.
+_CODED = re.compile(r"=\?[^?\s]*\?[bq]\?", re.IGNORECASE)
 _MOST_PEOPLE = 20
 
 _CHANGED_DRAFT = "You changed this draft since, so it was left as it is."
@@ -46,19 +52,35 @@ _NO_EVENT = "It isn't in your calendar any more."
 
 
 class GmailTools:
-    """Deletes a draft and sends an email. Satisfies ExtraTools."""
+    """Deletes a draft, and sends an email, with a file or without.
+
+    Satisfies ExtraTools.
+    """
+
+    def __init__(self, blobs: BlobStore) -> None:
+        """Read a file to send from `blobs`."""
+        self._blobs = blobs
 
     def listed(self) -> list[dict[str, Any]]:
-        """Give the two tools."""
-        return [_DELETE_DRAFT_TOOL, _SEND_EMAIL_TOOL]
+        """Give the three tools."""
+        return [_DELETE_DRAFT_TOOL, _SEND_EMAIL_TOOL, _SEND_FILE_TOOL]
 
     async def call(
         self, http: httpx.AsyncClient, name: str, arguments: Mapping[str, Any]
     ) -> dict[str, Any] | SessionFailure:
-        """Run one of the two once."""
+        """Run one of the three once."""
         if name == DELETE_DRAFT:
             return await _delete_draft(http, arguments)
-        return await _send_email(http, arguments)
+        if name == SEND_EMAIL:
+            return await _send_email(http, arguments)
+        data = await sent_bytes(self._blobs, arguments["file"])
+        if isinstance(data, SessionFailure):
+            return data
+        email = _email(arguments, None)
+        if isinstance(email, SessionFailure):
+            return email
+        failed = _attach(email, arguments["file"], data)
+        return failed or await _sent(http, _raw(email))
 
 
 class CalendarTools:
@@ -149,9 +171,31 @@ async def _send_email(
     email = _email(arguments, answered)
     if isinstance(email, SessionFailure):
         return email
-    body = {"raw": base64.urlsafe_b64encode(email.as_bytes()).decode("ascii")}
+    body = _raw(email)
     if answered is not None:
         body["threadId"] = str(answered["threadId"])
+    return await _sent(http, body)
+
+
+def _raw(email: EmailMessage) -> dict[str, str]:
+    return {"raw": base64.urlsafe_b64encode(email.as_bytes()).decode("ascii")}
+
+
+def _attach(
+    email: EmailMessage, file: Mapping[str, Any], data: bytes
+) -> SessionFailure | None:
+    main, _, sub = file["media_type"].partition("/")
+    try:
+        email.add_attachment(data, maintype=main, subtype=sub, filename=file["name"])
+    except (ValueError, MessageError):
+        # A line break in the name would start another header.
+        return _bad("its file has a name or a kind that no email can carry")
+    return None
+
+
+async def _sent(
+    http: httpx.AsyncClient, body: Mapping[str, str]
+) -> dict[str, Any] | SessionFailure:
     sent = await _asked(http, "POST", f"{_MAIL}/messages/send", json=body)
     if isinstance(sent, SessionFailure):
         return sent
@@ -190,13 +234,19 @@ def _email(
         addresses = cast(list[str], arguments.get(field) or [])
         for address in addresses:
             # A letter that only looks like another could name someone else.
-            if not address.isascii() or _ADDRESS.fullmatch(address) is None:
+            if (
+                not address.isascii()
+                or _ADDRESS.fullmatch(address) is None
+                or "=?" in address
+            ):
                 return _bad(f"{field} holds something that is not one plain address")
         people += len(addresses)
         if addresses:
             email[field.capitalize()] = ", ".join(addresses)
     if not arguments["to"] or people > _MOST_PEOPLE:
         return _bad(f"it must go to between 1 and {_MOST_PEOPLE} addresses")
+    if _CODED.search(str(arguments["subject"])):
+        return _bad("its subject looks like the code of other words")
     try:
         email["Subject"] = arguments["subject"]
         email.set_content(arguments["body"])
@@ -347,6 +397,13 @@ def _people(about: str) -> dict[str, Any]:
 
 
 _TEXT = {"type": "string", "minLength": 1}
+# Who an email goes to, and what it is about.
+_ADDRESSED: dict[str, Any] = {
+    "to": {**_people("Plain email addresses, with no names."), "minItems": 1},
+    "cc": _people("Plain email addresses."),
+    "bcc": _people("Plain email addresses."),
+    "subject": {"type": "string", "description": "One line."},
+}
 _DELETE_DRAFT_TOOL = _tool(
     DELETE_DRAFT,
     "Delete a draft that nobody changed since it was made.",
@@ -364,10 +421,7 @@ _SEND_EMAIL_TOOL = _tool(
     "Send an email from this account. It is shown to the user first, who can"
     " change it and says whether it goes.",
     {
-        "to": {**_people("Plain email addresses, with no names."), "minItems": 1},
-        "cc": _people("Plain email addresses."),
-        "bcc": _people("Plain email addresses."),
-        "subject": {"type": "string", "description": "One line."},
+        **_ADDRESSED,
         "body": {
             "type": "string",
             "description": "Plain text, with no Markdown.",
@@ -379,4 +433,11 @@ _SEND_EMAIL_TOOL = _tool(
         },
     },
     ["to", "subject", "body"],
+)
+# No model is given this one: it names a file that only the app can make.
+_SEND_FILE_TOOL = _tool(
+    SEND_FILE,
+    "Send an email with a file from this account.",
+    {**_ADDRESSED, "body": {"type": "string"}, "file": HANDED_FILE_SCHEMA},
+    ["to", "subject", "body", "file"],
 )

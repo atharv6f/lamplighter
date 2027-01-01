@@ -21,6 +21,7 @@ from lamplighter.core.answered_calls import as_it_ran
 from lamplighter.core.connector_grant import opens_account
 from lamplighter.core.link.artifact_steps import artifact_label, saved_artifact_label
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.own_pages import page_links
 from lamplighter.core.link.project_choice import asked_or_handed
 from lamplighter.core.link.project_use import use_counted
 from lamplighter.core.link.question_end import end_question
@@ -50,6 +51,8 @@ LABELS = {
     "web_search": "searched_web",
     "research_web": "researched_web",
     "search_chats": "searched_chats",
+    "look_at_lamplighter": "looked_at_lamplighter",
+    "change_lamplighter": "changed_lamplighter",
     "ask_you": "asked_you",
     "hand_over": "handed_over",
     "read_chat": "read_chat",
@@ -80,11 +83,13 @@ LABELS = {
     "gmail__get_message": "read_email",
     "gmail__create_draft": "saved_email_draft",
     "gmail__send_email": "sent_email",
+    "gmail__send_file": "sent_email",
     "gmail__star": "starred_email",
     "calendar__list_events": "checked_calendar",
     "calendar__get_event": "checked_calendar",
     "calendar__suggest_time": "checked_calendar",
     "calendar__add_event": "added_event",
+    "drive__save_copy": "saved_drive_copy",
     "notion__search": "searched_notion",
     "notion__fetch": "read_notion_page",
     "notion__create_page": "added_notion_page",
@@ -110,6 +115,7 @@ _ASKED_FOR = {
     "hand_over": "what",
     "research_web": "task",
     "search_chats": "words",
+    "look_at_lamplighter": "page",
     # A chat's id, which the app turns into its title.
     "read_chat": "chat",
     "browser_press": "element",
@@ -126,6 +132,8 @@ _ASKED_FOR = {
     "gmail__search_threads": "query",
     "gmail__create_draft": "subject",
     "gmail__send_email": "subject",
+    "gmail__send_file": "subject",
+    "drive__save_copy": "title",
     "calendar__add_event": "summary",
     "notion__search": "query",
     "slack__search": "query",
@@ -262,6 +270,7 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         ended_at=event.at,
         read_outside=payload.get("outside") is True or payload.get("tainted") is True,
         left_out=_left_out(payload.get("left_out")),
+        pages=page_links(payload.get("pages")),
     )
     moved = _with_step(fold, place, step)
     moved = replace(moved, changed=_with_changed(moved.changed, step))

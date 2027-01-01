@@ -66,13 +66,13 @@ from tests.service_table.scenarios import (
     NOTICE_IN_SAFE_MODE,
     NOTICE_SHOWN,
     NOTICE_TOLD,
+    PERMISSION_SET,
     PRIVATE_JOB_REFUSED,
     RACED,
     RE_RUN_FROM_A_STEP,
     REPAIR_CAPPED,
     REPAIRED,
     RESUMED,
-    RULE_PUT,
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
@@ -139,8 +139,8 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
     if world.changer is not None:
         apps += world.changer.wrong + yes_ran_a_change(saved)
-    if world.putter is not None:
-        apps += world.putter.wrong + rule_wrong(world)
+    if world.permission_setter is not None:
+        apps += world.permission_setter.wrong + rule_wrong(world)
     if world.placer is not None:
         apps += world.placer.wrong + placed_wrong(world.placer, saved)
     if world.deleter is not None:
@@ -324,7 +324,7 @@ def phone_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
 def rule_wrong(world: ServiceWorld) -> list[str]:
     """Your rule is in your draft once, the draft is in use, the owed skill written.
 
-    The put adds one override of yours, and its request is noted once.
+    The act adds one override of yours, and its request is noted once.
     """
     owed = world.owed
     assert owed is not None
@@ -336,16 +336,16 @@ def rule_wrong(world: ServiceWorld) -> list[str]:
     if rollout_state(rows).active != config_record_id(draft.record):
         wrong.append("rule: your draft is not the config in use")
     ids = [rule["id"] for rule in _policy_rules(draft.record)]
-    if ids.count(ALLOWED.id) != 1:
+    if ids.count(ALLOWED) != 1:
         wrong.append(f"rule: your draft's rules are {ids}")
     skill = Path(world.config.context.own_dir) / "skills" / SKILL_NAME / "SKILL.md"
     if not skill.is_file() or skill.read_text() != SKILL:
         wrong.append("rule: the skill the promotion owed is not in your folder")
     added = [(row.kind, row.by) for row in rows[owed.seeded :]]
     if added != [("override", "you")]:
-        wrong.append(f"rule: the rows the put added are {added}")
-    if _requests(world, "rule.put") != [REQUEST]:
-        wrong.append(f"rule: the noted puts are {_requests(world, 'rule.put')}")
+        wrong.append(f"rule: the rows the act added are {added}")
+    if _requests(world, "permission.set") != [REQUEST]:
+        wrong.append(f"rule: the noted requests are {_requests(world, 'rule.put')}")
     return wrong
 
 
@@ -540,10 +540,11 @@ def test_a_chat_named_and_moved_while_it_asks_keeps_both_and_its_yes_runs() -> N
     assert [out.maybe_duplicate for out in asked] == [False]
 
 
-def test_a_take_back_after_the_lane_picks_wins_and_one_after_it_reads_loses() -> None:
-    picked, reading = (calm(scenario).resumer for scenario in RACED)
+def test_a_take_back_wins_until_the_lane_has_saved_the_message() -> None:
+    picked, read, saved = (calm(scenario).resumer for scenario in RACED)
     assert picked is not None and picked.taken is not None
-    assert reading is not None and reading.lost and reading.taken is None
+    assert read is not None and read.taken is not None
+    assert saved is not None and saved.lost and saved.taken is None
 
 
 def test_a_message_taken_back_in_safe_mode_never_runs_and_the_other_does() -> None:
@@ -806,12 +807,14 @@ def _moves(saved: Saved, session_id: str) -> list[tuple[object, object]]:
     return [(e.payload["to"], e.payload["by"]) for e in of(events, MODE_CHANGED)]
 
 
-def test_a_rule_put_from_the_app_asks_once_and_names_only_itself() -> None:
+def test_a_permission_set_from_the_app_asks_once_and_names_only_itself() -> None:
     # The skill the promotion owed is written before your draft is read,
     # so it never reads as a hand edit that would go in use with the rule.
-    world = calm(RULE_PUT)
-    assert world.putter is not None
-    assert world.putter.asked == [["A rule is added: allow the tool write_file."]]
+    world = calm(PERMISSION_SET)
+    assert world.permission_setter is not None
+    assert world.permission_setter.asked == [
+        ["Run commands: Lamplighter does this without asking you."]
+    ]
     assert [rule["decision"] for rule in _in_use_rules(world)][-1] == "allow"
 
 
@@ -910,6 +913,10 @@ NOT_YET: dict[str, str] = {
     "log.append:send_read": (
         "no scenario's service has a connector: tests/test_job_sends_killed.py kills"
         " a job's own send at each of its writes"
+    ),
+    "log.append:second_reading": (
+        "no scenario changes an own page after outside text:"
+        " tests/test_second_reading_killed.py kills it at each write"
     ),
     "compensator.compensate": "no scenario's service has a connector",
     "reminders.add": "no scenario's service has Reminders",

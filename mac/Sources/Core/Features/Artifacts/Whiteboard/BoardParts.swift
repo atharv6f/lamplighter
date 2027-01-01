@@ -1,5 +1,4 @@
-// A whiteboard read from its artifact's parts, and the settings that keep
-// where you put a box.
+// A whiteboard read from its artifact's parts.
 
 import LinkRecords
 
@@ -14,7 +13,7 @@ extension Board {
             way: root?.settings["way"]?.text.flatMap(Way.init) ?? .down,
             boxes: parts.compactMap(Box.init),
             groups: parts.filter { $0.kind == "group" }.map { Group(part: $0.id, name: $0.name) },
-            arrows: parts.compactMap(Arrow.init))
+            arrows: parts.compactMap(Arrow.init), drawings: parts.compactMap(Drawing.init))
     }
 }
 
@@ -26,7 +25,8 @@ extension Board.Box {
         else { return nil }
         self.init(
             part: part.id, key: key, text: text, shape: shape, group: part.parent,
-            spot: part.settings["at"].flatMap(Board.Spot.init))
+            color: part.settings["color"]?.text.flatMap(Board.Color.init),
+            place: part.settings["at"].flatMap(BoardRect.init))
     }
 }
 
@@ -39,27 +39,60 @@ extension Board.Arrow {
     }
 }
 
-extension Board.Spot {
-    /// The furthest a box may be dragged. Past it a board would be drawn too
-    /// small to read.
+extension Board.Drawing {
+    fileprivate init?(_ part: ArtifactPart) {
+        guard part.kind == "drawing", case .array(let points)? = part.body["points"] else {
+            return nil
+        }
+        self.init(
+            part: part.id, points: points.compactMap(BoardPoint.init),
+            shift: part.settings["at"].flatMap(BoardPoint.init) ?? BoardPoint(x: 0, y: 0))
+    }
+}
+
+extension BoardPoint {
+    /// The furthest anything may stand from the middle. Past it a board would
+    /// be drawn too small to read.
     static let furthest = 20_000.0
 
+    /// Whether something can stand here.
+    var isOnBoard: Bool { abs(x) <= Self.furthest && abs(y) <= Self.furthest }
+
+    /// A pair of numbers, or how far a drawing was moved.
+    fileprivate init?(_ json: Json) {
+        switch json {
+        case .array(let pair) where pair.count == 2:
+            guard let x = pair[0].number, let y = pair[1].number else { return nil }
+            self.init(x: x, y: y)
+        case .object(let fields):
+            guard let x = fields["x"]?.number, let y = fields["y"]?.number else { return nil }
+            self.init(x: x, y: y)
+        default: return nil
+        }
+        guard isOnBoard else { return nil }
+    }
+}
+
+extension BoardRect {
+    /// The sizes the service keeps.
+    static let sizes = 20.0...4_000.0
+
+    /// The place of a box as it is saved. Nil for anything else.
     init?(_ json: Json) {
         guard case .object(let fields) = json, let x = fields["x"]?.number,
-            let y = fields["y"]?.number, abs(x) <= Self.furthest, abs(y) <= Self.furthest,
-            let way = fields["way"]?.text.flatMap(Board.Way.init),
-            case .bool(let sideBySide) = fields["side_by_side"],
-            let boardWay = fields["board_way"]?.text.flatMap(Board.Way.init)
+            let y = fields["y"]?.number, let width = fields["w"]?.number,
+            let height = fields["h"]?.number
         else { return nil }
-        self.init(
-            x: x, y: y, arrangement: .init(way: way, sideBySide: sideBySide), boardWay: boardWay)
+        self.init(x: x, y: y, width: width, height: height)
     }
 
-    var json: Json {
-        .object([
-            "x": .double(x), "y": .double(y), "way": .string(arrangement.way.rawValue),
-            "side_by_side": .bool(arrangement.sideBySide), "board_way": .string(boardWay.rawValue),
-        ])
+    /// A place a box can have: near enough, and neither too small nor too
+    /// large. Nil for one it can't.
+    init?(x: Double, y: Double, width: Double, height: Double) {
+        guard BoardPoint(x: x, y: y).isOnBoard, Self.sizes.contains(width),
+            Self.sizes.contains(height)
+        else { return nil }
+        self.init(left: x, top: y, right: x + width, bottom: y + height)
     }
 }
 

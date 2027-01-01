@@ -108,8 +108,18 @@ public struct ArtifactChangeKind: RawRepresentable, Codable, Sendable, Hashable 
     /// in it.
     public static let arrange = ArtifactChangeKind(rawValue: "arrange")
 
+    /// Adds a tab of `type`, with `text` in it, or empty when that is left out. It goes last, or
+    /// after the tab of `after`. An artifact without tabs first gets one for what is in it.
+    public static let addTab = ArtifactChangeKind(rawValue: "add_tab")
+
+    /// Gives the tab another name, which no other tab has.
+    public static let nameTab = ArtifactChangeKind(rawValue: "name_tab")
+
+    /// Adds a copy of the tab after it. With no part it copies all of an artifact without tabs.
+    public static let copyTab = ArtifactChangeKind(rawValue: "copy_tab")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move, ArtifactChangeKind.arrange]
+    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move, ArtifactChangeKind.arrange, ArtifactChangeKind.addTab, ArtifactChangeKind.nameTab, ArtifactChangeKind.copyTab]
 }
 
 /// Where a comment stands after one of its lines.
@@ -211,6 +221,26 @@ public struct VersionWork: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [VersionWork] = [VersionWork.made, VersionWork.changed, VersionWork.look, VersionWork.title, VersionWork.wentBack, VersionWork.undid]
+}
+
+/// One thing done for a comment while it is worked on.
+public struct CommentStep: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A change that fits is written. It is made together with the answer.
+    public static let wroteChange = CommentStep(rawValue: "wrote_change")
+
+    /// A change was written and could not be taken, so it is written again.
+    public static let changeDidNotFit = CommentStep(rawValue: "change_did_not_fit")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CommentStep] = [CommentStep.wroteChange, CommentStep.changeDidNotFit]
 }
 
 /// Why something needs the owner.
@@ -335,6 +365,57 @@ public struct PermissionMode: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [PermissionMode] = [PermissionMode.readOnly, PermissionMode.ask, PermissionMode.auto]
 }
 
+/// How much the model of a chat thinks before it answers. Each word means the same for every model,
+/// and a model has only some of them.
+public struct Thinking: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// As little as the model can, where that is less than its maker set.
+    public static let quick = Thinking(rawValue: "quick")
+
+    /// As its maker set it. The default.
+    public static let normal = Thinking(rawValue: "normal")
+
+    /// One step more than normal.
+    public static let deep = Thinking(rawValue: "deep")
+
+    /// The most the model can, where that is more than deep.
+    public static let max = Thinking(rawValue: "max")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [Thinking] = [Thinking.quick, Thinking.normal, Thinking.deep, Thinking.max]
+}
+
+/// How long the answers in a chat are. It never changes what the owner asks to have written, nor
+/// how thoroughly the work is done.
+public struct AnswerStyle: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The answer first, and then only what is needed. Warnings, errors and corrections stay whole.
+    public static let short = AnswerStyle(rawValue: "short")
+
+    /// As Lamplighter answers by itself. The default.
+    public static let normal = AnswerStyle(rawValue: "normal")
+
+    /// The answer, and then why it is so in plain words, with an example.
+    public static let explain = AnswerStyle(rawValue: "explain")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AnswerStyle] = [AnswerStyle.short, AnswerStyle.normal, AnswerStyle.explain]
+}
+
 /// What a message can be about.
 public struct AboutKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -351,8 +432,13 @@ public struct AboutKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A saved fact.
     public static let fact = AboutKind(rawValue: "fact")
 
+    /// One of Lamplighter's own pages, whose box the message was typed in. Its id is the page's
+    /// name: `needs_you`, `sent_and_changed`, `connections`, `deleted`, `settings`, `jobs`,
+    /// `artifacts`, `memory` or `skills`.
+    public static let page = AboutKind(rawValue: "page")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact]
+    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact, AboutKind.page]
 }
 
 /// What a session is for.
@@ -771,6 +857,127 @@ public struct AccountAnswer: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [AccountAnswer] = [AccountAnswer.allow, AccountAnswer.ask, AccountAnswer.never]
+}
+
+/// The picture in an account's round mark.
+public struct AccountSymbol: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The first letter of the account's name.
+    public static let letter = AccountSymbol(rawValue: "letter")
+
+    /// A briefcase.
+    public static let briefcase = AccountSymbol(rawValue: "briefcase")
+
+    /// A house.
+    public static let house = AccountSymbol(rawValue: "house")
+
+    /// Office buildings.
+    public static let buildings = AccountSymbol(rawValue: "buildings")
+
+    /// A graduation cap.
+    public static let school = AccountSymbol(rawValue: "school")
+
+    /// One person.
+    public static let person = AccountSymbol(rawValue: "person")
+
+    /// Two people.
+    public static let people = AccountSymbol(rawValue: "people")
+
+    /// A heart.
+    public static let heart = AccountSymbol(rawValue: "heart")
+
+    /// A bank.
+    public static let bank = AccountSymbol(rawValue: "bank")
+
+    /// A shopping bag.
+    public static let bag = AccountSymbol(rawValue: "bag")
+
+    /// An aeroplane.
+    public static let plane = AccountSymbol(rawValue: "plane")
+
+    /// The marks around code.
+    public static let code = AccountSymbol(rawValue: "code")
+
+    /// A flask.
+    public static let flask = AccountSymbol(rawValue: "flask")
+
+    /// A book.
+    public static let book = AccountSymbol(rawValue: "book")
+
+    /// A painter's palette.
+    public static let palette = AccountSymbol(rawValue: "palette")
+
+    /// A note of music.
+    public static let music = AccountSymbol(rawValue: "music")
+
+    /// A camera.
+    public static let camera = AccountSymbol(rawValue: "camera")
+
+    /// A wrench.
+    public static let wrench = AccountSymbol(rawValue: "wrench")
+
+    /// A leaf.
+    public static let leaf = AccountSymbol(rawValue: "leaf")
+
+    /// A star.
+    public static let star = AccountSymbol(rawValue: "star")
+
+    /// A flag.
+    public static let flag = AccountSymbol(rawValue: "flag")
+
+    /// A shield.
+    public static let shield = AccountSymbol(rawValue: "shield")
+
+    /// A bolt of lightning.
+    public static let bolt = AccountSymbol(rawValue: "bolt")
+
+    /// A globe.
+    public static let globe = AccountSymbol(rawValue: "globe")
+
+    /// A desk lamp.
+    public static let lamp = AccountSymbol(rawValue: "lamp")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountSymbol] = [AccountSymbol.letter, AccountSymbol.briefcase, AccountSymbol.house, AccountSymbol.buildings, AccountSymbol.school, AccountSymbol.person, AccountSymbol.people, AccountSymbol.heart, AccountSymbol.bank, AccountSymbol.bag, AccountSymbol.plane, AccountSymbol.code, AccountSymbol.flask, AccountSymbol.book, AccountSymbol.palette, AccountSymbol.music, AccountSymbol.camera, AccountSymbol.wrench, AccountSymbol.leaf, AccountSymbol.star, AccountSymbol.flag, AccountSymbol.shield, AccountSymbol.bolt, AccountSymbol.globe, AccountSymbol.lamp]
+}
+
+/// The colour of an account's round mark.
+public struct AccountColour: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Olive green.
+    public static let olive = AccountColour(rawValue: "olive")
+
+    /// Plum.
+    public static let plum = AccountColour(rawValue: "plum")
+
+    /// Dark amber.
+    public static let amber = AccountColour(rawValue: "amber")
+
+    /// Teal.
+    public static let teal = AccountColour(rawValue: "teal")
+
+    /// Blue.
+    public static let blue = AccountColour(rawValue: "blue")
+
+    /// Rust red.
+    public static let rust = AccountColour(rawValue: "rust")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountColour] = [AccountColour.olive, AccountColour.plum, AccountColour.amber, AccountColour.teal, AccountColour.blue, AccountColour.rust]
 }
 
 /// What kind of thing was deleted. It names the thing together with its id.
@@ -1917,8 +2124,11 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// A comment of the owner's on an artifact.
     public static let comment = RunTrigger(rawValue: "comment")
 
+    /// One call the app handed over, with no model asked.
+    public static let handed = RunTrigger(rawValue: "handed")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment]
+    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment, RunTrigger.handed]
 }
 
 /// Where a run stands.
@@ -2286,6 +2496,88 @@ public struct ReminderRepeat: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ReminderRepeat] = [ReminderRepeat.day, ReminderRepeat.week, ReminderRepeat.month, ReminderRepeat.year]
 }
 
+/// A page of the app that a row, a button or a line of a change opens.
+public struct OwnPage: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Needs you.
+    public static let needsYou = OwnPage(rawValue: "needs_you")
+
+    /// Sent and changed.
+    public static let sentAndChanged = OwnPage(rawValue: "sent_and_changed")
+
+    /// Connections, or one account's page.
+    public static let connections = OwnPage(rawValue: "connections")
+
+    /// Deleted.
+    public static let deleted = OwnPage(rawValue: "deleted")
+
+    /// Settings, General.
+    public static let general = OwnPage(rawValue: "general")
+
+    /// Settings, Models.
+    public static let models = OwnPage(rawValue: "models")
+
+    /// Settings, Permissions.
+    public static let permissions = OwnPage(rawValue: "permissions")
+
+    /// Settings, Privacy.
+    public static let privacy = OwnPage(rawValue: "privacy")
+
+    /// Settings, Notifications.
+    public static let notifications = OwnPage(rawValue: "notifications")
+
+    /// Usage, with the limits.
+    public static let usage = OwnPage(rawValue: "usage")
+
+    /// The phone's page.
+    public static let phone = OwnPage(rawValue: "phone")
+
+    /// A chat.
+    public static let chat = OwnPage(rawValue: "chat")
+
+    /// A job's page.
+    public static let job = OwnPage(rawValue: "job")
+
+    /// A skill's page.
+    public static let skill = OwnPage(rawValue: "skill")
+
+    /// A fact on Memory.
+    public static let fact = OwnPage(rawValue: "fact")
+
+    /// An artifact.
+    public static let artifact = OwnPage(rawValue: "artifact")
+
+    /// A folder of chats.
+    public static let folder = OwnPage(rawValue: "folder")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [OwnPage] = [OwnPage.needsYou, OwnPage.sentAndChanged, OwnPage.connections, OwnPage.deleted, OwnPage.general, OwnPage.models, OwnPage.permissions, OwnPage.privacy, OwnPage.notifications, OwnPage.usage, OwnPage.phone, OwnPage.chat, OwnPage.job, OwnPage.skill, OwnPage.fact, OwnPage.artifact, OwnPage.folder]
+}
+
+/// What a press on a button under a step does, when it does more than open a page.
+public struct PageAct: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It asks to delete the chat, as the chat's own menu does.
+    public static let delete = PageAct(rawValue: "delete")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PageAct] = [PageAct.delete]
+}
+
 /// What a search found.
 public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -2314,6 +2606,157 @@ public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
+}
+
+/// Where a copy of an artifact can go, and where a page's button can do something.
+public struct SendPlace: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Google Drive, as a Google document, sheet or slides.
+    public static let googleDrive = SendPlace(rawValue: "google_drive")
+
+    /// Notion, as a page. For a page's button, a new page with its words.
+    public static let notion = SendPlace(rawValue: "notion")
+
+    /// An email from Gmail, with the artifact as a file. For a page's button, an email with its
+    /// words.
+    public static let gmail = SendPlace(rawValue: "gmail")
+
+    /// Word on this Mac, as a file it opens. Nobody is asked, since nothing is sent.
+    public static let word = SendPlace(rawValue: "word")
+
+    /// Pages on this Mac, in the same way.
+    public static let pages = SendPlace(rawValue: "pages")
+
+    /// Google Calendar, as an event. Only for a page's button.
+    public static let calendar = SendPlace(rawValue: "calendar")
+
+    /// Slack, as a message. Only for a page's button.
+    public static let slack = SendPlace(rawValue: "slack")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [SendPlace] = [SendPlace.googleDrive, SendPlace.notion, SendPlace.gmail, SendPlace.word, SendPlace.pages, SendPlace.calendar, SendPlace.slack]
+}
+
+/// How far a copy is.
+public struct SendState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It is about to be asked about.
+    public static let starting = SendState(rawValue: "starting")
+
+    /// Its question waits for the owner.
+    public static let asking = SendState(rawValue: "asking")
+
+    /// The owner said yes, and it is on its way.
+    public static let sending = SendState(rawValue: "sending")
+
+    /// It is there.
+    public static let sent = SendState(rawValue: "sent")
+
+    /// It did not go out: the owner said no, the question closed, or the app refused it.
+    public static let notSent = SendState(rawValue: "not_sent")
+
+    /// Nobody can say whether it went out.
+    public static let unknown = SendState(rawValue: "unknown")
+
+    /// It was there, and an undo took it away.
+    public static let takenBack = SendState(rawValue: "taken_back")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [SendState] = [SendState.starting, SendState.asking, SendState.sending, SendState.sent, SendState.notSent, SendState.unknown, SendState.takenBack]
+}
+
+/// What was done to a part of the text in another app.
+public struct CameBackSort: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Its words, or how they are written.
+    public static let changed = CameBackSort(rawValue: "changed")
+
+    /// It is new.
+    public static let added = CameBackSort(rawValue: "added")
+
+    /// It was taken out.
+    public static let removed = CameBackSort(rawValue: "removed")
+
+    /// It stands somewhere else, and says the same.
+    public static let moved = CameBackSort(rawValue: "moved")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CameBackSort] = [CameBackSort.changed, CameBackSort.added, CameBackSort.removed, CameBackSort.moved]
+}
+
+/// A kind of work the owner sets to Allow, Ask or Never in Settings.
+public struct PermissionKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Reads files in the folders the owner allowed.
+    public static let readFiles = PermissionKind(rawValue: "read_files")
+
+    /// Changes files in the folders the owner allowed.
+    public static let changeFiles = PermissionKind(rawValue: "change_files")
+
+    /// Opens websites and searches the web, and starts a helper that does.
+    public static let readWebsites = PermissionKind(rawValue: "read_websites")
+
+    /// Changes something in a connected app that nobody else sees and an undo takes back, such as a
+    /// draft.
+    public static let saveDrafts = PermissionKind(rawValue: "save_drafts")
+
+    /// Runs a command.
+    public static let runCommands = PermissionKind(rawValue: "run_commands")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PermissionKind] = [PermissionKind.readFiles, PermissionKind.changeFiles, PermissionKind.readWebsites, PermissionKind.saveDrafts, PermissionKind.runCommands]
+}
+
+/// When macOS asks the owner to authenticate, by Touch ID or the Mac's password, after a yes.
+public struct Authentication: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// For what deletes for good, a job that sends by itself, and what gives Lamplighter more
+    /// power.
+    public static let sensitive = Authentication(rawValue: "sensitive")
+
+    /// For every yes.
+    public static let all = Authentication(rawValue: "all")
+
+    /// For none. A press is the whole yes.
+    public static let never = Authentication(rawValue: "never")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [Authentication] = [Authentication.sensitive, Authentication.all, Authentication.never]
 }
 
 /// What kind of failure a refusal is. These are the code's own kinds.
@@ -2668,8 +3111,8 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
         self.rawValue = rawValue
     }
 
-    /// It asks for another program to be downloaded or installed.
-    public static let installs = UnsafeSkill(rawValue: "installs")
+    /// It has a program fetched from the web and run.
+    public static let runsDownload = UnsafeSkill(rawValue: "runs_download")
 
     /// It tells Lamplighter to read more instructions from the web when it is used, which the owner
     /// could not read before adding it.
@@ -2679,7 +3122,7 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
     public static let hidesText = UnsafeSkill(rawValue: "hides_text")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [UnsafeSkill] = [UnsafeSkill.installs, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
+    public static let known: [UnsafeSkill] = [UnsafeSkill.runsDownload, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
 }
 
 /// What a row of the usage page is of.

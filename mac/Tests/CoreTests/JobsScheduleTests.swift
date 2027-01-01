@@ -107,7 +107,6 @@ private func email(in account: String = "gmail", from senders: [String] = []) ->
     #expect(
         marked(jobsSchedule(some, ownerZone: london))
             == "When new email arrives from [jo@larkspur.example] and [rowan.example]")
-    #expect(jobsOften(some) == "On new email")
     // With two accounts of Gmail it says which one.
     let two = started(
         [email(in: "gmail2")], tools: ["gmail__get_message", "gmail2__get_message"])
@@ -132,7 +131,6 @@ private func email(in account: String = "gmail", from senders: [String] = []) ->
     #expect(
         marked(jobsSchedule(job, ownerZone: london))
             == "Fridays at 6:00 PM. Every 30 minutes. When new email arrives")
-    #expect(jobsOften(job) == "Several ways")
 }
 
 @Test func aJobInAnotherZoneSaysItsZone() {

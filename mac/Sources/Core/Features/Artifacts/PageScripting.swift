@@ -75,6 +75,10 @@ public enum PageScripting {
                     element.style.cursor = 'pointer'
                 },
                 ask: async words => { await ask({ what: 'ask', text: String(words) }) },
+                // True once it was done, and false when it wasn't.
+                act: (place, form) => ask({
+                    what: 'act', place: String(place), form: JSON.stringify(form ?? {}),
+                }),
                 onChange: run => { addEventListener('\(changed)', () => run()) },
             })
             Object.defineProperty(

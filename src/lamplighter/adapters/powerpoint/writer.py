@@ -4,11 +4,14 @@
 # pyright: reportPrivateUsage=false, reportUnknownArgumentType=false
 
 from io import BytesIO
+from itertools import islice
 from typing import Any
+from xml.sax.saxutils import quoteattr
 
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE
-from pptx.oxml.ns import qn
+from pptx.oxml import parse_xml
+from pptx.oxml.ns import nsdecls, qn
 
 from lamplighter.adapters.powerpoint.chart import add_chart
 from lamplighter.adapters.powerpoint.table import add_table
@@ -27,6 +30,7 @@ from lamplighter.ports import (
     LaidOutSlides,
     ListSpot,
     ShapeSpot,
+    SlideSection,
     Spot,
     TableSpot,
     TextRun,
@@ -38,6 +42,8 @@ _HEIGHT = 1080
 # The library's own empty deck: its layout with a title and nothing else.
 _TITLE_ONLY = 5
 _CLEAR = 1
+_LATER = "http://schemas.microsoft.com/office/powerpoint/2010/main"
+_SECTIONS = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}"
 # The library raises for a longer one.
 _MOST_TITLE = 255
 
@@ -45,7 +51,13 @@ _MOST_TITLE = 255
 class PowerPointFile:
     """Writes laid out slides as a .pptx file."""
 
-    def write(self, title: str, slides: LaidOutSlides, notes: tuple[str, ...]) -> bytes:
+    def write(
+        self,
+        title: str,
+        slides: LaidOutSlides,
+        notes: tuple[str, ...],
+        sections: tuple[SlideSection, ...] = (),
+    ) -> bytes:
         """Give the file's bytes."""
         deck = Presentation()
         deck.slide_width, deck.slide_height = units(_WIDTH), units(_HEIGHT)
@@ -53,9 +65,32 @@ class PowerPointFile:
         deck.core_properties.author = "Lamplighter"
         for slide, said in zip(slides.slides, notes, strict=True):
             _add_slide(deck, slide, said)
+        if sections:
+            _add_sections(deck, sections)
         file = BytesIO()
         deck.save(file)
         return file.getvalue()
+
+
+def _add_sections(deck: Any, sections: tuple[SlideSection, ...]) -> None:
+    # The library knows no sections. PowerPoint keeps them in the part of the file
+    # that is for what came later than the format.
+    ids = iter(each.slide_id for each in deck.slides)
+    listed = "".join(
+        f"<p14:section name={quoteattr(clean(section.name))}"
+        f' id="{{00000000-0000-4000-8000-{number:012X}}}"><p14:sldIdLst>'
+        + "".join(f'<p14:sldId id="{each}"/>' for each in islice(ids, section.slides))
+        + "</p14:sldIdLst></p14:section>"
+        for number, section in enumerate(sections, 1)
+    )
+    held = parse_xml(
+        f'<p:ext {nsdecls("p")} uri="{_SECTIONS}">'
+        f'<p14:sectionLst xmlns:p14="{_LATER}">{listed}</p14:sectionLst></p:ext>'
+    )
+    whole = deck.part._element
+    if whole.find(qn("p:extLst")) is None:
+        whole.append(parse_xml(f"<p:extLst {nsdecls('p')}/>"))
+    whole.find(qn("p:extLst")).append(held)
 
 
 def _add_slide(deck: Any, slide: LaidOutSlide, notes: str) -> None:

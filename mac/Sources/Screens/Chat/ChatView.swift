@@ -95,11 +95,20 @@ struct ChatView: View {
         if case .string(let model) = context.local["chat.sending_out"] {
             chat.model.ask(.named(model), standard: nil)
         }
+        // Or the menu of "Try again" open: at its ways, at its models, or at
+        // the question before this model answers.
+        if case .string(let place) = context.local["chat.trying_again"],
+            case .shown(let state) = chat.page
+        {
+            for case .runLine(let line) in state.rows { chat.openAgain(line) }
+            chat.again?.picksModel = place == "models"
+            if place != "ways", place != "models" { _ = chat.asksFirst(.by(place)) }
+        }
         _chat = State(initialValue: chat)
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
         _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
-        if context.local["chat.picking_model"] == .bool(true) { chat.model.openList() }
+        if context.local["chat.picking_model"] == .bool(true) { chat.model.isMenuOpen = true }
         _sentOnScreen = State(initialValue: SentRowsOnScreen(context: context))
     }
 
@@ -116,6 +125,10 @@ struct ChatView: View {
             .task(id: missesReplaced) { await chat.readToReplaced() }
             .onChange(of: chat.model.own.adding.isGiven) {
                 Task { await chat.model.own.added() }
+            }
+            .onChange(of: waitsOn) { _, entry in
+                // Its card is in the chat, which may be out of sight.
+                if entry != nil { context.navigation.showChat() }
             }
             .onChange(of: around) { if around == nil { toldToEnd += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
@@ -134,6 +147,15 @@ struct ChatView: View {
             .environment(\.chatParts, parts)
             .takesFiles(chat.attachments)
             .opensImages(from: context.source.imageFiles)
+    }
+
+    /// What this chat needs the owner for now.
+    private var waitsOn: String? {
+        guard
+            case .waits(let entry)? = needsYouHere(
+                .chat(chat.session), store: context.source.store, now: context.now())
+        else { return nil }
+        return entry.id
     }
 
     /// Whether older pages are needed to know what comes before a changed
@@ -201,7 +223,8 @@ struct ChatView: View {
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
             follows: state.stretch == nil && !state.isEarlierVersion,
             toEndWords: ChatWords.goToNewest,
-            columnWidth: artifact == nil ? nil : ArtifactPanel.chatWidth
+            columnWidth: artifact == nil ? nil : ArtifactPanel.chatWidth,
+            showsChat: !context.navigation.fillsWindow
         ) {
             ChatTitle(name: state.title, session: state.session, context: context)
         } note: {
@@ -211,12 +234,16 @@ struct ChatView: View {
             PartsHost(kind: .chatHeadNote, plugged: parts, context: context)
         } controls: {
             HStack(spacing: Space.blocks) {
+                if context.source.store.facts?.offers("artifacts") == true {
+                    ChatArtifactsButton(
+                        session: state.session, shown: artifact, context: context)
+                }
                 if context.takesLinks { ChatLinksButton(session: state.session, context: context) }
                 IconButton(.more, ChatWords.more) { menuOpen.toggle() }
                     .overlay(alignment: .topTrailing) {
                         if menuOpen {
-                            ChatHeadMenu(chat: chat, parts: parts, context: context) {
-                                menuOpen = false
+                            PageMenu(close: { menuOpen = false }) {
+                                PartsHost(kind: .chatMenu, plugged: parts, context: context)
                             }
                             .offset(y: 34)
                             .fixedSize()
@@ -260,7 +287,7 @@ struct ChatView: View {
             if let stuck = state.stuck, case .noAnswer(let ended)? = stuck.ending, !putOff {
                 NoAnswerCard(notice: stuck, ended: ended, chat: chat, context: context)
                     .onScreenOverTheBox(.notice(stuck), in: sentOnScreen)
-                NeedsYouAfter(zone: context.zone)
+                NeedsYouAfter()
             } else if !state.isEarlierVersion {
                 NeedsYouHereView(place: place, context: context)
             }
@@ -287,6 +314,10 @@ struct ChatView: View {
                         write: {
                             showMessageBox(state)
                             chat.write($0, fromAPage: $1)
+                        },
+                        make: {
+                            showMessageBox(state)
+                            await chat.make($0, from: $1)
                         })
                 ) {
                     context.navigation.closeChatPanel(of: state.session)
@@ -307,17 +338,16 @@ struct ChatView: View {
             chat: chat, composer: state.composer,
             isBesideArtifact: artifact != nil, context: context,
             afterSend: state.stretch == nil ? {} : goToNewest,
-            pickModel: {
-                chat.model.openList()
-                menuOpen = true
-            },
             plugged: { PartsHost(kind: .chatComposer, plugged: parts, context: context) }
         )
         .overlay(alignment: .topLeading) {
             PartsHost(kind: .chatComposerList, plugged: parts, context: context)
         }
-        if let part = chat.comments.pressed {
-            PressedPartLine(part: part) { chat.comments.letGo() }
+        if chat.comments.takeTheNext {
+            let part = chat.comments.pressed
+            PressedPartLine(
+                label: part?.label ?? chat.comments.answering?.label, marked: part?.shownMarked
+            ) { chat.comments.letGo() }
         }
         PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
     }
@@ -334,7 +364,7 @@ extension ChatView {
                 .padding(.top, row.tie(to: above).closer)
                 .onScreenWhenSent(row, in: sentOnScreen)
                 .environment(\.foundWord, row.id == found ? word : nil)
-                .opacity(fading.contains(row.id) ? 0.4 : 1)
+                .opacity(fading.contains(row.id) ? 0.8 : 1)
         }
     }
 
@@ -356,6 +386,7 @@ extension ChatView {
     /// An earlier version of the chat has no message box, so words put there
     /// by a panel would not be seen.
     fileprivate func showMessageBox(_ state: ChatState) {
+        context.navigation.showChat()
         guard state.isEarlierVersion else { return }
         state.stretch == nil ? showLatest() : goToNewest()
     }
@@ -489,7 +520,7 @@ struct ChatNotRead: View {
 
 /// Above the composer: the lines of the last send the service refused, and
 /// at the day's cap the way to raise it.
-private struct ChatAbove: View {
+struct ChatAbove: View {
     let chat: OpenChat
     let context: ScreenContext
 
@@ -513,7 +544,7 @@ private struct ChatAbove: View {
             // of the list, above the composer.
             if let card = again.card {
                 ChallengeCardView(
-                    card: card, state: again.state, zone: context.source.loader.ownerZone,
+                    card: card, state: again.state,
                     confirm: { Task { await again.confirm() } }, cancel: { again.cancel() })
             }
             if let after = actAfter(
@@ -545,8 +576,6 @@ private struct ChatComposerView<Plugged: View>: View {
     let context: ScreenContext
     /// What follows the owner's send: from a stretch, the newest items.
     let afterSend: () -> Void
-    /// Opens the list in the chat's menu that its model is picked from.
-    let pickModel: () -> Void
     @ViewBuilder let plugged: Plugged
 
     private var note: AttachmentsNote? {
@@ -555,13 +584,32 @@ private struct ChatComposerView<Plugged: View>: View {
             chat.attachments, model: session?.model, isKept: session?.private == true)
     }
 
-    /// What "Change model" does: the chat's own list, where one can be picked
-    /// now, or else the settings. A chat with a model of its own does not go
-    /// by the settings, so there is nothing to open for it while a run works.
+    private var menu: AnswerMenu? {
+        context.source.answerMenu(
+            of: chat.session, picked: chat.answering.picked, typed: chat.model.typed)
+    }
+
+    /// What "Change model" does: the menu beside the send button, where one can
+    /// be picked now, or else the settings. A chat with a model of its own does
+    /// not go by the settings, so there is nothing to open for it while a run
+    /// works.
     private var changeModel: (() -> Void)? {
-        let menu = context.source.chatModelMenu(of: chat.session)
-        if menu?.canChange == true, chat.model.set != nil { return pickModel }
-        return menu?.own == nil ? context.openModels : nil
+        if let menu, menu.list != nil, menu.canPick, chat.model.set != nil {
+            return { chat.model.isMenuOpen = true }
+        }
+        let own = context.source.store.sessions[chat.session]?.model
+        return own == nil ? context.openModels : nil
+    }
+
+    /// What Escape does while the keyboard is in the box: lets go of the part
+    /// pressed or the answer replied to, or stops the run at work. With
+    /// neither, it folds an open comment, or is for whatever else takes it.
+    private var escape: (() -> Void)? {
+        if chat.comments.takeTheNext { return { chat.comments.letGo() } }
+        guard let run = composer.stops, chat.stop?.state.isAtAnEnd != false else {
+            return chat.comments.opened == nil ? nil : { chat.comments.fold() }
+        }
+        return { Task { await chat.stopRun(run) } }
     }
 
     private var prompt: AppWords {
@@ -589,7 +637,8 @@ private struct ChatComposerView<Plugged: View>: View {
                 plugged
             },
             send: {
-                if let run = composer.stops, !chat.hasDraft, chat.comments.pressed == nil {
+                if let menu { ChatAnswerMenu(menu: menu, chat: chat, context: context) }
+                if let run = composer.stops, !chat.hasDraft, !chat.comments.takeTheNext {
                     SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
                         Task { await chat.stopRun(run) }
                     }
@@ -602,10 +651,7 @@ private struct ChatComposerView<Plugged: View>: View {
         )
         .composerTakesTheKeyboard()
         .linksThings(in: context.takesLinks ? chat : nil, asking: context.source.loader)
-        // With no part pressed, Escape is for whatever else takes it.
-        .onExitCommand(
-            perform: chat.comments.pressed == nil ? nil : { chat.comments.letGo() }
-        )
+        .onExitCommand(perform: escape)
         .disabled(context.acts == nil)
         .overlay { DropHere() }
     }

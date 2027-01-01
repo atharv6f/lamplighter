@@ -89,7 +89,7 @@ struct ChatRenameField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
             field
-            ChatsInOrderActAfter(control: rename.control, zone: context.zone) {
+            ChatsInOrderActAfter(control: rename.control) {
                 await rename.save()
             }
             .lineLimit(nil)

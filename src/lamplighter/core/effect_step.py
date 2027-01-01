@@ -195,6 +195,11 @@ async def _plan_as_shown(
         # The policy decides on the target `target` gives, so a plan that
         # touches something else breaks the port's promise.
         raise ValueError(f"the plan of {name} has another target")
+    if call.request is None and planned.page_yes != "none":
+        # It was decided as a change that needs no yes, and takes one by now.
+        return ToolResult(
+            harness_texts.TAKES_A_YES_NOW, is_error=True, effect="none", clean=True
+        )
     if call.request is not None and call.request.whole != planned.whole:
         return ToolResult(
             harness_texts.SHOWN_HAS_CHANGED, is_error=True, effect="none", clean=True

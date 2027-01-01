@@ -8,7 +8,13 @@ import json
 import re
 from typing import cast
 
-from lamplighter.adapters.board_text import Board, board_text, quoted, read_board
+from lamplighter.adapters.board_text import (
+    DIAGRAM_SHAPES,
+    Board,
+    board_text,
+    quoted,
+    read_board,
+)
 from lamplighter.ports import JsonObject, Unreadable
 
 # More can't be read in the width of a page. A whiteboard has room for them.
@@ -22,7 +28,7 @@ def read_diagram(text: str) -> JsonObject | Unreadable:
     """Give what the block shows: its title, way, boxes and arrows."""
     line = _TITLE.match(text)
     rest = text[line.end() :] if line else text
-    board = read_board(rest)
+    board = read_board(rest, shapes=DIAGRAM_SHAPES)
     if isinstance(board, Unreadable):
         return board
     title = line[1].strip() if line else _title_inside(rest)
@@ -77,6 +83,6 @@ def diagram_words(body: JsonObject) -> str:
 
 
 def _board(body: JsonObject) -> Board:
-    board = read_board(json.dumps(body))
+    board = read_board(json.dumps(body), shapes=DIAGRAM_SHAPES)
     assert isinstance(board, Board), "only a diagram that was read is saved so"
     return board

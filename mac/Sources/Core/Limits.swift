@@ -51,16 +51,8 @@ public enum Limits {
     /// sent: the owner has long looked away.
     public static let sendTooLateSeconds = 15.0
     /// How long after an ask card, or a control in a row, last changed or moved
-    /// it takes a press.
-    /// A card that waits for a finger starts to wait after the same second. A
-    /// finger that was on its way to another card, or rests on the key, has
-    /// come and gone by then, and a second is about what it takes to read what
-    /// the card asks and who gets it. Longer would keep an owner who has read
-    /// it waiting.
+    /// it takes a press. A press that was on its way to something else has landed by then.
     public static let armedAfterSeconds = 1.0
-    /// How long after a touch a card that comes up needs a click before it
-    /// waits for the next: a second touch may be meant for the card before.
-    public static let secondTouchSeconds = 10.0
 
     // Receipts.
 
@@ -115,6 +107,10 @@ public enum Limits {
 
     /// The longest reply whose formatting is read, in characters.
     public static let formattedCharacters = 262_144
+    /// The longest reply that is drawn again with every piece the model writes,
+    /// in bytes. Measured in a chat of 100 more rows: a piece takes about 20
+    /// ms in a short reply, and 80 ms in one of 30,000 characters.
+    public static let quicklyDrawnBytes = 10_000
     /// The deepest formatting that is read: lists in lists, quotes in quotes.
     public static let formattedLevels = 3
     /// The most columns a formatted table has.
@@ -128,4 +124,16 @@ public enum Limits {
     public static let smallestWindowWidth = 1000.0
     /// The smallest the window may be, in points.
     public static let smallestWindowHeight = 640.0
+
+    // Notifications.
+
+    /// The longest title of a notification, in characters. macOS shows one
+    /// line of it.
+    public static let notificationTitleCharacters = 80
+    /// The longest text under it. macOS keeps what a notification says in its
+    /// own list, so it is the start of a text and never a whole message.
+    public static let notificationTextCharacters = 150
+    /// How much of a text is read for what is said of it, so that a long one
+    /// costs no more than a short one.
+    public static let notificationReadCharacters = 1_000
 }

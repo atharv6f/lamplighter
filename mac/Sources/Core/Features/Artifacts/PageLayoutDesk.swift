@@ -71,7 +71,8 @@ import Observation
     }
 
     private func artifact(_ wanted: PageLayoutWanted) async -> ShownArtifact? {
-        let params = ArtifactGetParams(artifact: wanted.artifact, version: wanted.version)
+        let params = ArtifactGetParams(
+            artifact: wanted.artifact, version: wanted.version, tab: wanted.tab)
         let answer = await loader.client.read(Calls.artifactGet, params) { _ in }
         guard case .answered(let first) = answer,
             case .joined(let shown) = await ArtifactPieces.all(startingWith: first, loader: loader)

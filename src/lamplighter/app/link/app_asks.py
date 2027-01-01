@@ -12,12 +12,12 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from lamplighter.app.connector_approval import ApprovedCopy
+from lamplighter.app.link.attention_sessions import counted_now
 from lamplighter.app.link.by_hand_rows import row_by_hand
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.app.link.mac_rows import mac_message
-from lamplighter.app.link.run_attention import folds_now
+from lamplighter.app.link.mac_rows import as_set, mac_message
 from lamplighter.app.link.saved_job import saved_job
 from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.core import sets_for
@@ -68,7 +68,7 @@ async def apps_jobs_need(context: LinkContext) -> tuple[AttentionEntry, ...] | F
         return saved
     now = context.clock.now()
     on = {each.job.id: each.job for each in saved if job_state(each.job, now) == "on"}
-    folds = await folds_now(context)
+    folds = await counted_now(context)
     if isinstance(folds, Failure):
         return folds
     return tuple(
@@ -86,7 +86,7 @@ async def chats_carried_on(context: LinkContext) -> tuple[Inbound, ...] | Failur
     if not connectors.given():
         return ()
     approved = {private: _approved_since(connectors, private) for private in _EITHER}
-    folds, pending = await folds_now(context), await context.inbox.pending()
+    folds, pending = await counted_now(context), await context.inbox.pending()
     if isinstance(folds, Failure):
         return folds
     if isinstance(pending, Failure):
@@ -103,7 +103,9 @@ async def chats_carried_on(context: LinkContext) -> tuple[Inbound, ...] | Failur
             continue
         name = "connected-" + hashlib.sha256(choice.id.encode("utf-8")).hexdigest()
         text = connected_text(choice.app.title)
-        row = mac_message(name, session.id, session.private, text, None, now)
+        row = mac_message(
+            name, session.id, session.private, text, None, now, as_set(session)
+        )
         rows.append(replace(row, answers=choice.id))
     return tuple(rows)
 

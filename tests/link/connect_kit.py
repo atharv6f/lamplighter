@@ -9,12 +9,17 @@ from typing import Any
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteJobLedger,
+    SqliteJobStore,
+)
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.link import ACTS, Feed, JobsParts, LinkContext, OwnParts
 from lamplighter.app.link.app_asks import apps_jobs_need
+from lamplighter.app.link.attention_sessions import AttentionSessions
 from lamplighter.app.link.connectors import connector_get
-from lamplighter.app.link.run_attention import IdleFolds, runs_to_look_at
+from lamplighter.app.link.run_attention import runs_to_look_at
 from lamplighter.core import GrantedSet, asking_run_spec, job_run_spec, run_turn
 from lamplighter.core.accounts import Account
 from lamplighter.core.connect_app import CONNECT_APP
@@ -239,8 +244,9 @@ def connect_bench(
                 tmp_path,
                 NO_REPOS,
                 InMemoryRolloutLedger(),
+                SqliteChangeStore(chats.connection),
             ),
-            IdleFolds(),
+            AttentionSessions(),
             version_stores(tmp_path / "version"),
         ]
     )

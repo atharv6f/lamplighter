@@ -35,7 +35,7 @@ struct SkillAddPage: View {
             case .ways: ways
             case .link: SkillLinkField(adding: adding)
             case .read(let skill):
-                SkillReadSheet(skill: SkillReadShown(skill), adding: adding, zone: context.zone)
+                SkillReadSheet(skill: SkillReadShown(skill), adding: adding)
                     // Another skill read starts folded again.
                     .id(skill.found)
             case .refused(let refused): SkillRefusedSheet(refused: refused, adding: adding)
@@ -167,7 +167,6 @@ private struct SkillLookLines: View {
 private struct SkillReadSheet: View {
     let skill: SkillReadShown
     let adding: SkillAdding
-    let zone: DrawingZone
     @State private var showsAll = false
 
     var body: some View {
@@ -189,7 +188,7 @@ private struct SkillReadSheet: View {
             }
             buttons
             if let add = adding.add {
-                PageActAfter(control: add, zone: zone, pressAgain: nil)
+                PageActAfter(control: add, pressAgain: nil)
             }
         }
         .onWhiteSheet()

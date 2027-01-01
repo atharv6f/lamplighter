@@ -60,8 +60,9 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
-from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
-from lamplighter.core.session_model import model_now, with_chat_model
+from lamplighter.core.session_answering import answering_as, how_run_answers
+from lamplighter.core.session_lanes import CHAT_LANE, HANDED_LANE, Lane, SessionLanes
+from lamplighter.core.session_model import model_of_turn
 from lamplighter.core.session_privacy import (
     open_run_is_private,
     private_now,
@@ -113,6 +114,7 @@ class WorkerParts:
     the worker reads between turns. `run_parts(events, job, private)` gives
     the spec and the parts of a session's turn, from its log, the
     occurrence whose job's run it is or None, and whether it is private.
+    `handed_parts(events, private)` gives those of a call the app hands over.
     `rehearsal_parts(events, row)` gives those of a shadow session's turn,
     which rehearses the occurrence of `row`, or None when it is not to
     start. `rehearsal_row(key)` gives the row of a rehearsal you asked
@@ -130,6 +132,7 @@ class WorkerParts:
     run_parts: Callable[
         [Sequence[Event], OccurrenceRow | None, bool], Awaitable[TurnParts | Failure]
     ]
+    handed_parts: Callable[[Sequence[Event], bool], Awaitable[TurnParts | Failure]]
     rehearsal_parts: Callable[
         [Sequence[Event], OccurrenceRow], Awaitable[TurnParts | None | Failure]
     ]
@@ -175,6 +178,8 @@ class Worker:
       shown again, once, marked as a repeat.
     - A run that waits for you to sign in again is looked at every
       `SIGN_IN_LOOK`, and at once after `look_at_sign_ins`.
+    - A chat's run stops half way, between two steps, once you answer another
+      chat's question. That chat goes on first, then the run that stopped.
     - A run that gave way to a chat stays ready. It is passed over while the
       chat's turn goes on, but for a stop, and then goes on before the rest.
       Meanwhile the worker carries other sessions on.
@@ -250,9 +255,9 @@ class Worker:
         self._left_open: set[str] = set()
         # The newest message there was when the turn going on was picked.
         self._newest_picked = 0
-        self._way: Way = (
-            GoesFirst(parts.way) if parts.lane == CHAT_LANE else GivesWay(parts.way)
-        )
+        # The newest answer of yours that a run of this lane stepped aside for.
+        self._stepped_aside_for = 0
+        self._way: Way = self._way_of(parts)
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -265,6 +270,13 @@ class Worker:
         self._turn = asyncio.Lock()
         self._coding = CodingStarts(parts.coding, parts.ready)
         self.wake = Wake()
+
+    def _way_of(self, parts: WorkerParts) -> Way:
+        if parts.lane == CHAT_LANE:
+            return GoesFirst(parts.way, self._another_was_answered)
+        # A call the app handed over asks no model, so it is in no chat's way, and
+        # your pause is for work you aren't waiting for.
+        return None if parts.lane == HANDED_LANE else GivesWay(parts.way)
 
     def working_session(self, channel: str) -> str | None:
         """Give the session being carried on, when its messages are of `channel`."""
@@ -538,6 +550,28 @@ class Worker:
             return mine
         return rows if mine else None
 
+    async def _another_was_answered(self) -> bool | Failure:
+        # Whether an answer of yours waits for a chat other than the one being
+        # carried on. Each answer is stepped aside for once, so one that no turn
+        # takes, as when another lane has its session, holds this run up no more.
+        pending = await self._parts.deps.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        for row in pending:
+            is_new = row.inbox_id > self._stepped_aside_for
+            if row.inbound.kind != "approval_answer" or not is_new:
+                continue
+            root = await self._roots.root_of_row(row.inbound)
+            if isinstance(root, Failure):
+                return root
+            mine = await self._is_mine(root, [row])
+            if isinstance(mine, Failure):
+                return mine
+            if mine and root != self._parts.ready.working:
+                self._stepped_aside_for = row.inbox_id
+                return True
+        return False
+
     async def _is_mine(self, root: str, rows: Sequence[InboxEntry]) -> bool | Failure:
         lane = await self._parts.lanes.lane(root, rows)
         return lane if isinstance(lane, Failure) else lane == self._parts.lane
@@ -682,6 +716,10 @@ class Worker:
             return private
         if open_one is None:
             private = private or any(row.private for row in rows)
+        if self._parts.lane == HANDED_LANE:
+            # It asks no model, so neither the chat's model nor where a run
+            # starts matters to it.
+            return await self._parts.handed_parts(events, private)
         yours = job is not None and is_your_run(events, [row.inbound for row in own])
         if isinstance(yours, Failure):
             return yours
@@ -692,9 +730,11 @@ class Worker:
         )
         if isinstance(asks, Failure):
             return asks
-        name = await model_now(session_id, log)
+        name = await model_of_turn(session_id, events, log)
         if isinstance(name, Failure):
             return name
+
+        how = how_run_answers(events, rows)
 
         async def parts_when(private: bool) -> TurnParts | Failure:
             if job is None or not yours:
@@ -704,7 +744,7 @@ class Worker:
             if isinstance(turn, Failure):
                 return turn
             spec = follow_up_spec(turn.spec) if asks else turn.spec
-            return replace(turn, spec=with_chat_model(spec, name))
+            return replace(turn, spec=answering_as(spec, name, how))
 
         return await kept_if_it_starts_here(
             parts_when, private, is_open=open_one is not None

@@ -14,6 +14,7 @@ from lamplighter.adapters.builtin_tools.settings import (
 )
 from lamplighter.adapters.builtin_tools.tree_copy import FolderCopies
 from lamplighter.ports import (
+    UNDO_ONLY,
     Command,
     ExecResult,
     Executor,
@@ -36,8 +37,8 @@ def shell_spec(settings: ToolSettings) -> ToolSpec:
     return _spec(
         "shell",
         "Run one bash command line in the work folder, in a sandbox: it can"
-        " write only in the work folder, and has no network. Each call waits"
-        " for the person's yes unless a rule allows it, so to look without"
+        " write only in the work folder, and has no network. A call that uses git"
+        " to change something waits for the person's yes. To look without"
         " changing anything use read_only_shell. Gives a status line and the"
         " output of both streams. Nothing is kept between calls: no folder"
         " change, no variable and no background process. timeout_s is the time"
@@ -87,6 +88,27 @@ def _spec(name: str, description: str, settings: ToolSettings) -> ToolSpec:
 # Nothing can check what a command did. Its undo recipe is known only after
 # it ran, from the copy taken right before it.
 SHELL_PLAN = Plan(target=".", probe=None, undo=None)
+# Said of a command held to what can be undone, before that copy is taken.
+_COPY_FITS: JsonObject = {"kind": "copy_fits", "v": 1}
+# The wall gets a rule for each file held, so there is a most.
+MOST_HELD = 200
+NO_COPY_TAKEN = ToolResult(
+    "The command was not run. The person was not asked about it, and the work folder"
+    " holds more than can be copied first, so what a command changed could not be put"
+    " back. Use the file tools, or leave it out and say so in your reply.",
+    True,
+    "none",
+)
+
+
+async def plan_shell(arguments: JsonObject, copies: FolderCopies | None) -> Plan:
+    """Give the plan of a command, which has an undo only for one held to it.
+
+    It looks at how much the folder holds, and copies nothing yet.
+    """
+    if arguments.get(UNDO_ONLY) is not True or copies is None:
+        return SHELL_PLAN
+    return replace(SHELL_PLAN, undo=_COPY_FITS) if await copies.fits() else SHELL_PLAN
 
 
 async def run_shell(
@@ -106,18 +128,26 @@ async def run_shell(
     gets no recipe, as what it left is not known to be its end. A cancel
     during either copy still answers with the true result: during the
     first nothing ran, and during the second the command's result stands.
+
+    A command held to what can be undone needs that copy. It can change neither a
+    file that the copy could not keep nor a `.git`, where git keeps what it runs.
     """
     command = _command("shell", "workspace_write", settings, arguments)
     if isinstance(command, ToolResult):
         return command
+    undo_only = arguments.get(UNDO_ONLY) is True
     if copies is None:
-        return await _ran(command, "done", executor)
+        return NO_COPY_TAKEN if undo_only else await _ran(command, "done", executor)
     try:
         before = await copies.before()
     except asyncio.CancelledError:
         return ToolResult(NOT_STARTED, True, "none")
     if isinstance(before, Failure):
         return before
+    if undo_only:
+        if before is None or len(before.not_kept) > MOST_HELD:
+            return NO_COPY_TAKEN
+        command = replace(command, held=before.not_kept, git_shut=True)
     ran = await executor.run(command)
     if isinstance(ran, Failure):
         return ran

@@ -12,6 +12,7 @@ from lamplighter.core.event_types import (
     READ_VERSION,
     SESSION_STARTED,
 )
+from lamplighter.core.handed_call import HANDED, handed_reply
 from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
 from lamplighter.core.memory_snapshot import snapshot_payload
 from lamplighter.core.put_aside import FOLLOW_UP, first_reply, put_aside_at
@@ -21,6 +22,7 @@ from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import CLAIMS_REF, RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.session_copy import kept_handle
+from lamplighter.core.skill_news import news_for
 from lamplighter.core.starting_mode import starting_mode
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
@@ -30,7 +32,6 @@ from lamplighter.ports import (
     USER_MESSAGE,
     AboutThing,
     Failure,
-    FollowUp,
     Inbound,
     InboxEntry,
     JsonObject,
@@ -121,6 +122,8 @@ def _trigger(first: Inbound, spec: RunSpec) -> str:
         return "job" if first.repair is None else "repair"
     if first.channel == COMMENT_CHANNEL:
         return "comment"
+    if first.handed is not None:
+        return HANDED
     if first.sub_run is not None:
         return "sub_run"
     return "message"
@@ -145,7 +148,9 @@ async def start_run(
     snapshot records the failure. A run you start in a job's session asks
     before changes when your chats do, and the model is told that your
     message is about that job. A run about what a job put aside starts with
-    those calls, in the same batch, so a kill never leaves it without them.
+    those calls, and one the app handed a call over with that call, in the same
+    batch, so a kill never leaves it without them.
+    Nothing is saved when one of the messages was taken back meanwhile.
     """
     first = messages[0].inbound
     trigger = _trigger(first, spec)
@@ -173,12 +178,18 @@ async def start_run(
             cause=_event_id(first),
         )
     )
+    # A message that replaces an earlier one is told what that one was, too.
+    before = view.event_ids.get(first.replaces or "", view.last_seq + 1)
+    news = news_for(view.skills, spec.skills, spec.private, before)
     batch.extend(
         NewEvent(
             type=USER_MESSAGE,
             v=READ_VERSION[USER_MESSAGE],
             payload=user_message_payload(
-                row.inbound, deps.zone(), told.get(row.inbox_id, ())
+                row.inbound,
+                deps.zone(),
+                told.get(row.inbox_id, ()),
+                news if row is messages[0] else None,
             ),
             at=at,
             run_id=run_id,
@@ -186,10 +197,15 @@ async def start_run(
         )
         for row in messages
     )
-    calls = await _calls_again(session_id, first.follow_up, spec, run_id, at, deps)
+    calls = await _calls_by_code(session_id, first, spec, run_id, at, deps)
     if isinstance(calls, Failure):
         return calls
     batch.extend(calls)
+    taken = await _one_was_taken_back(messages, deps)
+    if isinstance(taken, Failure):
+        return taken
+    if taken:
+        return None
     saved = await deps.log.append(session_id, batch, view.last_seq)
     if isinstance(saved, Failure):
         return saved
@@ -227,9 +243,10 @@ def _run_started(messages: Sequence[InboxEntry], spec: RunSpec) -> JsonObject:
         "private": spec.private,
         **_run_workspace(first, spec),
     }
-    if spec.preloaded_sets:
+    if spec.preloaded_sets and trigger != HANDED:
         # Their servers' own descriptions are in the run's first request,
-        # so the start itself brings outside text in, as a load would.
+        # so the start itself brings outside text in, as a load would. A
+        # handed call's run makes no request.
         started["preloaded_sets"] = [name for name in spec.preloaded_sets]
     if any(row.inbound.on_this_mac for row in messages):
         # Saved only when asked, so a run saved before the key existed, or
@@ -261,23 +278,27 @@ async def _opening(
     return [] if failed is None else failed
 
 
-async def _calls_again(
+async def _calls_by_code(
     session_id: str,
-    follow_up: FollowUp | None,
+    message: Inbound,
     spec: RunSpec,
     run_id: str,
     at: str,
     deps: Deps,
 ) -> list[NewEvent] | Failure:
-    # What a job's run put aside, called again by code. The step is empty, as
-    # no model was asked.
-    if follow_up is None:
+    # What a job's run put aside, called again by code, or the call the app
+    # handed over. The step is empty, as no model was asked.
+    accounts = accounts_in(spec.connector_sets)
+    if message.handed is not None:
+        first = handed_reply(message.handed, accounts, deps.ids.new_id())
+    elif message.follow_up is not None:
+        events = await deps.log.read(session_id, 0)
+        if isinstance(events, Failure):
+            return events
+        asks = tuple(put_aside_at(events, message.follow_up.asks).values())
+        first = first_reply(asks, accounts, deps.ids.new_id)
+    else:
         return []
-    events = await deps.log.read(session_id, 0)
-    if isinstance(events, Failure):
-        return events
-    asks = tuple(put_aside_at(events, follow_up.asks).values())
-    first = first_reply(asks, accounts_in(spec.connector_sets), deps.ids.new_id)
     saved = [(MODEL_RESPONSE, first.reply)]
     saved.extend((ACCOUNT_PICKED, pick) for pick in first.picks)
     return [
@@ -305,7 +326,11 @@ async def _snapshot(
         return None
     stored = await deps.memory.items()
     payload = snapshot_payload(
-        stored, spec.memory, spec.private, spec.context.estimate_bytes_per_token
+        stored,
+        spec.memory,
+        spec.private,
+        spec.context.estimate_bytes_per_token,
+        spec.skills,
     )
     return NewEvent(
         type=MEMORY_SNAPSHOT,
@@ -319,7 +344,10 @@ async def _snapshot(
 async def take_messages(
     session_id: str, view: RunView, messages: Sequence[InboxEntry], deps: Deps
 ) -> Failure | None:
-    """Add messages that arrived during the open run, before its next model call."""
+    """Add messages that arrived during the open run, before its next model call.
+
+    Nothing is added when one of them was taken back meanwhile.
+    """
     told = await comments_to_tell(session_id, messages, view.private, deps)
     if isinstance(told, Failure):
         return told
@@ -334,8 +362,30 @@ async def take_messages(
         )
         for row in messages
     ]
+    taken = await _one_was_taken_back(messages, deps)
+    if isinstance(taken, Failure):
+        return taken
+    if taken:
+        return None
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None
+
+
+async def _one_was_taken_back(
+    messages: Sequence[InboxEntry], deps: Deps
+) -> bool | Failure:
+    """Say whether you took one of these back since the pass read them.
+
+    Nothing is saved then, and the next pass uses that one up and reads the rest.
+    It is asked right before the messages are saved. The inbox and the event log
+    promise to let no other work go first, so none can be taken back in between.
+    One that is saved can't be taken back any more.
+    """
+    pending = await deps.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending
+    asked = {row.inbox_id for row in messages}
+    return any(row.taken_back and row.inbox_id in asked for row in pending)
 
 
 def session_started(inbound: Inbound, at: str, mode: PermissionMode | None) -> NewEvent:

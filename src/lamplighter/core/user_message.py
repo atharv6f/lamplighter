@@ -17,11 +17,14 @@ from lamplighter.core.harness_texts import (
     IMAGE_WORDS_NOTE,
     about_fact,
     about_job,
+    about_page,
     picked_skill,
+    skills_changed,
 )
 from lamplighter.core.session_files import files_of, shown_files
 from lamplighter.core.session_images import FirstNumbers, shown_images
 from lamplighter.core.session_links import links_of, shown_links
+from lamplighter.core.skill_news import SkillNews, news_in
 from lamplighter.core.worker_queue import CHAT_CHANNELS
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -43,6 +46,7 @@ def user_message_payload(
     inbound: Inbound,
     zone: tzinfo | None = None,
     answered: Sequence[AnsweredComment] = (),
+    news: SkillNews | None = None,
 ) -> JsonObject:
     """Give the payload of the event that saves one arriving message.
 
@@ -61,7 +65,8 @@ def user_message_payload(
     the changes it is about. `zone` is where you are, as
     far as it is known: the time you sent the message is saved in it, as
     the model will be told it. With None, the model is told no time.
-    `answered` are the comments the message tells the model of.
+    `answered` are the comments the message tells the model of, and `news`
+    what it tells of the skills added or taken out since the chat began.
     """
     from_job = inbound.channel in (JOBS_CHANNEL, SHADOW_CHANNEL)
     payload: JsonObject = {
@@ -85,6 +90,8 @@ def user_message_payload(
         payload["occurrence"] = inbound.native_id
     payload = {**payload, **_beside_the_text(inbound)}
     payload = {**payload, **answered_payload(answered)}
+    if news is not None:
+        payload["skill_news"] = to_plain(news)
     if inbound.replaces is not None:
         payload["replaces"] = inbound.replaces
     if inbound.answers is not None:
@@ -117,6 +124,8 @@ def _beside_the_text(inbound: Inbound) -> JsonObject:
         payload["follow_up"] = to_plain(inbound.follow_up)
     if inbound.commented is not None:
         payload["commented"] = to_plain(inbound.commented)
+    if inbound.how is not None:
+        payload["how"] = to_plain(inbound.how)
     return payload
 
 
@@ -155,7 +164,16 @@ def shown_text(payload: JsonObject) -> str:
     skill, told_time = payload.get("skill"), payload.get("told_time")
     if isinstance(skill, str):
         text = f"{picked_skill(skill)}\n{text}"
+    news = news_in(payload)
+    if news is not None:
+        text = f"{_shown_news(news)}\n{text}"
     return f"[{told_time}]\n{text}" if isinstance(told_time, str) else text
+
+
+def _shown_news(news: SkillNews) -> str:
+    # One line for each, as the list in the front has them.
+    now = [f"{skill.name}: {skill.description}" for skill in news.now]
+    return skills_changed(now, news.gone)
 
 
 def _shown_beside(commented: JsonObject) -> str:
@@ -210,6 +228,8 @@ def _about_line(about: AboutThing) -> str:
     match about.kind:
         case "job":
             return about_job(about.id)
+        case "page":
+            return about_page(about.id)
         case "fact":
             words = about.words or ""
             if about.outside:

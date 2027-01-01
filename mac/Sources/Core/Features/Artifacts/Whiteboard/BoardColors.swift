@@ -38,12 +38,43 @@ struct BoardStyle: Sendable {
     var line: BoardColor { page.mixed(with: text, 0.24) }
     /// White boxes on a light page, and boxes a little lighter than a dark one.
     var box: BoardColor {
-        page.red + page.green + page.blue > 382
+        isLight
             ? BoardColor(red: 255, green: 255, blue: 255) : page.mixed(with: text, 0.09)
     }
     var question: BoardColor { page.mixed(with: accent, 0.14) }
     var questionLine: BoardColor { page.mixed(with: accent, 0.5) }
     var note: BoardColor { page.mixed(with: accent, 0.1) }
+    /// A line drawn with the pen.
+    var pen: BoardColor {
+        isLight
+            ? BoardColor(red: 164, green: 85, blue: 61)
+            : BoardColor(red: 226, green: 158, blue: 136)
+    }
+
+    private var isLight: Bool { page.red + page.green + page.blue > 382 }
+
+    /// The ground of a box in a color you gave it. On a dark page the text is
+    /// light, so the color is only a tint there.
+    func ground(_ color: Board.Color) -> BoardColor {
+        let pale: BoardColor
+        let strong: BoardColor
+        switch color {
+        case .white: return box
+        case .blue:
+            pale = BoardColor(red: 221, green: 232, blue: 235)
+            strong = BoardColor(red: 74, green: 134, blue: 160)
+        case .sand:
+            pale = BoardColor(red: 245, green: 233, blue: 200)
+            strong = BoardColor(red: 196, green: 156, blue: 60)
+        case .green:
+            pale = BoardColor(red: 223, green: 233, blue: 221)
+            strong = BoardColor(red: 92, green: 144, blue: 84)
+        case .rose:
+            pale = BoardColor(red: 241, green: 221, blue: 214)
+            strong = BoardColor(red: 190, green: 98, blue: 74)
+        }
+        return isLight ? pale : box.mixed(with: strong, 0.3)
+    }
 
     private static func plain(_ font: String) -> String {
         font.filter { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == " " }

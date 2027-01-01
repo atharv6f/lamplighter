@@ -6,6 +6,7 @@ one row for each key.
 """
 
 from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
 from lamplighter.core.job_run_before import JOB_TRIGGERS
@@ -15,7 +16,7 @@ from lamplighter.core.put_aside import (
     ASKED_AGAIN,
     FOLLOW_UP,
     PutAside,
-    not_reached,
+    not_told_of,
     put_aside_at,
     still_undone,
 )
@@ -24,13 +25,27 @@ from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_view import Ending, RunView, view_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    Clock,
     Event,
+    EventLog,
     Failure,
     FollowUp,
     Inbound,
+    Inbox,
+    JobLedger,
     OccurrenceRow,
     utc_text,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class AskingStores:
+    """What the questions of a job's earlier runs are found in and ended through."""
+
+    log: EventLog
+    inbox: Inbox
+    jobs: JobLedger
+    clock: Clock
 
 
 async def ask_after_the_reply(
@@ -65,7 +80,8 @@ async def ask_after_the_reply(
         # A run that put something aside is never repaired: see `run_check`.
         done = ending.run_reason == "done"
         left = put_aside_at(events, view.put_aside) if done else {}
-        failed = await _close_older(row, view, left.values(), deps)
+        stores = AskingStores(deps.log, deps.inbox, deps.jobs, deps.clock)
+        failed = await _close_older(row, open_run_id(view), left.values(), stores)
         if failed is not None:
             return failed
     if not left:
@@ -79,12 +95,13 @@ def _left(
     view: RunView,
     ending: Ending,
 ) -> dict[int, PutAside]:
-    # One that ended well has left only the calls that its first reply had no
-    # room for: after a yes that came late, its model chose not to go on. One
-    # that you stopped, or that failed, asks no more.
+    # One that ended well has left the calls that its first reply had no room for,
+    # and a text that was held and that its model then dropped: you would never hear
+    # that it didn't go out. After a yes that came late, its model chose not to go
+    # on. One that you stopped, or that failed, asks no more.
     run_id = open_run_id(view)
     if ending.run_reason == "done":
-        return not_reached(events, run_id)
+        return not_told_of(events, run_id)
     if ending.run_detail not in ASKED_AGAIN:
         return {}
     undone = still_undone(events, run_id)
@@ -127,52 +144,81 @@ def _follow_up_row(row: OccurrenceRow, view: RunView, asks: tuple[int, ...]) -> 
     )
 
 
-async def _close_older(
-    row: OccurrenceRow, view: RunView, asked: Collection[PutAside], deps: Deps
+async def let_go_of_the_copy(
+    row: OccurrenceRow, stores: AskingStores
 ) -> Failure | None:
-    # A stop in the older session ends its follow-up for the calls it names, and
-    # what else that one had to ask is asked again.
-    if not asked:
-        return None
-    waiting = await _older_waiting(row, deps)
+    """End what the earlier runs of a coding job still ask, before its next one starts.
+
+    They hold the job's copy until you answer, so the next run would wait for your
+    yes. It works in the same copy, so what they had to ask about is still there,
+    and it is told that none of that was done. Done again after a kill, it puts
+    the same stops.
+    """
+    waiting = await _older_waiting(row, stores)
     if isinstance(waiting, Failure):
         return waiting
-    now = utc_text(deps.clock.now())
+    for older, asks in waiting.items():
+        failed = await _stop(older, row.key, tuple(asks), stores) if asks else None
+        if failed is not None:
+            return failed
+    return None
+
+
+async def _close_older(
+    row: OccurrenceRow,
+    run_id: str,
+    asked: Collection[PutAside],
+    stores: AskingStores,
+) -> Failure | None:
+    # What an older session asks about the same thing. What else it had to ask is
+    # asked again.
+    if not asked:
+        return None
+    waiting = await _older_waiting(row, stores)
+    if isinstance(waiting, Failure):
+        return waiting
     for older, asks in waiting.items():
         same = tuple(
             seq
             for seq, older_one in asks.items()
             if any(one.takes_the_place_of(older_one) for one in asked)
         )
-        if not same:
-            continue
-        stop = Inbound(
-            channel=JOBS_CHANNEL,
-            native_id=f"{older.key}#asked-by-{open_run_id(view)}",
-            conversation=older.session_id or "",
-            sender=JOB_SENDER,
-            kind="command",
-            command=STOP_COMMAND,
-            text=harness_texts.NEWER_RUN_ASKS,
-            sent_at=now,
-            received_at=now,
-            follow_up=FollowUp(same),
-        )
-        accepted = await deps.inbox.accept(stop)
-        if isinstance(accepted, Failure):
-            return accepted
+        failed = await _stop(older, run_id, same, stores) if same else None
+        if failed is not None:
+            return failed
     return None
 
 
+async def _stop(
+    older: OccurrenceRow, by: str, asks: tuple[int, ...], stores: AskingStores
+) -> Failure | None:
+    # A stop in the older session ends its follow-up for the calls it names.
+    now = utc_text(stores.clock.now())
+    stop = Inbound(
+        channel=JOBS_CHANNEL,
+        native_id=f"{older.key}#asked-by-{by}",
+        conversation=older.session_id or "",
+        sender=JOB_SENDER,
+        kind="command",
+        command=STOP_COMMAND,
+        text=harness_texts.NEWER_RUN_ASKS,
+        sent_at=now,
+        received_at=now,
+        follow_up=FollowUp(asks),
+    )
+    accepted = await stores.inbox.accept(stop)
+    return accepted if isinstance(accepted, Failure) else None
+
+
 async def _older_waiting(
-    row: OccurrenceRow, deps: Deps
+    row: OccurrenceRow, stores: AskingStores
 ) -> Mapping[OccurrenceRow, dict[int, PutAside]] | Failure:
     # What the job's other sessions have still to ask, in a follow-up that is
     # open or whose row waits, by the session's row.
-    unfinished = await deps.log.sessions("unfinished")
+    unfinished = await stores.log.sessions("unfinished")
     if isinstance(unfinished, Failure):
         return unfinished
-    pending = await deps.inbox.pending()
+    pending = await stores.inbox.pending()
     if isinstance(pending, Failure):
         return pending
     rows = {
@@ -182,12 +228,12 @@ async def _older_waiting(
     }
     found: dict[OccurrenceRow, dict[int, PutAside]] = {}
     for session_id in sorted({*rows, *(each.session_id for each in unfinished)}):
-        older = None if deps.jobs is None else await deps.jobs.of_session(session_id)
+        older = await stores.jobs.of_session(session_id)
         if isinstance(older, Failure):
             return older
         if older is None or older.job_id != row.job_id or older.key == row.key:
             continue
-        events = await deps.log.read(session_id, 0)
+        events = await stores.log.read(session_id, 0)
         if isinstance(events, Failure):
             return events
         found[older] = {

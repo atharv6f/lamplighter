@@ -63,6 +63,35 @@ public enum Icon: CaseIterable, Sendable {
     case filter
     case model
     case other
+    case sliders
+    case fullWindow
+    case besideChat
+    case hand
+    case bell
+    case chart
+    case shield
+    case slides
+    case webPage
+    case whiteboard
+    case briefcase
+    case house
+    case buildings
+    case school
+    case person
+    case people
+    case heart
+    case bank
+    case bag
+    case plane
+    case flask
+    case palette
+    case music
+    case camera
+    case wrench
+    case leaf
+    case flag
+    case bolt
+    case lamp
 }
 
 extension Icon {
@@ -127,6 +156,35 @@ extension Icon {
         case .filter: "line.3.horizontal.decrease"
         case .model: "cpu"
         case .other: "puzzlepiece.extension"
+        case .sliders: "slider.horizontal.3"
+        case .fullWindow: "arrow.up.left.and.arrow.down.right"
+        case .besideChat: "arrow.down.right.and.arrow.up.left"
+        case .hand: "hand.raised"
+        case .bell: "bell"
+        case .chart: "chart.bar"
+        case .shield: "shield"
+        case .slides: "play.rectangle"
+        case .webPage: "macwindow"
+        case .whiteboard: "rectangle.3.group"
+        case .briefcase: "briefcase"
+        case .house: "house"
+        case .buildings: "building.2"
+        case .school: "graduationcap"
+        case .person: "person"
+        case .people: "person.2"
+        case .heart: "heart"
+        case .bank: "building.columns"
+        case .bag: "bag"
+        case .plane: "airplane"
+        case .flask: "flask"
+        case .palette: "paintpalette"
+        case .music: "music.note"
+        case .camera: "camera"
+        case .wrench: "wrench.adjustable"
+        case .leaf: "leaf"
+        case .flag: "flag"
+        case .bolt: "bolt"
+        case .lamp: "lamp.desk"
         }
     }
 }

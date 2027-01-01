@@ -26,6 +26,7 @@ from lamplighter.core.button_answers import (
 from lamplighter.core.changed_call import changed_hash
 from lamplighter.core.connect_app import CONNECT_APP, AppAsk, app_asked_in
 from lamplighter.core.day_tally import CapsReached
+from lamplighter.core.handed_call import HANDED
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
     CONFIG_REVERTED_NOTICE,
@@ -54,6 +55,7 @@ from lamplighter.core.harness_texts import (
     reply_cut_notice,
 )
 from lamplighter.core.job_ending import JobQuestion, job_ending
+from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     MOST_CALLS_OF_A_REPLY,
@@ -78,6 +80,7 @@ from lamplighter.core.reply_shape import (
     is_refused,
     is_stopped,
     is_whole,
+    may_be_cut,
     tool_calls,
 )
 from lamplighter.core.route_signals import ending_signal
@@ -100,6 +103,7 @@ from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.sign_in_wait import SignInState
 from lamplighter.core.signed_texts import always_text, question_text, read_only_text
+from lamplighter.core.told_again import without_what_comes_again
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -110,7 +114,6 @@ from lamplighter.ports import (
     Inbound,
     InboxEntry,
     SavedProof,
-    StopEvent,
     ToolEntry,
     inbound_event_id,
 )
@@ -888,7 +891,7 @@ def _in_open_run(
     if first is not None and first.intents:
         return _for_started_call(view, first, spec, entries, stop_pending, out_of_use)
     if first is None:
-        ending = _after_the_context_step(view, spec)
+        ending = _after_the_context_step(view, spec) or _after_a_handed_call(view)
         if ending is None:
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
@@ -982,8 +985,10 @@ def _may_send_back(
     # Once in a run: a second reply is sent whatever it says, so no model
     # is asked for ever. Whatever would end the run before its next model
     # call comes first, or a whole reply would be lost to a notice.
+    # A handed call's reply is code's, and no model is there to take it back.
     return (
         not view.sent_back
+        and view.trigger != HANDED
         and (_spent_end(spec, caps) is None or next_call_is_free(view, spec, private))
         and _config_end(view, spec, out_of_use) is None
         and first_limit_reached(view, spec) is None
@@ -1134,13 +1139,14 @@ def _for_asked_call(
     # Expiry comes before any waiting message: once its notice may be out,
     # nothing that arrives later can run the call.
     now, proofs = read
+    left_out = request.changed is not None and request.changed.left_out
+    if request.answer == "no" or left_out:
+        return AnswerCall(first, "declined")
     if request.answer == "yes":
         if request.shared and any(_stops_the_rest(row) for row in rows):
             # "Wait, not the second one" still stops those not started.
             return MakeWay()
         return RunCall(first, request, messages_waiting=bool(rows))
-    if request.answer == "no":
-        return AnswerCall(first, "declined")
     if now >= request.expires_at:
         return Expire(first)
     if rows:
@@ -1184,8 +1190,8 @@ def _for_mac_press(
     row: InboxEntry,
     proofs: ProofsNow,
 ) -> Move:
-    # The link checked the press before it saved it. A yes to a strong
-    # question is checked again here, as it is taken: a key anchored while
+    # The link checked the press before it saved it. A yes that takes a proof
+    # is checked again here, as it is taken: a key anchored while
     # it waited changes the proofs taken, and then it is used up unanswered.
     # A signature is checked again too, against the question as it was
     # asked, so a yes written into the store by hand is never acted on.
@@ -1196,7 +1202,8 @@ def _for_mac_press(
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
     # The inbox takes a proof only with a yes.
     proof = inbound.proof
-    needs_proof = request.code_reason is not None and inbound.answer == "yes"
+    level = proofs.level("strong" if request.sensitive else "press")
+    needs_proof = level == "strong" and inbound.answer == "yes"
     shown = changed_hash(request.shown, inbound.changes)
     if needs_proof and (
         proof is None or not _proof_holds(proofs, proof, request, shown)
@@ -1233,7 +1240,7 @@ def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
         return UseUp(row, request.approval_id, "closed")
     if inbound.answer is None:
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
-    if inbound.answer == "yes" and request.code_reason is not None:
+    if inbound.answer == "yes" and _takes_more(request):
         return UseUp(row, request.approval_id, _what_it_needs(request))
     return SaveAnswer(row, first, inbound.answer, None)
 
@@ -1254,9 +1261,14 @@ def _typed_with_buttons(
             return UseUp(row, request.approval_id, "only_on_mac")
         return SaveAnswer(row, first, "yes", SavedProof(kind="code"))
     if is_typed_yes_or_no(row):
-        reason = _what_it_needs(request) if needs_code else "typed"
+        reason = _what_it_needs(request) if _takes_more(request) else "typed"
         return UseUp(row, request.approval_id, reason)
     return SetAside(view.open_calls, request)
+
+
+def _takes_more(request: Request) -> bool:
+    # Whether the phone's button alone gives no yes.
+    return request.code_reason is not None or request.only_on_mac
 
 
 def _what_it_needs(request: Request) -> NotTaken:
@@ -1452,6 +1464,14 @@ def _asked_of_you(view: RunView, spec: RunSpec) -> JobQuestion | None:
     return None if said is None else said.question
 
 
+def _after_a_handed_call(view: RunView) -> EndRun | None:
+    # No model is asked what to do with the result. Whatever it is, the run is
+    # over, and where you pressed shows how the call itself went.
+    if view.trigger != HANDED or not view.calls:
+        return None
+    return EndRun("done", "", "notice", view.calls[-1].result or "")
+
+
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     last = view.last_reply
     if last is None:
@@ -1528,14 +1548,19 @@ def _said(view: RunView, reply: Reply) -> str:
     # What the model wrote beside its calls on the way is part of what it
     # tells you: a reply may answer a question, then call a tool, and say
     # only what the tool did at the end.
-    return "\n\n".join(text for text in (*view.said_before, _shown(reply)) if text)
+    said, shown = view.said_before, _shown(reply)
+    if view.trigger in JOB_TRIGGERS and not may_be_cut(reply):
+        # A job's model is asked for its whole reply after it said how the job went,
+        # and often had written it already. One that may be cut replaces nothing.
+        said = without_what_comes_again(said, shown)
+    return "\n\n".join(text for text in (*said, shown) if text)
 
 
 def _shown(reply: Reply) -> str:
     # A reply that stopped for a reason the server did not name may be
     # whole or not, so it is sent with a line saying it may be cut.
     text = final_text(reply)
-    if isinstance(reply.end, StopEvent) and reply.end.reason == "other":
+    if may_be_cut(reply):
         return f"{text}\n\n{CUT_REPLY_LINE}"
     return text
 

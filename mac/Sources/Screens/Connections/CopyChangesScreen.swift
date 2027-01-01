@@ -160,8 +160,7 @@ private struct CopyUseView: View {
             }
             if case .free(let isKept) = use, carryOn.isOpen {
                 CopyContinueBox(
-                    acts: carryOn, sentTo: isKept ? context.source.loader.paidModel(own: nil) : nil,
-                    zone: context.zone)
+                    acts: carryOn, sentTo: isKept ? context.source.loader.paidModel(own: nil) : nil)
             }
         }
     }
@@ -173,7 +172,6 @@ private struct CopyContinueBox: View {
     @Bindable var acts: CopyContinue
     /// The paid model that reads a copy kept on this Mac so far.
     let sentTo: PaidModel?
-    let zone: DrawingZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -200,7 +198,7 @@ private struct CopyContinueBox: View {
                 ) { Task { await acts.send(sendOut: sentTo != nil) } }
                 .disabled(!acts.text.contains(where: { !$0.isWhitespace }))
             }
-            MemoryAfter(control: acts.carryOn, zone: zone)
+            MemoryAfter(control: acts.carryOn)
         }
     }
 }
@@ -256,7 +254,7 @@ private struct CopyDeletePart: View {
                     maySend: context.memoryMaySend(Calls.copyDiscard), state: nil
                 ) { discard.ask() }
             }
-            MemoryAfter(control: discard.discard, zone: context.zone)
+            MemoryAfter(control: discard.discard)
         }
     }
 }

@@ -22,11 +22,29 @@
     "auto": "The owner's rules decide, as today. The default."
    }
   },
+  "Thinking": {
+   "doc": "How much the model of a chat thinks before it answers. Each word means the same for every model, and a model has only some of them.",
+   "values": {
+    "quick": "As little as the model can, where that is less than its maker set.",
+    "normal": "As its maker set it. The default.",
+    "deep": "One step more than normal.",
+    "max": "The most the model can, where that is more than deep."
+   }
+  },
+  "AnswerStyle": {
+   "doc": "How long the answers in a chat are. It never changes what the owner asks to have written, nor how thoroughly the work is done.",
+   "values": {
+    "short": "The answer first, and then only what is needed. Warnings, errors and corrections stay whole.",
+    "normal": "As Lamplighter answers by itself. The default.",
+    "explain": "The answer, and then why it is so in plain words, with an example."
+   }
+  },
   "AboutKind": {
    "doc": "What a message can be about.",
    "values": {
     "job": "One of the owner's jobs.",
-    "fact": "A saved fact."
+    "fact": "A saved fact.",
+    "page": "One of Lamplighter's own pages, whose box the message was typed in. Its id is the page's name: `needs_you`, `sent_and_changed`, `connections`, `deleted`, `settings`, `jobs`, `artifacts`, `memory` or `skills`."
    }
   },
   "SessionKind": {
@@ -164,6 +182,16 @@
      "model",
      "string?",
      "The name of the model the owner set for this chat, in place of the main one. Null when the main model answers. A session kept on this Mac uses it only when it is on this Mac."
+    ],
+    [
+     "thinking",
+     "Thinking",
+     "How much its model thinks. One that has no such step uses the nearest below."
+    ],
+    [
+     "answers",
+     "AnswerStyle",
+     "How long its answers are."
     ],
     [
      "read_outside",
@@ -368,7 +396,27 @@
     [
      "id",
      "string",
-     "The job's or the fact's id."
+     "The job's or the fact's id, or the page's name."
+    ]
+   ]
+  },
+  "AnswerOnce": {
+   "doc": "How one message is answered, in place of what its chat is set to. Each one left out is as the chat has it.",
+   "fields": [
+    [
+     "model",
+     "string?",
+     "The name in the settings of the model that answers it."
+    ],
+    [
+     "thinking",
+     "Thinking?",
+     "How much the model thinks."
+    ],
+    [
+     "answers",
+     "AnswerStyle?",
+     "How long the answer is."
     ]
    ]
   },
@@ -877,7 +925,7 @@
    ]
   },
   "chat_model": {
-   "doc": "Set the model that answers one chat.",
+   "doc": "Set the model that answers one chat, how much it thinks and how long its answers are.",
    "after": [
     "sessions",
     "models"
@@ -1069,6 +1117,16 @@
      "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
     ],
     [
+     "thinking",
+     "Thinking?",
+     "How much its model thinks. Left out: the owner's default."
+    ],
+    [
+     "answers",
+     "AnswerStyle?",
+     "How long its answers are. Left out: the owner's default."
+    ],
+    [
      "about",
      "OpenThing?",
      "What was open where the owner typed the message. The model is told it. One that is not there any more is `no_such`, and no chat is made. One that is kept on this Mac needs `send_out` when the chat's model isn't on it."
@@ -1144,6 +1202,11 @@
      "replaces",
      "ItemId?",
      "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` and `files` may name that message's own. Refused with nothing saved at the day's limit, or when a session kept on this Mac has no model there that answers."
+    ],
+    [
+     "once",
+     "AnswerOnce?",
+     "How this message is answered, in place of what the chat is set to, which stays as it is. Only with `replaces`, to have a message answered again in another way. A model that isn't on this Mac, for a chat kept on it, needs `send_out`, and the chat isn't kept on this Mac from then on."
     ],
     [
      "answers",
@@ -1338,7 +1401,7 @@
   "session.take_back": {
    "kind": "act",
    "needs": "safe_mode_messages",
-   "doc": "Take back a message that has not started a run yet, such as one kept in safe mode. The session's record keeps that it was sent and taken back, and it will not run.",
+   "doc": "Take back a message that no run has read yet, such as one kept in safe mode, or one sent while a run is open, which the run reads before its next model call. The session's record keeps that it was sent and taken back, and it will not run.",
    "params": [
     [
      "session",
@@ -1451,6 +1514,37 @@
     "no_key",
     "goes_out"
    ]
+  },
+  "session.set_answering": {
+   "kind": "act",
+   "needs": "chat_model",
+   "doc": "Set how much the model of a chat thinks, or how long its answers are, from its next message on. It may be set while a run is open, which goes on as it began.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which. One the owner sends messages to."
+    ],
+    [
+     "thinking",
+     "Thinking?",
+     "How much its model thinks. Left out: as it is."
+    ],
+    [
+     "answers",
+     "AnswerStyle?",
+     "How long its answers are. Left out: as they are."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The session as it now is."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
   },
   "session.rename": {
    "kind": "act",
@@ -1652,10 +1746,10 @@
   },
   "chat_sent_out": {
    "doc": "The owner sent a chat that was kept on this Mac to another model.",
-    "gives": [
-     "session"
-    ]
-   },
+   "gives": [
+    "session"
+   ]
+  },
   "repeat_offered": {
    "doc": "Lamplighter offered to do again every week what the owner keeps asking for.",
    "gives": [

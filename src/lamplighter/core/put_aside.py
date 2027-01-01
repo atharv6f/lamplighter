@@ -7,14 +7,14 @@ that were put aside, written by code, so that no model forgets one or makes it
 another way. There each is asked about as in any chat. Pure.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.accounts import Account
 from lamplighter.core.answered_calls import answered_calls
 from lamplighter.core.event_types import TOOL_RESULT
-from lamplighter.core.held_texts import change_key, held_back
+from lamplighter.core.held_texts import ChangeKey, change_key, held_back
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY
 from lamplighter.core.reply import Reply
@@ -28,7 +28,6 @@ from lamplighter.ports import (
     Message,
     StopEvent,
     ToolCallPart,
-    ToolEntry,
     Usage,
     from_stored,
     to_plain,
@@ -45,6 +44,9 @@ ASKED_AGAIN = (YOUR_MESSAGE, NEWER_RUN, "config_changed", "config_reverted")
 # The answers after which a call of a follow-up was not done and you did not
 # say no to it. One that ran on a late yes is answered again by its own result.
 LEFT_UNDONE = ("not_run", "superseded", "late_yes")
+# The same for a text written in the place of one that was held, where a refusal
+# settles nothing either.
+NOTHING_CAME_OF_IT = (*LEFT_UNDONE, "denied")
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,20 +78,27 @@ class PutAside:
         return self.key == older.key or (same_place and self.target != self.name)
 
 
-def puts_aside(view: RunView, spec: RunSpec, entry: ToolEntry) -> bool:
+def puts_aside(view: RunView, spec: RunSpec) -> bool:
     """Say whether a call that needs your yes is put aside, and not asked about.
 
-    A read is asked about at once, since the job can't do its work without it.
-    So is a change of a coding job: its follow-up would hold the job's copy,
-    and the job's next run would wait for that. A rehearsal skips its changes.
+    That is each one of a job's own run, so that no run waits for you. A read is
+    among them only where its server asks and others see it, since the policy lets
+    any other run or refuses it. A rehearsal skips its changes, and a trial has code
+    to answer.
     """
-    return (
-        spec.for_job
-        and spec.kind == "chat"
-        and spec.workspace is None
-        and view.trigger in JOB_TRIGGERS
-        and entry.action_class != "read"
-    )
+    return spec.for_job and spec.kind == "chat" and view.trigger in JOB_TRIGGERS
+
+
+def is_of_a_job(view: RunView, spec: RunSpec) -> bool:
+    """Say whether your yes to a job at its set-up holds for this run.
+
+    It does for the job's own runs, for the one that asks about what such a run
+    put aside, and for a rehearsal, which reads what the real run would. A run you
+    start yourself in the job's session follows a chat's rules.
+    """
+    if spec.kind == "shadow":
+        return True
+    return spec.kind == "chat" and view.trigger in (*JOB_TRIGGERS, FOLLOW_UP)
 
 
 def put_aside_of(call: OpenCall, target: str) -> JsonObject:
@@ -143,20 +152,30 @@ def still_undone(events: Sequence[Event], run_id: str) -> dict[int, PutAside]:
         for call in answered_calls(run)
         if call.harness not in LEFT_UNDONE
     }
-    open_yet = {
-        key
-        for key, instead in held_back(run, {one.key for one in every.values()}).items()
-        if all(each.harness in (*LEFT_UNDONE, "denied") for each in instead)
-    }
+    open_yet = _held_and_left(run, every.values())
     return {s: one for s, one in every.items() if one.key not in dealt - open_yet}
 
 
-def not_reached(events: Sequence[Event], run_id: str) -> dict[int, PutAside]:
-    """Give what a follow-up was to put to you and never came to, by seq."""
+def not_told_of(events: Sequence[Event], run_id: str) -> dict[int, PutAside]:
+    """Give what a follow-up was to put to you and ended without a word on, by seq.
+
+    That is what it never came to, and a text that was held before it went out when
+    its model wrote none in its place.
+    """
     run = [event for event in events if event.run_id == run_id]
-    answered = {change_key(call) for call in answered_calls(run)}
     every = _asked_in(events, run)
-    return {seq: one for seq, one in every.items() if one.key not in answered}
+    answered = {change_key(call) for call in answered_calls(run)}
+    told = answered - _held_and_left(run, every.values())
+    return {seq: one for seq, one in every.items() if one.key not in told}
+
+
+def _held_and_left(run: Sequence[Event], every: Iterable[PutAside]) -> set[ChangeKey]:
+    # The texts that were held, with nothing in their place that was dealt with.
+    return {
+        key
+        for key, instead in held_back(run, {one.key for one in every}).items()
+        if all(each.harness in NOTHING_CAME_OF_IT for each in instead)
+    }
 
 
 def _asked_in(events: Sequence[Event], run: Sequence[Event]) -> dict[int, PutAside]:
@@ -166,7 +185,7 @@ def _asked_in(events: Sequence[Event], run: Sequence[Event]) -> dict[int, PutAsi
 
 @dataclass(frozen=True, slots=True)
 class FirstReply:
-    """The first reply of a follow-up, and the accounts its calls go to, as saved."""
+    """A run's first reply, when code wrote it, and its calls' accounts, as saved."""
 
     reply: JsonObject
     picks: tuple[JsonObject, ...]
@@ -190,15 +209,24 @@ def first_reply(
             pick = to_plain(_pick_now(ask.pick, accounts, call.id))
             assert isinstance(pick, dict)
             picks.append(pick)
-    reply = Reply(
+    return FirstReply(saved_from_code(reply_by_code(calls)), tuple(picks))
+
+
+def reply_by_code(calls: Sequence[ToolCallPart]) -> Reply:
+    """Give the reply that makes these calls, which no model was asked for."""
+    return Reply(
         message=Message(role="assistant", parts=tuple(calls)),
         usage=Usage(0, 0, 0, 0),
         end=StopEvent("tool_calls", "tool_calls", model_reported=None, skipped=0),
     )
+
+
+def saved_from_code(reply: Reply) -> JsonObject:
+    """Give the saved form of a reply that code wrote. It cost nothing."""
     plain = to_plain(reply)
     assert isinstance(plain, dict)
     free: JsonObject = {"cost_micro_dollars": 0, "cost_with_no_cache": 0}
-    return FirstReply({**plain, **free, "from_code": True}, tuple(picks))
+    return {**plain, **free, "from_code": True}
 
 
 def _pick_now(pick: SavedPick, accounts: Sequence[Account], call_id: str) -> SavedPick:

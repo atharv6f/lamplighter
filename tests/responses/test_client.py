@@ -1,4 +1,5 @@
 import dataclasses
+import json
 
 import httpx
 import pytest
@@ -174,3 +175,33 @@ def test_the_providers_words_go_into_the_detail_and_never_the_message() -> None:
     assert "my secret" not in why.message
     assert why.detail["provider_message"] == "It said: my secret"
     assert why.detail["request_id"] == "req_made_up"
+
+
+NOT_VERIFIED = json.dumps(
+    {
+        "error": {
+            "message": "Your organization must be verified to generate reasoning "
+            "summaries.",
+            "type": "invalid_request_error",
+            "param": "reasoning.summary",
+            "code": "unsupported_value",
+        }
+    }
+)
+
+
+def test_a_summary_of_the_thinking_is_asked_for_beside_the_effort() -> None:
+    server = FakeServer(good())
+    collect(client_for(server, OPENAI), dataclasses.replace(ask(), effort="high"))
+    sent = json.loads(server.requests[0].content)
+    assert sent["reasoning"] == {"effort": "high", "summary": "auto"}
+
+
+def test_an_account_that_may_not_have_summaries_gets_its_answers_without() -> None:
+    server = FakeServer(httpx.Response(400, content=NOT_VERIFIED), good(), good())
+    client = client_for(server, OPENAI)
+    for _ in range(2):
+        assert isinstance(collect(client, ask())[-1], StopEvent)
+    # The refusal is remembered, so only the first call was sent twice.
+    bodies = [json.loads(request.content) for request in server.requests]
+    assert ["reasoning" in body for body in bodies] == [True, False, False]

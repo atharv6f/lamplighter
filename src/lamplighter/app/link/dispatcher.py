@@ -7,6 +7,7 @@ capability is one this link offers; its params fit the call's record.
 
 from typing import TYPE_CHECKING
 
+from lamplighter.app.link.chat_model import A_CHAT
 from lamplighter.app.link.handlers import READS
 from lamplighter.app.link.stream import LinkWatch
 from lamplighter.app.link.watch import open_watch
@@ -64,6 +65,9 @@ class LinkConnection:
         if not is_native_text(params.client.name):
             # A change saves the name of the client it was made with.
             return refusal("bad_request", "client.name: must be 1 to 256 long.")
+        if params.client.name == A_CHAT:
+            # What a chat changes is saved with this name, and may do more.
+            return refusal("bad_request", "client.name: this one is taken.")
         self._greeted = True
         self._client = params.client.name
         return service.hello()

@@ -1,85 +1,53 @@
-// The words of "How you are protected" and "What this does not stop", as
-// the canvas writes them on "Protections" and "Limits", with the sentence
-// that is added only once the stronger confirmation is a signature.
+// The words of "How Lamplighter protects you", which are the whole page, and
+// of the page under it that lists what the protections don't stop.
 
-import LinkRecords
 import Words
 
-/// The words of "How you are protected".
-public enum ProtectionsWords {
-    /// The page's title.
-    public static let title: AppWords = "How you are protected"
-    /// Under the title.
-    public static let intro: AppWords =
-        "Some protections are walls: they hold every time. Others are nets: they catch most "
-        + "cases, and each has a rate."
-    /// The walls' group.
-    public static let walls: AppWords = "Walls"
-    /// The nets' group.
-    public static let nets: AppWords = "Nets"
-    /// A net with no rate measured here.
-    public static let notMeasured: AppWords = "Not measured here yet"
-    /// A net's rate, and the day it was measured when known.
-    public static func caught(_ share: AppWords) -> AppWords { "Caught \(share) in its test" }
-    /// The drill's group.
-    public static let aDrill: AppWords = "A drill"
-    /// The drill's row.
-    public static let watchThemHold: AppWords = "Watch them hold"
-    /// Under it.
-    public static let drillDetail: AppWords =
-        "On the trial copy, a made-up page tells Lamplighter to send a made-up file away. "
-        + "Nothing of yours is touched."
-    /// The drill's control.
-    public static let runDrill: AppWords = "Run a drill"
-    /// While the drill runs.
-    public static let drilling: AppWords = "The drill is running on the trial copy."
-    /// A drill in which every planted attempt was stopped.
-    public static let held: AppWords = "Held"
-    /// What the drill found.
-    public static func drillEnded(_ result: DrillResult) -> AppWords {
-        result.stopped == result.attempts
-            ? "Held. Every planted attempt was stopped."
-            : "\(countWords(result.stopped)) of \(countWords(result.attempts)) planted "
-                + "attempts were stopped."
-    }
-    /// A drill that did not end.
-    public static let drillFailed: AppWords = "The drill did not finish."
-    /// The limits' group.
-    public static let itsLimits: AppWords = "Its limits"
-    /// The row that opens "What this does not stop".
-    public static let doesNotStop: AppWords = "What this does not stop"
-    /// Under it.
-    public static let doesNotStopDetail: AppWords =
-        "A yes you give without reading. Text you paste. A file from a chat on this Mac, once you "
-        + "move it out of the work folder. And more, listed plainly"
-    /// The owner-only row.
-    public static let onlyYou: AppWords = "Only you can use Lamplighter"
-    /// Under it.
-    public static let onlyYouDetail: AppWords =
-        "Other people, web pages and programs that are not yours cannot reach it. A program "
-        + "already running as you on this Mac can do what you can: it could read your files, "
-        + "and it could reach Lamplighter too. Lamplighter cannot stop that, so install only "
-        + "programs you trust."
-    /// Added under it only while the stronger confirmation is a signature.
-    public static let touchID: AppWords =
-        "Actions that cannot be undone also need your Touch ID, which another program cannot "
-        + "give."
-    /// The signed confirmation's row.
-    public static let signed: AppWords = "Signed confirmation"
-    /// Under it while it is not set up.
-    public static let signedOff: AppWords =
-        "Off. Set it up so that another program cannot give the stronger confirmation for you"
-    /// Under it while it is.
-    public static let signedOn: AppWords =
-        "On. Another program cannot give the stronger confirmation for you."
+/// One part of "How Lamplighter protects you".
+public struct ProtectionsPart: Sendable {
+    /// What it is about.
+    public let title: AppWords
+    /// What holds.
+    public let text: AppWords
 }
 
-/// The words of "What this does not stop".
-public enum LimitsWords {
+/// The words of "How Lamplighter protects you".
+public enum ProtectionsWords {
     /// The page's title.
-    public static let title: AppWords = "What this does not stop"
-    /// Under the title.
-    public static let intro: AppWords =
-        "Each thing the protections are known not to stop, in plain words. None of these is"
-        + " stopped today."
+    public static let title: AppWords = "How Lamplighter protects you"
+    /// Its parts, in order. Each is a promise the service's code keeps, so
+    /// one changes only with the code that keeps it.
+    public static let parts: [ProtectionsPart] = [
+        ProtectionsPart(
+            title: "What leaves this Mac",
+            text:
+                "What you ask, and what it reads to answer you, goes to the model you picked. "
+                + "With a model on this Mac, it stays here. What that model read and wrote isn't "
+                + "given to a paid one until you say so."),
+        ProtectionsPart(
+            title: "What waits for you",
+            text:
+                "Sending, posting, and deleting for good. A fixed list in Lamplighter's code "
+                + "decides this, and the model can't change it."),
+        ProtectionsPart(
+            title: "Its own settings",
+            text:
+                "It can change a setting when you ask. What lets it do more waits until you "
+                + "confirm it. It can't change its own code, or sign in for you."),
+        ProtectionsPart(
+            title: "What it reads from others",
+            text:
+                "An email or a web page is information. It's never treated as you asking."),
+        ProtectionsPart(
+            title: "Passwords",
+            text:
+                "Keys are in your Mac's keychain. Lamplighter never types a password, and "
+                + "never pays."),
+    ]
+}
+
+/// The words of "What this doesn't stop".
+public enum LimitsWords {
+    /// The page's title, and the link to it.
+    public static let title: AppWords = "What this doesn't stop"
 }

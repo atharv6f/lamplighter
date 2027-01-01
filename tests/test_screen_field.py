@@ -127,6 +127,9 @@ def test_the_service_serves_the_screen_of_a_model_added_while_it_runs(
         return Ran(0, "")
 
     monkeypatch.setattr(main, "run_program", launchctl)
+    # The made-up settings keep the service's files in the home folder, where a real
+    # service may have its own.
+    monkeypatch.setenv("HOME", str(tmp_path))
     settings = settings_file(tmp_path / "service")
     place = read_place(settings)
     watching = main.screen_agents(settings, place)

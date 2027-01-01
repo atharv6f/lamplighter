@@ -48,13 +48,14 @@ TAINTED_OUTWARD = Guard(
     True,
     "Once a chat has read text you did not type, anything that sends data off"
     " this Mac waits for your yes, with the whole address shown. In Auto, a"
-    " web page read does not wait.",
+    " web page read does not wait. Your yes to a job covers what it reads.",
 )
 OTHERS_SKILL = Guard(
     "others_skill",
     True,
     "Once a chat has used a skill someone else wrote, it asks you before it opens"
-    " a website or uses one of your accounts, in every mode.",
+    " a website or uses one of your accounts, in every mode. Your yes to a job"
+    " covers the skill that the job names.",
 )
 YOUR_YES = Guard(
     "your_yes",
@@ -67,6 +68,14 @@ HELD_MEMORY = Guard(
     True,
     "A fact proposed after the chat read text you did not type is held until"
     " you approve it.",
+)
+OWN_PAGES = Guard(
+    "own_pages",
+    True,
+    "Lamplighter changes one of its own settings only in a chat with you, from a"
+    " fixed list. A change that lets it do more requires authentication, unless you"
+    " set that to Never. It can't answer its own questions, sign in for you, or"
+    " change its code or saved state.",
 )
 DETECTOR = Guard(
     "detector",
@@ -105,6 +114,7 @@ WALLS = (
     OTHERS_SKILL,
     YOUR_YES,
     HELD_MEMORY,
+    OWN_PAGES,
 )
 # The detector is listed only while the screen is on, so it stands apart.
 NETS = (SCAN, RULES, PRIVATE_DETAILS)
@@ -117,6 +127,17 @@ NOT_STOPPED = (
     " have the model change a script or a build file there that you run later,"
     " outside every wall. Open a folder with code only to read, or read the"
     " changes before you run it.",
+    "A command in the work folder. It runs without a question, even once the chat"
+    " has read text from outside, since a copy of the folder is taken first. So a"
+    " page can have the model change a script there that you run later, outside"
+    " every wall. An undo puts the files back, unless the command filled the folder"
+    " past what a copy can hold.",
+    "A command in a job's run. Your yes at the job's set-up covers it, so outside"
+    " text the run read can have it change a file in the work folder, a script you"
+    " run later among them. It writes nowhere else, reaches no network, and"
+    " changes neither git's own folders nor a file it has no copy of. An undo puts"
+    " the files back, unless the command filled the folder past what a copy can"
+    " hold.",
     "A yes you give without reading. The question shows the exact action."
     " Nothing can read it for you.",
     "A page you open from a button. The address was yours or the web's, but a web"
@@ -131,6 +152,9 @@ NOT_STOPPED = (
     "A page that changes what the model tells you. Taint stops actions, not"
     " words. A reply can be wrong because a page lied.",
     "A program on the Mac running as you, which can read the key from the Keychain.",
+    'A program on the Mac running as you, which can change "Require'
+    ' authentication" to Never in the settings file. It can also reach the service'
+    " as the app does, and say yes where a press is enough, such as to an email.",
     "A program on the Mac running as you, which can ask Lamplighter's small app"
     " for Reminders to add a reminder. It can also have a reminder of"
     " Lamplighter's taken out, if it knows that one's key. The small app reads no"
@@ -138,6 +162,11 @@ NOT_STOPPED = (
     "A reminder that others see. It goes in your usual list in Reminders, and"
     " macOS doesn't tell an app whether you share that list. If you do, the people"
     " you share it with see the reminder too, and nothing asks you first.",
+    "A setting changed that you didn't mean. A chat can misread what you ask, and a"
+    " change that gives it no more power is made at once. The line under the reply"
+    " says what is so now, with Undo beside it. In a chat that has read text from"
+    " outside, your newest message is read again by itself before any change, and"
+    " a setting or an account then waits for your yes.",
     "A bug in the sandbox. Apple does not document the profile language, and"
     " the sandbox's tests run on a Mac to check what it does.",
     "A hard link in the work folder that was made before the run. The sandbox"
@@ -155,8 +184,20 @@ NOT_STOPPED = (
     " stays inside the wall.",
     "A false fact you say yourself, or a held one you approve without reading."
     " A quote shows the words are yours, not that the fact follows from them.",
+    "Run commands set to Allow. A command can then delete files in the work"
+    " folder for good, with no question and no undo. No rule lets a command that"
+    " names a `.git` folder run unasked, but one that hides the name, or a program"
+    " it starts, can still put code there, which runs outside the wall when you"
+    " next use git in that folder yourself.",
     "A rule's other spellings. A deny rule for `rm` does not match `/bin/rm` or"
     " `find . -delete`. The wall holds a command in, not the rule.",
+    "What a notification says. It names the chat or the job and holds the"
+    " start of the question or the answer, and macOS keeps it in its own list"
+    " until it is answered or cleared. Anyone who sees your screen can read"
+    " it. A locked Mac hides it unless Show previews, in the Mac's"
+    " Notifications settings, is set to Always. A text shaped like a key, a"
+    " password or a card's number is left out, but a secret with no such shape"
+    " is not known for one.",
     "The key in a form the scan does not know, such as base64 wrapped into"
     " lines, or split across two events. The scan is a net. The wall is that no"
     " tool and no model sees the key.",

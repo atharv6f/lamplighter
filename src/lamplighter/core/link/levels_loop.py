@@ -1,4 +1,4 @@
-"""The level row of `improvement.set`: how strong a yes a change of the loop takes.
+"""The level rows of the loop: how strong a yes its changes and moves take.
 
 The test is whether the loop can do more with nobody watching after the
 change. Switching the wait on lets a change go in use with no answer
@@ -12,6 +12,9 @@ from collections.abc import Mapping
 from lamplighter.core.link.confirm_level import Difference, LevelRow
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_records import ConfirmLevel
+
+# The version a move is about, as a difference names it.
+VERSION = "version"
 
 
 def switched_on_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
@@ -35,10 +38,20 @@ def limit_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
     return "strong"
 
 
+def press_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
+    """Class a move you make with a candidate: a press on a challenge that shows it."""
+    del difference, facts
+    return "press"
+
+
 LOOP_LEVELS: Mapping[str, LevelRow] = {
     "improvement.set": {
         "wait": switched_on_level,
         "month_dollars": limit_level,
         "machine_hours": limit_level,
-    }
+    },
+    # Each puts another version in use, which going back undoes.
+    "candidate.try": {VERSION: press_level},
+    "candidate.promote": {VERSION: press_level},
+    "improvement.go_back": {VERSION: press_level},
 }

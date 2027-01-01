@@ -85,7 +85,7 @@ uv run lamplighter chat                    # start a new session and print its i
 uv run lamplighter chat --session SESSION  # carry on a session
 ```
 
-A chat that starts on a model on this Mac is kept there: no other model reads it until you say so in the Mac app. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Keep all work on this Mac" in the app. If no model on this Mac is answering, the run ends at once and says that no other model was used.
+A chat that starts on a model on this Mac is kept there: no other model reads it until you say so in the Mac app. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Work offline" in the app. If no model on this Mac is answering, the run ends at once and says that no other model was used.
 
 Each line you type is one message. One line is printed before each model call and each tool call, then the reply. Type `stop`, or press Ctrl-C, to stop a run. A second Ctrl-C during the same run leaves at once with exit code 130, and the next start carries on from what is saved. Ctrl-C or Ctrl-D at the prompt leaves, and so does typing `/exit` or `/quit`.
 
@@ -133,7 +133,7 @@ Who can change them:
 | The system prompt | In the settings | No | No: the settings folder is protected |
 | The texts that come with the code | Only by changing the code | No | No: the checkout is protected |
 | `AGENTS.md` | Yes | No | No: your own folder is protected |
-| Skills and tool descriptions (`tools/NAME.md`) | Yes | Proposes one change at a time, tried on the bench | In the service, proposes a skill with `propose_skill`, and changes one line of a skill in use with `change_skill`, each only on your yes. A chat kept on this Mac does so too, and the question says that every chat can then use it |
+| Skills and tool descriptions (`tools/NAME.md`) | Yes | Proposes one change at a time, tried on the bench | In the service, makes a skill with `propose_skill`, and changes lines of a skill in use with `change_skill`, each with an undo in the chat. It asks you first when text from outside may have led to it. Either is used at once, also in the chat it was asked for in. A chat kept on this Mac does so too, and the question says that every chat can then use it |
 | The memory index | With `lamplighter memory` | No | With `remember` and `forget`, some held for your review |
 
 A run started under some texts is never carried on under others. The texts that come with the code are part of the config id, so a new revision that changes them ends a run left open across the upgrade, as a change to the settings does.
@@ -149,6 +149,10 @@ A diagram in a document is boxes and arrows, written as a whiteboard is. The app
 You can type into a document in the app, and what you type is saved as an edit of its parts. The Word file is made by code from the same parts, in `src/lamplighter/adapters/word_documents/`, with its charts as Word's own. The PDF is the page, printed by the Mac to a file. No model writes either one.
 
 Write "@" at the end of a message to link an artifact. The model gets its id and title, and reads it with `read_artifact`.
+
+An artifact can hold several tabs, each a document, a sheet, slides, a page or a whiteboard. You add, rename, copy, move and delete them in the app, and the model does the same with `change_artifact`. A formula can use a table of another tab, as in `=SUM([Costs!Amount])`, and a document can hold a number that goes on following a sheet beside it. All tabs together are saved as one PDF, or as a folder with a file for each kind. A number in a Word file is as it was when the file was saved.
+
+A tab is a part of the kind `tab` with the parts of what it holds under it, and the forms work on one tab as if it were the whole artifact. That is in `src/lamplighter/core/artifact_tabs.py`.
 
 Each type of artifact has its own form, which turns text into parts and back. The port is in `src/lamplighter/ports/artifact_form.py`, and the form of a document in `src/lamplighter/adapters/markdown_documents/`, and that of slides in `src/lamplighter/adapters/slides/`.
 
@@ -232,11 +236,11 @@ What a job holds:
 | What it was told | | One to fifty lines, 4,000 characters in all, each with the chat message it came from |
 | Where it replies | Your phone | Your phone or this Mac |
 | Kept on this Mac | | Set by itself when a chat on a model on this Mac makes the job, or a run of it starts on one. It then runs only there until you say otherwise |
-| Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
+| Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (puts each change to you after its reply) or `read_only` (refuses every change) |
 | Telling | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
 | Read outside text | No | What it was told may hold text from outside, so its runs start as having read it |
 | Catching up | 12 hours | How late a missed occurrence may still run |
-| Waiting | 72 hours | How long a question of the run waits for your yes |
+| Waiting | 72 hours | How long a question about what the run put aside waits for your yes |
 | Limits | Your own, or none | The most steps, seconds and dollars of one run, in place of yours |
 | Accounts | None | The connector tools its runs may call |
 | Skill | None | The one skill its runs work by |
@@ -305,14 +309,15 @@ git clone --no-hardlinks PATH ~/lamplighter-work/NAME
 
 ## Connectors
 
-A connector lets the agent use one of your accounts: Gmail, Google Calendar, Notion, Slack or GitHub. Each is an MCP server with one mapping file, which says how to reach it, how to sign in, and which of its tools the agent gets. Lamplighter ships one for each of the five in `src/lamplighter/app/connector_files/`. In the app, open Connections and press Connect: it opens each page you need, takes what you copy there and asks what the agent may do. From the terminal, copy the file to `~/.config/lamplighter/connectors/`, then sign in and review it with the commands below. Nothing is used until you approve it. You can connect several accounts of one app, each with a name of its own and its own answers. What you chose for them is in `connectors/all-accounts.json` in the store. If that file is lost or does not read, every account is held back; to start over, delete it and the file `all-accounts.kept` beside it. What each needs from you:
+A connector lets the agent use one of your accounts: Gmail, Google Calendar, Google Drive, Notion, Slack or GitHub. Each is an MCP server with one mapping file, which says how to reach it, how to sign in, and which of its tools the agent gets. Lamplighter ships one for each of the six in `src/lamplighter/app/connector_files/`. In the app, open Connections and press Connect: it opens each page you need, takes what you copy there and asks what the agent may do. From the terminal, copy the file to `~/.config/lamplighter/connectors/`, then sign in and review it with the commands below. Nothing is used until you approve it. You can connect several accounts of one app, each with a name, an icon and answers of its own. What you chose for them is in `connectors/all-accounts.json` in the store. If that file is lost or does not read, every account is held back; to start over, delete it and the file `all-accounts.kept` beside it. What each needs from you:
 
 - **Notion.** Nothing to set up first: Lamplighter registers itself with Notion once and reuses that. Pages it adds have no parent, so they are private to you, and `lamplighter undo` moves them to Trash.
 - **Gmail and Google Calendar.** Google lets only an app of your own read your mail, unless the app has passed Google's review. So the first time, you make a client for yourself on [a page at Google that opens filled in](https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true), and `sign-in gmail` asks for its id and secret. An account you add later can use the same client: `sign-in calendar --key-of gmail`. Only the Google account that made it can sign in with it, its sign-ins have no set end, and a work account may need its admin to allow it. At the sign-in, tick every box Google shows. The agent reads mail, writes drafts and stars messages, and there is no way for it to send: you send a draft from Gmail. In Calendar it adds private events that invite nobody, and you delete such an event in Calendar. Google's servers ask you to confirm some calls, a mail search among them: Lamplighter shows you the question, with the server's own words, and your yes answers "Allow once". A no sends nothing.
+- **Google Drive.** For the copies you put there from the app, and it signs in with the same kind of client, which needs the Google Drive API turned on. No chat or job gets it: a copy is made only when you press for one and say yes. It reaches only the files made with it, and nothing else in your Drive. `lamplighter undo` moves a copy to the trash.
 - **Slack.** You make a Slack app in your own workspace, with PKCE turned on, `http://localhost:53118/callback` as its redirect URL, the file's scopes as user scopes, and its MCP access on. `sign-in slack` asks for its client id. Some workspaces ask an admin to allow it. Slack's server has no tool that deletes or edits a message or a draft, so no Slack write is undone.
 - **GitHub.** You make a fine-grained token with an end date, for only the repositories it should reach, with read and write on Contents and Pull requests, and read on Issues and Metadata. `sign-in github` asks for it, and GitHub says when it ends. The calls go to GitHub's own server. A pending review the agent started is undone by `lamplighter undo`, with every comment then in it. A comment is not undone by itself, since the server cannot delete one comment.
 
-In a mapping file, each tool the agent gets is a row with its class, which the policy reads, and whether others can see what a call sends. A row may also say, under `[tool.sends]`, which field holds the place, which the text, and which tool finds a place by its name: only with such a tool can a job send by itself to a place you agreed to. Your own folder is closed to the agent's tools, so only you change these files, and you can write one for another MCP server. The commands:
+In a mapping file, each tool the agent gets is a row with its class, which the policy reads, and whether others can see what a call sends. A row may also say, under `[tool.sends]`, which field holds the place, which hold the text, and which tool finds a place by its name. Only with a tool that has this table can a job send by itself to a place you agreed to. Where the place is an email address, no tool has to find it, so the last is left out. Your own folder is closed to the agent's tools, so only you change these files, and you can write one for another MCP server. The commands:
 
 ```
 uv run lamplighter connectors list             # one line for each server file, and its state

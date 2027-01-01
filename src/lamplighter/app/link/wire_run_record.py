@@ -1,14 +1,16 @@
-"""The run record's parts, from the store and the work folder, and its folds of runs."""
+"""The run record's parts, and the sessions the attention list is about."""
 
 import logging
 
 from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
+from lamplighter.adapters.openai_chat import GOOGLE
+from lamplighter.adapters.responses import CHATGPT, OPENAI
 from lamplighter.adapters.sqlite import SqliteDiskFolderStore, SqliteEffectLedger
 from lamplighter.app.folder_handles import undoer_on
+from lamplighter.app.link.attention_sessions import AttentionSessions
 from lamplighter.app.link.own_parts import WireSources
-from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.opened_folders import UndoInFolders
 from lamplighter.ports import BlobStore, Undoer
@@ -31,16 +33,17 @@ def wire_run_record(sources: WireSources) -> RunRecordParts:
         effects=effects,
         blobs=blobs,
         undoer=work_folder_undoer(sources, blobs),
-        # Claude models never give their thinking itself: the text of a
-        # thinking block is a summary, or empty.
-        summarized_by=frozenset({ANTHROPIC}),
+        # None of these gives a model's thinking itself: what they send is a
+        # summary, or empty. Those of OpenRouter may do either, so its text is
+        # never called one.
+        summarized_by=frozenset({ANTHROPIC, OPENAI.name, CHATGPT.name, GOOGLE.name}),
     )
 
 
-def wire_idle_folds(sources: WireSources) -> IdleFolds:
-    """Give the attention list's folds of runs, in the service and the reader alike."""
+def wire_attention_sessions(sources: WireSources) -> AttentionSessions:
+    """Give the sessions the attention list is about, in service and reader alike."""
     del sources
-    return IdleFolds()
+    return AttentionSessions()
 
 
 def work_folder_undoer(sources: WireSources, blobs: BlobStore) -> Undoer | None:

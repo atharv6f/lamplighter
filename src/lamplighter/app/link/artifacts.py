@@ -1,4 +1,4 @@
-"""The reads of artifacts: one with its look and its parts, and those of a folder."""
+"""The reads of artifacts: one with its look and parts, a folder's and a chat's."""
 
 import json
 from dataclasses import dataclass
@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import FolderParts, folder_row
 from lamplighter.core import Deleted, Things
+from lamplighter.core.artifact_tabs import tab_view, tabs_of
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactHead,
@@ -27,6 +28,9 @@ from lamplighter.ports.owner_records import (
     ArtifactListParams,
     ArtifactListReturns,
     ArtifactLook,
+    ArtifactOfChatParams,
+    ArtifactOfChatReturns,
+    ArtifactTab,
     FolderArtifact,
 )
 
@@ -36,6 +40,7 @@ from lamplighter.ports.owner_records import (
 MOST_PIECE_CHARS = 250_000
 
 NONE_THERE = "No artifact has that id."
+_NO_TAB = "There is no such tab. In an artifact with tabs, name one."
 _NO_VERSION = "The artifact has no such version."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the parts."
 
@@ -65,15 +70,21 @@ async def artifact_get(
     found = await _read(library, params.artifact, params.version)
     if isinstance(found, Refusal | Failure):
         return found
+    head, tabs = found.head, tabs_of(found)
+    if tabs:
+        asked = (tab for tab in tabs if tab.part_id == params.tab)
+        found = tab_view(found, next(asked, tabs[0]))
     text = _parts_text(found.parts)
     offset = params.offset or 0
     if not 0 <= offset <= len(text):
         return refusal("bad_request", _OFFSET_OUTSIDE)
     end = offset + MOST_PIECE_CHARS
     return ArtifactGetReturns(
-        artifact=_shown(found.head),
+        artifact=_shown(head),
         version=found.version,
         look=_look_shown(found.look),
+        tabs=tuple(ArtifactTab(id=t.part_id, name=t.name, type=t.type) for t in tabs),
+        tab=found.tab,
         parts=text[offset:end],
         next_offset=end if end < len(text) else None,
         rev=rev,
@@ -89,6 +100,23 @@ async def artifact_at(
     if refused is not None:
         return refused
     return await _read(context.own.get(ArtifactParts).library, artifact, version)
+
+
+async def tab_at(
+    context: LinkContext, artifact: str, version: int | None, tab: str | None
+) -> ArtifactAt | Refusal | Failure:
+    """Give what one tab holds, or all of an artifact that has no tabs."""
+    at = await artifact_at(context, artifact, version)
+    return at if isinstance(at, Refusal | Failure) else tab_in(at, tab)
+
+
+def tab_in(at: ArtifactAt, tab: str | None) -> ArtifactAt | Refusal:
+    """Give what the tab holds, or all of an artifact that has no tabs."""
+    tabs = tabs_of(at)
+    if not tabs and tab is None:
+        return at
+    found = next((each for each in tabs if each.part_id == tab), None)
+    return refusal("no_such", _NO_TAB) if found is None else tab_view(at, found)
 
 
 async def unseen(context: LinkContext, artifact: str) -> Refusal | Failure | None:
@@ -173,6 +201,35 @@ async def artifact_list(
     made = await _made_in_folder(links, folder.folder_id)
     if isinstance(made, Failure):
         return made
+    found = await _as_they_are(context, made)
+    if isinstance(found, Failure):
+        return found
+    return ArtifactListReturns(artifacts=found, at_pos=at_pos)
+
+
+async def artifact_of_chat(
+    context: LinkContext, params: ArtifactOfChatParams
+) -> ArtifactOfChatReturns | Failure:
+    """Give the artifacts made in the chat, the newest change first."""
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    chat = thing_name("chat", params.session)
+    if chat is None:
+        return ArtifactOfChatReturns(artifacts=(), at_pos=at_pos)
+    made = await _made_in_chat(context.own.get(FolderParts).links, chat.id)
+    if isinstance(made, Failure):
+        return made
+    found = await _as_they_are(context, made)
+    if isinstance(found, Failure):
+        return found
+    return ArtifactOfChatReturns(artifacts=found, at_pos=at_pos)
+
+
+async def _as_they_are(
+    context: LinkContext, made: list[tuple[str, str]]
+) -> tuple[FolderArtifact, ...] | Failure:
+    # What each artifact is now, without the deleted ones and what you may not see.
     library = context.own.get(ArtifactParts).library
     found: list[FolderArtifact] = []
     for artifact_id, chat in made:
@@ -188,7 +245,7 @@ async def artifact_list(
                 )
             )
     found.sort(key=lambda each: each.changed_at, reverse=True)
-    return ArtifactListReturns(artifacts=tuple(found), at_pos=at_pos)
+    return tuple(found)
 
 
 async def _made_in_folder(
@@ -201,11 +258,22 @@ async def _made_in_folder(
         return filed
     made: list[tuple[str, str]] = []
     for chat in (link.source.id for link in filed if link.how == "in"):
-        to_chat = await links.linked_to(ThingName("chat", chat))
-        if isinstance(to_chat, Failure):
-            return to_chat
-        made.extend((link.source.id, chat) for link in to_chat if link.how == "made_in")
+        in_chat = await _made_in_chat(links, chat)
+        if isinstance(in_chat, Failure):
+            return in_chat
+        made.extend(in_chat)
     return made
 
 
-READS = {"artifact.get": artifact_get, "artifact.list": artifact_list}
+async def _made_in_chat(links: LinkStore, chat: str) -> list[tuple[str, str]] | Failure:
+    to_chat = await links.linked_to(ThingName("chat", chat))
+    if isinstance(to_chat, Failure):
+        return to_chat
+    return [(link.source.id, chat) for link in to_chat if link.how == "made_in"]
+
+
+READS = {
+    "artifact.get": artifact_get,
+    "artifact.list": artifact_list,
+    "artifact.of_chat": artifact_of_chat,
+}

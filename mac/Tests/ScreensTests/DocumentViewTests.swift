@@ -35,7 +35,8 @@ private func answers() -> [HeldAnswer] {
             "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
             "spacing": .string("normal"), "corners": .int(6),
         ]),
-        "parts": .string(parts), "next_offset": .null, "rev": .string("0"), "at_pos": .int(1),
+        "tabs": .array([]), "parts": .string(parts), "next_offset": .null, "rev": .string("0"),
+        "at_pos": .int(1),
     ])
     return [HeldAnswer(method: "artifact.get", params: [:], answer: .result(document))]
 }
@@ -105,11 +106,13 @@ private func shownDocument() throws -> ShownArtifact {
         let shown = try shownDocument()
         let comments = ChatComments(
             session: SessionId(rawValue: "made-up"), acts: context.acts,
-            loader: context.source.loader)
+            loader: context.source.loader, unsent: ChatDraft(text: "", attachments: nil))
         let window = window(
             of: ArtifactPanel(
                 artifact: shown.artifact.id, comments: comments, context: context,
-                chat: ChatBeside(ask: { _ in }, begin: { _ in }, write: { _, _ in }), close: {}))
+                chat: ChatBeside(
+                    ask: { _ in }, begin: { _ in }, write: { _, _ in }, make: { _, _ in }),
+                close: {}))
         defer { window.close() }
         let press = SaidPress(
             part: "p-000000000002", label: "Bring a rope.", words: "", before: "", after: "")

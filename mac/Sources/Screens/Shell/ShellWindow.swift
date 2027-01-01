@@ -36,7 +36,6 @@ enum ShellLines {
 /// The main window's shell.
 public struct ShellWindow: View {
     let frame: ShellFrame
-    let showsDeveloper: Bool
     let actions: BandActions
     /// The lines the gate reads, and the views of routes and of parts.
     let lines: RouteLines
@@ -45,49 +44,43 @@ public struct ShellWindow: View {
     /// The routes that count as built: those this build has a view line
     /// for, or, in a picture, every route.
     let built: Set<RouteName>
-    /// The open chat, when it needed nothing as it was opened. It keeps its
-    /// row among the chats if it asks something, so the list does not jump
-    /// under the owner who reads it.
-    @State private var keepsItsRow: SessionId?
-    /// Whether a sheet covers the page, so no card under it waits for a finger.
-    @State private var isUnderASheet = false
+    /// Whether the set-up's street is drawn as it ends, as a picture shows it.
+    let streetStandsStill: Bool
 
-    /// The shell, drawn from the frame. `showsDeveloper` is the app's own
-    /// switch for the developer's place. `startService` runs `service_start`
+    /// The shell, drawn from the frame. `startService` runs `service_start`
     /// from the reader's band, `backToMine` leaves the trial copy (nil where
     /// there is no shell of the owner's to go back to), and `tryAgain` tries
     /// the owner's service again at once.
     public init(
-        frame: ShellFrame, showsDeveloper: Bool,
+        frame: ShellFrame,
         startService: @escaping @MainActor () -> Void,
         backToMine: (@MainActor () -> Void)?,
         tryAgain: @escaping @MainActor () -> Void
     ) {
         self.frame = frame
-        self.showsDeveloper = showsDeveloper
         actions = BandActions(
             startService: startService, backToMine: backToMine, tryAgain: tryAgain)
         lines = ShellLines.routes
         views = ShellLines.views
         partViews = ShellLines.partViews
         built = Set(ShellLines.views.map(\.route))
+        streetStandsStill = false
     }
 
     /// The shell as a saved picture draws it, with the lines and views
     /// given: every route counts as built, so the picture does not change
     /// on the day another area's views merge, and its controls do nothing.
-    /// The developer's place shows when the fixture's `local` says so.
     init(
         picturing frame: ShellFrame, lines: RouteLines, views: [ViewLine],
         partViews: [PartViewLine]
     ) {
         self.frame = frame
-        showsDeveloper = frame.local["shell.shows_developer"] == .bool(true)
         actions = BandActions(startService: {}, backToMine: {}, tryAgain: {})
         self.lines = lines
         self.views = views
         self.partViews = partViews
         built = Set(RouteName.allCases)
+        streetStandsStill = true
     }
 
     /// The shell as a saved picture draws it, with this build's lines.
@@ -114,16 +107,9 @@ public struct ShellWindow: View {
             if hasNoPlace { frame.navigation.closeSearch() }
         }
         .windowSheet(context.deletionAsked) { context.question($0) }
-        .environment(\.isUnderASheet, isUnderASheet)
+        .environment(\.streetStandsStill, streetStandsStill)
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in
             sheet?.view
-                .onAppear { isUnderASheet = true }
-                .onDisappear { isUnderASheet = false }
-        }
-        .onChange(of: frame.navigation.current, initial: true) { old, new in
-            guard old.session != new.session || keepsItsRow == nil else { return }
-            keepsItsRow = chatThatKeepsItsRow(
-                new, store: frame.main.store, now: frame.now())
         }
         .onChange(of: frame.navigation.current) {
             context.leaveRenames(listsChats: settingsPage == nil && !drawsPageAlone)
@@ -147,13 +133,15 @@ public struct ShellWindow: View {
     }
 
     /// Whether the page fills the window with no side menu or bands: a
-    /// set-up page, or the menu bar's panel, which has no side menu where
+    /// set-up page, a stop of the tour, or the menu bar's panel, which has no side menu where
     /// the owner sees it. A window shows the panel's route only from a
     /// fixture, for a picture or the trial copy, so it is drawn there as the
     /// panel draws it.
     private var drawsPageAlone: Bool {
         let route = frame.navigation.current
-        return route.isSetUpPage || route == .menuBar
+        return route.isSetUpPage || route.isTour || route == .menuBar
+            // An account's page, opened from the set-up to connect an app.
+            || frame.navigation.isInSetUp
     }
 
     /// A search or a list can still be read at this width. A page that needs
@@ -163,7 +151,7 @@ public struct ShellWindow: View {
     /// The side menu, then the bands over the routed page.
     private var shell: some View {
         GivesWayRow {
-            sideMenu
+            if !frame.navigation.fillsWindow { sideMenu }
             VStack(spacing: 0) {
                 ShellBands(
                     bands: shellBands(
@@ -171,7 +159,8 @@ public struct ShellWindow: View {
                         modelDown: frame.source.loader.modelDown),
                     zone: frame.zone, navigation: frame.navigation, actions: actions,
                     opens: opens, steps: frame.services.steps,
-                    stepSource: frame.services.stepSource)
+                    stepSource: frame.services.stepSource, acts: frame.acts,
+                    store: frame.source.store)
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let held = frame.acts?.held {
                     HeldSendsView(held: held).id(ObjectIdentifier(held))
@@ -196,8 +185,8 @@ public struct ShellWindow: View {
                         chatsRead: frame.source.loader.list(
                             Calls.sessionList, SessionListParams())),
                     now: frame.now(), lamp: frame.lamp, live: frame.live,
-                    route: frame.navigation.current, showsDeveloper: showsDeveloper,
-                    staying: context.chatsKeptListed, keepsItsRow: keepsItsRow, opens: opens),
+                    route: frame.navigation.current, staying: context.chatsKeptListed,
+                    opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
                 readChatsAgain: { [source = frame.source] in

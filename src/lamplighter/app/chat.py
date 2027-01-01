@@ -35,6 +35,7 @@ from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.thinking_levels import with_levels
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     ARTIFACT_KINDS,
@@ -99,6 +100,7 @@ from lamplighter.ports import (
     Outbox,
     PlaceNames,
     RolloutLedger,
+    SentDocuments,
     ThingName,
     ToolEntry,
     ToolProvider,
@@ -211,6 +213,9 @@ def _no_folder_held() -> None:
 class Connectors:
     """What the tools hold of your connectors: the sets a run may load.
 
+    `by_hand` are those that no model is told of: only a call that the app hands
+    over is made with their tools.
+
     `left_out` has one line for each server that a chat does not offer,
     and why. `close` ends every server's session, at the end of the chat.
     `held_back` says a server held back while the process runs. `kill`
@@ -223,6 +228,8 @@ class Connectors:
     a call sends to is called.
     `mailbox` asks the accounts in `mail_accounts` for new email. Those are
     the ones of Gmail itself: no other sign-in is sent there.
+    `sent_documents` reads back what the app put in the accounts in
+    `document_accounts`, which are Google Drive's own in the same way.
     """
 
     sets: tuple[GrantedSet, ...] = ()
@@ -237,6 +244,9 @@ class Connectors:
     place_names: PlaceNames | None = None
     mailbox: Mailbox | None = None
     mail_accounts: frozenset[str] = frozenset()
+    sent_documents: SentDocuments | None = None
+    document_accounts: frozenset[str] = frozenset()
+    by_hand: tuple[GrantedSet, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -961,10 +971,11 @@ def run_spec(
             else config.stored_as
         ),
         code_revision=code_revision,
-        models=tuple(entry.named() for entry in config.models),
+        models=tuple(with_levels(entry).named() for entry in config.models),
         routes=config.routes,
         private=private,
         system_texts=front_texts(run.system, own.instructions, own.index()),
+        skills=own.index(),
         context=config.context,
         max_steps=limits.steps,
         max_seconds=limits.seconds,

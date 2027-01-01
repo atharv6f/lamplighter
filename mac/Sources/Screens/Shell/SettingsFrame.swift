@@ -13,7 +13,7 @@ struct SettingsSideMenu: View {
     let navigation: Navigation
 
     var body: some View {
-        SettingsMenu(SettingsFrameWords.heading) {
+        SettingsMenu {
             // Out of the settings, to the page they were opened over.
             SideItem(SettingsFrameWords.back, icon: .back, isHere: false) {
                 navigation.leaveSettings()
@@ -21,11 +21,26 @@ struct SettingsSideMenu: View {
             }
         } pages: {
             ForEach(state.entries, id: \.self) { entry in
-                SideItem(entry.words, level: .chat, isHere: state.here == entry) {
+                SideItem(entry.words, icon: entry.icon, isHere: state.here == entry) {
                     navigation.openTop(.settings(entry.page))
                 }
                 .disabled(state.closed.contains(entry))
             }
+        }
+    }
+}
+
+extension SettingsEntry {
+    /// The entry's icon in the menu.
+    fileprivate var icon: Icon {
+        switch self {
+        case .general: .sliders
+        case .models: .model
+        case .permissions: .hand
+        case .notifications: .bell
+        case .usage: .chart
+        case .privacy: .shield
+        case .developer: .code
         }
     }
 }

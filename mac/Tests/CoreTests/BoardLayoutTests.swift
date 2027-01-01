@@ -1,5 +1,5 @@
 // Where everything on a whiteboard stands: nothing lies on anything else,
-// the arrows go the way the board goes, and a dragged box stays put.
+// the arrows go the way the board goes, and a box you placed stays put.
 
 import Foundation
 import Testing
@@ -158,59 +158,114 @@ private struct Numbers: RandomNumberGenerator {
         }
     }
 
-    @Test func aDraggedBoxKeepsItsPlaceBesideWhereItWouldStand() {
-        let plain = laid(board(order))
-        let moved = spot(300, 40)
-        let layout = laid(board(order, spots: ["Pack": moved]))
-        let step = BoardPoint(x: 300, y: 40)
-        #expect(layout.rect("Pack") == plain.rect("Pack").moved(by: step))
-        #expect(layout.clashes == [])
-        // The others stand where they stood.
-        #expect(layout.rect("Maker") == plain.rect("Maker"))
-        // The first box may go, and the rest keep their form.
-        let fewer = laid(board(Array(order.dropFirst()), spots: ["Pack": moved]))
-        let fewerPlain = laid(board(Array(order.dropFirst())))
-        #expect(fewer.rect("Pack") == fewerPlain.rect("Pack").moved(by: step))
-        let first = laid(board(order, spots: ["In": moved]))
-        #expect(first.rect("In") == plain.rect("In").moved(by: step))
-        #expect(first.rect("Post") == plain.rect("Post"))
+    /// Every box of a layout where it stands, as after the first thing you do.
+    private func pinned(_ layout: BoardLayout) -> [String: BoardRect] {
+        Dictionary(uniqueKeysWithValues: layout.boxes.map { ($0.box.key, $0.rect.saved) })
     }
 
-    @Test func aBoardThatWasTurnedIsLaidOutAnew() {
-        let turned = board(order, way: .right, spots: ["Pack": spot(300, 40)])
-        #expect(laid(turned).rect("Pack") == laid(board(order, way: .right)).rect("Pack"))
-        #expect(laid(turned).arrangement.way == .right)
-        // A board too wide for the page was turned by the app, not by a chat.
-        let place = Board.Spot(
-            x: 300, y: 40, arrangement: .init(way: .down, sideBySide: false), boardWay: .right)
-        #expect(laid(board(order, way: .right, spots: ["Pack": place])).arrangement.way == .down)
-    }
-
-    @Test func aBoxUnderADraggedOneGoesAside() {
-        let plain = laid(board(order))
-        let step = plain.rect("Maker").middle - plain.rect("Post").middle
-        let layout = laid(board(order, spots: ["Post": spot(step.x, step.y)]))
-        #expect(layout.rect("Post").middle == plain.rect("Maker").middle)
-        #expect(!layout.rect("Maker").overlaps(layout.rect("Post")))
-    }
-
-    /// Boxes dropped anywhere. Two you dropped on each other stay so, and
-    /// nothing else may lie on a box.
-    @Test(arguments: 1...12) func whereverBoxesAreDroppedTheOthersFindRoom(_ seed: Int) {
-        var numbers = Numbers(state: UInt64(seed))
-        let steps = (0..<20).map { "box \($0 / 2) > box \($0 + 1)" }
-        var spots: [String: Board.Spot] = [:]
-        for _ in 0..<6 {
-            spots["box \(Int.random(in: 0...20, using: &numbers))"] = spot(
-                Double(Int.random(in: -300...300, using: &numbers)),
-                Double(Int.random(in: -300...300, using: &numbers)))
+    @Test func aBoardStaysAsItIsWhenItsBoxesGetTheirPlaces() {
+        let shapes: [String: Board.Shape] = ["Pack": .question, "Post": .diamond, "In": .oval]
+        let plain = laid(board(order, shapes: shapes))
+        let layout = laid(board(order, shapes: shapes, places: pinned(plain)))
+        for box in plain.boxes {
+            let now = layout.boxes.first { $0.box.key == box.box.key }
+            #expect(now?.rect == box.rect.saved && now?.lines == box.lines)
         }
-        let layout = laid(board(steps, spots: spots))
+        #expect(layout.clashes == [])
+    }
+
+    @Test func aPlacedBoxStandsWhereYouPutItAndGrowsForItsWords() {
+        var places = pinned(laid(board(order)))
+        places["Pack"] = BoardRect(left: 900, top: 40, right: 980, bottom: 70)
+        let layout = laid(
+            board(order, words: ["Pack": "Pack all of the kitchen"], places: places))
+        let rect = layout.rect("Pack")
+        #expect(rect.left == 900 && rect.top == 40 && rect.width == 80)
+        #expect(rect.height > 60)
+        #expect(layout.boxes.first { $0.box.key == "Pack" }!.lines.count > 2)
+        for key in places.keys where key != "Pack" { #expect(layout.rect(key) == places[key]) }
+        // The frame holds it, wherever it is.
+        #expect(layout.frame.right >= 980)
+    }
+
+    /// What a chat adds to a board you changed by hand moves nothing there.
+    @Test(arguments: 1...12) func whatIsNewFindsRoomAndMovesNothing(_ seed: Int) {
+        var numbers = Numbers(state: UInt64(seed))
+        let steps = (0..<14).map { "box \($0 / 2) > box \($0 + 1)" }
+        var places: [String: BoardRect] = [:]
+        // Each in a field of its own, so that none of them lies on another.
+        for at in 0..<15 {
+            let left = Double(at % 4 * 260 + Int.random(in: 0...60, using: &numbers))
+            let top = Double(at / 4 * 150 + Int.random(in: 0...50, using: &numbers))
+            places["box \(at)"] = BoardRect(
+                left: left, top: top, right: left + 140, bottom: top + 60)
+        }
+        let new = ["box 3 > new 1", "new 1 > new 2", "new 2 > new 3: yes"]
+        let layout = laid(
+            board(
+                steps + new, groups: ["new 1": "New", "new 2": "New"], places: places,
+                alone: ["new 9"]))
+        for (key, place) in places { #expect(layout.rect(key) == place) }
         for (at, one) in layout.boxes.enumerated() {
-            for other in layout.boxes[(at + 1)...] where one.rect.overlaps(other.rect) {
-                #expect(one.box.spot != nil && other.box.spot != nil)
+            for other in layout.boxes[(at + 1)...] {
+                #expect(!one.rect.overlaps(other.rect), "\(one.box.key) on \(other.box.key)")
             }
         }
+    }
+
+    @Test func whatIsNewGoesNearWhatItBelongsTo() {
+        let far = BoardRect(left: 3_000, top: 0, right: 3_100, bottom: 60)
+        let places = [
+            "a": BoardRect(left: 0, top: 0, right: 100, bottom: 60), "b": far,
+        ]
+        func new(_ lines: [String], way: Board.Way, groups: [String: String] = [:]) -> BoardRect {
+            laid(board(lines, way: way, groups: groups, places: places, alone: ["new"])).rect("new")
+        }
+        // After the box it is joined to, whichever way the arrow goes.
+        let below = new(["a > b", "b > new"], way: .down)
+        #expect(below.top > far.bottom && below.top < 200 && below.left > 2_900)
+        #expect(new(["a > b", "new > b"], way: .right).left > far.right)
+        // With the others of its group.
+        let held = new(["a > b"], way: .down, groups: ["new": "Team", "b": "Team"])
+        #expect(held.left > 2_900)
+        // One that belongs to nothing goes below everything.
+        let loose = new(["a > b"], way: .down)
+        #expect(loose.left < 100 && loose.top > 60)
+    }
+
+    @Test func whatIsDrawnIsInTheFrameAndGoesBelowABoardLaidOutAnew() {
+        let line = Board.Drawing(
+            part: "line", points: [BoardPoint(x: 0, y: -90), BoardPoint(x: 50, y: 30)])
+        let plain = laid(board(order))
+        let layout = laid(board(order, drawings: [line]))
+        #expect(layout.rect("Pack") == plain.rect("Pack"))
+        #expect(layout.drawings[0].rect!.top > plain.frame.bottom)
+        #expect(layout.frame.bottom >= layout.drawings[0].rect!.bottom)
+        // Beside boxes you placed, it stays where you drew it.
+        let placed = laid(board(order, places: pinned(plain), drawings: [line]))
+        #expect(placed.drawings == [line] && placed.frame.top <= -90)
+        // A board can have nothing else.
+        let alone = laid(Board(title: "", way: .down, boxes: [], drawings: [line]))
+        #expect(alone.drawings == [line] && alone.frame.top <= -90 && alone.frame.bottom >= 30)
+    }
+
+    @Test(arguments: Board.Shape.allCases) func wordsAreInsideTheirFormAndArrowsMeetIt(
+        _ shape: Board.Shape
+    ) {
+        let words = "Ask whether the van is free on Sunday"
+        let layout = laid(board(["a > b"], words: ["a": words], shapes: ["a": shape]))
+        let box = layout.boxes[0]
+        let room = box.text.room(for: box.lines)
+        for corner in [(-0.5, -0.5), (0.5, 0.5)] {
+            let point =
+                box.rect.middle
+                + BoardPoint(x: room.width * corner.0, y: room.height * corner.1)
+            #expect(box.contains(point))
+        }
+        let start = layout.arrows[0].points[0]
+        let middle = box.rect.middle
+        #expect(box.contains(middle + (start - middle) * 0.99))
+        #expect(!box.contains(middle + (start - middle) * 1.01))
     }
 
     @Test func aLongNameOfAGroupHasRoomBesideTheNext() {
@@ -241,10 +296,8 @@ private struct Numbers: RandomNumberGenerator {
 
     @Test func aBoxShutInStillHasItsArrow() {
         // Two boxes in one place: no line between them is outside both.
-        let plain = laid(board(["a > b: so"]))
-        let step = plain.rect("b").middle - plain.rect("a").middle
-        let layout = laid(
-            board(["a > b: so"], spots: ["a": spot(step.x + 5, step.y), "b": spot(5, 0)]))
+        let place = BoardRect(left: 0, top: 0, right: 90, bottom: 43)
+        let layout = laid(board(["a > b: so"], places: ["a": place, "b": place]))
         #expect(layout.arrows.count == 1)
         #expect(layout.faults > 0)
         // Its words have no line to stand on.

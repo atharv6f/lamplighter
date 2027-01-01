@@ -6,8 +6,8 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.event_types import TOOL_INTENT
-from lamplighter.core.link import marked
-from lamplighter.ports import Effect, Event, Failure, Undoer
+from lamplighter.core.link import marked, own_change_record
+from lamplighter.ports import Effect, Event, Failure, Undoer, page_change_of
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
 
@@ -84,6 +84,7 @@ def _row(effect: Effect, paths: int) -> records.ActionRow:
     # The target and a command came from the model's call.
     action = effect.action
     command = action.args.get("command") if action.tool == SHELL else None
+    own = page_change_of(effect.undo)
     return records.ActionRow(
         effect=effect.effect_id,
         step=f"{action.session_id}/{action.reply_seq}/{action.call_index}",
@@ -95,4 +96,5 @@ def _row(effect: Effect, paths: int) -> records.ActionRow:
         outward=action.outward,
         seen_by_others=action.seen_by_others,
         paths=paths,
+        own_change=None if own is None else own_change_record(own),
     )

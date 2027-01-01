@@ -11,27 +11,11 @@ public enum JobsWords {
     public static let newJob: AppWords = "New job"
     /// The list with no job and no draft in it.
     public static let noJobs: AppWords =
-        "No jobs yet. New job opens a chat: say what you want done and when, and Lamplighter proposes the job."
-    /// Before the time it is now on the timeline, for VoiceOver.
-    public static let now: AppWords = "Now"
-    /// The switch between the page's two views, for VoiceOver.
-    public static let view: AppWords = "View"
-    /// The view of what ran today and what is to come.
-    public static let timeline: AppWords = "Timeline"
+        "No jobs yet. Tell Lamplighter what it should look after, and it goes on by itself."
     /// Before the jobs that use a skill or an account.
     public static let usedBy: AppWords = "Used by"
     /// Before the skill a job works by, on its page and on its form.
     public static let skill: AppWords = "Skill"
-    /// Before the chat a job was set up in.
-    public static let setUpIn: AppWords = "Set up in"
-    /// The view of each job's week.
-    public static let week: AppWords = "Week"
-    /// The week with no job that ran or is to run in it.
-    public static let nothingThisWeek: AppWords = "No job runs this week."
-    /// Over the jobs with nothing to come: paused, or past their one time.
-    public static let resting: AppWords = "Not coming up"
-    /// Over the jobs that wait for new email and have no time of their own.
-    public static let onEmail: AppWords = "When new email arrives"
     /// Over the jobs the owner filled in and has not saved.
     public static let notSaved: AppWords = "Not saved yet"
     /// Where the message of a failed read came from, should it be from
@@ -45,24 +29,39 @@ public enum JobsWords {
     public static let starting: AppWords = "Starting now"
     /// The button that stops a job's run at work.
     public static let stop: AppWords = "Stop"
-    /// After a job's name, what its switch does, for VoiceOver.
-    public static let runsOnSchedule: AppWords = " runs on its schedule"
-    /// The button that opens a job's settings.
-    public static let edit: AppWords = "Edit"
-    /// The arrow back on a job's result, for VoiceOver.
-    public static let resultBefore: AppWords = "The result before"
-    /// The arrow on to a newer one.
-    public static let resultAfter: AppWords = "The result after"
-    /// What the date on a job's result opens, for VoiceOver.
-    public static let allResults: AppWords = "Shows every result"
     /// The link from a job's result to the chat of its run.
     public static let openItsChat: AppWords = "Open its chat"
-    /// In the box at the foot of the page of jobs.
-    public static let sayAJob: AppWords = "New job: what should happen, and when?"
-    /// In the box at the foot of a job's page, while it shows a result.
-    public static let askAboutTheResult: AppWords = "Ask about this result, or change the job"
-    /// In the same box, while the page shows no result to ask about.
-    public static let askAboutTheJob: AppWords = "Ask about this job, or change it"
+    /// Over the box in which the owner says what a new job is for, and in the
+    /// box at the foot of the page of jobs.
+    public static let whatToLookAfter: AppWords = "What should it look after?"
+    /// On the card of a job with a result the owner has not opened.
+    public static let new: AppWords = "New"
+    /// Over the jobs that are over, which it opens.
+    public static let finished: AppWords = "Finished"
+    /// On the page of jobs while everything is paused.
+    public static let allPaused: AppWords = "All jobs are paused."
+    /// Lets everything go on.
+    public static let resumeAll: AppWords = "Resume all"
+    /// The dots at the top of a job's page, for VoiceOver.
+    public static let moreAboutJob: AppWords = "More for this job"
+    /// Opens what the job is told and may use, to change it.
+    public static let change: AppWords = "Change"
+    /// Puts the job back as it was before its last change.
+    public static let undoTheLastChange: AppWords = "Undo the last change"
+    /// Stops the job until the owner says so.
+    public static let pause: AppWords = "Pause"
+    /// Lets a paused job go on.
+    public static let resume: AppWords = "Resume"
+    /// Lets a job that is over go on.
+    public static let startAgain: AppWords = "Start it again"
+    /// Opens the chat the job was set up in.
+    public static let openFirstChat: AppWords = "Open the first chat"
+    /// Over what the job did, newest first.
+    public static let doneLately: AppWords = "Done lately"
+    /// Over what the job does next.
+    public static let comingUp: AppWords = "Coming up"
+    /// In the box at the foot of a job's page.
+    public static let askOrTell: AppWords = "Ask, or tell it something"
     /// A result whose chat holds no reply of its run.
     public static let noReplyHere: AppWords = "This run left no reply here."
     /// A job that waits, while its question is not at hand.
@@ -71,9 +70,9 @@ public enum JobsWords {
     public static let noRunsYet: AppWords = "No runs yet."
     /// The link that reads more of a job's runs.
     public static let earlierRuns: AppWords = "Earlier runs"
-    /// Over a drafted job's check, shown whole.
+    /// Over a job's check, shown whole.
     public static let itsCheck: AppWords = "Its check"
-    /// Over a drafted job's first-look script, shown whole.
+    /// Over a job's first-look script, shown whole.
     public static let itsFirstLook: AppWords = "What it looks at first"
     /// Sends a failed run once more.
     public static let runItAgain: AppWords = "Run it again"
@@ -82,9 +81,15 @@ public enum JobsWords {
     /// The box around that reply says whose words they are.
     public static let checkDidNotAccept: AppWords =
         "The model's words. The check did not accept them"
-    /// Under a text on a job's card whose rest could not be read.
+    /// Before the model a job runs on, on its page and on its form.
+    public static let runsOn: AppWords = "Runs on"
+    /// Under a model just picked, while a run is at work.
+    public static let fromTheNextRun: AppWords = "The run going on keeps the model it has."
+    /// Under a model just picked, before the link that runs the job once now.
+    public static let nextRunUsesIt: AppWords = "Its next run uses it."
+    /// On a job's card, a text of which could not be read to its end.
     public static let restNotRead: AppWords = "The rest could not be read."
-    /// Under a text on a job's card while its rest is read.
+    /// On a job's card while the rest of a text is read.
     public static let readingTheRest: AppWords = "Reading the rest"
     /// By a job's card: opens a new job's form filled in from the proposal.
     public static let changeTheDetails: AppWords = "Change the details first"
@@ -110,7 +115,10 @@ public enum JobsWords {
     public static let changeWaiting: AppWords = "You have a change that isn't saved."
     /// Opens that change where it can be saved.
     public static let openTheChange: AppWords = "Open"
-    /// Why a draft cannot be set up yet: part of a text is still unread.
-    public static let readItAllFirst: AppWords =
-        "Read every text of the draft to its end first. Show all of it opens the rest."
+    /// On a job's card: opens all of its words, its check and its script.
+    public static let showTheFullText: AppWords = "Show the full text"
+    /// Closes them again.
+    public static let showLess: AppWords = "Show less"
+    /// Over a job's words, under the lines of a change of them.
+    public static let whatItIsTold: AppWords = "What it's told"
 }

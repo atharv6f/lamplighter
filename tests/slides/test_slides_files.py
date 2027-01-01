@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 
 from lamplighter.app.slides_files import SlidesFiles
-from lamplighter.ports import Failure, LaidOutSlide, LaidOutSlides
+from lamplighter.ports import Failure, LaidOutSlide, LaidOutSlides, SlideSection
 from tests.artifact_kit import part_id
 from tests.slides.kit import MadeUpLayout, run, saved
 
@@ -22,9 +22,18 @@ class NotingWriter:
         default_factory=list[tuple[str, tuple[str, ...]]]
     )
 
-    def write(self, title: str, slides: LaidOutSlides, notes: tuple[str, ...]) -> bytes:
+    sections: tuple[SlideSection, ...] = ()
+
+    def write(
+        self,
+        title: str,
+        slides: LaidOutSlides,
+        notes: tuple[str, ...],
+        sections: tuple[SlideSection, ...] = (),
+    ) -> bytes:
         """Note what was asked for."""
         self.given.append((title, notes))
+        self.sections = sections
         return b"file %d" % len(self.given)
 
 
@@ -35,7 +44,7 @@ def test_the_file_has_the_notes_of_each_slide_in_order() -> None:
     said = [str(part.body["notes"]) for part in at.parts if part.kind == "slide"]
     assert any(said)
     assert writer.given == [(at.head.title, tuple(said))]
-    assert layout.asked == [(at.head.artifact_id, at.version)]
+    assert layout.asked == [(at.head.artifact_id, at.version, None)]
 
 
 def test_the_pieces_of_a_file_are_cut_from_one_file() -> None:

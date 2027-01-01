@@ -184,7 +184,7 @@
     [
      "keep_here",
      "bool",
-     "Whether \"Keep all work on this Mac\" is on. New to build."
+     "Whether \"Work offline\" is on. New to build."
     ],
     [
      "paused_since",
@@ -518,6 +518,76 @@
     ]
    ]
   },
+  "ThoughtSoFar": {
+   "doc": "What a model thinks in one call, as it thinks it. Some models give all of it, some a summary or short titles.",
+   "fields": [
+    [
+     "text",
+     "MarkedText",
+     "What it has thought so far. Of a long one only the end, which `cut` then says."
+    ],
+    [
+     "since",
+     "Time",
+     "When the call began."
+    ],
+    [
+     "until",
+     "Time?",
+     "When it stopped thinking and went on to write or to use a tool. Null while it thinks."
+    ]
+   ]
+  },
+  "ThinkingSignal": {
+   "doc": "The model is thinking in a session's run. None is sent for a call whose provider gives nothing of it. The step's own record holds all of it once the call is over. A client that does not know it shows that alone.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`thinking`."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session."
+    ],
+    [
+     "run",
+     "RunId",
+     "The run."
+    ],
+    [
+     "step",
+     "int",
+     "The model call, counted as in `writing`, and shown only as long as its text is."
+    ],
+    [
+     "thinking",
+     "ThoughtSoFar",
+     "All there is of it now, so a client replaces what it holds."
+    ]
+   ]
+  },
+  "CommentWorkSignal": {
+   "doc": "What works on a comment moved on. Nothing of it is saved: the comment's answer takes its place. A client that does not know it only shows that the comment has no answer yet.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`comment_work`."
+    ],
+    [
+     "comment",
+     "CommentId",
+     "The comment."
+    ],
+    [
+     "work",
+     "CommentWork?",
+     "All there is of it now. Null once nothing works on the comment, as when it is done or has to wait."
+    ]
+   ]
+  },
   "OperationSignal": {
    "doc": "A long piece of work moved on or ended.",
    "fields": [
@@ -620,6 +690,8 @@
     "queue": "QueueSignal",
     "waiting": "WaitingSignal",
     "writing": "WritingSignal",
+    "thinking": "ThinkingSignal",
+    "comment_work": "CommentWorkSignal",
     "operation": "OperationSignal",
     "dropped": "DroppedSignal"
    }

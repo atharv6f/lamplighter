@@ -68,9 +68,9 @@ from lamplighter.ports.owner_records import (
     ModelRenameParams,
     ModelStopTestParams,
     ModelTestParams,
+    PermissionSetParams,
     PresenceProof,
     PrivacySetKeepHereParams,
-    RulePutParams,
     RuleRemoveParams,
     SkillAddParams,
     SkillGoBackParams,
@@ -103,7 +103,7 @@ CLIENT = "Made-up Mac app"
 # The params of each act a test runs, by its call.
 PARAMS: dict[str, Any] = {
     "config.use_draft": ConfigUseDraftParams,
-    "rule.put": RulePutParams,
+    "permission.set": PermissionSetParams,
     "rule.remove": RuleRemoveParams,
     "instructions.save": InstructionsSaveParams,
     "skill.save": SkillSaveParams,
@@ -145,13 +145,15 @@ def version_stores(folder: Path, text: str = GOOD) -> VersionStores:
     )
 
 
-def made_up_version(folder: Path) -> Callable[[WireSources], VersionStores]:
-    """Give a wire of a version in use with settings of its own, in `folder`.
+def made_up_version(
+    folder: Path, text: str = GOOD
+) -> Callable[[WireSources], VersionStores]:
+    """Give a wire of a version in use with settings of its own, `text`, in `folder`.
 
     A test's service runs made-up models, which its own settings may not hold.
     A chat it starts still asks which model is your main one.
     """
-    version = version_stores(folder)
+    version = version_stores(folder, text)
     put_in_use(version)
 
     def wire(sources: WireSources) -> VersionStores:

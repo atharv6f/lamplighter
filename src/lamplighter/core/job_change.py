@@ -9,6 +9,8 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from lamplighter.core.job_state import ends_at, job_state
+from lamplighter.core.mail_starts import starts_by_mail
+from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     CLOCK_FIELDS,
     AtTimes,
@@ -41,8 +43,8 @@ def changed_job(
 ) -> ScheduledJob | str:
     """Give the job with what is given changed, or why it can't be so.
 
-    `given` may hold the start's fields, `name`, `skill`, whose empty text
-    takes the job's away, `paused`, and `brief`, which comes in place of all
+    `given` may hold the start's fields, `name`, `skill` and `model`, whose empty
+    text takes the job's away, `paused`, and `brief`, which comes in place of all
     the job was told. A `from_chat` and `message` beside it say which message
     the brief came from. `connector_tools` are all the tools of the accounts
     it may use from now on, or None to leave them as they are. `sends`, when given,
@@ -57,10 +59,9 @@ def changed_job(
         fields["name"] = given["name"]
     if "brief" in given:
         fields["told"] = [told_from(given)]
-    if "skill" in given:
-        fields.pop("skill", None)
-        if given["skill"]:
-            fields["skill"] = given["skill"]
+    for own in ("skill", "model"):
+        if own in given:
+            fields[own] = given[own] or None
     if connector_tools is not None:
         fields["connector_tools"] = list(connector_tools)
     tools = job.connector_tools if connector_tools is None else connector_tools
@@ -99,6 +100,14 @@ def only_sends_less(before: ScheduledJob, after: ScheduledJob) -> bool:
     """Say whether all a change does is to take away places the job may send to."""
     fewer = set(after.sends) < set(before.sends)
     return fewer and after == dataclasses.replace(before, sends=after.sends)
+
+
+def only_another_model(before: ScheduledJob, after: ScheduledJob) -> bool:
+    """Say whether all a change does is to give the job another model.
+
+    One that sends out what was kept on this Mac changes more than that.
+    """
+    return after == dataclasses.replace(before, model=after.model)
 
 
 def told_from(given: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
@@ -150,6 +159,42 @@ def only_pauses(before: ScheduledJob, after: ScheduledJob, now: datetime) -> boo
     return job_state(before, now) == "on" and after == paused_from(
         before, now, after.paused_until
     )
+
+
+def only_time_or_words(
+    before: ScheduledJob, after: ScheduledJob, now: datetime
+) -> bool:
+    """Say whether a change gives the job new words or times, or a pause, and no more.
+
+    It may then use, send to and be started by just what it could before. One that is
+    paused or over stays so.
+    """
+    same = dataclasses.replace(
+        before,
+        name=after.name,
+        told=after.told,
+        starts=after.starts,
+        # What goes with new words: their marks, and a check that fits them.
+        private=after.private,
+        outside=after.outside,
+        check=after.check,
+    )
+    by_mail = [
+        [start for start in job.starts if isinstance(start, OnEmail)]
+        for job in (before, after)
+    ]
+    if by_mail[0] != by_mail[1]:
+        return False
+    return after == same or after == paused_from(same, now)
+
+
+def never_runs(job: ScheduledJob, now: datetime) -> bool:
+    """Say whether no time of the job is to come, and no new email starts it.
+
+    One that is paused or over is looked at as if it were on: its new times are
+    for when it is.
+    """
+    return not starts_by_mail(job) and next_after(turned_on(job, now), now) is None
 
 
 def _starts(

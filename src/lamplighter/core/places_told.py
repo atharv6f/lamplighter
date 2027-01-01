@@ -2,7 +2,7 @@
 
 import unicodedata
 
-from lamplighter.ports import SendRule
+from lamplighter.ports import LookUp
 
 # What an answer may put round a name or a place, as a list's dash or bold marks.
 _MARKS = " \t-*`"
@@ -13,7 +13,7 @@ _OTHER_LINE_ENDS = "\v\f\x1c\x1d\x1e\x85\u2028\u2029"
 _LIKE_EACH_OTHER = ("LATIN", "CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE", "COPTIC")
 
 
-def place_called(name: str, to: str, answer: str, rule: SendRule) -> bool:
+def place_called(name: str, to: str, answer: str, look_up: LookUp) -> bool:
     """Say whether an answer is clear that the place `to`, and no other, has this name.
 
     Others write some of an answer, such as what a channel is for, and may write there
@@ -24,7 +24,7 @@ def place_called(name: str, to: str, answer: str, rule: SendRule) -> bool:
         return False
 
     called = bare_name(name)
-    told = [(bare_name(each), place) for each, place in _places_told(answer, rule)]
+    told = [(bare_name(each), place) for each, place in _places_told(answer, look_up)]
     return told[:1] == [(called, to)] and all(
         (each == called) == (place == to) for each, place in told
     )
@@ -41,14 +41,14 @@ def _mixes_alphabets(name: str) -> bool:
     return len(kinds & set(_LIKE_EACH_OTHER)) > 1
 
 
-def _places_told(answer: str, rule: SendRule) -> tuple[tuple[str, str], ...]:
+def _places_told(answer: str, look_up: LookUp) -> tuple[tuple[str, str], ...]:
     # Each name with the place right after it, in the order they stand.
     found: list[tuple[str, str]] = []
     name: str | None = None
     for line in answer.split("\n"):
         bare = line.strip().strip(_MARKS)
-        if bare.startswith(rule.name_line):
-            name = bare.removeprefix(rule.name_line).strip(_MARKS)
-        elif bare.startswith(rule.place_line) and name is not None:
-            found.append((name, bare.removeprefix(rule.place_line).strip(_MARKS)))
+        if bare.startswith(look_up.name_line):
+            name = bare.removeprefix(look_up.name_line).strip(_MARKS)
+        elif bare.startswith(look_up.place_line) and name is not None:
+            found.append((name, bare.removeprefix(look_up.place_line).strip(_MARKS)))
     return tuple(found)

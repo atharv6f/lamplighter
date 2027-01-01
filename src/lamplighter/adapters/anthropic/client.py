@@ -26,6 +26,7 @@ from lamplighter.adapters.anthropic.request import (
     render_request,
 )
 from lamplighter.adapters.anthropic.stream import ReplyAssembler
+from lamplighter.adapters.anthropic.thinking import asked_thinking
 from lamplighter.adapters.request_images import with_images
 from lamplighter.adapters.sse import SseReader
 from lamplighter.adapters.wire_json import Unreadable, parse_object, whole_in
@@ -38,6 +39,7 @@ from lamplighter.ports import (
     ModelEvent,
     ModelProfile,
     ModelRequest,
+    ReasoningTextEvent,
     Secret,
     StopEvent,
     UsageEvent,
@@ -60,7 +62,7 @@ _NETWORK_PROBLEMS = (TimeoutError, httpx.RequestError)
 class _Refused:
     """An attempt that failed before it gave any content.
 
-    Nothing of it has reached the caller, so another attempt may follow. If
+    Nothing of the reply has reached the caller, so another attempt may follow. If
     none does, `usage` and `error` end the stream.
     """
 
@@ -116,6 +118,10 @@ class AnthropicModel:
             "anthropic-version": API_VERSION,
             "content-type": "application/json",
         }
+        # The header is the same at every effort.
+        asked = asked_thinking(profile.model, None)
+        if asked is not None and asked.beta is not None:
+            self._headers["anthropic-beta"] = asked.beta
         self._http = http
         self._clock = clock
         self._blobs = blobs
@@ -210,7 +216,10 @@ class AnthropicModel:
     async def _attempt(
         self, body: bytes, front: str, deadline: float
     ) -> AsyncGenerator[ModelEvent | _Refused]:
-        """Make one HTTP call and yield its events, or one _Refused and nothing else."""
+        """Make one HTTP call and yield its events, or one _Refused.
+
+        Only pieces of thinking may come before a _Refused.
+        """
         response = await self._open(_MESSAGES_URL, body, deadline)
         if isinstance(response, _Refused):
             yield response
@@ -228,6 +237,9 @@ class AnthropicModel:
                     elif isinstance(event, ErrorEvent) and not gave_content:
                         retry = may_retry(event.failure, None)
                         yield _Refused(usage=usage, error=event, retry=retry)
+                    elif isinstance(event, ReasoningTextEvent):
+                        # Only shown, so it doesn't stand in a retry's way.
+                        yield event
                     elif isinstance(event, (StopEvent, ErrorEvent)):
                         if usage is not None:
                             yield usage

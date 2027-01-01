@@ -11,9 +11,12 @@ public enum DocumentPage {
     }
 
     /// The whole page as it is printed. A picture stands in one block with the
-    /// headings right above it, so that both come on the same sheet.
-    public static func paper(of parts: [ArtifactPart], look: ArtifactLook, version: Int) -> String {
-        var text = ""
+    /// headings right above it, so that both come on the same sheet. `tab` is
+    /// the name of its tab, when other tabs are printed with it.
+    public static func paper(
+        of parts: [ArtifactPart], look: ArtifactLook, version: Int, tab: String? = nil
+    ) -> String {
+        var text = tab.map { "<p class=\"tab\">\(escaped($0))</p>" } ?? ""
         var plain: [ArtifactPart] = []
         for part in parts {
             guard ["chart", "diagram"].contains(part.kind) else {
@@ -140,8 +143,16 @@ public enum DocumentPage {
             if let address = fields["link"]?.string, isWebOrMail(address) {
                 text = "<a href=\"\(escaped(address))\">\(text)</a>"
             }
+            if let number = fields["number"]?.string { text = following(number, text) }
             return text
         }.joined()
+    }
+
+    /// Words that follow a number of a sheet. The sheet says what they are, so
+    /// nobody types in them, and pressing them says where they come from.
+    private static func following(_ number: String, _ text: String) -> String {
+        "<span class=\"number\" contenteditable=\"false\" role=\"button\" tabindex=\"0\" "
+            + "data-number=\"\(escaped(number))\">\(text)</span>"
     }
 
     /// The service keeps no other link. It is looked at once more here, where

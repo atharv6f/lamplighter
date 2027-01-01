@@ -356,13 +356,15 @@ def _kept_beside(name: str, result: ToolResult | Failure) -> dict[str, JsonValue
         fields["images"] = [to_plain(image) for image in result.images]
         # An image from anywhere may hold words that nobody has read.
         fields["tainted"] = True
-    if result.others_skill:
-        fields["others_skill"] = True
+    if result.others_skill is not None:
+        fields["others_skill"] = result.others_skill
     if result.left_out:
         # For your eyes only: a request to the model is made from the text.
         fields["left_out"] = [to_plain(thing) for thing in result.left_out]
     if result.use is not None:
         fields["use"] = to_plain(result.use)
+    if result.pages:
+        fields["pages"] = [to_plain(page) for page in result.pages]
     return fields
 
 

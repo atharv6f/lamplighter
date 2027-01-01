@@ -18,7 +18,8 @@
       "connectors",
       "sites",
       "coding",
-      "run_record"
+      "run_record",
+      "rules"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -67,6 +68,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -80,6 +83,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -95,6 +100,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -109,6 +116,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -123,6 +132,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": true,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -137,6 +148,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -150,6 +163,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -164,6 +179,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -177,6 +194,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -191,6 +210,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -204,6 +225,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -360,6 +383,8 @@
               "address": "jo@halyard.example",
               "use": "fits",
               "main": false,
+              "symbol": "briefcase",
+              "colour": "teal",
               "state": "ready",
               "tools": 8,
               "tools_hash": "hash-gmail-1",
@@ -453,6 +478,33 @@
             {
               "service": "calendar",
               "title": "Google Calendar",
+              "keys_of": [],
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
+              "service": "drive",
+              "title": "Google Drive",
               "keys_of": [],
               "needs": "client_id_and_secret",
               "steps": [
@@ -579,6 +631,424 @@
           "at_pos": 3
         }
       }
+    },
+    {
+      "method": "session.get",
+      "params": {
+        "session": "ses_made_up_new"
+      },
+      "answer": {
+        "result": {
+          "session": {
+            "id": "ses_made_up_new",
+            "session_kind": "chat",
+            "name": "What can you use without asking me?",
+            "began_on": "mac",
+            "reply_place": "mac",
+            "private": false,
+            "thinking": "normal",
+            "answers": "normal",
+            "read_outside": false,
+            "mode": "auto",
+            "started_at": "2026-12-09T14:15:04Z",
+            "last_at": "2026-12-09T14:15:04Z",
+            "state": "idle",
+            "run": "run_made_up_new"
+          },
+          "at_pos": 3
+        }
+      }
+    },
+    {
+      "method": "session.timeline",
+      "params": {
+        "session": "ses_made_up_new"
+      },
+      "answer": {
+        "result": {
+          "items": [
+            {
+              "kind": "message",
+              "id": "itm_made_up_ask",
+              "at": "2026-12-09T14:15:04Z",
+              "text": {
+                "text": "What can you use without asking me?",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              },
+              "sent_from": "mac",
+              "run": "run_made_up_new",
+              "kept": false,
+              "taken_back": false,
+              "about": {
+                "about_kind": "page",
+                "id": "connections"
+              }
+            },
+            {
+              "kind": "step",
+              "id": "itm_made_up_look",
+              "run": "run_made_up_new",
+              "at": "2026-12-09T14:15:06Z",
+              "step": 1,
+              "tool": "look_at_lamplighter",
+              "label": "looked_at_lamplighter",
+              "target": {
+                "text": "connections",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "size": 900,
+              "action_class": "read",
+              "outward": false,
+              "decision": "allow",
+              "rule": "builtin:own-pages",
+              "rule_reason": {
+                "text": "Lamplighter may read its own pages.",
+                "source": "harness",
+                "unseen": [],
+                "cut": false
+              },
+              "state": "done",
+              "read_outside": false,
+              "flagged": false,
+              "pages": [
+                {
+                  "page": "connections",
+                  "id": "gmail",
+                  "title": {
+                    "text": "Gmail: Personal",
+                    "source": "you",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "note": {
+                    "text": "Reads mail, saves drafts",
+                    "source": "harness",
+                    "unseen": [],
+                    "cut": false
+                  }
+                },
+                {
+                  "page": "connections",
+                  "id": "calendar",
+                  "title": {
+                    "text": "Google Calendar: Personal",
+                    "source": "harness",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "note": {
+                    "text": "Reads events",
+                    "source": "harness",
+                    "unseen": [],
+                    "cut": false
+                  }
+                },
+                {
+                  "page": "permissions",
+                  "title": {
+                    "text": "Permissions",
+                    "source": "harness",
+                    "unseen": [],
+                    "cut": false
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "reply",
+              "id": "itm_made_up_told",
+              "run": "run_made_up_new",
+              "at": "2026-12-09T14:15:20Z",
+              "reply_kind": "reply",
+              "text": {
+                "text": "I can read your mail and your events, and save drafts, without asking. I ask before anything is sent.",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "held": false,
+              "maybe_repeat": false,
+              "out_id": "out_itm_made_up_told"
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_made_up_new",
+              "session": "ses_made_up_new",
+              "trigger": "message",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T14:15:04Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg_made_up",
+              "answers": "normal",
+              "code_revision": "8873a0c4e91b",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": true,
+              "ended_at": "2026-12-09T14:15:20Z",
+              "reason": "done"
+            }
+          ],
+          "at_pos": 3
+        }
+      }
+    }
+  ],
+  "acts": [
+    {
+      "method": "session.start",
+      "answer": {
+        "result": {
+          "session": {
+            "id": "ses_made_up_new",
+            "session_kind": "chat",
+            "name": "What can you use without asking me?",
+            "began_on": "mac",
+            "reply_place": "mac",
+            "private": false,
+            "thinking": "normal",
+            "answers": "normal",
+            "read_outside": false,
+            "mode": "auto",
+            "started_at": "2026-12-09T14:15:04Z",
+            "last_at": "2026-12-09T14:15:04Z",
+            "state": "working",
+            "run": "run_made_up_new"
+          },
+          "message": "itm_made_up_ask",
+          "kept": false,
+          "at_pos": 2
+        }
+      },
+      "then": [
+        {
+          "method": "watch.changes",
+          "params": {
+            "pos": 2,
+            "at": "2026-12-09T14:15:04Z",
+            "changes": [
+              {
+                "kind": "session",
+                "session": {
+                  "id": "ses_made_up_new",
+                  "session_kind": "chat",
+                  "name": "What can you use without asking me?",
+                  "began_on": "mac",
+                  "reply_place": "mac",
+                  "private": false,
+                  "thinking": "normal",
+                  "answers": "normal",
+                  "read_outside": false,
+                  "mode": "auto",
+                  "started_at": "2026-12-09T14:15:04Z",
+                  "last_at": "2026-12-09T14:15:04Z",
+                  "state": "working",
+                  "run": "run_made_up_new"
+                }
+              },
+              {
+                "kind": "run",
+                "run": {
+                  "id": "run_made_up_new",
+                  "session": "ses_made_up_new",
+                  "trigger": "message",
+                  "attempt": 1,
+                  "state": "working",
+                  "started_at": "2026-12-09T14:15:04Z",
+                  "differs": false,
+                  "private": false,
+                  "mode": "auto",
+                  "config": "cfg_made_up",
+                  "answers": "normal",
+                  "code_revision": "8873a0c4e91b",
+                  "changes": 0,
+                  "can_undo": false,
+                  "second_look": [],
+                  "seen": true
+                }
+              },
+              {
+                "kind": "item",
+                "session": "ses_made_up_new",
+                "item": {
+                  "kind": "message",
+                  "id": "itm_made_up_ask",
+                  "at": "2026-12-09T14:15:04Z",
+                  "text": {
+                    "text": "What can you use without asking me?",
+                    "source": "you",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "sent_from": "mac",
+                  "run": "run_made_up_new",
+                  "kept": false,
+                  "taken_back": false,
+                  "about": {
+                    "about_kind": "page",
+                    "id": "connections"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "method": "watch.changes",
+          "params": {
+            "pos": 3,
+            "at": "2026-12-09T14:15:20Z",
+            "changes": [
+              {
+                "kind": "item",
+                "session": "ses_made_up_new",
+                "item": {
+                  "kind": "step",
+                  "id": "itm_made_up_look",
+                  "run": "run_made_up_new",
+                  "at": "2026-12-09T14:15:06Z",
+                  "step": 1,
+                  "tool": "look_at_lamplighter",
+                  "label": "looked_at_lamplighter",
+                  "target": {
+                    "text": "connections",
+                    "source": "model",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "size": 900,
+                  "action_class": "read",
+                  "outward": false,
+                  "decision": "allow",
+                  "rule": "builtin:own-pages",
+                  "rule_reason": {
+                    "text": "Lamplighter may read its own pages.",
+                    "source": "harness",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "state": "done",
+                  "read_outside": false,
+                  "flagged": false,
+                  "pages": [
+                    {
+                      "page": "connections",
+                      "id": "gmail",
+                      "title": {
+                        "text": "Gmail: Personal",
+                        "source": "you",
+                        "unseen": [],
+                        "cut": false
+                      },
+                      "note": {
+                        "text": "Reads mail, saves drafts",
+                        "source": "harness",
+                        "unseen": [],
+                        "cut": false
+                      }
+                    },
+                    {
+                      "page": "connections",
+                      "id": "calendar",
+                      "title": {
+                        "text": "Google Calendar: Personal",
+                        "source": "harness",
+                        "unseen": [],
+                        "cut": false
+                      },
+                      "note": {
+                        "text": "Reads events",
+                        "source": "harness",
+                        "unseen": [],
+                        "cut": false
+                      }
+                    },
+                    {
+                      "page": "permissions",
+                      "title": {
+                        "text": "Permissions",
+                        "source": "harness",
+                        "unseen": [],
+                        "cut": false
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "item",
+                "session": "ses_made_up_new",
+                "item": {
+                  "kind": "reply",
+                  "id": "itm_made_up_told",
+                  "run": "run_made_up_new",
+                  "at": "2026-12-09T14:15:20Z",
+                  "reply_kind": "reply",
+                  "text": {
+                    "text": "I can read your mail and your events, and save drafts, without asking. I ask before anything is sent.",
+                    "source": "model",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "held": false,
+                  "maybe_repeat": false,
+                  "out_id": "out_itm_made_up_told"
+                }
+              },
+              {
+                "kind": "run",
+                "run": {
+                  "id": "run_made_up_new",
+                  "session": "ses_made_up_new",
+                  "trigger": "message",
+                  "attempt": 1,
+                  "state": "ended",
+                  "started_at": "2026-12-09T14:15:04Z",
+                  "differs": false,
+                  "private": false,
+                  "mode": "auto",
+                  "config": "cfg_made_up",
+                  "answers": "normal",
+                  "code_revision": "8873a0c4e91b",
+                  "changes": 0,
+                  "can_undo": false,
+                  "second_look": [],
+                  "seen": true,
+                  "ended_at": "2026-12-09T14:15:20Z",
+                  "reason": "done"
+                }
+              },
+              {
+                "kind": "session",
+                "session": {
+                  "id": "ses_made_up_new",
+                  "session_kind": "chat",
+                  "name": "What can you use without asking me?",
+                  "began_on": "mac",
+                  "reply_place": "mac",
+                  "private": false,
+                  "thinking": "normal",
+                  "answers": "normal",
+                  "read_outside": false,
+                  "mode": "auto",
+                  "started_at": "2026-12-09T14:15:04Z",
+                  "last_at": "2026-12-09T14:15:04Z",
+                  "state": "idle",
+                  "run": "run_made_up_new"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

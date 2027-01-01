@@ -65,6 +65,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -78,6 +80,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -93,6 +97,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -107,6 +113,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -121,6 +129,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": true,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -135,6 +145,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -148,6 +160,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -162,6 +176,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -175,6 +191,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -189,6 +207,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -202,6 +222,8 @@
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -344,14 +366,51 @@
               "label": "Claude Opus 5.6",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
+            },
+            {
+              "name": "claude-haiku-5-5",
+              "label": "Claude Haiku 5.5",
+              "on_this_mac": false,
+              "priced": true,
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
+            },
+            {
+              "name": "gpt-6.3-astra-plan",
+              "label": "GPT-6.3 Astra",
+              "on_this_mac": false,
+              "priced": false,
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
             },
             {
               "name": "local",
               "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
-              "up": true
+              "up": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep"
+              ]
             }
           ],
           "choice": "paid_only",
@@ -388,38 +447,50 @@
                 {
                   "name": "claude-opus-5-6",
                   "label": "Claude Opus 5.6",
+                  "window": 1000000,
                   "input_price": 4000000,
+                  "cached_price": 200000,
                   "output_price": 20000000,
                   "model": "claude-opus-5-6"
                 },
                 {
                   "name": "claude-sonnet-5-6",
                   "label": "Claude Sonnet 5.6",
+                  "window": 1000000,
                   "input_price": 2000000,
+                  "cached_price": 100000,
                   "output_price": 10000000
                 },
                 {
                   "name": "claude-fable-5-2",
                   "label": "Claude Fable 5.2",
+                  "window": 1000000,
                   "input_price": 8000000,
+                  "cached_price": 200000,
                   "output_price": 40000000
                 },
                 {
                   "name": "claude-haiku-5-5",
                   "label": "Claude Haiku 5.5",
+                  "window": 1000000,
                   "input_price": 100000,
+                  "cached_price": 10000,
                   "output_price": 500000
                 },
                 {
                   "name": "claude-sonnet-5-5",
                   "label": "Claude Sonnet 5.5",
+                  "window": 1000000,
                   "input_price": 2000000,
+                  "cached_price": 100000,
                   "output_price": 10000000
                 },
                 {
                   "name": "claude-opus-5-5",
                   "label": "Claude Opus 5.5",
+                  "window": 1000000,
                   "input_price": 4000000,
+                  "cached_price": 200000,
                   "output_price": 20000000
                 }
               ]
@@ -434,37 +505,49 @@
                 {
                   "name": "gpt-6.3-astra",
                   "label": "GPT-6.3 Astra",
+                  "window": 1050000,
                   "input_price": 8000000,
+                  "cached_price": 400000,
                   "output_price": 40000000
                 },
                 {
                   "name": "gpt-6.2-astra",
                   "label": "GPT-6.2 Astra",
+                  "window": 1050000,
                   "input_price": 8000000,
+                  "cached_price": 400000,
                   "output_price": 40000000
                 },
                 {
                   "name": "gpt-6.2-sol",
                   "label": "GPT-6.2 Sol",
+                  "window": 1050000,
                   "input_price": 2000000,
+                  "cached_price": 100000,
                   "output_price": 10000000
                 },
                 {
                   "name": "gpt-6.1-terra",
                   "label": "GPT-6.1 Terra",
+                  "window": 1050000,
                   "input_price": 1000000,
+                  "cached_price": 50000,
                   "output_price": 5000000
                 },
                 {
                   "name": "gpt-6.1-sol",
                   "label": "GPT-6.1 Sol",
+                  "window": 1050000,
                   "input_price": 2000000,
+                  "cached_price": 100000,
                   "output_price": 10000000
                 },
                 {
                   "name": "gpt-6-luna",
                   "label": "GPT-6 Luna",
+                  "window": 1050000,
                   "input_price": 100000,
+                  "cached_price": 10000,
                   "output_price": 500000
                 }
               ]
@@ -556,6 +639,25 @@
             }
           ],
           "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
+            "notices_to_phone": false,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-1",
           "at_pos": 120
         }
       }

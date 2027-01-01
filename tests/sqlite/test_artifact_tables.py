@@ -68,6 +68,7 @@ COMMENT = NewComment(
     at_version=1,
     marked=None,
     session_id=None,
+    written_in_chat=True,
     text="Which bread?",
     by=YOU,
     asker="you",

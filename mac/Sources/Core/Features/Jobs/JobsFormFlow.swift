@@ -29,8 +29,8 @@ public enum JobsFormStage: Sendable, Equatable {
 
 /// What the review's card says.
 public enum JobsReviewCard {
-    /// The page's own lines, from the draft, before the press.
-    case drafted([JobsCardLine])
+    /// The page's own card, from the draft, before the press.
+    case drafted(JobsCard)
     /// The service's challenge, whose lines are the ones confirmed.
     case challenged(ChallengeCard)
 }
@@ -67,9 +67,6 @@ public enum JobsReviewCard {
     /// service, so leaving the page loses no job, until another is being
     /// drafted in its place.
     private var draftToReplace: String?
-    /// Whether the form was filled in from a job a chat proposed, which the
-    /// chat still holds.
-    private var isAProposal = false
     /// The job the form changes, as the page drew it. None for a new job.
     public private(set) var editing: Job?
     /// Whether the job changed in the service while the owner edited it, so
@@ -109,14 +106,6 @@ public enum JobsReviewCard {
     /// The long work that drafts the check, once the form was sent.
     var longWork: OperationId? { started?.id }
 
-    /// Whether the form is a new job's with something typed or picked in it
-    /// that no one else holds: it was not sent, and it has no draft with the
-    /// service.
-    var holdsAnUnsentJob: Bool {
-        guard case .filling = stage else { return false }
-        return editing == nil && !isAProposal && !wentBack && values != JobsFormValues()
-    }
-
     /// Whether the form is a change with something in it the job does not have
     /// yet, and it is not on its way to the service. After "Back to the form"
     /// too: the service holds the draft the owner left, and not what they
@@ -137,24 +126,33 @@ public enum JobsReviewCard {
 
     /// The card the review draws: the draft's own lines before the press,
     /// and the challenge's once the service asked for its confirmation.
-    public func reviewCard(accounts: [Connector] = [], zone: DrawingZone) -> JobsReviewCard? {
+    public func reviewCard(
+        accounts: [Connector] = [], models: [Model] = [], zone: DrawingZone
+    ) -> JobsReviewCard? {
         guard case .review(let draft) = stage else { return nil }
         if let card = saving?.card { return .challenged(card) }
         return .drafted(
-            texts(of: draft)?.lines(accounts: accounts, zone: zone)
-                ?? jobsCardLines(draft, accounts: accounts, zone: zone))
+            jobsCard(
+                draft, text: reviewText, accounts: accounts, models: models, zone: zone))
+    }
+
+    /// What the job under review will read, and do without asking, as its card in a
+    /// chat says it. Nil for a change to a job.
+    public func reviewReaches(accounts: [Connector]) -> JobsLine? {
+        guard case .review(let draft) = stage else { return nil }
+        return jobsCardReach(draft, accounts: accounts)
     }
 
     /// A text of the draft under review, read whole or as it came.
-    public func reviewText(_ which: JobsCardText) -> MarkedText? {
+    func reviewText(_ which: JobsCardText) -> MarkedText? {
         guard case .review(let draft) = stage else { return nil }
         return texts(of: draft)?.text(which) ?? jobsCardText(which, of: draft)
     }
 
-    /// Whether every text of the draft under review is shown whole. A job
-    /// runs its check and its script on its own once saved, so "Set up"
-    /// waits until the owner has read them to their end.
-    public var reviewIsWhole: Bool {
+    /// Whether the review holds every text of its draft whole. A job runs its
+    /// check and its script on its own once saved, so "Set up" waits until the
+    /// owner can read them to their end.
+    var reviewIsWhole: Bool {
         JobsCardText.allCases.allSatisfy { reviewText($0)?.cut != true }
     }
 
@@ -177,7 +175,8 @@ public enum JobsReviewCard {
         if draft.checkText == nil, !draft.keepsItsCheck, !draft.hasNoCheckOfItsOwn {
             return JobsWords.noCheckToRead
         }
-        return reviewIsWhole ? nil : JobsWords.readItAllFirst
+        if reviewIsWhole { return nil }
+        return reviewCannotReadWhole ? JobsWords.restNotRead : JobsWords.readingTheRest
     }
 
     /// Whether the form as it stands needs a check drafted: only when the
@@ -229,22 +228,16 @@ public enum JobsReviewCard {
     }
 
     /// Whether the rest of a text under review could not be read.
-    public var reviewCannotReadWhole: Bool {
+    var reviewCannotReadWhole: Bool {
         guard case .review(let draft) = stage else { return false }
         return texts(of: draft)?.cannotReadWhole ?? false
     }
 
-    /// The text under review whose rest is being read now.
-    public var reviewReading: JobsCardText? {
-        guard case .review(let draft) = stage else { return nil }
-        return texts(of: draft)?.reading
-    }
-
-    /// "Show all of it" under a text of the draft under review.
-    public func showWholeInReview(_ which: JobsCardText) async {
-        guard case .review(let draft) = stage, let client else { return }
+    /// Reads the rest of each text under review that came cut.
+    public func readReviewWhole() async {
+        guard case .review(let draft) = stage, let client, !reviewIsWhole else { return }
         if texts(of: draft) == nil { readTexts = JobsCardBody(draft: draft, client: client) }
-        await readTexts?.showWhole(which)
+        await readTexts?.readWholes()
     }
 
     /// The texts read for this draft, if any were.
@@ -282,7 +275,6 @@ public enum JobsReviewCard {
         values = filled
         values.job = nil
         values.isKept = draft.job.private || draft.sendsOut == true
-        isAProposal = true
     }
 
     /// Fills the form in from the job to change, the first time it is read.

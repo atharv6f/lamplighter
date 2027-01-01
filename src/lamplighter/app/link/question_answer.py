@@ -139,7 +139,9 @@ async def question_with_changes(
     if isinstance(changes, Refusal):
         return changes
     shown = changed_hash(question.shown, changes)
-    signs = question.level == "strong" and "signature" in context.proofs().for_questions
+    proofs = context.proofs()
+    strong = proofs.level(question.level) == "strong"
+    signs = strong and "signature" in proofs.for_questions
     return records.QuestionWithChangesReturns(
         shown=shown,
         sign=question_text(question.id, shown, question.expires_at) if signs else None,
@@ -261,11 +263,12 @@ def _proof_of(
     question: records.Question,
     proofs: ProofsNow,
 ) -> SavedProof | None | Refusal:
-    # The proof saved with the press. Only a yes to a strong question needs
-    # one, and only one of a kind taken now, which is checked here. A
-    # signature is saved with the text it is over, so the lane, and any
-    # later look, can check it again.
-    if params.answer != "yes" or question.level != "strong":
+    # The proof saved with the press. A yes to a question that takes one now
+    # needs one, and so does a yes with a rule that lasts. Only one of a kind
+    # taken now will do, which is checked here. A signature is saved with the
+    # text it is over, so the lane, and any later look, can check it again.
+    level = proofs.level("strong" if params.always else question.level)
+    if params.answer != "yes" or level != "strong":
         return None
     proof = params.proof
     if proof is None:

@@ -77,7 +77,7 @@ var targets: [Target] = [
             dependencies: ["Core", "Design", "LinkRecords", "Words"],
             resources: [
                 .copy("Resources/Highlight"), .copy("Resources/Mermaid"),
-                .copy("Resources/Slides"),
+                .copy("Resources/Slides"), .copy("Resources/Tour"),
             ],
             swiftSettings: strict
         ),

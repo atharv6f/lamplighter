@@ -10,9 +10,13 @@ public enum SetModelsWords {
     /// The page's title.
     public static let title: AppWords = "Models"
     /// The first group's label.
-    public static let defaults: AppWords = "Default models"
+    public static let newChats: AppWords = "New chats"
     /// The model that chats and jobs start on.
     public static let main: AppWords = "Main model"
+    /// How much the models of new chats think.
+    public static let thinking: AppWords = "Thinking"
+    /// How long the answers in new chats are.
+    public static let answers: AppWords = "Answers"
     /// The model that takes over.
     public static let backup: AppWords = "Backup model"
     /// Under it.
@@ -21,10 +25,6 @@ public enum SetModelsWords {
     public static let backupAsks: AppWords = "Lamplighter asks before using it"
     /// A use with no model.
     public static let none: AppWords = "None"
-    /// Opens the list for a use that has a model.
-    public static let change: AppWords = "Change"
-    /// Opens it for one that has none.
-    public static let choose: AppWords = "Choose"
 
     /// The second group's label.
     public static let accounts: AppWords = "Accounts"

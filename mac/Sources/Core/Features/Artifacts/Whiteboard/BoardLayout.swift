@@ -6,9 +6,8 @@ struct BoardLayout: Sendable {
     struct PlacedBox: Sendable {
         let box: Board.Box
         let lines: [String]
+        let text: BoardText
         var rect: BoardRect
-        /// Where its middle is when nobody drags anything.
-        fileprivate(set) var own = BoardPoint(x: 0, y: 0)
     }
 
     struct PlacedGroup: Sendable {
@@ -27,11 +26,22 @@ struct BoardLayout: Sendable {
         fileprivate(set) var words: BoardRect?
     }
 
+    /// One way to lay a board out: where its arrows go, and whether its
+    /// groups stand side by side or below each other.
+    struct Arrangement: Equatable, Sendable {
+        let way: Board.Way
+        let sideBySide: Bool
+    }
+
     let board: Board
-    let arrangement: Board.Arrangement
+    let arrangement: Arrangement
     private(set) var boxes: [PlacedBox]
     private(set) var groups: [PlacedGroup] = []
     private(set) var arrows: [PlacedArrow] = []
+    /// The lines drawn by hand, each moved to where it is shown.
+    private(set) var drawings: [Board.Drawing] = []
+    /// The boxes without a place of their own that have been given one.
+    private var placed: Set<String> = []
     /// How many times one thing lies on another.
     private(set) var faults = 0
     /// The rectangle round it all.
@@ -42,20 +52,26 @@ struct BoardLayout: Sendable {
 
     static let gap = 34.0
     static let groupRoom = 20.0
-    /// The room a dragged box keeps from those that go aside for it.
-    private static let aside = 16.0
+    /// The room round it all.
+    private static let frameRoom = 12.0
+    /// The room between what you placed and what code puts beside it.
+    private static let aside = 24.0
 
     /// Lays the board out for a place this wide. `textSize` is the size of
     /// the words in the boxes.
     ///
     /// The way the board itself names comes first. When it doesn't fit, the
     /// others are tried, and the first that fits is taken, or else the
-    /// narrowest. A board with a box you dragged stays as it was then.
+    /// narrowest. On a board changed by hand every box stands where you put it.
     init(_ board: Board, width: Double, textSize: Double = 14) {
-        if let spot = board.boxes.lazy.compactMap(\.spot).first {
-            self.init(board, spot.arrangement, textSize)
-            return
-        }
+        self =
+            board.isByHand
+            ? BoardLayout(byHand: board, width, textSize)
+            : BoardLayout(byCode: board, width, textSize)
+        placeDrawings()
+    }
+
+    private init(byCode board: Board, _ width: Double, _ textSize: Double) {
         // The arrows take nearly all the time, and only add to the width. So
         // the boxes alone say which arrangements can't fit.
         let all = Self.arrangements(of: board).map { arrangement in
@@ -79,24 +95,24 @@ struct BoardLayout: Sendable {
         }
         self =
             best
-            ?? BoardLayout(board, Board.Arrangement(way: board.way, sideBySide: false), textSize)
+            ?? BoardLayout(board, Arrangement(way: board.way, sideBySide: false), textSize)
     }
 
-    private static func arrangements(of board: Board) -> [Board.Arrangement] {
+    private static func arrangements(of board: Board) -> [Arrangement] {
         // Groups whose steps go right read best below each other, and those
         // whose steps go down side by side.
         [board.way, board.way.other].flatMap { way in
             board.groups.isEmpty
-                ? [Board.Arrangement(way: way, sideBySide: false)]
+                ? [Arrangement(way: way, sideBySide: false)]
                 : [way == .down, way == .right].map {
-                    Board.Arrangement(way: way, sideBySide: $0)
+                    Arrangement(way: way, sideBySide: $0)
                 }
         }
     }
 
     /// Lays the board out in one arrangement, with the least room between the
     /// boxes in which nothing lies on anything else.
-    private init(_ board: Board, _ arrangement: Board.Arrangement, _ textSize: Double) {
+    private init(_ board: Board, _ arrangement: Arrangement, _ textSize: Double) {
         var best: BoardLayout?
         for room in [1, 1.3, 1.7, 2.2, 3] {
             let layout = BoardLayout(board, arrangement, textSize, room: room)
@@ -104,36 +120,41 @@ struct BoardLayout: Sendable {
             if layout.faults == 0 { break }
         }
         self = best ?? BoardLayout(board, arrangement, textSize, room: 1)
-        if board.boxes.contains(where: { $0.spot != nil }) { moveToSpots() }
     }
 
     private init(
-        _ board: Board, _ arrangement: Board.Arrangement, _ textSize: Double, room: Double
+        _ board: Board, _ arrangement: Arrangement, _ textSize: Double, room: Double
     ) {
         self.init(boxesOf: board, arrangement, textSize)
         let chains = placeBoxes(room: room)
-        for at in boxes.indices { boxes[at].own = boxes[at].rect.middle }
         finish(chains)
     }
 
     /// The boxes in their sizes, all in one place still.
-    private init(boxesOf board: Board, _ arrangement: Board.Arrangement, _ textSize: Double) {
+    private init(boxesOf board: Board, _ arrangement: Arrangement, _ textSize: Double) {
         self.board = board
         self.arrangement = arrangement
         text = BoardText(size: textSize)
         small = BoardText(size: Self.smallSize(textSize))
         frame = BoardRect(left: 0, top: 0, right: 0, bottom: 0)
-        let text = text
         boxes = board.boxes.map { box in
-            let lines = text.lines(box.text, most: textSize * 12)
+            let form = BoardForm(box.shape)
+            let text = BoardText(size: form.textSize(textSize))
+            let place = box.place
+            let lines = text.lines(
+                box.text, most: place.map { form.wordsWidth(in: $0.width) } ?? text.size * 12)
             let inner = text.room(for: lines)
-            // The ends of a question are round, so its words need more room.
-            let sides = box.shape == .question ? 44.0 : 28.0
+            // A box grows for its words, and never hides one.
             let size = BoardSize(
-                width: max(90, inner.width + sides).rounded(), height: inner.height + 24)
+                width: place?.width ?? form.width(for: inner).rounded(),
+                height: max(place?.height ?? 0, form.height(for: inner)))
+            let rect = place.map {
+                BoardRect(
+                    left: $0.left, top: $0.top, right: $0.right, bottom: $0.top + size.height)
+            }
             return PlacedBox(
-                box: box, lines: lines,
-                rect: BoardRect(middle: BoardPoint(x: 0, y: 0), size: size))
+                box: box, lines: lines, text: text,
+                rect: rect ?? BoardRect(middle: BoardPoint(x: 0, y: 0), size: size))
         }
     }
 
@@ -238,31 +259,96 @@ struct BoardLayout: Sendable {
         small.lines(arrow.text, most: small.size * 10)
     }
 
-    /// Puts each dragged box where you left it. One you didn't drag that is
-    /// now under it goes to the nearest place that is free.
-    private mutating func moveToSpots() {
-        var taken: [BoardRect] = []
-        var others: [Int] = []
-        for at in boxes.indices {
-            guard let spot = boxes[at].box.spot else {
-                others.append(at)
+    // A board changed by hand.
+
+    /// Lays out what is new on a board where the rest has its place: what the
+    /// chat added goes near what it belongs to, and moves nothing.
+    private init(byHand board: Board, _ width: Double, _ textSize: Double) {
+        self.init(
+            boxesOf: board, Arrangement(way: board.way, sideBySide: false), textSize)
+        for piece in loosePieces() { place(piece, width, textSize) }
+        finish([:])
+    }
+
+    /// The boxes without a place, those joined by an arrow or a group together.
+    private func loosePieces() -> [Set<String>] {
+        var pieces = board.boxes.filter { $0.place == nil }.map { Set([$0.key]) }
+        let groups = board.groups.map { group in
+            Set(board.boxes.filter { $0.group == group.part }.map(\.key))
+        }
+        for joined in board.arrows.map({ [$0.from, $0.to] }) + groups.map(Array.init) {
+            let held = pieces.filter { !$0.isDisjoint(with: joined) }
+            guard held.count > 1 else { continue }
+            let first = pieces.firstIndex { !$0.isDisjoint(with: joined) } ?? 0
+            pieces.removeAll { !$0.isDisjoint(with: joined) }
+            pieces.insert(held.reduce(into: []) { $0.formUnion($1) }, at: first)
+        }
+        return pieces
+    }
+
+    /// Lays one piece out by itself, and puts it as a whole where it is free.
+    private mutating func place(_ piece: Set<String>, _ width: Double, _ textSize: Double) {
+        let layout = BoardLayout(
+            byCode: Board(
+                title: "", way: board.way, boxes: board.boxes.filter { piece.contains($0.key) },
+                groups: board.groups, arrows: board.arrows), width, textSize)
+        // The frame has room for the names of its groups, and a little more.
+        let at = layout.frame.moved(by: start(of: piece) - layout.frame.corner)
+        let own = Set(board.boxes.filter { piece.contains($0.key) }.compactMap(\.group))
+        let standing = boxes.filter { !isWaiting($0.box) || placed.contains($0.box.key) }
+        let grounds = board.groups.filter { !own.contains($0.part) }.compactMap { group in
+            BoardRect.round(standing.filter { $0.box.group == group.part }.map(\.rect))?
+                .grown(by: Self.groupRoom)
+        }
+        let taken = (standing.map(\.rect) + grounds + board.drawings.compactMap(\.rect)).map {
+            $0.grown(by: Self.aside - Self.frameRoom)
+        }
+        let step = at.nearestFree(of: taken).corner - layout.frame.corner
+        for one in layout.boxes {
+            guard let index = boxes.firstIndex(where: { $0.box.key == one.box.key }) else {
                 continue
             }
-            boxes[at].rect = boxes[at].rect.moved(by: BoardPoint(x: spot.x, y: spot.y))
-            taken.append(boxes[at].rect.grown(by: Self.aside))
+            boxes[index].rect = one.rect.moved(by: step)
+            placed.insert(one.box.key)
         }
-        // Those that can stay are settled first, so none of them has to go
-        // for one that goes aside.
-        let dragged = taken
-        let covered = others.filter { at in dragged.contains { $0.overlaps(boxes[at].rect) } }
-        taken += others.filter { !covered.contains($0) }.map {
-            boxes[$0].rect.grown(by: Self.aside)
+    }
+
+    private func isWaiting(_ box: Board.Box) -> Bool { box.place == nil }
+
+    /// Where a piece would best start: after the box it is joined to, below
+    /// the others of its group, or else below everything.
+    private func start(of piece: Set<String>) -> BoardPoint {
+        let standing = boxes.filter { !isWaiting($0.box) || placed.contains($0.box.key) }
+        let joined = board.arrows.compactMap { arrow in
+            piece.contains(arrow.from) == piece.contains(arrow.to)
+                ? nil : piece.contains(arrow.from) ? arrow.to : arrow.from
         }
-        for at in covered {
-            boxes[at].rect = boxes[at].rect.nearestFree(of: taken)
-            taken.append(boxes[at].rect.grown(by: Self.aside))
+        let groups = Set(board.boxes.filter { piece.contains($0.key) }.compactMap(\.group))
+        let group = standing.filter { $0.box.group.map(groups.contains) ?? false }.map(\.rect)
+        if let round = BoardRect.round(group) {
+            return BoardPoint(x: round.left, y: round.bottom + Self.gap)
         }
-        finish([:])
+        if let near = standing.first(where: { joined.contains($0.box.key) })?.rect {
+            return board.way == .down
+                ? BoardPoint(x: near.left, y: near.bottom + Self.gap)
+                : BoardPoint(x: near.right + Self.gap, y: near.top)
+        }
+        let all = BoardRect.round(standing.map(\.rect) + board.drawings.compactMap(\.rect))
+        return BoardPoint(x: all?.left ?? 0, y: (all?.bottom ?? 0) + Self.gap)
+    }
+
+    /// The lines you drew stay where they are while the boxes do. Once code
+    /// lays the boxes out anew they go below them, or they would lie across.
+    private mutating func placeDrawings() {
+        drawings = board.drawings
+        guard let round = BoardRect.round(drawings.compactMap(\.rect)) else { return }
+        if !board.isByHand, !boxes.isEmpty {
+            let step = BoardPoint(
+                x: frame.left - round.left, y: frame.bottom + Self.gap - round.top)
+            for at in drawings.indices { drawings[at].shift = drawings[at].shift + step.saved }
+        }
+        let shown = BoardRect.round(drawings.compactMap(\.rect))?.grown(by: Self.frameRoom)
+        frame = boxes.isEmpty ? shown ?? frame : shown.map(frame.joined) ?? frame
     }
 
     // The groups, the arrows and their words, once the boxes stand.
@@ -290,7 +376,7 @@ struct BoardLayout: Sendable {
         let ends = arrows.flatMap(\.points).map {
             BoardRect(left: $0.x, top: $0.y, right: $0.x, bottom: $0.y)
         }
-        frame = BoardRect.round(rects + names + words + ends)?.grown(by: 12) ?? frame
+        frame = BoardRect.round(rects + names + words + ends)?.grown(by: Self.frameRoom) ?? frame
     }
 
     /// Draws every arrow that can go straight first, so that those that go
@@ -342,7 +428,7 @@ struct BoardLayout: Sendable {
             if let way = walk.way(from: rects[from], to: rects[to], past: others[at]) {
                 drawn[at] = clipped(way, from, to)
             } else {
-                // Boxes you dragged can shut one in. The arrow is drawn all
+                // Boxes you placed can shut one in. The arrow is drawn all
                 // the same, since it says what leads to what.
                 drawn[at] = clipped([rects[from].middle, rects[to].middle], from, to)
                 faults += 1
@@ -456,16 +542,9 @@ extension BoardLayout {
 }
 
 extension BoardLayout.PlacedBox {
-    /// Whether the point is inside the box as it is drawn: the ends of a
-    /// question are round.
+    /// Whether the point is inside the box as it is drawn.
     func contains(_ point: BoardPoint) -> Bool {
-        guard rect.contains(point) else { return false }
-        guard box.shape == .question else { return true }
-        let radius = min(rect.width, rect.height) / 2
-        let nearest = BoardPoint(
-            x: min(max(point.x, rect.left + radius), rect.right - radius),
-            y: min(max(point.y, rect.top + radius), rect.bottom - radius))
-        return (point - nearest).length <= radius
+        rect.contains(point) && BoardForm(box.shape).contains(point, in: rect)
     }
 
     /// Where the line from a point inside to one outside meets the edge.
@@ -496,6 +575,8 @@ extension BoardRect {
         let reach = abs(aside.x) * size.width / 2 + abs(aside.y) * size.height / 2 + 5
         return BoardRect(middle: point + aside * reach, size: size)
     }
+
+    var corner: BoardPoint { BoardPoint(x: left, y: top) }
 
     /// The same rectangle where it lies on none of the others, moved as
     /// little as can be. There is always such a place, past the last of them.

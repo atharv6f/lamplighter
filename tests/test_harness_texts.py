@@ -253,10 +253,10 @@ def _part_lines() -> list[str]:
 
 
 def test_the_facts_about_lamplighter_fit_their_budget() -> None:
-    # Every request carries them, and a front must fit twice in each
-    # model's limit. The tightest shipped settings, small_window.toml, have
-    # about 230 tokens to spare with them, about 460 bytes.
-    assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_840
+    # Every request carries them, and a model's limit must hold one and a half
+    # times the front they are part of. The tightest shipped settings,
+    # small_window.toml, need about 14,500 of their 24,000 tokens for that.
+    assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 3_110
 
 
 def test_the_facts_do_not_say_that_a_model_on_this_mac_sends_nothing() -> None:
@@ -264,7 +264,7 @@ def test_the_facts_do_not_say_that_a_model_on_this_mac_sends_nothing() -> None:
     # everything here needs the switch that does.
     (models,) = [line for line in _part_lines() if line.startswith("- Models")]
     assert "but it may search the web" in models
-    assert "`Keep all work on this Mac` in the app stops that" in models
+    assert "`Work offline` in the app stops that" in models
 
 
 def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> None:
@@ -275,10 +275,12 @@ def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> 
         "- Chats",
         "- Models",
         "- Approvals",
+        "- Settings",
         "- Saved work and limits",
         "- Checks and undo",
         "- Memory",
         "- Skills",
+        "- Artifacts",
         "- Jobs",
         "- Connectors",
         "- Browser",

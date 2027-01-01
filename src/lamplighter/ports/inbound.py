@@ -6,7 +6,7 @@ from typing import Literal
 from lamplighter.ports.attached_file import SentFile
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ImagePart
-from lamplighter.ports.owner_records import ProofKind
+from lamplighter.ports.owner_records import AnswerStyle, ProofKind, Thinking
 from lamplighter.ports.sent_link import NewerTurns, SentLink
 from lamplighter.ports.workspace import WorkspaceRequest
 
@@ -23,6 +23,9 @@ SHADOW_CHANNEL = "shadow"
 # The channel of the messages to the helper that works on one comment of
 # yours. The channel alone tells such a session from a chat.
 COMMENT_CHANNEL = "comment"
+# The channel of a call the app hands over, such as a copy of a document for
+# Google Docs that you pressed for. Its run asks no model.
+HANDED_CHANNEL = "handed"
 
 
 # The most images one message holds, the pages shown of its files among them. At
@@ -121,28 +124,31 @@ class ChangedCall:
 
     `call_index` is the call's place in its reply. `arguments` are the new
     values of those you changed, by name, and `account` the id of the account
-    you moved it to, or None when it stays where it was.
+    you moved it to, or None when it stays where it was. `left_out` says that you
+    said no to this one, and yes to the others of its question.
     """
 
     call_index: int
     arguments: JsonObject
     account: str | None = None
+    left_out: bool = False
 
 
-# What a message can be about: a job or a saved fact. A skill is picked for
-# a message instead, which loads it.
-type AboutKind = Literal["job", "fact"]
+# What a message can be about: a job, a saved fact, or the page whose box it was
+# typed in. A skill is picked for a message instead, which loads it.
+type AboutKind = Literal["job", "fact", "page"]
 
 
 @dataclass(frozen=True, slots=True)
 class AboutThing:
     """The thing that was open where you typed a message, which it is about.
 
-    `id` is the job's or the fact's id. `words` is what the fact said then,
-    and None for a job, which the model looks up. `outside` is set for a
-    fact that came after text from outside this Mac: its words are read as
-    that text is. `sent_out` is the version of a thing kept on this Mac that
-    you said to send to this session's model, and None when none was needed.
+    `id` is the job's or the fact's id, or the page's name. `words` is what the
+    fact said then, and None for a job or a page, which the model looks up.
+    `outside` is set for a fact that came after text from outside this Mac: its
+    words are read as that text is. `sent_out` is the version of a thing kept on
+    this Mac that you said to send to this session's model, and None when none was
+    needed.
     """
 
     kind: AboutKind
@@ -196,6 +202,36 @@ class CommentedText:
 
 
 @dataclass(frozen=True, slots=True)
+class HandedCall:
+    """One call of an app's tool that the app hands over, with no model asked.
+
+    `service` is the app in the code, such as `gmail`, and `tool` the tool's own
+    name in it. `account` is the id of the account it must go to, or None to
+    have one picked. Whose words the arguments are is said by the row's
+    `outside`, which the service sets by the way the call came in.
+    """
+
+    service: str
+    tool: str
+    arguments: JsonObject
+    account: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class HowToAnswer:
+    """How a message is answered, as you had it set when you sent it.
+
+    `thinking` is how much the model thinks, and `answers` how long the answer
+    is. `model` is the one you picked for this message alone, and None when its
+    chat's model answers.
+    """
+
+    thinking: Thinking = "normal"
+    answers: AnswerStyle = "normal"
+    model: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Inbound:
     """One message from a channel.
 
@@ -229,13 +265,15 @@ class Inbound:
     says which chats the session's messages linked before have gone on since.
     `before` is set on a job's brief: what came before this run of the job.
     `follow_up` is set on a row about the changes that a job's run put aside, and
-    `commented` on a message to the helper of a comment. A row saved before these
-    existed reads as your own words, answering nothing, not private, no child's,
-    no coding session's, no images or files, no repair, no proof, no skill, about
-    nothing open, not kept on this Mac, replacing nothing, no pressed answer,
-    linking nothing, changing nothing, told nothing of a past, about nothing put
-    aside and to no
-    comment's helper.
+    `commented` on a message to the helper of a comment. `handed` is the call a row
+    on `HANDED_CHANNEL` hands over, and its text names it. `how` says how a message
+    you sent in the app is answered. A row saved before these existed reads as
+    your own words, answering nothing, not private, no child's, no coding
+    session's, no images or files, no repair, no proof, no skill, about nothing
+    open, not kept on this Mac, replacing nothing, no pressed answer, linking
+    nothing, changing nothing, told nothing of a past, about nothing put aside,
+    to no comment's helper, handing nothing over and answered as the ones before
+    it.
     """
 
     channel: str
@@ -270,4 +308,6 @@ class Inbound:
     before: CameBefore | None = None
     follow_up: FollowUp | None = None
     commented: CommentedText | None = None
+    handed: HandedCall | None = None
+    how: HowToAnswer | None = None
     v: int = 1

@@ -13,11 +13,13 @@ CLOSED = Failure(kind="unavailable", effect="none", message="No app.", source="t
 
 
 def tried(answer: str | Failure) -> tuple[PageFault, ...] | Failure:
-    async def measured(artifact_id: str, version: int) -> str | Failure:
+    async def measured(
+        artifact_id: str, version: int, tab: str | None
+    ) -> str | Failure:
         assert (artifact_id, version) == ("a-00000000000a", 3)
         return answer
 
-    return asyncio.run(AppPageTrial(measured).try_out("a-00000000000a", 3))
+    return asyncio.run(AppPageTrial(measured).try_out("a-00000000000a", 3, None))
 
 
 def test_faults_are_read_each_once() -> None:

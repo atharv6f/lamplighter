@@ -31,8 +31,7 @@ public enum SentWords {
 
     /// Why each was let out: it picks words with the job's name or none.
     public static let yesGiven = WordTable<YesGiven>([
-        .notAsked: "You asked for it", .press: "You said yes",
-        .touch: "You said yes with Touch ID",
+        .notAsked: "You asked for it", .press: "You approved it", .touch: "You approved it",
     ])
 
     /// What a thing that went out is called, with whom or what it was for.
@@ -44,6 +43,8 @@ public enum SentWords {
         case ("added_event", _, let about?):
             return [.words("Put “"), about, .words("” in your calendar")]
         case ("saved_email_draft", _, let about?): return [.words("Saved a draft: "), about]
+        case ("saved_drive_copy", _, let about?):
+            return [.words("Put “"), about, .words("” in Google Drive")]
         case ("added_notion_page", _, let about?): return [.words("Added a Notion page: "), about]
         case ("used_tool", _, _): return [toolName(change.tool)]
         default:
@@ -86,15 +87,14 @@ public enum SentWords {
         case "sent_email": "It may not have gone out. Look in Sent in Gmail."
         case "saved_email_draft": "It may not have been saved. Look in Drafts in Gmail."
         case "added_event": "It may not have been added. Look in your calendar."
+        case "saved_drive_copy": "It may not have been made. Look in your Google Drive."
         default: "It may not have happened. Look there to be sure."
         }
     }
 
     /// The moment of the yes.
-    static func saidYes(_ yes: YesGiven, changed: Bool) -> AppWords {
-        let how: AppWords = yes == .touch ? "with Touch ID" : ""
-        let what: AppWords = changed ? "You changed it and said yes" : "You said yes"
-        return how.text.isEmpty ? what + "." : what + " " + how + "."
+    static func saidYes(changed: Bool) -> AppWords {
+        changed ? "You edited and approved it." : "You approved it."
     }
 
     /// The moment it went out, or was done where nothing reached anyone.

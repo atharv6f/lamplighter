@@ -34,6 +34,7 @@ WHOLE_RULES = {
     "questions_close",
     "held",
     "chains_whole",
+    "jobs_never_ask",
     "undos_end",
     "wakes_once",
 }

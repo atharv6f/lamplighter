@@ -1,7 +1,9 @@
 // The app's script for the comments in an artifact's page. It tells which
-// part the owner pressed, marks parts, and keeps the page's place when a new
+// part is under the pointer and which one the owner pressed, marks what has a
+// comment and tells where that is, and keeps the page's place when a new
 // version is drawn. A page marks its parts with `data-part`, which holds the
-// part's id.
+// part's id. One that a model wrote has none, and there each thing in it can be
+// chosen by itself.
 
 /// The script for the comments.
 enum CommentScript {
@@ -13,9 +15,10 @@ enum CommentScript {
     // from its own class, and never from the document or an element.
     // A page may also write itself anew, which runs this script once more.
     /// The script. The app calls:
-    /// - `mark` with the marks as JSON: `pressed`, `working`, `changed`, and
-    ///   `follow`, the part whose place it wants to hear of.
-    /// - `show` with a part's id, to scroll to it.
+    /// - `mark` with the marks as JSON: `pressed` and `comments`, whose places it
+    ///   then tells of by their keys, `changed`, and `hovers`, whether what is
+    ///   under the pointer is told of.
+    /// - `show` with one of those comments as JSON, to scroll to it.
     /// - `go` with what `scrolled` said, to scroll back there.
     static let source = #"""
         const attribute = 'data-lamplighter'
@@ -32,6 +35,7 @@ enum CommentScript {
         const write = act(Element, 'setAttribute'), clear = act(Element, 'removeAttribute')
         const box = act(Element, 'getBoundingClientRect')
         const intoView = act(Element, 'scrollIntoView'), all = act(Document, 'querySelectorAll')
+        const textsIn = act(Document, 'createTreeWalker')
         const append = act(Node, 'appendChild'), make = act(Document, 'createElement')
         const shadowOf = get(Element, 'shadowRoot')
         const allIn = act(DocumentFragment, 'querySelectorAll')
@@ -40,7 +44,8 @@ enum CommentScript {
             Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').set.call(node, text)
         const tell = said => say(JSON.stringify(said))
 
-        const id = /^p-[0-9a-f]{12}$/
+        // A part's id, or a cell's in a sheet: its row's and its column's.
+        const id = /^p-[0-9a-f]{12}(\.p-[0-9a-f]{12})?$/
         // Slides stand in a shadow of their own, where the document doesn't look.
         const shadows = () =>
             [...all(document, '[data-slides]')].map(shadowOf).filter(Boolean)
@@ -52,8 +57,51 @@ enum CommentScript {
             return element ? closest(element, '[data-part]') : null
         }
 
-        // A press on something of the page's own is for the page.
-        const itsOwn = 'a[href], button, input, select, textarea, summary, label, [role=button]'
+        // In a page with no parts a comment is on one thing in it: a heading, a
+        // card, a button. What stands in a line belongs to what holds the line,
+        // and a drawing is one thing.
+        const inLine = /^(a|abbr|b|br|cite|code|em|i|mark|s|small|span|strong|sub|sup|time|u)$/
+        const tagOf = node => get(Element, 'localName')(node)
+        const above = get(Node, 'parentElement')
+        const isBare = () => !everywhere('[data-part]').length
+        const thingAt = node => {
+            let element = node instanceof Element ? node : node && above(node)
+            while (element && above(element) && (inLine.test(tagOf(element))
+                || (element instanceof SVGElement && above(element) instanceof SVGElement)))
+                element = above(element)
+            return element && !/^(html|body)$/.test(tagOf(element)) ? element : null
+        }
+        // Where a thing stands: its place in each thing around it, from the page's
+        // body or from the nearest element with a name of its own. The app takes
+        // short names only, and no more than 400 letters.
+        const plain = /^[a-zA-Z][\w-]{0,23}$/, tag = /^[a-z][a-z0-9-]{0,19}$/
+        const step = node => {
+            const name = tagOf(node)
+            const same = [...get(Element, 'children')(above(node))].filter(each => tagOf(each) === name)
+            return same.length > 1 ? `${name}:nth-of-type(${same.indexOf(node) + 1})` : name
+        }
+        const selectorOf = thing => {
+            const steps = []
+            for (let node = thing; node; node = above(node)) {
+                if (!tag.test(tagOf(node))) return null
+                if (tagOf(node) === 'body') { steps.unshift('body'); break }
+                const id = read(node, 'id') ?? ''
+                if (plain.test(id) && all(document, `#${id}`).length === 1) {
+                    steps.unshift(`${tagOf(node)}#${id}`)
+                    break
+                }
+                if (!above(node)) return null
+                steps.unshift(step(node))
+            }
+            const at = steps.join(' > ')
+            return at.length <= 400 && thingBy(at) === thing ? at : null
+        }
+        const thingBy = at => all(document, at)[0] ?? null
+
+        // A press on something of the page's own is for the page. A number that
+        // shows the rows behind it is one too.
+        const itsOwn = 'a[href], button, input, select, textarea, summary, label, [role=button],'
+            + ' [data-behind]'
         // A drawing has each line of its words by itself, or only says what it is.
         const drawnText = node => {
             const line = closest(node, 'text')
@@ -86,11 +134,19 @@ enum CommentScript {
         // What is under the pointer is noted before the page hears of the
         // press, so that the page can't put another part in its place.
         const started = event => {
-            const from = event.target, part = partAt(from)
+            const from = event.target
             return {
-                from, x: event.clientX, y: event.clientY,
-                part: part ? read(part, 'data-part') : null, name: nameOf(part ?? from),
+                from, x: event.clientX, y: event.clientY, ...chosenAt(from),
                 again: event.detail > 1,
+            }
+        }
+        // What a comment made here is on.
+        const chosenAt = from => {
+            const part = partAt(from), thing = !part && isBare() ? thingAt(from) : null
+            return {
+                element: part ?? thing ?? from,
+                part: part ? read(part, 'data-part') : null, at: thing && selectorOf(thing),
+                name: part || thing ? nameOf(part ?? thing) : '',
             }
         }
         const isFar = (start, event) =>
@@ -128,9 +184,15 @@ enum CommentScript {
             if (event.isTrusted && marks?.pressed) tell({say: 'let_go'})
         }, true)
 
-        const tellPart = ({part, name}) => tell({say: 'pressed', press: {
-            part, label: name, words: '', before: '', after: '',
-        }})
+        const asPress = ({part, at, name}) =>
+            ({part, at: at ?? null, label: name, words: '', before: '', after: ''})
+        // Where it is goes first, so that the field opens there at once.
+        const tellPressed = (press, at) => {
+            placesNow = {...placesNow, pressed: at.height ? corners(at) : undefined}
+            tell({say: 'places', places: placesNow})
+            tell({say: 'pressed', press})
+        }
+        const tellPart = chosen => tellPressed(asPress(chosen), box(chosen.element))
         const pressed = (start, far, range) => {
             const words = wordsOf(range)
             if (!words) {
@@ -141,63 +203,158 @@ enum CommentScript {
             }
             const part = partAt(range.commonAncestorContainer) ?? partAt(start.from)
             const around = {before: '', after: ''}
-            if (part) {
+            const inside = part ?? (isBare() ? all(document, 'body')[0] : null)
+            if (inside) {
                 const before = new Range(), after = new Range()
-                before.setStart(part, 0)
+                before.setStart(inside, 0)
                 before.setEnd(range.startContainer, range.startOffset)
-                after.selectNodeContents(part)
+                after.selectNodeContents(inside)
                 after.setStart(range.endContainer, range.endOffset)
                 around.before = before.toString().slice(-60)
                 around.after = after.toString().slice(0, 60)
             }
-            tell({say: 'pressed', press: {
-                part: part ? read(part, 'data-part') : null,
-                label: nameOf(part ?? start.from), words, ...around,
-            }})
+            tellPressed({
+                part: part ? read(part, 'data-part') : null, at: null,
+                label: part ? nameOf(part) : words, words, ...around,
+            }, range.getBoundingClientRect())
         }
 
-        // One colour that reads on a light page and on a dark one.
+        // What is under the pointer is outlined, and the app draws the button for a
+        // comment beside it.
+        let over = null, leaves = 0
+        const goOver = element => {
+            if (element === over) return
+            const chosen = element && chosenAt(element)
+            // What can't be named takes no comment.
+            if (chosen && !chosen.part && !chosen.at) return goOver(null)
+            over = element
+            clearTimeout(leaves)
+            if (marks) draw()
+            if (over) return tell({say: 'over', press: asPress(chosen), box: corners(box(over))})
+            // The pointer may be on its way to that button.
+            leaves = setTimeout(() => tell({say: 'over'}), 250)
+        }
+        addEventListener('mousemove', event => {
+            if (!event.isTrusted || !marks?.hovers || event.buttons) return
+            goOver(partAt(event.target) ?? (isBare() ? thingAt(event.target) : null))
+        }, true)
+        for (const kind of ['keydown', 'scroll', 'mousedown'])
+            addEventListener(kind, () => goOver(null), true)
+        // Out of the page.
+        addEventListener('mouseout', event => { if (!event.relatedTarget) goOver(null) }, true)
+
+        // Colours that read on a light page and on a dark one: one for what has a
+        // comment, and one for what the owner chooses now.
         const look = make(document, 'style')
         setText(look, `
-            [${attribute}] {
+            [${attribute}~=comment], [${attribute}~=changed] {
+                background-color: rgb(222 168 62 / 0.24) !important;
+                box-shadow: 0 0 0 4px rgb(222 168 62 / 0.24) !important;
+                border-radius: 3px;
+            }
+            [${attribute}~=pressed] {
                 background-color: rgb(74 134 146 / 0.2) !important;
                 box-shadow: 0 0 0 4px rgb(74 134 146 / 0.2) !important;
                 border-radius: 3px;
             }
+            [${attribute}~=over] {
+                outline: 1.5px solid rgb(74 134 146 / 0.7) !important;
+                outline-offset: 4px !important;
+            }
             /* A drawing has no background, so its lines are drawn anew. */
-            g[${attribute}] > :is(rect, path) { stroke: rgb(74 134 146) !important }
-            g[${attribute}] > rect { stroke-width: 3 !important }
-            g[${attribute}] > path { stroke-width: 2 !important }
+            g:is([${attribute}~=comment], [${attribute}~=changed]) > :is(rect, path) {
+                stroke: rgb(196 140 40) !important
+            }
+            g[${attribute}~=pressed] > :is(rect, path) { stroke: rgb(74 134 146) !important }
+            g:is([${attribute}~=comment], [${attribute}~=changed], [${attribute}~=pressed]) > rect {
+                stroke-width: 3 !important
+            }
+            g:is([${attribute}~=comment], [${attribute}~=changed], [${attribute}~=pressed]) > path {
+                stroke-width: 2 !important
+            }
+            ::highlight(lamplighter-comment) { background-color: rgb(222 168 62 / 0.4) }
+            ::highlight(lamplighter-pressed) { background-color: rgb(74 134 146 / 0.35) }
             [${attribute}~=working] { animation: lamplighter-working 1.6s ease-in-out infinite }
             @keyframes lamplighter-working { 50% { opacity: 0.55 } }
             @media (prefers-reduced-motion: reduce) { [${attribute}] { animation: none } }`)
 
-        let followed = null, lastTop
-        const tellPlace = () => {
-            const [first] = placed(followed)
-            // On a slide that isn't shown it has no height.
-            const at = first && box(first)
-            const top = at?.height ? Math.round(at.top) : null
-            if (top !== lastTop) tell({say: 'place', top})
-            lastTop = top
+        // Slides and whiteboards show their parts in a way of their own, which
+        // no scrolling reaches.
+        const moving = lamplighter.stage ?? lamplighter.whiteboard
+        // Where the words of a comment stand now: of all the places that say them,
+        // the one with the same words before and after.
+        const rangeOf = (inside, {words, before, after}) => {
+            const nodes = [], walk = textsIn(document, inside, NodeFilter.SHOW_TEXT)
+            let text = ''
+            while (walk.nextNode()) {
+                nodes.push([text.length, walk.currentNode])
+                text += textOf(walk.currentNode)
+            }
+            let best = -1, most = -1
+            for (let at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + 1)) {
+                const isAfter = text.slice(Math.max(at - 80, 0), at).trimEnd().endsWith(before.trim())
+                const isBefore = text.slice(at + words.length, at + words.length + 80).trimStart()
+                    .startsWith(after.trim())
+                if (isAfter + isBefore > most) [best, most] = [at, isAfter + isBefore]
+            }
+            if (best < 0) return null
+            const range = new Range(), end = best + words.length
+            const [from, first] = nodes.findLast(([start]) => start <= best)
+            const [to, last] = nodes.findLast(([start]) => start < end)
+            range.setStart(first, best - from)
+            range.setEnd(last, end - to)
+            return range
         }
-        let marks = null
+        // What a mark is on: words, a thing in the page, or each element of a part.
+        const spotOf = mark => {
+            const elements = mark.at ? [thingBy(mark.at)].filter(Boolean) : placed(mark.part)
+            const inside = elements[0]
+                ?? (!mark.at && mark.words && isBare() ? all(document, 'body')[0] : null)
+            const range = !mark.at && mark.words && inside ? rangeOf(inside, mark) : null
+            return {elements, range}
+        }
+
+        const corners = at => [at.left, at.top, at.width, at.height].map(Math.round)
+        let marks = null, spots = new Map(), told = '', placesNow = {}
+        const tellPlaces = () => {
+            // A version that loads out of sight has nothing to say yet.
+            if (!marks) return
+            const places = {}
+            for (const [key, {elements, range}] of spots) {
+                // On a slide that isn't shown it has no height.
+                const at = range ? range.getBoundingClientRect() : elements[0] && box(elements[0])
+                if (at?.height) places[key] = corners(at)
+            }
+            const now = JSON.stringify(places)
+            if (now !== told) tell({say: 'places', places})
+            told = now
+            placesNow = places
+        }
         const draw = () => {
-            const found = new Map()
-            const note = (parts, word) => {
-                for (const part of parts) for (const element of placed(part))
+            const found = new Map(), words = {comment: [], pressed: []}
+            const note = (elements, word) => {
+                for (const element of elements)
                     found.set(element, `${found.get(element) ?? ''} ${word}`.trim())
             }
-            note(marks.changed, 'changed')
-            note(marks.working, 'working')
-            note(marks.pressed ? [marks.pressed] : [], 'pressed')
+            spots = new Map()
+            for (const part of marks.changed) note(placed(part), 'changed')
+            for (const mark of [...marks.comments, ...(marks.pressed ? [marks.pressed] : [])]) {
+                const spot = spotOf(mark), kind = mark === marks.pressed ? 'pressed' : 'comment'
+                spots.set(mark.key, spot)
+                if (spot.range) words[kind].push(spot.range)
+                else note(spot.elements, mark.isWorking ? `${kind} working` : kind)
+            }
+            if (over && isIn(over)) note([over], 'over')
             for (const element of everywhere(`[${attribute}]`))
                 if (!found.has(element)) clear(element, attribute)
-            for (const [element, words] of found) write(element, attribute, words)
+            for (const [element, said] of found)
+                if (read(element, attribute) !== said) write(element, attribute, said)
+            for (const [kind, ranges] of Object.entries(words))
+                CSS.highlights.set(`lamplighter-${kind}`, new Highlight(...ranges))
             const root = rootOf(document)
             if (root && !isIn(look)) append(root, look)
             for (const inside of shadows()) dress(inside)
-            if (followed) tellPlace()
+            tellPlaces()
         }
         // A shadow takes no style from outside it, and tells nobody outside
         // when it changes.
@@ -210,10 +367,13 @@ enum CommentScript {
             if (!isIn(looks.get(inside))) append(inside, looks.get(inside))
         }
         const mark = text => {
-            if (!marks) lamplighter.stage?.follow(() => { if (followed) tellPlace() })
+            if (!marks) moving?.follow(tellPlaces)
+            const before = JSON.stringify(marks?.pressed)
             marks = JSON.parse(text)
-            followed = marks.follow ?? null
-            lastTop = undefined
+            told = ''
+            // The app forgets what is under the pointer once a part is chosen, or let
+            // go. The pointer may stay in it, so it is told of again.
+            if (!marks.hovers || JSON.stringify(marks.pressed) !== before) over = null
             draw()
         }
         // A page may put new elements in place of the marked ones. One that
@@ -232,7 +392,6 @@ enum CommentScript {
         let waits = false
         const moved = () => {
             waits = false
-            if (followed) tellPlace()
             const first = [...all(document, '[data-part]')]
                 .find(element => box(element).bottom > 0)
             const to = {y: Math.round(scrollY)}
@@ -242,19 +401,24 @@ enum CommentScript {
             }
             tell({say: 'scrolled', to: JSON.stringify(to)})
         }
+        let follows = false
         const move = () => {
+            // The cards go along with the page, so they are told sooner.
+            if (!follows) {
+                follows = true
+                setTimeout(() => { follows = false; tellPlaces() }, 16)
+            }
             if (!waits) { waits = true; setTimeout(moved, 100) }
         }
         addEventListener('scroll', move, true)
         // A page just drawn is given its size, which is no move of the owner's.
-        addEventListener('resize', () => { if (followed) tellPlace() }, true)
+        addEventListener('resize', tellPlaces, true)
 
         return {
             mark,
             // For another script of the app's own that knows what was pressed.
             press: from => {
-                const part = partAt(from)
-                tellPart({part: part && read(part, 'data-part'), name: nameOf(from)})
+                tellPart({...chosenAt(from), name: nameOf(from)})
             },
             // For one that opens something to type in, before the first key.
             letGo: () => {
@@ -262,10 +426,12 @@ enum CommentScript {
                 letGoes += 1
                 tell({say: 'let_go'})
             },
-            show: part => {
-                lamplighter.stage?.reveal(part)
-                const [first] = placed(part)
-                if (first) intoView(first, {block: 'center'})
+            show: text => {
+                const mark = JSON.parse(text)
+                if (mark.part) moving?.reveal(mark.part)
+                const {elements: [first], range} = spotOf(mark)
+                const element = first ?? (range && above(range.startContainer))
+                if (element) intoView(element, {block: 'center'})
             },
             go: text => {
                 const to = JSON.parse(text), [first] = placed(to.part)

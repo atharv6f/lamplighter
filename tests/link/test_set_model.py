@@ -11,7 +11,7 @@ from typing import cast
 import pytest
 
 from lamplighter.app.link import ACTS, OwnParts
-from lamplighter.app.link.chat_model import GOES_OUT
+from lamplighter.app.link.chat_model import A_CHAT, GOES_OUT
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.sessions import session_get
 from lamplighter.app.link.wire_models import ModelsParts
@@ -22,7 +22,7 @@ from lamplighter.core.event_types import (
     READ_VERSION,
     SESSION_STARTED,
 )
-from lamplighter.core.session_model import model_now
+from lamplighter.core.session_model import model_now, model_of_turn
 from lamplighter.ports import (
     COMMENT_CHANNEL,
     RUN_END,
@@ -68,8 +68,11 @@ TALKER = (
 SETTINGS = with_local().replace("[[models]]", TALKER.lstrip() + "[[models]]", 1)
 
 
-def bench_with(folder: Path, *keys: str) -> ChatBench:
-    """Give a chat at rest, beside settings with three models and these keys."""
+def bench_with(folder: Path, *keys: str, copy: JsonObject | None = None) -> ChatBench:
+    """Give a chat at rest, beside settings with three models and these keys.
+
+    With `copy`, its first run worked in that copy of a repository.
+    """
     folder.mkdir(exist_ok=True)
     bench = chat_bench(folder)
     stores = version_stores(folder, SETTINGS)
@@ -78,7 +81,8 @@ def bench_with(folder: Path, *keys: str) -> ChatBench:
     own = OwnParts([bench.context.own.get(ChatParts), stores, models])
     bench.context = dataclasses.replace(bench.context, own=own)
     bench.started(CHAT)
-    bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": False}, run_id="run-1")
+    began: JsonObject = {**RUN_START, "private": False, "workspace": copy}
+    bench.save(CHAT, RUN_STARTED, began, run_id="run-1")
     bench.save(CHAT, RUN_END, RUN_DONE, run_id="run-1")
     return bench
 
@@ -133,6 +137,23 @@ def test_an_open_run_keeps_the_model_it_started_with(bench: ChatBench) -> None:
     bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": False}, run_id="run-2")
     refused(set_model(bench, "local"), "run_open")
     assert changes(bench) == []
+
+
+def test_a_chat_s_own_run_sets_the_model_its_next_one_begins_with(
+    bench: ChatBench,
+) -> None:
+    bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": False}, run_id="run-2")
+    params = SessionSetModelParams(session=CHAT, model="local", request_id="req-chat")
+    assert shown(run(bench.runner(ACTS).run("session.set_model", params, A_CHAT)))
+    assert run(model_now(CHAT, bench.log)) == "local"
+
+    def of_turn() -> object:
+        return run(model_of_turn(CHAT, bench.events(CHAT), bench.log))
+
+    # A run cut off here by a restart goes on with the model it began with.
+    assert of_turn() is None
+    bench.save(CHAT, RUN_END, RUN_DONE, run_id="run-2")
+    assert of_turn() == "local"
 
 
 def test_only_a_chat_that_is_there_has_a_model_of_its_own(bench: ChatBench) -> None:

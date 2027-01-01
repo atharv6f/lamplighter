@@ -1,7 +1,7 @@
 // The first field of a form the owner opens to type into takes the keys as
-// it opens: a rule's form, a new skill's name, a skill's link, the day's
-// spend limit, and a new folder's name in the side menu and in a chat's menu.
-// Typing straight away, with no click on the field, puts the words in it.
+// it opens: a new skill's name, a skill's link, the day's spend limit, and a
+// new folder's name in the side menu and in a chat's menu. Typing straight
+// away, with no click on the field, puts the words in it.
 
 import XCTest
 
@@ -46,18 +46,6 @@ final class FirstFieldUITests: XCTestCase {
         waitForExpectations(timeout: drawn)
     }
 
-    @MainActor func testTheRuleFormsFieldTakesTheKeysAsTheFormOpens() throws {
-        let app = launched(on: "SetPermissions")
-        let addRule = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add a rule'"))
-            .firstMatch
-        XCTAssertTrue(addRule.waitForExistence(timeout: drawn))
-        app.bringAboveTheMessageBox(addRule)
-        addRule.click()
-        let field = app.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        typeIntoTheFocus("made-up-command", of: app, reaching: field)
-    }
-
     @MainActor func testANewSkillsNameTakesTheKeysAsTheFormOpens() throws {
         let app = launched(on: "SkillWrite")
         let field = app.textFields.firstMatch
@@ -80,11 +68,10 @@ final class FirstFieldUITests: XCTestCase {
     }
 
     @MainActor func testANewFoldersNameTakesTheKeysInTheSideMenu() throws {
-        let app = launched(on: "FolderNew")
-        let newFolder = app.buttons.matching(NSPredicate(format: "label == 'New folder'"))
-            .firstMatch
-        XCTAssertTrue(newFolder.waitForExistence(timeout: drawn))
-        newFolder.click()
+        let app = launched(on: "ChatAsk.listed")
+        // The field is among the chats, so they are listed again for it.
+        app.openTheMenuOfTheChats()
+        app.menuItems["New folder"].firstMatch.click()
         let field = app.textFields["Name of the new folder"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         typeIntoTheFocus("made-up-folder", of: app, reaching: field)
@@ -92,8 +79,7 @@ final class FirstFieldUITests: XCTestCase {
 
     @MainActor func testANewFoldersNameTakesTheKeysInTheChatsMenu() throws {
         // The fixture opens with the chat's menu open at its folders. Its
-        // New folder is at the right of the page; the side menu's own New
-        // folder is further left.
+        // New folder is at the right of the page.
         let app = launched(on: "ChatMove")
         pressRightmost("New folder", in: app)
         let field = app.textFields["Name of the new folder"]

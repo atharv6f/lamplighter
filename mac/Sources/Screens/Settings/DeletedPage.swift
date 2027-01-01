@@ -32,7 +32,7 @@ struct DeletedPage: View {
                 now: context.now(), zone: context.zone),
             presses: presses)
         PlacePage(
-            title: { PageTitle(DeletedWords.title) },
+            title: { PageTitle(DeletedWords.title) }, width: .settings,
             back: { SettingsBack(page: .deleted, navigation: context.navigation) },
             action: { empty(list, may: state.empty) },
             lead: { Phrase(DeletedWords.lead, .lead) }
@@ -78,10 +78,10 @@ private struct DeletedRowView: View {
         VStack(alignment: .leading, spacing: Space.related) {
             SettingsRow(
                 title: { name },
-                detail: { Phrase(row.line, .itemDetail) },
+                detail: { Phrase(row.line, .note) },
                 control: { control })
             if let act = presses.control(of: row.id) {
-                PageActAfter(control: act, zone: context.zone, pressAgain: nil)
+                PageActAfter(control: act, pressAgain: nil)
             }
         }
     }
@@ -90,9 +90,9 @@ private struct DeletedRowView: View {
         HStack(spacing: Space.related) {
             IconView(icon, size: .size14).foregroundStyle(Palette.ink3)
             if let name = row.name {
-                RecordTextView(name, role: .itemTitle).lineLimit(2)
+                SettingsRecord(name, role: .settingName).lineLimit(2)
             } else {
-                Phrase(ShellWords.unnamedChat, .itemTitle)
+                Phrase(ShellWords.unnamedChat, .settingName)
             }
         }
     }
@@ -112,12 +112,11 @@ private struct DeletedRowView: View {
 
     @ViewBuilder private var control: some View {
         if row.isBack {
-            Phrase(DeletedWords.isBack, .note)
+            Phrase(DeletedWords.isBack, .settingValue)
         } else if row.bringBack.drawn {
-            ActButton(
-                DeletedWords.bringBack, kind: .line, height: .small, state: row.act.button
-            ) { Task { await presses.bringBack(row.thing) } }
-            .disabled(!row.bringBack.sends || !row.act.isAtAnEnd)
+            Button(DeletedWords.bringBack.text) { Task { await presses.bringBack(row.thing) } }
+                .buttonStyle(.settingWord)
+                .disabled(!row.bringBack.sends || !row.act.isAtAnEnd)
         }
     }
 }

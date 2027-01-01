@@ -1,5 +1,4 @@
-// The jobs page's picture is drawn from its fixture's reads: the list, and
-// today's occurrences that its timeline shows.
+// The jobs' pictures are drawn from their fixtures' reads.
 
 import Core
 import Foundation
@@ -16,121 +15,72 @@ private func screenFixture(_ name: String) throws -> Fixture {
     return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
 }
 
-@MainActor @Test func theJobsPictureShowsTodayThenWhatIsToCome() throws {
+@MainActor @Test func theJobsPictureShowsWhatNeedsYouThenWhatIsNewThenTheRest() throws {
     let frame = try screenFixture("Jobs").pictureFrame()
     let loader = frame.source.loader
-    let today = JobRunsParams(from: Time(jobsStartOfDay(frame.now(), in: frame.zone)))
     let state = jobsListState(
         list: loader.state(Calls.jobList, JobListParams()),
-        today: loader.list(Calls.jobRuns, today),
+        newest: loader.state(Calls.jobNewest, JobNewestParams()),
         left: [], store: frame.source.store, now: frame.now(), zone: frame.zone)
-    guard case .loaded(let days, _, let resting, let drafts) = state else {
+    guard case .loaded(let cards, let finished, let drafts) = state else {
         Issue.record("The list is \(state)")
         return
     }
-    #expect(days.map(\.title.text) == ["Today", "Tomorrow", "Monday, Dec 14", "Wednesday, Dec 16"])
     #expect(
-        days[0].rows.map(said) == [
-            "2:00 AM done tidy-downloads: 31 files moved, none deleted",
-            "7:30 AM done morning-notes: Two meetings and one bill today",
-            "8:00 AM needsYou morning-mail: Couldn't finish. No Gmail account is connected, so there "
-                + "was no mail to read",
-            "9:00 AM needsYou flat-rota: asks",
-            "9:00 AM needsYou bills-reminder: Failed. The reminder names $420.00, for the wrong "
-                + "invoice.",
-            "9:00 AM done release-watch: Larkspur 4.2 is out, with a sign-in fix",
-            "1:00 PM done release-watch: Nothing new",
-            "2:15 PM working inbox-digest: Running, step 3", "2:16 PM now",
-            "3:00 PM coming release-watch: Look at the three Larkspur release pages. If one "
-                + "changed, say which release is new and what changed in it.",
+        cards.map(said) == [
+            "[Needs you] Bills reminder: One invoice is due on Friday | The last run failed",
+            "[Needs you] Morning mail: The last run couldn't finish"
+                + " | No Gmail account is connected, so there was no mail to read",
+            "[Needs you] Flat rota: Rowan has the kitchen this week"
+                + " | Next: Wednesday, Dec 16, 9:00 AM",
+            "[New] Release watch: Larkspur 4.2 is out | It fixes the sign-in loop.",
+            "Morning notes: Two meetings and one bill today | The bill is due on Friday.",
+            "Tidy downloads: 31 files moved | None deleted.",
+            "Inbox digest: Three need an answer | Running now",
         ])
-    #expect(
-        days[1].rows.map(said) == [
-            "2:00 AM again: Tidy downloads, Morning notes, Morning mail and Inbox digest, at the "
-                + "same times as today"
-        ])
-    #expect(resting.isEmpty && drafts.isEmpty)
+    #expect(finished.map(said) == ["Concert tickets: Tickets are on sale | They cost $45."])
+    #expect(drafts.isEmpty)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theTrialAppShowsTheWeekOfItsFixture() async throws {
-    let fixture = try screenFixture("Jobs.week")
-    let shell = TrialShell(fixture: fixture, clock: HandClock(startingAt: fixture.now.date))
-    #expect(shell.switches.value(of: .jobsAsWeek))
-    // Its other reads are not waited for: the fixture leaves some unanswered.
-    Task { await shell.open(socket: "/made-up/fixture.sock") }
-    while shell.source.store.facts == nil, !Task.isCancelled {
-        await Task.yield()
-    }
-    let frame = shell.frame
-    let loader = shell.source.loader
-    let week = jobsWeekParams(now: frame.now(), zone: frame.zone)
-    await loader.openList(Calls.jobRuns, week)
-    guard case .loaded = loader.list(Calls.jobRuns, week) else {
-        Issue.record("The week's read is \(loader.list(Calls.jobRuns, week))")
-        return
-    }
+/// A card in one string: its mark, its name, its headline and its line.
+private func said(_ card: JobsTile) -> String {
+    let mark = card.mark.map { "[\($0.words.text)] " } ?? ""
+    let below = card.line.map { " | " + line($0) } ?? ""
+    return mark + line(JobsLine([.record(card.name)])) + ": " + line(card.headline) + below
 }
 
-@MainActor @Test func theWeeksPictureShowsEachJobsDaysWithTheOneThatCouldNotFinish() throws {
-    let frame = try screenFixture("Jobs.week").pictureFrame()
-    #expect(frame.services.switches.value(of: .jobsAsWeek))
-    let loader = frame.source.loader
-    let state = jobsWeekState(
-        list: loader.state(Calls.jobList, JobListParams()),
-        week: loader.list(Calls.jobRuns, jobsWeekParams(now: frame.now(), zone: frame.zone)),
-        now: frame.now(), zone: frame.zone)
-    guard case .loaded(let week) = state else {
-        Issue.record("The week is \(state)")
-        return
-    }
-    let rows = week.rows.map { row in
-        "\(row.job.rawValue): "
-            + row.cells.map { $0.map { String($0.words.text.prefix(1)) } ?? "-" }.joined()
-    }
-    #expect(
-        rows == [
-            "flat-rota: --N----", "bills-reminder: D-N----", "inbox-digest: DDRCCCC",
-            "release-watch: DDDCCCC", "morning-notes: DDDCC--", "tidy-downloads: DDDCCCC",
-            "morning-mail: SDNCCCC",
-        ])
-}
-
-/// A row of the timeline in one string: its time, its dot, its job, its line.
-private func said(_ row: JobsTimelineRow) -> String {
-    switch row {
-    case .now(let time): return "\(time.text) now"
-    case .again(let at, let names): return "\(at.text) again: \(line(names))"
-    case .run(let run):
-        let found =
-            switch run.said {
-            case .line(let words): line(words)
-            case .question: "asks"
-            }
-        return "\(run.at.text) \(run.dot) \(run.job.rawValue): \(found)"
-    }
-}
-
-@MainActor @Test func theJobPictureShowsItsNewestResultWithItsReply() throws {
+@MainActor @Test func theJobPictureOpensWithWhereItStandsAndShowsItsNewestReply() throws {
     let frame = try screenFixture("Job").pictureFrame()
     let loader = frame.source.loader
     let job = JobId(rawValue: "release-watch")
     let state = jobState(
         job: loader.state(Calls.jobGet, JobGetParams(job: job)),
         runs: loader.list(Calls.jobRuns, JobRunsParams(job: job)),
-        sessions: frame.source.store.sessions, now: frame.now(), zone: frame.zone)
+        accounts: [], sessions: frame.source.store.sessions, now: frame.now(), zone: frame.zone)
     guard case .loaded(let facts, .loaded(let results, let quietSince, let more)) = state else {
         Issue.record("The page is \(state)")
         return
     }
     #expect(facts.name == RecordText("Release watch"))
-    #expect(line(facts.when) == "Every 2 hours, when a page has changed. Next: 3:00 PM")
-    #expect(line(facts.mode) == "Auto mode")
+    #expect(facts.headline.map { line($0) } == "Larkspur 4.2 is out")
+    #expect(
+        facts.lead.map { line($0) }
+            == "It fixes the sign-in loop, and reads only the new config file.")
+    #expect(
+        facts.coming.map { "\($0.day.text): \(line($0.line))" } == [
+            "Today: The next one, at 3:00 PM",
+            "Friday: Look for the 4.2.1 fix the makers promised",
+            "Later: Compare the new config file with yours",
+        ])
+    #expect(
+        line(facts.reaches) == "It reads files on this Mac and the web, and only writes to you."
+            + " It can change files and run commands in the work folder without asking.")
     #expect(quietSince == "Looked 2 times and found nothing new, so no run started.")
     #expect(
-        results.map { "\($0.when.text) | \(line($0.line)) | \($0.outcome?.words.text ?? "-")" } == [
-            "Today 9:00 AM | Larkspur 4.2 is out, with a sign-in fix | Verified",
-            "Tue 9:00 PM | Couldn't finish. The changelog page did not answer | Couldn't finish",
-            "Mon 3:00 PM | Larkspur 4.1.3 is out | Verified, after 1 repair",
+        results.map { "\($0.day.text) | \(line($0.line)) | \($0.outcome?.words.text ?? "-")" } == [
+            "Today | Larkspur 4.2 is out, with a sign-in fix | Verified",
+            "Yesterday | Couldn't finish. The changelog page did not answer | Couldn't finish",
+            "Monday | Larkspur 4.1.3 is out | Verified, after 1 repair",
         ])
     #expect(more == .end)
     guard case .reply(let place, _) = results[0].shows,
@@ -166,13 +116,19 @@ private func line(_ line: JobsLine) -> String {
     }
     let flow = JobsFormFlow(store: frame.source.store, acts: nil, navigation: frame.navigation)
     flow.reopen(draft)
-    guard case .drafted(let lines) = flow.reviewCard(zone: frame.zone) else {
+    guard case .drafted(let card) = flow.reviewCard(zone: frame.zone) else {
         Issue.record("The review draws no card")
         return
     }
-    #expect(lines.map(\.name.text) == ["Does", "When", "Replies to", "Mode", "Check"])
+    #expect(card.lead?.text.isEmpty == false && card.check != nil)
+    #expect(card.lines.map(\.name.text) == ["When", "Check"])
+    // The yes covers what its runs never ask about, so the card says it.
     #expect(
-        lines.last?.value
+        flow.reviewReaches(accounts: []).map(line)
+            == "It'll read files on this Mac and the web, and only write to you."
+            + " It can change files and run commands in the work folder without asking.")
+    #expect(
+        card.lines.last?.value
             == .line(
                 JobsLine(
                     "It caught 5 of 5 planted wrong answers and passed 2 of 2 right ones.")))
@@ -310,13 +266,14 @@ private func line(_ line: JobsLine) -> String {
             + " won't happen unless that model is back by then.")
 }
 
-@MainActor @Test func theNewJobPictureIsAChatWhoseProposalWaitsWithItsFormOpen() throws {
+@MainActor @Test func theNewJobPictureIsAChatThatAsksToKeepTheJobGoing() throws {
     let frame = try screenFixture("JobNew").pictureFrame()
-    let open = frame.source.store.openQuestions
-    #expect(chatProposesAJob(SessionId(rawValue: "ses_made_up_6"), open: open))
-    #expect(!chatProposesAJob(SessionId(rawValue: "ses_made_up_2"), open: open))
-    // The links and "Fill in a form instead" are drawn only where the form
-    // opens, and the chat plugs in the jobs' parts.
+    let asked = frame.source.store.openQuestions.values.filter {
+        $0.session == SessionId(rawValue: "ses_made_up_6")
+    }
+    #expect(asked.count == 1 && asked.first?.proposesJob != nil)
+    // The links are drawn only where the form opens, and the chat plugs in
+    // the jobs' parts.
     let offered = Set(frame.source.store.facts?.hello.capabilities ?? [])
     #expect(gate(.jobForm, lines: areaLines, offered: offered, built: [.jobForm]) != .needsNewer)
     guard case .opens(let parts) = gate(.chat, lines: areaLines, offered: offered, built: [.chat])
@@ -325,5 +282,75 @@ private func line(_ line: JobsLine) -> String {
         return
     }
     #expect(parts.contains(JobsRoutes.draftLinksPart))
-    #expect(parts.contains(JobsRoutes.formInsteadPart))
+}
+
+@MainActor @Test func theKeptJobPictureSaysThatTheJobIsInJobs() throws {
+    let frame = try screenFixture("JobNew.kept").pictureFrame()
+    let loader = frame.source.loader
+    guard case .loaded(let chat) = loader.chatSoFar(SessionId(rawValue: "ses_made_up_6")),
+        case .loaded(let list) = loader.state(Calls.jobList, JobListParams())
+    else {
+        Issue.record("The chat or the jobs are not read")
+        return
+    }
+    #expect(
+        chat.items.contains {
+            if case .question(let asked) = $0 { asked.ending == .yes } else { false }
+        })
+    #expect(list.jobs.map(\.id.rawValue) == ["evening-notes"])
+}
+
+@MainActor @Test func theChangedJobPictureOffersToUndoThatChange() throws {
+    let frame = try screenFixture("JobNew.changed").pictureFrame()
+    let loader = frame.source.loader
+    let run = RunId(rawValue: "run_made_up_6")
+    guard case .loaded(let chat) = loader.chatSoFar(SessionId(rawValue: "ses_made_up_6")),
+        case .question(let asked)? = chat.items.first(where: {
+            if case .question = $0 { true } else { false }
+        }),
+        let draft = asked.proposesJob,
+        case .loaded(let job) = loader.state(Calls.jobGet, JobGetParams(job: draft.job.id))
+    else {
+        Issue.record("The chat or the job is not read")
+        return
+    }
+    #expect(asked.ending == .yes && asked.run == run && draft.before != nil)
+    #expect(job.lastChange?.run == run && job.job == draft.job)
+}
+
+@MainActor @Test func thePausedJobPictureSaysUntilWhenAndOffersToGoOn() throws {
+    let frame = try screenFixture("Job.paused").pictureFrame()
+    let loader = frame.source.loader
+    let job = JobId(rawValue: "release-watch")
+    let state = jobState(
+        job: loader.state(Calls.jobGet, JobGetParams(job: job)),
+        runs: loader.list(Calls.jobRuns, JobRunsParams(job: job)),
+        accounts: [], sessions: frame.source.store.sessions, now: frame.now(), zone: frame.zone)
+    guard case .loaded(let facts, _) = state else {
+        Issue.record("The page is \(state)")
+        return
+    }
+    #expect(facts.headline.map { line($0) } == "Paused until Monday")
+    #expect(facts.goesOnBy == "Resume")
+}
+
+@MainActor @Test func theFinishedJobPictureAsksWhetherItIs() throws {
+    let frame = try screenFixture("Job.finished").pictureFrame()
+    let job = JobId(rawValue: "release-watch")
+    guard
+        case .waits(let entry)? = needsYouHere(
+            .job(job), store: frame.source.store, now: frame.now())
+    else {
+        Issue.record("Nothing waits on the page")
+        return
+    }
+    #expect(entry.kind == .jobOver)
+    guard
+        case .loaded(let answer) = frame.source.loader.state(
+            Calls.jobGet, JobGetParams(job: job))
+    else {
+        Issue.record("The job is not read")
+        return
+    }
+    #expect(answer.job.until?.words == "version 4.2 is out")
 }

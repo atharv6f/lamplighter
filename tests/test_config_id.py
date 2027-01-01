@@ -22,6 +22,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     CheckRef,
     JsonObject,
+    LookUp,
     ModelProfile,
     SendRule,
     ToolEntry,
@@ -100,7 +101,7 @@ WAIT = ToolSpec(
         "properties": {"seconds": {"type": "number", "maximum": 0.5}},
     },
 )
-SENDS = SendRule("channel", "text", "club__find", "query", "Name:", "ID:")
+SENDS = SendRule("channel", ("text",), LookUp("club__find", "query", "Name:", "ID:"))
 OTHER_PLACE = dataclasses.replace(SENDS, to="thread")
 ENTRY = ToolEntry(
     spec=WAIT,
@@ -157,7 +158,7 @@ FIXED = ("Made-up order of authority.", "Made-up facts.")
 # and no connector sets, checked by running sha256sum on that text, and
 # pinned here, so a change to how the id is made shows up as a change to
 # this value.
-PINNED = "f2d6888bf36a07c96ce451c1d4172cbd10e4e878d6480189aba31949bf09b7a0"
+PINNED = "33e068d1df013e5807df371c9e83dd15f32883cfd90ea213dd3c383693df0abb"
 
 
 def made(

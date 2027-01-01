@@ -64,13 +64,15 @@ class MadeUpTrial:
     """A trial that gives the same answer for every page, and keeps what it tried."""
 
     answer: tuple[PageFault, ...] | Failure = ()
-    tried: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
+    tried: list[tuple[str, int, str | None]] = field(
+        default_factory=list[tuple[str, int, str | None]]
+    )
 
     async def try_out(
-        self, artifact_id: str, version: int
+        self, artifact_id: str, version: int, tab: str | None
     ) -> tuple[PageFault, ...] | Failure:
         """Give the answer."""
-        self.tried.append((artifact_id, version))
+        self.tried.append((artifact_id, version, tab))
         return self.answer
 
 
@@ -81,7 +83,7 @@ def page_form(
 ) -> PageForm:
     """Give the form of pages, with nothing wrong unless the test says so."""
     return PageForm(
-        library, trial or MadeUpTrial(), lambda artifact_id, version: tuple(broken)
+        library, trial or MadeUpTrial(), lambda artifact_id, version, tab: tuple(broken)
     )
 
 
@@ -110,11 +112,12 @@ def make_page(
     asker: Asker = "you",
     outside: bool = False,
     title: str = "Training log",
+    artifact_id: str = ARTIFACT,
 ) -> None:
     """Make a page with this text."""
     parts = page_form(library).read(html, lambda: PAGE_PART)
     assert isinstance(parts, tuple), parts
-    made = new(*parts, artifact_id=ARTIFACT)
+    made = new(*parts, artifact_id=artifact_id)
     _saved(
         store,
         dataclasses.replace(

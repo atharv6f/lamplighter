@@ -110,7 +110,12 @@ def test_your_version_runs_and_the_model_s_is_kept_beside_it() -> None:
     assert ran(events) == [{"name": "put", "arguments": {"name": "a", "text": "two"}}]
     [answered] = of_type(events, "approval_answered")
     assert answered.payload["changes"] == [
-        {"call_index": 0, "arguments": {"text": "two"}, "account": None}
+        {
+            "call_index": 0,
+            "arguments": {"text": "two"},
+            "account": None,
+            "left_out": False,
+        }
     ]
     [effect] = scene.rows.values()
     assert effect.action.args == {"name": "a", "text": "two"}
@@ -143,6 +148,23 @@ def test_one_of_several_changes_may_be_changed() -> None:
     events = asked_then_yes(scene, ChangedCall(1, {"text": "3"}))
     assert scene.world.texts == {"a": "1", "b": "3"}
     assert [CHANGED_BY_YOU in each for each in results(events)] == [False, True]
+
+
+def test_one_left_out_is_a_no_to_it_and_a_yes_to_the_rest() -> None:
+    scene = scene_of(asks(put("a", "1"), put("b", "2", "c2"), put("c", "3", "c3")))
+    events = asked_then_yes(scene, ChangedCall(1, {}, left_out=True))
+    assert scene.world.texts == {"a": "1", "c": "3"}
+    left_out = {result["call_id"]: result for result in results(events)}["c2"]
+    assert left_out["harness"] == "declined"
+
+
+def test_a_yes_is_bound_to_what_is_left_out() -> None:
+    shown, left_out = "a" * 64, ChangedCall(1, {}, left_out=True)
+    assert changed_hash(shown, (left_out,)) not in (
+        changed_hash(shown, ()),
+        changed_hash(shown, (ChangedCall(1, {}),)),
+        changed_hash(shown, (ChangedCall(0, {}, left_out=True),)),
+    )
 
 
 def test_the_rules_are_asked_again_about_your_version() -> None:

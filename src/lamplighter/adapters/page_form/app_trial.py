@@ -25,13 +25,13 @@ class AppPageTrial:
     artifact, or gives why there is none.
     """
 
-    measured: Callable[[str, int], Awaitable[str | Failure]]
+    measured: Callable[[str, int, str | None], Awaitable[str | Failure]]
 
     async def try_out(
-        self, artifact_id: str, version: int
+        self, artifact_id: str, version: int, tab: str | None
     ) -> tuple[PageFault, ...] | Failure:
         """Give what went wrong while the page opened."""
-        found = await self.measured(artifact_id, version)
+        found = await self.measured(artifact_id, version, tab)
         return found if isinstance(found, Failure) else faults_of(found)
 
 

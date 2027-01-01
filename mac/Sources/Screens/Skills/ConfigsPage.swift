@@ -47,9 +47,12 @@ struct ConfigsPage: View {
         PlacePage(
             SkillsWords.versions,
             back: {
+                // Named for the page it came from: the developer settings, or
+                // the page of improvement.
                 SkillsBack(
-                    words: SkillsWords.improvement, route: .improvement,
-                    navigation: context.navigation)
+                    words: context.navigation.settingsOpenedFrom?.entry.words
+                        ?? SkillsWords.improvement,
+                    route: .improvement, navigation: context.navigation)
             },
             lead: { Phrase(SkillsWords.versionsLead, .lead) }
         ) {
@@ -125,13 +128,13 @@ private struct ConfigsParts: View {
             if let goBack = acts.goBack,
                 let to = page.rows.first(where: { $0.control == .goBack })?.id
             {
-                PageActAfter(control: goBack, zone: context.zone) {
+                PageActAfter(control: goBack) {
                     Task { await goBack.press(ImprovementGoBackParams(to: to)) }
                 }
             }
         }
         if let draft = page.draft {
-            ConfigsDraftGroup(draft: draft, useDraft: acts.useDraft, zone: context.zone)
+            ConfigsDraftGroup(draft: draft, useDraft: acts.useDraft)
         }
         if let compare = page.compare {
             ConfigsCompareView(compare: compare, tryAgain: { retryDiff(compare) }, pick: pick)
@@ -162,7 +165,7 @@ private struct ConfigsRowView: View {
         case .goBack:
             // Drawn for the reader too, off, so the row keeps its shape.
             ActButton(
-                SkillsWords.goBackWithTouchID, kind: .line, height: .small,
+                SkillsWords.goBack, kind: .line, height: .small,
                 state: skillsButtonState(goBack)
             ) {
                 Task { await goBack?.press(ImprovementGoBackParams(to: row.id)) }
@@ -178,18 +181,17 @@ private struct ConfigsRowView: View {
 private struct ConfigsDraftGroup: View {
     let draft: ConfigsDraft
     let useDraft: ActControl<ConfigUseDraftParams, ConfigUseDraftReturns>?
-    let zone: DrawingZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
             SettingsGroup {
                 SettingsRow(
-                    title: { Phrase(SkillsWords.yourDraft, .itemTitle) },
+                    title: { Phrase(SkillsWords.yourDraft, .settingName) },
                     detail: {
-                        Phrase(SkillsWords.yourDraftRow, .itemDetail)
+                        Phrase(SkillsWords.yourDraftRow, .note)
                         if let problem = draft.problem {
                             MarkedTextView(
-                                problem, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
+                                problem, role: .note, outsideLabel: ShellWords.fromOutside)
                         }
                     },
                     control: {
@@ -207,7 +209,7 @@ private struct ConfigsDraftGroup: View {
                     })
             }
             if let useDraft, let hash = draft.hash {
-                PageActAfter(control: useDraft, zone: zone) {
+                PageActAfter(control: useDraft) {
                     Task { await useDraft.press(ConfigUseDraftParams(draftHash: hash)) }
                 }
             }
