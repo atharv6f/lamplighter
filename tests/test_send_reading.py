@@ -68,6 +68,12 @@ def test_what_code_finds_stands_when_the_reading_gives_no_answer() -> None:
     assert not held.no_answer and not held.may_be_misread
 
 
+def test_a_new_word_stands_when_the_reading_gives_no_answer() -> None:
+    held = held_for(sending("Dune, with pancakes."), "No.", first_try=True)
+    assert "pancakes" in held.reasons[0]
+    assert not held.no_answer and not held.only_new_words
+
+
 def test_words_before_the_answer_are_let_be() -> None:
     assert held_for(sending(), f"Here it is:\n{FINE}\nDone.", False) == Held()
 
@@ -266,14 +272,45 @@ def test_a_word_that_stands_nowhere_holds_the_first_text_only() -> None:
     assert held_for(sending("Dune, for the libraries."), FINE, True) == Held()
 
 
-def test_a_day_written_short_was_read_as_the_whole_day() -> None:
+def test_a_day_or_month_written_short_was_read_as_the_whole_one() -> None:
     on_wednesday = "Reminder, folks: Dune, on Wednesday."
     short = sending(on_wednesday, "Dune, Wed at 7:30 PM.")
     assert held_for(short, FINE, first_try=True) == Held()
+    month = sending("3 h on 4 November.", "4 Nov 3 h.")
+    assert held_for(month, FINE, first_try=True) == Held()
     other_day = held_for(sending(on_wednesday, "Dune, Thu."), FINE, first_try=True)
     assert other_day.reasons == (
         'the word "wednesday" stands nowhere in what was read',
     )
+
+
+@pytest.mark.parametrize(
+    ("theirs", "private", "text", "word"),
+    [
+        ("Shipped, 4 Mar.", "Marcus is out.", "Shipped. Marcus is out.", "marcus"),
+        ("Shipped, Fri.", "The fridge broke.", "Shipped. My fridge.", "fridge"),
+        ("Shipped, Fri.", "Your review: Fri.", "Shipped. My review.", "review"),
+    ],
+)
+def test_another_account_s_word_holds_each_text(
+    theirs: str, private: str, text: str, word: str
+) -> None:
+    given = ToSend(
+        text,
+        JOB,
+        "the team",
+        (ReadText(theirs, "slack"), ReadText(private, "gmail")),
+        only_from="slack",
+    )
+    for first_try in (True, False):
+        held = held_for(given, FINE, first_try=first_try)
+        reason = f'the word "{word}" was read only outside the account it goes to'
+        assert reason in held.reasons
+
+
+def test_a_filling_word_sends_no_text_back() -> None:
+    given = sending("A quick review: The next book is Dune.")
+    assert held_for(given, FINE, first_try=True) == Held()
 
 
 def test_at_most_six_reasons_are_given() -> None:
