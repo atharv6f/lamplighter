@@ -272,7 +272,9 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
             f" set over in {says_it}, and the person is asked to end it."
         )
     # The command tool's own text says that a use of git waits for a yes.
-    agreed = _AGREED if job.permission_mode == "auto" else ""
+    # A check's look only reads, and has no folder and no command to be told of.
+    acts = job.watch is None and job.permission_mode == "auto"
+    agreed = _AGREED if acts else ""
     return (
         f"{_FIRST_WORDS}{job.id}, {started} {mode}.{mail_words(row.mail)} Nobody is"
         f" watching.{coding}{agreed}{_places_words(job.sends)}{over}]"

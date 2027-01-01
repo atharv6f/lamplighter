@@ -530,3 +530,9 @@ def test_a_check_that_can_t_run_is_called_by_its_name() -> None:
     notice = refusal_notice(row, "no_config", "no config is in use")
     assert notice.text.startswith('The check "The lease", due ')
     assert notice.text.endswith(": not run, because no config is in use.")
+
+
+def test_a_look_of_a_check_is_not_told_that_it_may_change_things() -> None:
+    row = dataclasses.replace(row_of(), job_json=job_json(check_job()))
+    brief = job_inbound(row, None).text
+    assert "Nobody is watching.]" in brief and AGREED not in brief
