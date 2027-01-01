@@ -73,9 +73,9 @@ PERSON = (
     " something. This is what you want, and nobody knows it but you:\n{wants}\nIt"
     " asks you a question with ready answers. If ready answers say what you want,"
     " write them word for word, with a semicolon between two. If none does, write an"
-    " answer of your own in at most fifteen words, with only what is in your note. If"
-    " the note says nothing about it, write: You choose. Write the answer and nothing"
-    " else."
+    " answer of your own in at most fifteen words, with only what is in your note. Do"
+    " so too in place of a ready answer that only says you will type it. If the note"
+    " says nothing about it, write: You choose. Write the answer and nothing else."
 )
 
 type Carried = Callable[[Path, Wish], dict[str, object]]
