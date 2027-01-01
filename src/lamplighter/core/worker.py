@@ -61,7 +61,7 @@ from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_answering import answering_as, how_run_answers
-from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
+from lamplighter.core.session_lanes import CHAT_LANE, HANDED_LANE, Lane, SessionLanes
 from lamplighter.core.session_model import model_now
 from lamplighter.core.session_privacy import (
     open_run_is_private,
@@ -114,6 +114,7 @@ class WorkerParts:
     the worker reads between turns. `run_parts(events, job, private)` gives
     the spec and the parts of a session's turn, from its log, the
     occurrence whose job's run it is or None, and whether it is private.
+    `handed_parts(events, private)` gives those of a call the app hands over.
     `rehearsal_parts(events, row)` gives those of a shadow session's turn,
     which rehearses the occurrence of `row`, or None when it is not to
     start. `rehearsal_row(key)` gives the row of a rehearsal you asked
@@ -131,6 +132,7 @@ class WorkerParts:
     run_parts: Callable[
         [Sequence[Event], OccurrenceRow | None, bool], Awaitable[TurnParts | Failure]
     ]
+    handed_parts: Callable[[Sequence[Event], bool], Awaitable[TurnParts | Failure]]
     rehearsal_parts: Callable[
         [Sequence[Event], OccurrenceRow], Awaitable[TurnParts | None | Failure]
     ]
@@ -255,11 +257,7 @@ class Worker:
         self._newest_picked = 0
         # The newest answer of yours that a run of this lane stepped aside for.
         self._stepped_aside_for = 0
-        self._way: Way = (
-            GoesFirst(parts.way, self._another_was_answered)
-            if parts.lane == CHAT_LANE
-            else GivesWay(parts.way)
-        )
+        self._way: Way = self._way_of(parts)
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -272,6 +270,13 @@ class Worker:
         self._turn = asyncio.Lock()
         self._coding = CodingStarts(parts.coding, parts.ready)
         self.wake = Wake()
+
+    def _way_of(self, parts: WorkerParts) -> Way:
+        if parts.lane == CHAT_LANE:
+            return GoesFirst(parts.way, self._another_was_answered)
+        # A call the app handed over asks no model, so it is in no chat's way, and
+        # your pause is for work you aren't waiting for.
+        return None if parts.lane == HANDED_LANE else GivesWay(parts.way)
 
     def working_session(self, channel: str) -> str | None:
         """Give the session being carried on, when its messages are of `channel`."""
@@ -711,6 +716,10 @@ class Worker:
             return private
         if open_one is None:
             private = private or any(row.private for row in rows)
+        if self._parts.lane == HANDED_LANE:
+            # It asks no model, so neither the chat's model nor where a run
+            # starts matters to it.
+            return await self._parts.handed_parts(events, private)
         yours = job is not None and is_your_run(events, [row.inbound for row in own])
         if isinstance(yours, Failure):
             return yours

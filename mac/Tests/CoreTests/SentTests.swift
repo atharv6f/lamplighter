@@ -210,7 +210,7 @@ private func eventRow() throws -> SentRow {
     let farEnd = await rig.link.connect()
     let undo = SentUndo(loader: rig.link.loader, acts: rig.runner)
     let row = try eventRow()
-    async let pressed: Void = undo.press(row)
+    async let pressed: Void = undo.press(row.id, of: row.session)
     let read = await sentCall(farEnd)
     #expect(read["method"] == .string("undo.plan"))
     guard case .object(let asked) = read["params"] else {
@@ -244,7 +244,7 @@ private func eventRow() throws -> SentRow {
         let farEnd = await rig.link.connect()
         let undo = SentUndo(loader: rig.link.loader, acts: rig.runner)
         let row = try eventRow()
-        async let pressed: Void = undo.press(row)
+        async let pressed: Void = undo.press(row.id, of: row.session)
         let read = await sentCall(farEnd)
         await farEnd.write(resultLine(callNumber(read), try plan(lines)))
         await pressed
@@ -263,7 +263,7 @@ private func eventRow() throws -> SentRow {
     let farEnd = await rig.link.connect()
     let undo = SentUndo(loader: rig.link.loader, acts: rig.runner)
     let row = try eventRow()
-    async let pressed: Void = undo.press(row)
+    async let pressed: Void = undo.press(row.id, of: row.session)
     let read = await sentCall(farEnd)
     let shown = try plan([(7, "will_undo", false)])
     await farEnd.write(resultLine(callNumber(read), shown))

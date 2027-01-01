@@ -24,7 +24,8 @@ public func askWords(for question: Question) -> AskWords {
 /// What a question asks to do, as far as its words go. A field a part is
 /// plugged in for wins over the class of the act.
 private enum AskKind {
-    case push, job, skill, skillChange, email, post, draft, event, deletion, several, other
+    case push, job, skill, skillChange, email, post, draft, event, copy, deletion, several
+    case other
     /// A folder of the Mac, and what was asked for in it.
     case folder(FolderAccess)
     /// A change to a job there is, with the words of its yes.
@@ -51,6 +52,8 @@ private enum AskKind {
             self = .draft
         } else if question.label == "added_event" {
             self = .event
+        } else if question.label == "saved_drive_copy" {
+            self = .copy
         } else if question.actionClass == .externalMessage {
             // What names who it is to is sent, by email or not. The rest is posted.
             self = question.arguments.contains { $0.name == "to" } ? .email : .post
@@ -69,6 +72,7 @@ private enum AskKind {
         case .post: ("Post", "Don't post")
         case .draft: ("Save draft", "Don't save")
         case .event: ("Add", "Don't add")
+        case .copy: ("Save", "Don't save")
         case .deletion: ("Delete", "Cancel")
         case .folder(.change): ("Read and write", "Don't allow")
         case .folder, .several, .other: ("Allow", "Don't allow")

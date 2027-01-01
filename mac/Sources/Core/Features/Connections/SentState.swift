@@ -88,7 +88,7 @@ private func icon(_ change: SentChange) -> SentIcon {
     case "sent_email", "saved_email_draft", "starred_email": .mail
     case "added_event": .calendar
     case "sent_slack_message", "saved_slack_draft": .message
-    case "added_notion_page": .page
+    case "added_notion_page", "saved_drive_copy": .page
     case "pushed_branch": .code
     default: .other
     }
@@ -134,8 +134,8 @@ public func sentOneState(
         row: row,
         when: SentWords.day(moment, now: now, in: zone) + " at " + clockTime(moment, in: zone),
         account: account(change.account, in: accounts),
-        arguments: (step?.arguments ?? []).map(\.withAddressesOnLines),
-        askedFirst: (step?.askedArguments ?? []).map(\.withAddressesOnLines),
+        arguments: (step?.arguments ?? []).map(\.asRead),
+        askedFirst: (step?.askedArguments ?? []).map(\.asRead),
         story: story(change, zone: zone),
         noWayBack: row.canUndo || change.undoneAt != nil ? nil : SentWords.noWayBack(change),
         job: change.job?.job)

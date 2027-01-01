@@ -24,6 +24,7 @@ from collections.abc import (
     Awaitable,
     Callable,
     Generator,
+    Iterable,
     Mapping,
     Sequence,
     Set,
@@ -122,6 +123,8 @@ from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
 from lamplighter.adapters.gmail_mailbox import GmailMailbox
+from lamplighter.adapters.google_drive import GoogleDrive
+from lamplighter.adapters.google_files import DriveTools
 from lamplighter.adapters.google_tools import (
     CalendarTools,
     GmailTools,
@@ -218,6 +221,7 @@ from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteArtifactComments,
     SqliteArtifactLibrary,
+    SqliteArtifactSends,
     SqliteArtifactStore,
     SqliteChangesMade,
     SqliteConversations,
@@ -1554,6 +1558,7 @@ def connector_link_for(
     changed since its review.
     """
     version = importlib.metadata.version("lamplighter")
+    blobs = _kept_blobs(config.store, SystemClock())
 
     def link_for(
         server: str,
@@ -1568,7 +1573,7 @@ def connector_link_for(
             token: Secret | None,
         ) -> HttpTransport | StdioTransport | SessionFailure | Failure:
             if isinstance(transport, HttpServer):
-                extra = EXTRA_TOOLS.get(transport.url)
+                extra = extra_tools(transport.url, blobs)
                 opened = HttpTransport(transport.url, extra=extra)
                 opened.use_token(token)
                 return opened
@@ -3225,6 +3230,7 @@ def copy_tooling(
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 # What Gmail's shipped file gives: Google's own address, and who signs you in.
 GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
+DRIVE_SERVER = "https://drivemcp.googleapis.com/mcp/v1self"
 GOOGLE_SIGN_IN = "https://accounts.google.com"
 CALENDAR_SERVER = "https://calendarmcp.googleapis.com/mcp/v1self"
 SLACK_SERVER = "https://mcp.slack.com/mcp"
@@ -3236,14 +3242,23 @@ _PERSON_AT = {
     (CALENDAR_SERVER, GOOGLE_SIGN_IN): calendar_person,
     (SLACK_SERVER, "https://mcp.slack.com"): slack_person,
 }
+
+
 # Google's and Slack's own addresses, and no other: the tools beside each use
 # its sign-in on that company's web API, so no other server's token may ever
 # get there.
-EXTRA_TOOLS: Mapping[str, ExtraTools] = {
-    GMAIL_SERVER: GmailTools(),
-    CALENDAR_SERVER: CalendarTools(),
-    SLACK_SERVER: SlackTools(),
-}
+def extra_tools(url: str, blobs: BlobStore) -> ExtraTools | None:
+    """Give the tools beside those of the server at this address, if it has any.
+
+    `blobs` holds the files that a call may send.
+    """
+    known: Mapping[str, ExtraTools] = {
+        GMAIL_SERVER: GmailTools(blobs),
+        CALENDAR_SERVER: CalendarTools(),
+        DRIVE_SERVER: DriveTools(blobs),
+        SLACK_SERVER: SlackTools(),
+    }
+    return known.get(url)
 
 
 class ProcessConnectors:
@@ -3454,16 +3469,22 @@ async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
     return await connectors.broker.token(server)
 
 
-def is_gmail(server: ConnectorServer) -> bool:
-    """Say whether a server is Google's own Gmail, so its sign-in may be sent there.
+def is_google_s(server: ConnectorServer, address: str) -> bool:
+    """Say whether a server is Google's own at this address, which may see its sign-in.
 
     A file of yours that signs in elsewhere is not, whatever its name.
     """
     return (
-        server.transport == HttpServer("http", GMAIL_SERVER)
+        server.transport == HttpServer("http", address)
         and isinstance(server.sign_in, OAuthSignIn)
         and server.sign_in.issuer == GOOGLE_SIGN_IN
     )
+
+
+def _google_accounts(
+    servers: Iterable[ConnectorServer], address: str
+) -> frozenset[str]:
+    return frozenset(each.name for each in servers if is_google_s(each, address))
 
 
 def _connectors_of(
@@ -3512,8 +3533,9 @@ def _connectors_of(
         for link in links.values():
             link.kill_now()
 
+    granted = granted_sets(ready.servers, ready.accounts, REACHES, ready.answers)
     connectors = Connectors(
-        granted_sets(ready.servers, ready.accounts, REACHES, ready.answers),
+        tuple(each for each in granted if not each.by_hand),
         ready.left_out,
         close,
         held_back,
@@ -3523,7 +3545,10 @@ def _connectors_of(
         compensator=McpCompensator(ready.servers, links, broker, clock),
         place_names=McpPlaceNames(ready.servers, links, broker, clock),
         mailbox=GmailMailbox(broker.token, broker.renew, clock),
-        mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
+        sent_documents=GoogleDrive(broker.token, broker.renew),
+        document_accounts=_google_accounts(ready.servers, DRIVE_SERVER),
+        mail_accounts=_google_accounts(ready.servers, GMAIL_SERVER),
+        by_hand=tuple(each for each in granted if each.by_hand),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
     # The list is asked of GitHub itself, so an account that signs in elsewhere
@@ -3934,6 +3959,7 @@ def artifact_stores_on(
         store=RedactingArtifactStore(bare.store, redaction),
         library=bare.library,
         comments=RedactingArtifactComments(bare.comments, redaction),
+        sends=bare.sends,
     )
 
 
@@ -3945,6 +3971,7 @@ def bare_artifact_stores(
         store=SqliteArtifactStore(connection, clock, max_record_bytes),
         library=SqliteArtifactLibrary(connection),
         comments=SqliteArtifactComments(connection, clock, max_record_bytes),
+        sends=SqliteArtifactSends(connection),
     )
 
 

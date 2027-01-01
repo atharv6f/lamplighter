@@ -68,7 +68,7 @@ extension QuestionCard {
         let shown = Argument(
             name: argument.name, value: channel?.text ?? self.shown(argument, in: change))
         return LaidArgument(
-            id: index, argument: shown.withAddressesOnLines, note: channel?.note)
+            id: index, argument: shown.asRead, note: channel?.note)
     }
 
     private func isShort(_ argument: Argument) -> Bool {

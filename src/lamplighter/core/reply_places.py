@@ -12,6 +12,7 @@ from lamplighter.core.event_types import SESSION_MOVED
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.session_roots import parent_of
 from lamplighter.ports import (
+    HANDED_CHANNEL,
     JOBS_CHANNEL,
     EventLog,
     Failure,
@@ -116,7 +117,8 @@ class ReplyPlaces:
             if row is None or isinstance(row, Failure):
                 return row
             channel = row.deliver_to
-        if channel == _TERMINAL_CHANNEL:
+        if channel in (_TERMINAL_CHANNEL, HANDED_CHANNEL):
+            # You press for a handed call in the Mac's app, which asks you there.
             channel = MAC_CHANNEL
         self._known[session_id] = _First(channel=channel)
         return channel

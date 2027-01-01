@@ -106,7 +106,10 @@ def test_the_words_a_model_reads_are_pinned() -> None:
 
 
 def test_a_run_can_ask_for_every_app_that_can_be_connected_and_no_other() -> None:
-    assert {offer.service: offer.title for offer in OFFERS} == APP_TITLES
+    offered = {offer.service: offer.title for offer in OFFERS}
+    # No chat or job gets a tool of Google Drive's: only you put a copy there.
+    assert offered.pop("drive") == "Google Drive"
+    assert offered == APP_TITLES
 
 
 def test_no_other_tool_has_the_name() -> None:
@@ -163,7 +166,12 @@ def test_a_message_that_waits_is_read_before_the_app_is_asked_for() -> None:
 
 @pytest.mark.parametrize(
     "arguments",
-    [{"app": "outlook", "why": WHY}, {"app": "slack"}, {"app": "slack", "why": ""}],
+    [
+        {"app": "outlook", "why": WHY},
+        {"app": "drive", "why": WHY},
+        {"app": "slack"},
+        {"app": "slack", "why": ""},
+    ],
 )
 def test_an_ask_that_does_not_fit_goes_back(arguments: JsonObject) -> None:
     wrong = ToolCallPart("a1", CONNECT_APP, arguments)

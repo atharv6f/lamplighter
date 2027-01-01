@@ -133,6 +133,14 @@ A reminder is for what you do yourself, and a job is work Lamplighter does. `set
 
 macOS asks once whether Lamplighter Reminders may use your reminders. That is a small app inside the Mac app, since macOS lets a program into Reminders by the app it belongs to. Without the Mac app the tool isn't there.
 
+## Copies of a document in other apps
+
+**Send or save**, over a document in the Mac app, puts a copy in Google Docs or Notion or into an email, after a question that shows where it goes, and opens one in Word or Pages on this Mac. A copy never changes the document here.
+
+What you then change in Google Docs, Word or Pages can come back. Lamplighter looks at the newest copy when you open the document and when you return to the app, and it asks Pages only when you press **Look for changes**. It shows each change beside what the document says now. Nothing goes in until you press **Take them in**, and then only what is ticked, as one new version. A change to a part that you changed here too starts unticked. A changed chart or diagram isn't read back.
+
+Pages keeps a document of its own, so it is asked for it by a small app inside the Mac app, Lamplighter Pages. macOS asks once whether that app may control Pages. The files that Word and Pages open are in `~/Library/Application Support/Lamplighter/Opened`, and one that nobody changed for 30 days is removed when another is made.
+
 ## Limits
 
 There is no limit on what a run or a day may use unless you set one, in the app's settings under Usage or in `[service]` in `lamplighter.toml`. One set in the app holds at once, and one written in the file after a restart. Your limits are in no config, so putting an earlier config back in use never changes them.

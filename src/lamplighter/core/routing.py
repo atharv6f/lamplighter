@@ -12,6 +12,7 @@ from lamplighter.core.event_types import (
     READ_VERSION,
     SESSION_STARTED,
 )
+from lamplighter.core.handed_call import HANDED, handed_reply
 from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
 from lamplighter.core.memory_snapshot import snapshot_payload
 from lamplighter.core.put_aside import FOLLOW_UP, first_reply, put_aside_at
@@ -31,7 +32,6 @@ from lamplighter.ports import (
     USER_MESSAGE,
     AboutThing,
     Failure,
-    FollowUp,
     Inbound,
     InboxEntry,
     JsonObject,
@@ -122,6 +122,8 @@ def _trigger(first: Inbound, spec: RunSpec) -> str:
         return "job" if first.repair is None else "repair"
     if first.channel == COMMENT_CHANNEL:
         return "comment"
+    if first.handed is not None:
+        return HANDED
     if first.sub_run is not None:
         return "sub_run"
     return "message"
@@ -146,7 +148,8 @@ async def start_run(
     snapshot records the failure. A run you start in a job's session asks
     before changes when your chats do, and the model is told that your
     message is about that job. A run about what a job put aside starts with
-    those calls, in the same batch, so a kill never leaves it without them.
+    those calls, and one the app handed a call over with that call, in the same
+    batch, so a kill never leaves it without them.
     Nothing is saved when one of the messages was taken back meanwhile.
     """
     first = messages[0].inbound
@@ -194,7 +197,7 @@ async def start_run(
         )
         for row in messages
     )
-    calls = await _calls_again(session_id, first.follow_up, spec, run_id, at, deps)
+    calls = await _calls_by_code(session_id, first, spec, run_id, at, deps)
     if isinstance(calls, Failure):
         return calls
     batch.extend(calls)
@@ -240,9 +243,10 @@ def _run_started(messages: Sequence[InboxEntry], spec: RunSpec) -> JsonObject:
         "private": spec.private,
         **_run_workspace(first, spec),
     }
-    if spec.preloaded_sets:
+    if spec.preloaded_sets and trigger != HANDED:
         # Their servers' own descriptions are in the run's first request,
-        # so the start itself brings outside text in, as a load would.
+        # so the start itself brings outside text in, as a load would. A
+        # handed call's run makes no request.
         started["preloaded_sets"] = [name for name in spec.preloaded_sets]
     if any(row.inbound.on_this_mac for row in messages):
         # Saved only when asked, so a run saved before the key existed, or
@@ -274,23 +278,27 @@ async def _opening(
     return [] if failed is None else failed
 
 
-async def _calls_again(
+async def _calls_by_code(
     session_id: str,
-    follow_up: FollowUp | None,
+    message: Inbound,
     spec: RunSpec,
     run_id: str,
     at: str,
     deps: Deps,
 ) -> list[NewEvent] | Failure:
-    # What a job's run put aside, called again by code. The step is empty, as
-    # no model was asked.
-    if follow_up is None:
+    # What a job's run put aside, called again by code, or the call the app
+    # handed over. The step is empty, as no model was asked.
+    accounts = accounts_in(spec.connector_sets)
+    if message.handed is not None:
+        first = handed_reply(message.handed, accounts, deps.ids.new_id())
+    elif message.follow_up is not None:
+        events = await deps.log.read(session_id, 0)
+        if isinstance(events, Failure):
+            return events
+        asks = tuple(put_aside_at(events, message.follow_up.asks).values())
+        first = first_reply(asks, accounts, deps.ids.new_id)
+    else:
         return []
-    events = await deps.log.read(session_id, 0)
-    if isinstance(events, Failure):
-        return events
-    asks = tuple(put_aside_at(events, follow_up.asks).values())
-    first = first_reply(asks, accounts_in(spec.connector_sets), deps.ids.new_id)
     saved = [(MODEL_RESPONSE, first.reply)]
     saved.extend((ACCOUNT_PICKED, pick) for pick in first.picks)
     return [

@@ -17,6 +17,7 @@ from lamplighter.adapters.in_memory.outbox import InMemoryOutbox
 from lamplighter.adapters.in_memory.repo_host import InMemoryRepoHost
 from lamplighter.adapters.in_memory.repo_remote import InMemoryRepoRemote, MadeUpPull
 from lamplighter.adapters.in_memory.rollout_ledger import InMemoryRolloutLedger
+from lamplighter.adapters.in_memory.sent_documents import InMemorySentDocuments
 from lamplighter.adapters.in_memory.test_runner import InMemoryTestRunner
 from lamplighter.adapters.in_memory.trace_cursor import InMemoryTraceCursor
 from lamplighter.adapters.in_memory.trace_sink import InMemoryTraceSink
@@ -50,6 +51,7 @@ __all__ = [
     "joined_repo",
     "InMemoryRepoHost",
     "InMemoryMailbox",
+    "InMemorySentDocuments",
     "MadeUpMail",
     "InMemoryRepoRemote",
     "MadeUpPull",

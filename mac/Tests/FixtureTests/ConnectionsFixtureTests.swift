@@ -52,7 +52,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         rows.flatMap(\.accounts).compactMap(\.trouble) == [
             "Its tools have changed", "Setup isn't finished",
         ])
-    #expect(notConnected.map(\.title) == [RecordText("GitHub")])
+    #expect(notConnected.map(\.title) == [RecordText("Google Drive"), RecordText("GitHub")])
     guard case .rows(let sites) = state.sites else {
         Issue.record("the web sites are not read")
         return
@@ -62,7 +62,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
 }
 
 @MainActor @Test(arguments: ["Connections.none", "AddAccount"])
-func withNothingConnectedAllFiveAppsCanBeAdded(_ screen: String) throws {
+func withNothingConnectedEveryAppCanBeAdded(_ screen: String) throws {
     let frame = try frame(screen)
     let listed = frame.source.loader.state(Calls.connectorList, ConnectorListParams())
     guard case .pick(let apps) = addAccountState(nil, listed: listed) else {
@@ -72,7 +72,7 @@ func withNothingConnectedAllFiveAppsCanBeAdded(_ screen: String) throws {
     #expect(
         apps.map(\.title)
             == [
-                "Gmail", "Google Calendar", "Notion", "Slack", "GitHub",
+                "Gmail", "Google Calendar", "Google Drive", "Notion", "Slack", "GitHub",
             ].map { RecordText($0) })
     #expect(!apps.map(\.icon).contains(.other))
 }
@@ -103,6 +103,9 @@ private let signIns = [
     SignInLaidOut(
         server: "calendar", screen: "AddAccount.calendarAfterGmail",
         controls: [.signIn("Sign in with Google")]),
+    SignInLaidOut(
+        server: "drive", screen: "AddAccount.drive",
+        controls: [google, .type(.clientIdAndSecret), .signIn("Sign in with Google")]),
     SignInLaidOut(
         server: "notion", screen: "AddAccount.notion",
         controls: [.signIn("Sign in with Notion")]),
@@ -153,10 +156,15 @@ private struct Choices: Sendable {
 private let choices = [
     Choices(
         server: "gmail", lookUps: [.words("Read your email")],
-        changes: [.words("Write drafts"), .words("Send email"), .words("Star messages")], tools: 9),
+        changes: [
+            .words("Write drafts"), .words("Send email"),
+            .words("Email a file you send from here"), .words("Star messages"),
+        ], tools: 10),
     Choices(
         server: "calendar", lookUps: [.words("See your calendars")],
         changes: [.words("Add private events")], tools: 5),
+    Choices(
+        server: "drive", lookUps: [], changes: [.words("Put copies there")], tools: 1),
     Choices(
         server: "notion", lookUps: [.words("Read your pages")],
         changes: [.words("Add private pages")], tools: 3),
@@ -197,7 +205,7 @@ private func eachServicesToolsAreAllDrawnInItsOwnWords(_ expected: Choices) thro
         Issue.record("an account does not show the page of its state")
         return
     }
-    #expect(gmail.tools.lines.map(\.answer) == [.allow, .ask, .ask, .never])
+    #expect(gmail.tools.lines.map(\.answer) == [.allow, .ask, .ask, .ask, .never])
     #expect(gmail.renew == nil && github.renew != nil)
     #expect(github.signIn.detail == "Expires on January 31")
     #expect(slack.trouble == AccountWords.notAnswering)

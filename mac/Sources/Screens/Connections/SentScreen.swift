@@ -98,7 +98,7 @@ private struct SentRowView: View {
                     }
                 }
             }
-            SentUndoAfter(row: row, undo: undo)
+            SentUndoAfter(effect: row.id, undo: undo)
                 .padding(.horizontal, Space.inCard)
         }
     }
@@ -114,7 +114,7 @@ private struct SentUndoButton: View {
         let may = context.state.maySend(
             Calls.undoApply.row, offered: context.source.store.facts)
         if row.canUndo, may.drawn, !undo.putBack.contains(row.id) {
-            Button(SentWords.undo.text) { Task { await undo.press(row) } }
+            Button(SentWords.undo.text) { Task { await undo.press(row.id, of: row.session) } }
                 .buttonStyle(.canvas(.line, height: .small))
                 .disabled(!may.sends || !undo.takesPress)
                 .accessibilityLabel(
@@ -125,12 +125,12 @@ private struct SentUndoButton: View {
 
 /// What came of an Undo: the service's challenge, why nothing was put back,
 /// or an answer that did not come.
-private struct SentUndoAfter: View {
-    let row: SentRow
+struct SentUndoAfter: View {
+    let effect: EffectId
     let undo: SentUndo
 
     var body: some View {
-        if undo.pressed == row.id {
+        if undo.pressed == effect {
             VStack(alignment: .leading, spacing: Space.related) {
                 if let apply = undo.undo?.apply {
                     PageActAfter(
@@ -252,7 +252,7 @@ struct SentOneScreen: View {
                         Phrase(why, .note)
                     }
                 }
-                SentUndoAfter(row: state.row, undo: undo)
+                SentUndoAfter(effect: state.row.id, undo: undo)
             }
         }
         .holdingRead(Calls.runStep, call, in: loader)

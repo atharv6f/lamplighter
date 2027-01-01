@@ -152,7 +152,7 @@ private let unnamedLabels: Set<String> = [
 private let questionsNamingArgument = [
     questionsPressLabel: "element", "ran_job": "job", newSkillLabel: "name",
     changedSkillLabel: "skill", sentEmailLabel: "subject", "saved_email_draft": "subject",
-    "added_event": "summary",
+    "added_event": "summary", "saved_drive_copy": "title",
 ]
 
 /// The label of a new skill to make.
@@ -197,6 +197,7 @@ extension QuestionWords {
         case "sent_slack_message": "Post message?"
         case "saved_slack_draft": "Save draft?"
         case "added_notion_page": "Create page?"
+        case "saved_drive_copy": "Save to Google Drive?"
         case "opened_account": "Open page as you?"
         default: nil
         }

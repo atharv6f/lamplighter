@@ -39,6 +39,8 @@ public struct AppPorts {
     public let icons: any AppIcons
     /// The copies of a chat's files that the Mac's preview opens.
     public let copies: any PreviewCopies
+    /// Word and Pages, for a copy of a document.
+    public let documents: any DocumentApps
     /// Whether macOS opens the app at login.
     public let loginItem: any LoginItem
     /// The key that opens the app from any other app.
@@ -51,7 +53,8 @@ public struct AppPorts {
         signer: any KeySigner, events: any MacEvents,
         settings: any AppSettings,
         notifier: any Notifier, opener: any Opener, icons: any AppIcons,
-        copies: any PreviewCopies, loginItem: any LoginItem, anywhereKey: any AnywhereKey
+        copies: any PreviewCopies, documents: any DocumentApps, loginItem: any LoginItem,
+        anywhereKey: any AnywhereKey
     ) {
         self.transport = transport
         self.clock = clock
@@ -67,6 +70,7 @@ public struct AppPorts {
         self.opener = opener
         self.icons = icons
         self.copies = copies
+        self.documents = documents
         self.loginItem = loginItem
         self.anywhereKey = anywhereKey
     }

@@ -77,7 +77,8 @@ private struct NoHomeFolder: FileFacts {
                 commands: commands, files: tree, presence: ScriptedPresence(),
                 signer: KeysInMemory(), events: events,
                 settings: settings, notifier: notifier, opener: opener, icons: IconList(),
-                copies: CopyList(), loginItem: loginItem, anywhereKey: anywhereKey),
+                copies: CopyList(), documents: OpenedList(), loginItem: loginItem,
+                anywhereKey: anywhereKey),
             built: built)
     }
 }
