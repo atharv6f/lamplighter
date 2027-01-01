@@ -153,7 +153,7 @@ _SCRIPT = """\
       if (!Object.hasOwn(rows, table)) throw new Error('There is no such table.')
       return structuredClone(rows[table])
     },
-    save: saved, add: saved, remove: saved, ask: saved,
+    save: saved, add: saved, remove: saved, ask: saved, act: saved,
     behind: () => {}, onChange: () => {},
   })
   const found = { value: lamplighter, configurable: true }

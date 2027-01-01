@@ -87,8 +87,10 @@ WRITTEN_UNTOLD = (
 )
 # The types whose rules come with the first reading in a run, and with one made from a
 # file. A model writes a document's text as it reads it. A sheet has a form of its own,
-# and a model that was not told it had four changes refused before one was right.
-TOLD_WITH_READING: frozenset[ArtifactType] = frozenset({"sheet"})
+# and a model that was not told it had four changes refused before one was right. What
+# a page can ask Lamplighter to do stands nowhere in its text, and a model that was not
+# told it built a button for an email as a link that opens another app.
+TOLD_WITH_READING: frozenset[ArtifactType] = frozenset({"sheet", "page"})
 HOW_IT_IS_WRITTEN = "How to write it, and any change of it:"
 NOT_MADE = "All but this was changed. Make only this again:"
 SAYS_THAT_ALREADY = "It already says that."

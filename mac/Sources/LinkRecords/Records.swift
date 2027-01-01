@@ -8288,7 +8288,8 @@ public struct SearchHit: Codable, Sendable, Equatable {
     }
 }
 
-/// A copy of an artifact that the owner pressed to send out.
+/// A copy of an artifact that the owner pressed to send out. For a page, what a button on it
+/// proposed.
 public struct ArtifactSend: Codable, Sendable, Equatable {
     /// Its id.
     public let id: SendId

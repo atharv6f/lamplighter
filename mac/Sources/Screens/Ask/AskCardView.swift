@@ -50,6 +50,10 @@ struct AskCardView: View {
             }
         } else if !card.isHeld {
             openCard
+                .simultaneousGesture(
+                    TapGesture().onEnded { card.armed.pressedEarly() },
+                    including: card.armed.isArmed ? .subviews : .all
+                )
                 .onAppear { card.armed.appeared() }
                 .onDisappear { card.armed.gone() }
                 .onGeometryChange(for: CGRect.self) {
