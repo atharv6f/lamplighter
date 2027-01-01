@@ -187,6 +187,8 @@ private struct TabButton: View {
             HStack(spacing: Space.inControl) {
                 IconView(TabKinds.icon(tab.type), size: .size15)
                     .foregroundStyle(isOpen ? Palette.teal : Palette.ink3)
+                    // A board's icon is wider than its square, and would touch the name.
+                    .frame(width: 18)
                 RecordTextView(RecordText(tab.name), role: isOpen ? .openTab : .tab)
                     .lineLimit(1)
             }
