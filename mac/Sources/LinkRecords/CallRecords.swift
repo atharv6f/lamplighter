@@ -5371,6 +5371,88 @@ public struct JobPutBackReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Lay out a job's page: where each part stands, and what it is called.
+public struct JobArrangeParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// The job as the owner saw it.
+    public let jobHash: Hash
+
+    /// The whole layout. Null for the one a new job has.
+    public let layout: JobLayout?
+
+    /// Makes the record from its fields.
+    public init(job: JobId, jobHash: Hash, layout: JobLayout? = nil) {
+        self.job = job
+        self.jobHash = jobHash
+        self.layout = layout
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case jobHash = "job_hash"
+        case layout
+    }
+}
+
+/// Lay out a job's page: where each part stands, and what it is called.
+public struct JobArrangeReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Take back one thing the owner told a job after its brief. `job.put_back` tells it again.
+public struct JobUntellParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// The job as the owner saw it.
+    public let jobHash: Hash
+
+    /// The line of `told`, from 1. Line 0 is the brief, which a job can't be without.
+    public let line: Int
+
+    /// Makes the record from its fields.
+    public init(job: JobId, jobHash: Hash, line: Int) {
+        self.job = job
+        self.jobHash = jobHash
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case jobHash = "job_hash"
+        case line
+    }
+}
+
+/// Take back one thing the owner told a job after its brief. `job.put_back` tells it again.
+public struct JobUntellReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Turn a job that is paused or has ended back on.
 public struct JobResumeParams: Codable, Sendable, Equatable {
     /// Which.
@@ -5413,29 +5495,40 @@ public struct JobRemoveParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
 
+    /// Delete the page or sheet it keeps up to date too. That can be brought back for 30 days as
+    /// well, and comes back with the job.
+    public let withPage: Bool?
+
     /// Makes the record from its fields.
-    public init(job: JobId) {
+    public init(job: JobId, withPage: Bool? = nil) {
         self.job = job
+        self.withPage = withPage
     }
 
     private enum CodingKeys: String, CodingKey {
         case job
+        case withPage = "with_page"
     }
 }
 
 /// Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs stay
 /// in the record, and its id is never used again.
 public struct JobRemoveReturns: Codable, Sendable, Equatable {
+    /// True when the page was to go too and couldn't. It is as it was, and the job is deleted.
+    public let pageStays: Bool?
+
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(atPos: Pos) {
+    public init(pageStays: Bool? = nil, atPos: Pos) {
+        self.pageStays = pageStays
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
+        case pageStays = "page_stays"
         case atPos = "at_pos"
     }
 }

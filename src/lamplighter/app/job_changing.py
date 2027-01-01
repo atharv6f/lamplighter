@@ -34,6 +34,8 @@ from lamplighter.core.model_called import model_called
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     CLAIMS,
+    JOB_PARTS,
+    MOST_PART_NAME_CHARS,
     START_FIELDS,
     ArtifactHead,
     Failure,
@@ -66,7 +68,7 @@ NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {ot
 TIME_PASSED = "That time has passed, so the job would never run."
 REST_KEPT = "Everything else about it, and every other job, is as it was."
 NEXT_RUN_ON = "Its next run uses {model}. A run going on keeps the model it has."
-CHECK_TAKEN_OFF = "Its check was made for the old brief, so it was taken off."
+CHECK_TAKEN_OFF = "Its check was made for what it was told before, so it was taken off."
 MOVED = "The job was changed by someone else just now. Look at it again."
 LAST_DAY_PASSED = (
     "Its last day, {day}, has passed. Turning it back on takes that day away, so the"
@@ -76,8 +78,23 @@ _PROBE_KIND = "job_changed"
 _ACCOUNTS = "accounts"
 _SENDS = "sends"
 _MODEL = "model"
+_FROM_NOW_ON = "from_now_on"
+_NO_LONGER = "no_longer"
+_PAGE_PARTS = "page_parts"
+MOST_LINE_CHARS = 400
 # What a call may change, beside the accounts, which a job holds as tools.
-_FIELDS = (*START_FIELDS, "name", "brief", "skill", _MODEL, "page", "paused")
+_FIELDS = (
+    *START_FIELDS,
+    "name",
+    "brief",
+    _NO_LONGER,
+    _FROM_NOW_ON,
+    "skill",
+    _MODEL,
+    "page",
+    _PAGE_PARTS,
+    "paused",
+)
 # Where a new brief came from, as the harness puts it in the call.
 _CAME_FROM = ("from_chat", "message")
 _PAGE: JsonObject = {
@@ -85,14 +102,43 @@ _PAGE: JsonObject = {
     "description": "The id of the page or sheet each run keeps up to date from now"
     " on. An empty text for none.",
 }
+_PARTS: JsonObject = {"type": "string", "enum": [*JOB_PARTS]}
+_MOVES: JsonObject = {
+    "type": "array",
+    "description": "Moves parts of the job's own page in the app, one after the other."
+    " Changes nothing the job does. Each has to or under, or a name.",
+    "minItems": 1,
+    "maxItems": 10,
+    "items": {
+        "type": "object",
+        "properties": {
+            "part": _PARTS,
+            "to": {
+                "type": "string",
+                "enum": ["top", "left", "right", "off"],
+                "description": "First in that place. off takes it off the page.",
+            },
+            "under": {**_PARTS, "description": "Right under this part."},
+            "name": {
+                "type": "string",
+                "maxLength": MOST_PART_NAME_CHARS,
+                "description": "Its heading, for done_lately or coming_up only. An"
+                " empty text for its own again.",
+            },
+        },
+        "required": ["part"],
+        "additionalProperties": False,
+    },
+}
 _OUTPUT_CAP = 2_000
 _SPEC = ToolSpec(
     CHANGE_JOB,
     "Change one of the person's jobs from now on, pause it, or turn it back on."
     " Give its id and only what changes. If their words fit two jobs, ask which"
-    " one first. For a new brief, look at the job's setup first. A new name, brief"
-    " or time is changed at once, and the person can undo it. Anything else asks"
-    " them for a yes. It can't remove a job: they do that on the Jobs page.",
+    " one first. What they say of this time only is no change of the job. For a new"
+    " brief, look at the job's setup first. A new name, brief, line or time, and"
+    " its page's look, is changed at once, and the person can undo it. Anything else"
+    " asks them for a yes. It can't remove a job: they do that on the Jobs page.",
     {
         "type": "object",
         "properties": {
@@ -102,10 +148,24 @@ _SPEC = ToolSpec(
                 "description": "What the person calls it from now on, at most 60"
                 " characters. Its id stays.",
             },
+            _FROM_NOW_ON: {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": MOST_LINE_CHARS,
+                "description": "One thing that holds in every run from now on, in one"
+                " short sentence, such as: Leave out recruiters. It is added to what"
+                " the job was told. Use it in place of brief for a thing like that.",
+            },
+            _NO_LONGER: {
+                "type": "string",
+                "description": "A thing it was told since its brief that holds no"
+                " more, word for word as its setup gives it.",
+            },
             "brief": {
                 "type": "string",
-                "description": "The whole new brief. It replaces the old one, so"
-                " keep every part of that which stays, word for word.",
+                "description": "The whole new brief, for a job that is to do"
+                " something else. It replaces the old one and all it was told since,"
+                " so keep every part of that which stays, word for word.",
             },
             "times": {
                 "type": "array",
@@ -149,6 +209,7 @@ _SPEC = ToolSpec(
                 " person calls it, such as Opus. An empty text for the main one.",
             },
             "page": _PAGE,
+            _PAGE_PARTS: _MOVES,
             "paused": {
                 "type": "boolean",
                 "description": "true pauses it, false turns it back on.",
@@ -278,6 +339,7 @@ class JobChanges:
         if isinstance(saved, Failure):
             return refused(MOVED) if saved.kind == "conflict" else saved
         told = [f"Changed job {after.id}.", self._runs_words(after)]
+        told.extend(_lines_changed(before, after))
         if after.model != before.model:
             told.append(NEXT_RUN_ON.format(model=await self._parts.model_shown(after)))
         if after.check != before.check:
@@ -447,6 +509,19 @@ def _starts_words(
         f"It runs {schedule_words(before, connected)} now, and"
         f" {schedule_words(after, connected)} after your yes."
     )
+
+
+def _lines_changed(before: ScheduledJob, after: ScheduledJob) -> list[str]:
+    # Said back word for word, so the model tells the person what is saved.
+    added = [line.text for line in after.told if line not in before.told]
+    gone = [line.text for line in before.told if line not in after.told]
+    if before.told[0] != after.told[0]:
+        # A new brief is long, and the model has just written it.
+        return []
+    return [
+        *(f"From now on it is told: {text}" for text in added),
+        *(f"It is told no longer: {text}" for text in gone),
+    ]
 
 
 def _undo(change: _Change, now: datetime) -> JsonObject | None:

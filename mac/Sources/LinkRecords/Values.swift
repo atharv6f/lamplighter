@@ -1268,6 +1268,41 @@ public struct JobStartKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once, JobStartKind.email]
 }
 
+/// One part of a job's page.
+public struct JobPart: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Where the job stands, in a line.
+    public static let headline = JobPart(rawValue: "headline")
+
+    /// What waits for the owner, while something does.
+    public static let needsYou = JobPart(rawValue: "needs_you")
+
+    /// The page or sheet it keeps up to date.
+    public static let page = JobPart(rawValue: "page")
+
+    /// Its newest result.
+    public static let result = JobPart(rawValue: "result")
+
+    /// What it did lately.
+    public static let doneLately = JobPart(rawValue: "done_lately")
+
+    /// What comes next.
+    public static let comingUp = JobPart(rawValue: "coming_up")
+
+    /// What it may use, and where it may send.
+    public static let whatItMayDo = JobPart(rawValue: "what_it_may_do")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [JobPart] = [JobPart.headline, JobPart.needsYou, JobPart.page, JobPart.result, JobPart.doneLately, JobPart.comingUp, JobPart.whatItMayDo]
+}
+
 /// Where the service reads the owner's public keys from. The anchor is what makes a key the
 /// owner's: it must be a place that a program running as the owner cannot write without the owner.
 /// The service says which anchors it takes. Which ones it takes is built into the service and is
@@ -2577,8 +2612,11 @@ public struct PageAct: RawRepresentable, Codable, Sendable, Hashable {
     /// It asks to delete the chat, as the chat's own menu does.
     public static let delete = PageAct(rawValue: "delete")
 
+    /// It sends the button's words as the owner's message, in the chat the button is in.
+    public static let say = PageAct(rawValue: "say")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [PageAct] = [PageAct.delete]
+    public static let known: [PageAct] = [PageAct.delete, PageAct.say]
 }
 
 /// What a search found.

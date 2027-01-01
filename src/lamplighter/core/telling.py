@@ -31,7 +31,8 @@ def stays_on_the_mac(
     """
     if job is None or looks or said is None or said.ending != "nothing_new":
         return False
-    if is_yours_to_do(said) or said.question is not None or view.put_aside:
+    asks = said.question is not None or (view.ending is not None and view.ending.asks)
+    if is_yours_to_do(said) or asks or view.put_aside:
         return False
     if view.verdict is None or view.verdict.outcome != "pass":
         return False

@@ -15,7 +15,9 @@ from lamplighter.ports import (
     WEEKDAYS,
     AtTimes,
     Every,
+    JobLayout,
     JobSkip,
+    JsonObject,
     Once,
     OnEmail,
     SavedJob,
@@ -27,6 +29,8 @@ from lamplighter.ports import (
     check_id_of_tests,
     job_hash,
     job_json,
+    layout_from_fields,
+    layout_problem,
     told_text,
     utc_text,
 )
@@ -91,8 +95,34 @@ def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> recor
         skill=job.skill,
         from_chat=job.from_chat,
         keeps=job.keeps,
+        layout=None if job.layout is None else layout_record(job.layout),
         next_due=None if due is None else utc_text(due),
     )
+
+
+def layout_record(layout: JobLayout) -> records.JobLayout:
+    """Give how a job's page is laid out as the link shows it."""
+    return records.JobLayout(
+        top=layout.top,
+        left=layout.left,
+        right=layout.right,
+        off=layout.off,
+        names=tuple(
+            records.JobPartName(part=part, name=name) for part, name in layout.names
+        ),
+    )
+
+
+def layout_of(record: records.JobLayout) -> JobLayout | str:
+    """Give the layout that a record of the link asks for, or what is wrong with it."""
+    fields: JsonObject = {
+        "top": [*record.top],
+        "left": [*record.left],
+        "right": [*record.right],
+        "off": [*record.off],
+        "names": {each.part: each.name for each in record.names},
+    }
+    return layout_problem(fields) or layout_from_fields(fields)
 
 
 def _words(text: str, job: ScheduledJob) -> records.MarkedText:

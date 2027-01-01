@@ -4591,6 +4591,26 @@
   "id": "made-up JobId",
   "job_hash": "made-up Hash",
   "keeps": "made-up ArtifactId",
+  "layout": {
+   "left": [
+    "what_it_may_do"
+   ],
+   "names": [
+    {
+     "name": "made-up text",
+     "part": "what_it_may_do"
+    }
+   ],
+   "off": [
+    "what_it_may_do"
+   ],
+   "right": [
+    "what_it_may_do"
+   ],
+   "top": [
+    "what_it_may_do"
+   ]
+  },
   "limits": {
    "cost": 7,
    "seconds": 7,
@@ -4701,6 +4721,33 @@
   "wait_hours": 7,
   "zone": "made-up text"
  },
+ "JobArrangeParams": {
+  "job": "made-up JobId",
+  "job_hash": "made-up Hash",
+  "layout": {
+   "left": [
+    "what_it_may_do"
+   ],
+   "names": [
+    {
+     "name": "made-up text",
+     "part": "what_it_may_do"
+    }
+   ],
+   "off": [
+    "what_it_may_do"
+   ],
+   "right": [
+    "what_it_may_do"
+   ],
+   "top": [
+    "what_it_may_do"
+   ]
+  }
+ },
+ "JobArrangeReturns": {
+  "at_pos": 7
+ },
  "JobDayParams": {
   "day": "2026-12-09"
  },
@@ -4792,6 +4839,26 @@
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "keeps": "made-up ArtifactId",
+   "layout": {
+    "left": [
+     "what_it_may_do"
+    ],
+    "names": [
+     {
+      "name": "made-up text",
+      "part": "what_it_may_do"
+     }
+    ],
+    "off": [
+     "what_it_may_do"
+    ],
+    "right": [
+     "what_it_may_do"
+    ],
+    "top": [
+     "what_it_may_do"
+    ]
+   },
    "limits": {
     "cost": 7,
     "seconds": 7,
@@ -4967,6 +5034,26 @@
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "keeps": "made-up ArtifactId",
+   "layout": {
+    "left": [
+     "what_it_may_do"
+    ],
+    "names": [
+     {
+      "name": "made-up text",
+      "part": "what_it_may_do"
+     }
+    ],
+    "off": [
+     "what_it_may_do"
+    ],
+    "right": [
+     "what_it_may_do"
+    ],
+    "top": [
+     "what_it_may_do"
+    ]
+   },
    "limits": {
     "cost": 7,
     "seconds": 7,
@@ -5345,6 +5432,26 @@
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "keeps": "made-up ArtifactId",
+   "layout": {
+    "left": [
+     "what_it_may_do"
+    ],
+    "names": [
+     {
+      "name": "made-up text",
+      "part": "what_it_may_do"
+     }
+    ],
+    "off": [
+     "what_it_may_do"
+    ],
+    "right": [
+     "what_it_may_do"
+    ],
+    "top": [
+     "what_it_may_do"
+    ]
+   },
    "limits": {
     "cost": 7,
     "seconds": 7,
@@ -5507,6 +5614,26 @@
   ],
   "run": "made-up RunId"
  },
+ "JobLayout": {
+  "left": [
+   "what_it_may_do"
+  ],
+  "names": [
+   {
+    "name": "made-up text",
+    "part": "what_it_may_do"
+   }
+  ],
+  "off": [
+   "what_it_may_do"
+  ],
+  "right": [
+   "what_it_may_do"
+  ],
+  "top": [
+   "what_it_may_do"
+  ]
+ },
  "JobLimits": {
   "cost": 7,
   "seconds": 7,
@@ -5539,6 +5666,13 @@
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "keeps": "made-up ArtifactId",
+     "layout": {
+      "left": [],
+      "names": [],
+      "off": [],
+      "right": [],
+      "top": []
+     },
      "limits": {},
      "mode": "auto",
      "model": "made-up text",
@@ -5620,6 +5754,13 @@
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "keeps": "made-up ArtifactId",
+     "layout": {
+      "left": [],
+      "names": [],
+      "off": [],
+      "right": [],
+      "top": []
+     },
      "limits": {},
      "mode": "auto",
      "model": "made-up text",
@@ -5705,6 +5846,13 @@
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
     "keeps": "made-up ArtifactId",
+    "layout": {
+     "left": [],
+     "names": [],
+     "off": [],
+     "right": [],
+     "top": []
+    },
     "limits": {
      "cost": 7,
      "seconds": 7,
@@ -5939,6 +6087,10 @@
    }
   }
  },
+ "JobPartName": {
+  "name": "made-up text",
+  "part": "what_it_may_do"
+ },
  "JobPauseParams": {
   "job": "made-up JobId",
   "until": "made-up text"
@@ -6024,10 +6176,12 @@
   }
  },
  "JobRemoveParams": {
-  "job": "made-up JobId"
+  "job": "made-up JobId",
+  "with_page": true
  },
  "JobRemoveReturns": {
-  "at_pos": 7
+  "at_pos": 7,
+  "page_stays": true
  },
  "JobResumeParams": {
   "job": "made-up JobId",
@@ -6261,6 +6415,26 @@
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "keeps": "made-up ArtifactId",
+   "layout": {
+    "left": [
+     "what_it_may_do"
+    ],
+    "names": [
+     {
+      "name": "made-up text",
+      "part": "what_it_may_do"
+     }
+    ],
+    "off": [
+     "what_it_may_do"
+    ],
+    "right": [
+     "what_it_may_do"
+    ],
+    "top": [
+     "what_it_may_do"
+    ]
+   },
    "limits": {
     "cost": 7,
     "seconds": 7,
@@ -6415,6 +6589,14 @@
   ],
   "private": true,
   "session": "made-up SessionId"
+ },
+ "JobUntellParams": {
+  "job": "made-up JobId",
+  "job_hash": "made-up Hash",
+  "line": 7
+ },
+ "JobUntellReturns": {
+  "at_pos": 7
  },
  "JobUntil": {
   "date": "made-up text",
@@ -8446,7 +8628,7 @@
   ]
  },
  "PageLink": {
-  "act": "delete",
+  "act": "say",
   "id": "made-up text",
   "note": {
    "cut": true,
@@ -9082,6 +9264,13 @@
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
     "keeps": "made-up ArtifactId",
+    "layout": {
+     "left": [],
+     "names": [],
+     "off": [],
+     "right": [],
+     "top": []
+    },
     "limits": {
      "cost": 7,
      "seconds": 7,
@@ -9226,6 +9415,13 @@
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
     "keeps": "made-up ArtifactId",
+    "layout": {
+     "left": [],
+     "names": [],
+     "off": [],
+     "right": [],
+     "top": []
+    },
     "limits": {
      "cost": 7,
      "seconds": 7,
@@ -9568,6 +9764,13 @@
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "keeps": "made-up ArtifactId",
+     "layout": {
+      "left": [],
+      "names": [],
+      "off": [],
+      "right": [],
+      "top": []
+     },
      "limits": {},
      "mode": "auto",
      "model": "made-up text",
@@ -9649,6 +9852,13 @@
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "keeps": "made-up ArtifactId",
+     "layout": {
+      "left": [],
+      "names": [],
+      "off": [],
+      "right": [],
+      "top": []
+     },
      "limits": {},
      "mode": "auto",
      "model": "made-up text",
@@ -11733,7 +11943,7 @@
    "outward": true,
    "pages": [
     {
-     "act": "delete",
+     "act": "say",
      "id": "made-up text",
      "note": {
       "cut": true,
@@ -15868,7 +16078,7 @@
   "outward": true,
   "pages": [
    {
-    "act": "delete",
+    "act": "say",
     "id": "made-up text",
     "note": {
      "cut": true,

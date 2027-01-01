@@ -211,6 +211,8 @@ def shown_before(payload: JsonObject) -> tuple[TextPart, ...]:
         found.extend((CAME_BEFORE, in_tags(wrapper)))
     if before.said:
         found.append(before.said)
+    if not found:
+        return ()
     return (TextPart("\n".join(found)),)
 
 

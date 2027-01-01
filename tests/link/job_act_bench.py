@@ -33,6 +33,7 @@ from lamplighter.ports import Failure, OccurrenceRow, RolloutLedger, ScheduledJo
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    JobArrangeParams,
     JobEndParams,
     JobKeepOnParams,
     JobPauseParams,
@@ -40,6 +41,7 @@ from lamplighter.ports.owner_records import (
     JobResumeParams,
     JobRunNowParams,
     JobSkipParams,
+    JobUntellParams,
     JobUseModelParams,
     Status,
 )
@@ -65,6 +67,8 @@ _PARAMS: dict[str, Any] = {
     "job.resume": JobResumeParams,
     "job.use_model": JobUseModelParams,
     "job.put_back": JobPutBackParams,
+    "job.arrange": JobArrangeParams,
+    "job.untell": JobUntellParams,
 }
 
 

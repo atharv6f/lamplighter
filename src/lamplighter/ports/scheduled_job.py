@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.ports.job_layout import JobLayout
 from lamplighter.ports.job_starts import Start
 from lamplighter.ports.owner_records import PermissionMode, Telling
 from lamplighter.ports.verdict import CLAIMS
@@ -91,7 +92,8 @@ class ScheduledJob:
     runs may then read its own runs up to that time.
 
     `without` are the apps its runs asked for that you told it to do without, by
-    their names in the code.
+    their names in the code. `layout` is how you laid out the job's page, or None
+    while it is as Lamplighter lays it out. No run reads it.
     """
 
     id: str
@@ -127,6 +129,7 @@ class ScheduledJob:
     without: tuple[str, ...] = ()
     kept_on: str | None = None
     sends: tuple[SendLine, ...] = ()
+    layout: JobLayout | None = None
 
 
 def told_text(job: ScheduledJob) -> str:

@@ -1,0 +1,45 @@
+"""The button that makes a one-time wish about a job last."""
+
+from pathlib import Path
+
+import pytest
+
+from lamplighter.app.job_offering import (
+    NOT_A_BUTTON,
+    OFFER_FROM_NOW_ON,
+    SHOWN,
+    JobOffer,
+)
+from lamplighter.ports import PageLink, ToolResult
+from tests.job_tools_kit import JobsBench
+from tests.sqlite.helpers import run
+
+WORDS = "Always leave out adverts"
+
+
+def offered(bench: JobsBench, job: str, words: str) -> ToolResult:
+    tool = JobOffer(bench.parts())
+    found = run(tool.call(OFFER_FROM_NOW_ON, {"job": job, "words": words}))
+    assert isinstance(found, ToolResult)
+    return found
+
+
+def test_the_button_sends_its_words_and_the_job_stays_as_it_is(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    before = bench.jobs()
+    found = offered(bench, "morning-mail", f" {WORDS} ")
+    assert found.pages == (PageLink("job", WORDS, "morning-mail", act="say"),)
+    assert found.text == SHOWN.format(words=WORDS) and not found.is_error
+    assert bench.jobs() == before
+
+
+@pytest.mark.parametrize("words", ["", "  ", "x" * 61, "Always this\nand that"])
+def test_words_no_button_can_show_whole_are_refused(tmp_path: Path, words: str) -> None:
+    found = offered(JobsBench(tmp_path), "morning-mail", words)
+    assert found.refused and found.text == NOT_A_BUTTON and not found.pages
+
+
+def test_a_job_that_is_not_there_gets_no_button(tmp_path: Path) -> None:
+    found = offered(JobsBench(tmp_path), "no-such", WORDS)
+    assert found.is_error and not found.pages
+    assert found.text.startswith("No job has the id no-such.")

@@ -172,7 +172,24 @@ async def _bring_back_job(
     # are not made up for: the next look at the jobs starts from that moment.
     at, after = utc_text(context.clock.now()), {"name": thing.title}
     line = ThingChange(thing.name, "brought_back", at, by, None, after)
-    return _saved(ActChange(restore=(thing.name,), changes=(line,)))
+    back = _saved(ActChange(restore=(thing.name,), changes=(line,)))
+    page = thing.kept.get("page")
+    if not isinstance(page, str):
+        return back
+    store = context.own.get(KeptThings).artifacts.store
+
+    way = back.way
+    assert isinstance(way, Saved)
+
+    async def write() -> Saved | Failure:
+        # The page goes first, so a kill between the two leaves the job to be brought
+        # back again. One you emptied since is gone for good, and the job isn't.
+        failed = await store.bring_back(page, by, "you")
+        if failed is not None and failed.kind != "invalid_input":
+            return failed
+        return way
+
+    return Plan(Written(write), state="")
 
 
 async def _bring_back_comment(

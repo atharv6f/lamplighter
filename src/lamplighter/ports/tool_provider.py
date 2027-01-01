@@ -173,14 +173,15 @@ class PageLink:
     `page` is the page, and `id` the one thing on it to open, if it is about
     one. `title` names it, and `note` says one thing more, such as what a waiting
     question asks. `act` is what a press does there in place of only opening it:
-    `delete` asks to delete the chat `id` as its own page does.
+    `delete` asks to delete the chat `id` as its own page does, and `say` sends the
+    title as your message in the chat the button is in.
     """
 
     page: str
     title: str
     id: str | None = None
     note: str | None = None
-    act: Literal["delete"] | None = None
+    act: Literal["delete", "say"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
