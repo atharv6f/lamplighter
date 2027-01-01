@@ -14,6 +14,7 @@ from lamplighter.core.asking import (
     HAND_OVER,
     Asked,
     HandedOver,
+    asked_of,
     asked_text,
     handed_of,
     with_asking,
@@ -368,6 +369,25 @@ def test_a_tool_of_the_same_name_is_refused() -> None:
 
     with pytest.raises(ValueError, match="rename it"):
         with_asking(ScriptedTools([ScriptedTool(other, nothing)]).list_tools())
+
+
+@pytest.mark.parametrize(
+    "useless",
+    [
+        "I'll type it",
+        "Somewhere else \u2014 I\u2019ll type it",
+        "Let me paste the link",
+    ],
+)
+def test_a_ready_answer_that_only_says_you_will_type_is_left_out(useless: str) -> None:
+    call: JsonObject = {
+        "question": "Which city is it?",
+        "answers": ["Oakland", "I'll tell Rosa myself", useless],
+        "after_the_answer": "you_do_it",
+    }
+    assert asked_of(call).answers == ("Oakland", "I'll tell Rosa myself")
+    alone: JsonObject = {**call, "answers": [useless, useless]}
+    assert asked_of(alone).answers == (useless, useless)
 
 
 def test_the_question_as_text_numbers_its_answers() -> None:

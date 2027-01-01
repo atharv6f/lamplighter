@@ -56,6 +56,11 @@ HAS_ONE = (
     "This chat has a check on that already, {id}: {words} Change that one with"
     " change_check."
 )
+NOT_SAID = (
+    "Nothing is set up yet: they named only where it comes from, and not what is worth"
+    " telling. Ask that first with ask_you, with several, and call this once they have"
+    " answered."
+)
 STARTED = (
     "Started the check {id}. {words} What it finds it tells here. The card shows all"
     " of this, so one short sentence is enough."
@@ -91,6 +96,16 @@ _SPEC = ToolSpec(
     {
         "type": "object",
         "properties": {
+            # It comes first, so that the model decides it before it writes the rest.
+            "what_to_tell": {
+                "type": "string",
+                "enum": ["they_said_it", "they_answered", "not_said"],
+                "description": "How you know what is worth telling. they_said_it when"
+                " their own words name it, such as the contract, a price or every new"
+                " one. they_answered after ask_you, also when they left it to you."
+                " not_said when they named only where it comes from, such as Watch my"
+                " bank account: then ask with ask_you first, and don't guess it.",
+            },
             "name": {
                 "type": "string",
                 "minLength": 1,
@@ -107,7 +122,7 @@ _SPEC = ToolSpec(
                 " in a search of that email. Left out when you didn't search.",
             },
         },
-        "required": ["name", "tells"],
+        "required": ["what_to_tell", "name", "tells"],
         "additionalProperties": False,
     },
 )
@@ -167,6 +182,8 @@ class CheckSetups:
         self, name: str, arguments: JsonObject
     ) -> Plan | ToolResult | Failure:
         """Give the check as it would be saved, or why it can't be."""
+        if arguments["what_to_tell"] == "not_said":
+            return refused(NOT_SAID)
         asked = await self._asked(arguments)
         if not isinstance(asked, _Asked):
             return asked

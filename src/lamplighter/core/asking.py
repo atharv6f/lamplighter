@@ -8,6 +8,7 @@ page to open, and the run goes on. Both tools change nothing.
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
@@ -36,6 +37,13 @@ ASKING_TOOLS = (ASK_YOU, HAND_OVER)
 ASKED = "asked"
 # What your press of Skip sends. The app sends it word for word.
 SKIPPED = "Skip this one."
+
+# A ready answer that only says that an answer will be typed.
+_WILL_TYPE = re.compile(
+    r"\b(?:i['’]ll|i will|let me) "
+    r"(?:(?:type|paste|enter)\b|tell you\b|write (?:it|my own)\b)",
+    re.IGNORECASE,
+)
 
 ASK_YOU_SPEC = ToolSpec(
     name=ASK_YOU,
@@ -185,12 +193,17 @@ def with_asking(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
 
 
 def asked_of(arguments: JsonObject) -> Asked:
-    """Give the question a call of `ask_you` holds, each text as one line."""
+    """Give the question a call of `ask_you` holds, each text as one line.
+
+    A ready answer such as "I'll type it" is left out while another stays: pressed,
+    it would say nothing, and there is always a place to type.
+    """
     said = from_plain(Asked, {"several": False, "of": None, **arguments})
+    useful = tuple(each for each in said.answers if not _WILL_TYPE.search(each))
     return replace(
         said,
         question=_one_line(said.question),
-        answers=tuple(_one_line(answer) for answer in said.answers),
+        answers=tuple(_one_line(answer) for answer in useful or said.answers),
     )
 
 

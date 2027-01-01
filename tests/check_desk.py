@@ -34,11 +34,13 @@ ROSA: JsonObject = {"name": "Rosa", "address": "rosa@larkspur.example"}
 OFFICE: JsonObject = {"name": "the building office", "address": "larkspur.example"}
 PASSPORTS: JsonObject = {"name": "the page", "address": "https://passports.example/t"}
 LEASE: JsonObject = {
+    "what_to_tell": "they_said_it",
     "name": "The lease",
     "email": {"account": "gmail", "senders": [ROSA, OFFICE]},
     "tells": [{"about": "the lease"}],
 }
 PAGE: JsonObject = {
+    "what_to_tell": "they_said_it",
     "name": "Passport times",
     "pages": {"pages": [PASSPORTS], "times": ["08:00"], "days": ["mon", "fri"]},
     "tells": [{"about": "free times in January"}],

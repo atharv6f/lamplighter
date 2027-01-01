@@ -7,7 +7,9 @@ model's server must be running. They take the settings `test_account_questions.p
     uv run pytest -m live_local -s tests/live/test_setting_up_checks.py
 
 When the chat asks, the same model plays the person, from a note of what they want
-that the chat never sees. Nothing is started: the chat ends at the card.
+that the chat never sees. It sees the ready answers that the app would show. A
+question with no answer to guess, such as where a flight starts, may come as plain
+text: it counts as one too. Nothing is started: the chat ends at the card.
 
 THE RULE, fixed before the first run, for one run of each. It passes when both hold:
 
@@ -33,7 +35,7 @@ import pytest
 from lamplighter.app.check_changing import CHANGE_CHECK
 from lamplighter.app.check_setting_up import SET_UP_CHECK
 from lamplighter.core import Turned, TurnEnd, Waiting
-from lamplighter.core.asking import ASK_YOU, ASKED
+from lamplighter.core.asking import ASK_YOU, ASKED, asked_of
 from lamplighter.ports import (
     RUN_END,
     ByYou,
@@ -115,8 +117,10 @@ async def _set_up(folder: Path, wish: Wish) -> dict[str, object]:
     asked: list[dict[str, object]] = []
     try:
         ended = await chat.say(models, "m0", wish.say)
-        while _asks(await chat.events()) and len(asked) < MOST_QUESTIONS:
-            question = _last(calls_of(await chat.events()), (ASK_YOU,))
+        while len(asked) < MOST_QUESTIONS:
+            question = _question(await chat.events())
+            if question is None:
+                break
             answer = await asyncio.to_thread(_answer, wish, question)
             asked.append({**question, "picked": answer})
             ended = await chat.say(models, f"m{len(asked)}", answer)
@@ -188,8 +192,16 @@ def _chat(folder: Path, wish: Wish) -> LiveChat:
     return LiveChat(folder, key, model=model, web=web_of(wish.pages))
 
 
-def _asks(events: Sequence[Event]) -> bool:
-    return events[-1].type == RUN_END and events[-1].payload.get("detail") == ASKED
+def _question(events: Sequence[Event]) -> dict[str, object] | None:
+    """Give what the run ended with a question about, or None when it asked nothing."""
+    if events[-1].type != RUN_END:
+        return None
+    if events[-1].payload.get("detail") == ASKED:
+        call = _last(calls_of(events), (ASK_YOU,))
+        ready = asked_of(cast(JsonObject, call)).answers
+        return {**call, "answers": list(ready)}
+    said = final_text(events).strip()
+    return {"question": said, "answers": []} if said.endswith("?") else None
 
 
 def _ended(ended: Turned) -> str:

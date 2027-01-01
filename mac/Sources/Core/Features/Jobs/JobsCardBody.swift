@@ -130,6 +130,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
 /// and the lines under it, or for a name by its row in the chat once it runs.
 private let checkArguments: Set<String> = [
     "name", "email", "pages", "tells", "at_night", "until", "last_month", "check", "state",
+    "what_to_tell",
 ]
 
 /// What a call to change a job gives, each said by the card's lines.

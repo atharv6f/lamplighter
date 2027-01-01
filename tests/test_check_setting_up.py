@@ -11,6 +11,7 @@ from lamplighter.app.check_setting_up import (
     ID_USED,
     NO_ZONE,
     NOT_HERE,
+    NOT_SAID,
     SET_UP_CHECK,
     CheckSetups,
     may_live_in,
@@ -192,7 +193,7 @@ def test_pages_need_a_time_and_a_safe_address(
 
 
 def test_it_needs_something_to_look_at_and_a_zone(desk: CheckDesk) -> None:
-    bare = {key: LEASE[key] for key in ("name", "tells")}
+    bare = {key: LEASE[key] for key in ("what_to_tell", "name", "tells")}
     assert "Say what it looks at" in refusal(desk, bare)
     desk.zone = None
     assert refusal(desk, LEASE) == NO_ZONE
@@ -242,6 +243,10 @@ def test_a_check_of_another_chat_or_account_is_no_reason_either(
     desk.write("Watch it.", calls(SET_UP_CHECK, LEASE), chat="another")
     desk.write("yes", DONE, chat="another")
     assert desk.told[-1].startswith("Started") and len(desk.bench.jobs()) == 2
+
+
+def test_a_bare_source_is_asked_about_before_a_check_of_it(desk: CheckDesk) -> None:
+    assert refusal(desk, {**LEASE, "what_to_tell": "not_said"}) == NOT_SAID
 
 
 def test_last_month_is_kept_only_after_a_look_in_this_turn(desk: CheckDesk) -> None:
