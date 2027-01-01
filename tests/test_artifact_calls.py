@@ -761,11 +761,11 @@ def test_a_change_that_an_earlier_one_is_in_the_way_of_is_told_so(
     bread: JsonObject = {"do": "replace", "old": "Bread", "new": "Cake"}
     said = chat.one(change(artifact_id, 1, first, bread))
     assert "aren't there" in said and "It could be made alone" in said
+    assert whole(now(chat, artifact_id)) == PLAN
     never: JsonObject = {"do": "replace", "old": "supper", "new": "x"}
     assert "made alone" not in chat.one(
         change(artifact_id, 1, first, never), session="again"
     )
-    assert whole(now(chat, artifact_id)) == PLAN
 
 
 def test_the_new_words_of_a_replace_may_be_given_as_text(chat: ArtifactChat) -> None:

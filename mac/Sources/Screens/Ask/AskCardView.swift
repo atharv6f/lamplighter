@@ -175,8 +175,8 @@ struct AskCardView: View {
                 card: card, change: change, place: place, stamps: facts.stamps,
                 takesChanges: takesChanges
             )
-                .padding(.leading, TickBox.side + Space.blocks)
-                .opacity(isIn.wrappedValue ? 1 : 0.5)
+            .padding(.leading, TickBox.side + Space.blocks)
+            .opacity(isIn.wrappedValue ? 1 : 0.5)
         }
     }
 

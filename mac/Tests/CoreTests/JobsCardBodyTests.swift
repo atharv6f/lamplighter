@@ -284,7 +284,7 @@ private func yes(_ question: Question) -> String {
 @MainActor @Test func aRenamedJobIsAskedAboutByTheNameItHasNow() {
     let question = changing(
         ["name"], from: ["name": .string("Mail digest")], to: ["name": .string("Morning mail")])
-    #expect(heading(question) == "Change the job Mail digest?")
+    #expect(heading(question) == "Update the job Mail digest?")
 }
 
 @MainActor @Test func aChangeOfAccountsNamesEachAccountOrSaysNone() {
