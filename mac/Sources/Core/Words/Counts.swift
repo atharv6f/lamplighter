@@ -37,12 +37,35 @@ public func sizeWords(bytes: Int) -> AppWords {
     return "\(countWords(tenths / 10)).\(tenths % 10) " + units[unit]
 }
 
-/// The size of a model's file, in whole gigabytes from one up: "20 GB". A
-/// tenth of one says nothing beside a disk's size.
+/// How many tokens a model reads at once: "200K", "1M", "1.05M". Makers give a
+/// round number of thousands, or a power of two, which they call by its round
+/// name: 262,144 is "256K".
+public func tokensWords(_ tokens: Int) -> AppWords {
+    let isPower = tokens % 1_000 != 0 && tokens % 1_024 == 0
+    let thousand = isPower ? 1_024 : 1_000
+    // The number is an app's word for its model, so no sum here may run over.
+    let thousands = tokens / thousand + (tokens % thousand >= thousand / 2 ? 1 : 0)
+    guard thousands >= 1 else { return countWords(tokens) }
+    guard thousands >= thousand else { return "\(countWords(thousands))K" }
+    let million = Double(thousand * thousand)
+    let hundredths = Int((Double(tokens) / million * 100).rounded())
+    let (whole, rest) = (countWords(hundredths / 100), hundredths % 100)
+    if rest == 0 { return "\(whole)M" }
+    if rest % 10 == 0 { return "\(whole).\(AppWords(rest / 10))M" }
+    return "\(whole).\(AppWords(rest, digits: 2))M"
+}
+
+/// The size of a model's file, in whole gigabytes, or megabytes under one:
+/// "20 GB", "600 MB". A tenth of one says nothing beside a disk's size.
 public func modelSizeWords(bytes: Int) -> AppWords {
-    let gigabyte = 1_000_000_000
-    guard bytes >= gigabyte else { return sizeWords(bytes: bytes) }
-    return "\(countWords((bytes + gigabyte / 2) / gigabyte)) GB"
+    let (megabyte, gigabyte) = (1_000_000, 1_000_000_000)
+    guard bytes >= megabyte else { return sizeWords(bytes: bytes) }
+    // What rounds to a thousand megabytes is a gigabyte.
+    let isBig = bytes >= gigabyte - megabyte / 2
+    let unit = isBig ? gigabyte : megabyte
+    // The number is an app's word for its model, so no sum here may run over.
+    let whole = bytes / unit + (bytes % unit >= unit / 2 ? 1 : 0)
+    return "\(countWords(whole)) " + (isBig ? "GB" : "MB")
 }
 
 /// How much of a model's file is here: "6 of 20 GB".

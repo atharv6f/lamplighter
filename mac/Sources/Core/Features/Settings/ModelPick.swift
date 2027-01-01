@@ -216,7 +216,7 @@ private func everyGroup(_ sources: ModelSources) -> [Offers] {
 private func accountGroups(_ sources: ModelSources) -> [Offers] {
     sources.providers.map { provider in
         Offers(
-            title: provider.isPlan ? .words(ModelPickWords.plan) : provider.title,
+            title: provider.titleInList,
             text: "\(provider.label) \(provider.isPlan ? ChatGptPlan.company.text : "")",
             account: provider.name,
             models: provider.models.map { model in
@@ -250,6 +250,11 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     return Offers(
         title: .words(ModelPickWords.onThisMac), text: ModelPickWords.onThisMac.text,
         models: found + others + coming)
+}
+
+extension ModelProvider {
+    /// Its title in a list, where the plan stands beside the same company's key.
+    var titleInList: AccountTitle { isPlan ? .words(ModelPickWords.plan) : title }
 }
 
 extension AppModel {

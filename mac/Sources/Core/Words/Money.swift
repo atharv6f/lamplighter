@@ -15,14 +15,13 @@ public func moneyWords(_ money: Money?) -> AppWords {
     return sign + "$\(Int(cents / 100)).\(AppWords(Int(cents % 100), digits: 2))"
 }
 
-/// A price of a million tokens, with no zeros that say nothing: "$4", "$0.30",
-/// "$0.435". One above zero that rounds to nothing is "under $0.001".
+/// A price of a million tokens, in cents, or in tenths of one where it has
+/// some: "$4.00", "$0.30", "$0.435". One above zero that rounds to nothing is "under $0.001".
 public func priceWords(_ price: Money) -> AppWords {
     let thousandths = (price + 500) / 1_000
-    if thousandths == 0 { return price > 0 ? "under $0.001" : "$0" }
+    if thousandths == 0 { return price > 0 ? "under $0.001" : "$0.00" }
     let dollars = AppWords(thousandths / 1_000)
     let rest = thousandths % 1_000
-    if rest == 0 { return "$\(dollars)" }
     if rest % 10 == 0 { return "$\(dollars).\(AppWords(rest / 10, digits: 2))" }
     return "$\(dollars).\(AppWords(rest, digits: 3))"
 }

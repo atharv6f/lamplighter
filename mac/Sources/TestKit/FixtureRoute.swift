@@ -106,7 +106,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .status: return .status
         case .notices: return .notices
         case .keepHere: return .keepHere
-        case .settingsGeneral, .settingsDeleted, .settingsModels, .settingsModelTest,
+        case .settingsGeneral, .settingsDeleted, .settingsModels, .settingsAllModels,
+            .settingsModelTest,
             .settingsPermissions, .settingsShortcuts, .settingsInstructions,
             .settingsNotifications, .settingsUsage, .settingsUsageLimits, .settingsLimits,
             .settingsPrivacy,
@@ -187,6 +188,7 @@ private func pageName(_ page: SettingsPage) -> String {
     switch page {
     case .general: "general"
     case .models: "models"
+    case .allModels: "allModels"
     case .deleted: "deleted"
     case .modelTest: "modelTest"
     case .permissions: "permissions"

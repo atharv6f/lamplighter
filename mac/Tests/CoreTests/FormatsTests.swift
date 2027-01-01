@@ -92,21 +92,39 @@ private let moment = Date(timeIntervalSince1970: 1_796_854_504)
     #expect(sizeWords(bytes: 12_000_000_000_000) == "12.0 TB")
 }
 
-@Test func aPriceOfAMillionTokensHasNoZerosThatSayNothing() {
-    #expect(priceWords(4_000_000) == "$4")
+@Test func aPriceOfAMillionTokensIsInCentsOrTenthsOfOne() {
+    #expect(priceWords(4_000_000) == "$4.00")
     #expect(priceWords(300_000) == "$0.30")
     #expect(priceWords(435_000) == "$0.435")
     #expect(priceWords(15_050_000) == "$15.05")
     #expect(priceWords(40_000) == "$0.04")
     #expect(priceWords(500) == "$0.001")
     #expect(priceWords(499) == "under $0.001")
-    #expect(priceWords(0) == "$0")
+    #expect(priceWords(0) == "$0.00")
 }
 
-@Test func aModelsSizeIsInWholeGigabytes() {
+@Test(arguments: [
+    (1_000_000, "1M"), (1_048_576, "1M"), (1_050_000, "1.05M"), (4_194_304, "4M"),
+    (262_144, "256K"), (128_000, "128K"), (131_072, "128K"), (40_960, "40K"),
+    (202_752, "198K"), (261_795, "262K"), (1_047_576, "1.05M"), (999_999, "1M"),
+    (1_500_000, "1.5M"), (900, "1K"), (400, "400"),
+])
+func tokensAreCountedInThousandsOrMillions(tokens: Int, words: String) {
+    #expect(tokensWords(tokens).text == words)
+}
+
+@Test func anAbsurdSizeOfAModelIsStillANumber() {
+    // An app can claim anything of a model.
+    #expect(modelSizeWords(bytes: .max).text.hasSuffix(" GB"))
+    #expect(tokensWords(.max).text.hasSuffix("M"))
+}
+
+@Test func aModelsSizeIsInWholeGigabytesOrMegabytes() {
     #expect(modelSizeWords(bytes: 19_600_000_000) == "20 GB")
     #expect(modelSizeWords(bytes: 1_000_000_000) == "1 GB")
-    #expect(modelSizeWords(bytes: 640_000_000) == "640.0 MB")
+    #expect(modelSizeWords(bytes: 640_000_000) == "640 MB")
+    #expect(modelSizeWords(bytes: 999_600_000) == "1 GB")
+    #expect(modelSizeWords(bytes: 4_000) == "4.0 KB")
 }
 
 @Test func aModelsProgressIsNeverTheWholeSizeWhileSomeIsMissing() {
