@@ -98,7 +98,8 @@ func jobsCardAccounts(_ tools: [String], among accounts: [Connector]) -> [JobsLi
 
 /// Each place a job sends to by itself, a line for each. It says that the owner
 /// sees no message first, since this is what the yes to the job gives away. The
-/// place's id stands beside its name, since a name can be another's too.
+/// place's id stands beside its name, since a name can be another's too. An
+/// email address has no other name, so it stands alone.
 func jobsCardSends(_ sends: [JobSend]?, among accounts: [Connector]) -> [JobsLine] {
     (sends ?? []).map { place in
         let account = serverOfTool(place.tool) ?? place.tool
@@ -107,9 +108,10 @@ func jobsCardSends(_ sends: [JobSend]?, among accounts: [Connector]) -> [JobsLin
             ? "at most 1 message each time. You won't see it first."
             : "at most " + countWords(place.most)
                 + " messages each time. You won't see them first."
-        return JobsLine([.record(RecordText(place.name))])
-            + " (" + JobsLine([.record(RecordText(place.to, look: .mono))]) + ") in "
-            + JobsLine([.record(RecordText(jobAccountName(account, among: accounts)))])
+        let named = JobsLine([.record(RecordText(place.name))])
+        let id = JobsLine([.record(RecordText(place.to, look: .mono))])
+        let sendsTo = place.name == place.to ? named + " with " : named + " (" + id + ") in "
+        return sendsTo + JobsLine([.record(RecordText(jobAccountName(account, among: accounts)))])
             + ", " + most
     }
 }

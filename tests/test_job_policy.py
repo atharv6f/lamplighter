@@ -151,3 +151,14 @@ def test_mail_that_starts_a_job_leads_it_to_no_made_up_address() -> None:
     assert found(PAGE, given) == ("allow", "reads")
     search = action("web_search", "read", "q", outward=True, seen_by_others=True)
     assert found(search, MAIL_JOB) == ("allow", "reads")
+
+
+@pytest.mark.parametrize("helper", ["read_pages", "research_web"])
+def test_a_helper_refused_in_a_job_that_mail_started_blames_no_address(
+    helper: str,
+) -> None:
+    call = action(helper, "read", "t", outward=True, seen_by_others=True)
+    assert found(call, READ_JOB) == ("allow", "reads")
+    refused = decide(call, MAIL_JOB, RULES)
+    assert (refused.decision, refused.rule_id) == ("deny", LEFT_OUT)
+    assert "address" not in refused.reason and "web_fetch" in refused.reason
