@@ -99,7 +99,9 @@ async def edits_for(
             return done
         if isinstance(done, Refused):
             where = "" if len(changes) == 1 else f"Change {number}: "
-            return Refused(where + done.why)
+            alone = await _one(_Asked(form, now, apart, change, new_id))
+            more = f" {_AN_EARLIER_ONE}" if isinstance(alone, tuple) else ""
+            return Refused(where + done.why + more)
         if isinstance(done, Unreadable):
             return Refused("\n".join(done.problems))
         at = with_edits(at, done)
@@ -111,6 +113,14 @@ async def edits_for(
             return Refused(_LEAVES_A_TAB_EMPTY.format(name=_quoted(tab.name)))
     return Edited(at, tuple(edits))
 
+
+# Told only that the words aren't there, a model that could see them in what it had
+# read sent the same again until its run was ended.
+_AN_EARLIER_ONE = (
+    "It could be made alone: an earlier change of this call is in its way. Leave one"
+    " of the two out. A heading is taken out or written with its whole section, and"
+    " write without a part writes everything."
+)
 
 # Only the end is looked at, so a call may take all out and add something else.
 _LEAVES_NOTHING = (
