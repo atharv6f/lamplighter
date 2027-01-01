@@ -15,10 +15,10 @@ final class ArtifactsUITests: XCTestCase {
 
     @MainActor func testTheEarlierOnesOfAJobAreShownAndPutAwayAgain() throws {
         let app = launched(on: "Artifacts")
-        let earlier = app.buttons["2 earlier"]
+        let earlier = app.links["2 earlier"]
         XCTAssertTrue(earlier.waitForExistence(timeout: drawn))
         earlier.click()
-        let hide = app.buttons["Hide earlier"]
+        let hide = app.links["Hide earlier"]
         XCTAssertTrue(hide.waitForExistence(timeout: drawn))
         keepAPicture(of: app, named: "artifacts_earlier")
         hide.click()
@@ -27,7 +27,7 @@ final class ArtifactsUITests: XCTestCase {
 
     @MainActor func testAJobsPageHoldsWhatItKeepsAndOpensItWhole() throws {
         let app = launched(on: "Job.keeps")
-        let open = app.buttons["Open"]
+        let open = app.links["Open"]
         XCTAssertTrue(open.waitForExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Update now"].exists)
         XCTAssertTrue(app.buttons["Earlier versions"].exists)
