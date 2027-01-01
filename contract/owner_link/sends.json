@@ -108,6 +108,11 @@
      "file",
      "SentFile?",
      "The file that this Mac and the copy last agreed on. Null for a copy whose changes don't come back."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab it is a copy of. Null when the artifact had no tabs."
     ]
    ]
   },
@@ -238,9 +243,14 @@
      "Who an email goes to. Only for an email, which needs one at least."
     ],
     [
-     "what",
-     "string?",
-     "What a page's button proposes, as the JSON text of an object. Only for a page, which needs it and has no account or people beside it. For `gmail` it has `to`, `subject` and `text`. For `calendar` it has `title`, `start` and `end`, and may have `where` and `notes`. For `notion` it has `title` and `text`, and for `slack` `channel` and `text`."
+      "tab",
+      "PartId?",
+      "The tab to send, by its id. An artifact with tabs is sent one tab at a time."
+     ],
+     [
+      "what",
+      "string?",
+      "What a page's button proposes, as the JSON text of an object. Only for a page, which needs it and has no account or people beside it. For `gmail` it has `to`, `subject` and `text`. For `calendar` it has `title`, `start` and `end`, and may have `where` and `notes`. For `notion` it has `title` and `text`, and for `slack` `channel` and `text`."
     ]
    ],
    "result": [

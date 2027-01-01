@@ -8,7 +8,7 @@ public enum ArtifactPages {
     /// The page's text, or nil when this version of the app can't show the
     /// artifact. The text goes behind the walls round every page.
     public static func text(of shown: ShownArtifact) -> String? {
-        switch shown.artifact.type {
+        switch shown.type {
         case .document: DocumentPage.text(of: shown.parts, look: shown.look, version: shown.version)
         case .page: page(shown.parts)
         case .slides: SlidesPage.text(shown.parts, look: shown.look)

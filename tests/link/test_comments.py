@@ -17,8 +17,12 @@ from lamplighter.app.link.comments import (
 )
 from lamplighter.app.readers import ArtifactReader, CommentReader
 from lamplighter.core import ArtifactParts, Deleted, Thing
+from lamplighter.core.artifact_tabs import Tab, tab_part, with_first_tab
 from lamplighter.core.event_types import PRIVACY_CHANGED, READ_VERSION
 from lamplighter.ports import (
+    LAST,
+    AddPart,
+    ArtifactAt,
     ArtifactChange,
     ArtifactComment,
     ArtifactHead,
@@ -27,6 +31,7 @@ from lamplighter.ports import (
     CommentState,
     Failure,
     GoBack,
+    MovePart,
     NewCommentLine,
     NewEvent,
     TakeOutPart,
@@ -344,6 +349,25 @@ def test_words_a_page_shows_from_an_outside_sheet_count_as_outside(
     assert page.outside == sheet_is_outside
 
 
+def test_a_page_in_a_tab_is_a_page_to_a_comment(bench: Bench) -> None:
+    make_sheet(bench.world.store, outside=True)
+    bench.make_a_page()
+    page, plan = run(bench.world.library.get(PAGE)), bench.world.now()
+    assert isinstance(page, ArtifactAt)
+    (part,) = page.parts
+    made = (f"p-0000000000a{number}" for number in range(1, 9))
+    first = with_first_tab(plan, lambda: next(made))
+    log = Tab("p-0000000000b1", "Log", "page")
+    held = AddPart(
+        part.part_id, part.kind, log.part_id, LAST, part.body, "", "", part.settings
+    )
+    version = bench.world.saved(*first, tab_part(log, LAST), held).version
+    marked = MarkedWords(before="", words="Squat", after="", at="body > p")
+    said = comment_of(bench.said(part=part.part_id, version=version, marked=marked))
+    assert said["label"] == "Squat"
+    assert bench.world.now().head.outside
+
+
 def test_a_kind_nothing_here_can_work_on_takes_none(bench: Bench) -> None:
     drawn = new(text(4, "A box"), artifact_id="a-00000000000b")
     made = run(bench.world.store.make(replace(drawn, type="whiteboard")))
@@ -544,6 +568,32 @@ def test_a_part_keeps_the_name_it_had_when_you_wrote(bench: Bench) -> None:
     on = run(artifact_comments(context, ArtifactCommentsParams(artifact=ARTIFACT)))
     assert isinstance(on, ArtifactCommentsReturns)
     assert [each.label for each in on.comments] == ["What to bring", "What to pack"]
+
+
+def test_a_comment_says_which_tab_it_is_in(bench: Bench) -> None:
+    bench.said(comment=FIRST, part=None)
+    bench.said(comment=SECOND, part=THREE)
+    now = bench.world.now()
+    first, second = Tab(part_id(7), "A", "document"), Tab(part_id(8), "B", "document")
+    bench.world.saved(
+        tab_part(first, "last"),
+        tab_part(second, "last"),
+        MovePart(ONE, now.version, first.part_id, "last"),
+        MovePart(THREE, now.version, second.part_id, "last"),
+    )
+
+    def tabs() -> list[str | None]:
+        params = ArtifactCommentsParams(artifact=ARTIFACT)
+        on = run(artifact_comments(bench.link.context, params))
+        assert isinstance(on, ArtifactCommentsReturns)
+        return [each.tab for each in on.comments]
+
+    # The one on everything was written when that was the first tab.
+    assert tabs() == [first.part_id, second.part_id]
+    bench.said(comment="c-000000000003", part=THREE)
+    bench.world.saved(TakeOutPart(THREE, bench.world.now().version))
+    # What it was on is gone, but not the tab.
+    assert tabs()[2] == second.part_id
 
 
 def test_the_artifacts_mark_moves_with_every_change(bench: Bench) -> None:

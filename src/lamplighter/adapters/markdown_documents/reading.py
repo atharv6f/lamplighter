@@ -24,6 +24,7 @@ from lamplighter.adapters.markdown_documents.runs import (
     joined_pieces,
     plain,
     runs_of,
+    saved_runs,
     tidy,
     with_bare_line_ends,
 )
@@ -367,3 +368,26 @@ def _fenced(token: Token) -> PartDraft:
 def chart_words(body: JsonObject) -> str:
     """Give the words of a chart that a search looks at."""
     return str(body.get("title", ""))
+
+
+def searched(kind: str, body: JsonObject) -> str:
+    """Give the plain text of a saved part, as reading it gave it."""
+    match kind:
+        case "table":
+            rows = [*map(_saved, _saved(body["rows"]))]
+            table = table_part(_saved(body["columns"]), rows, ())
+            return table.words
+        case "chart":
+            return chart_words(body)
+        case "diagram":
+            return diagram_words(body)
+        case "code":
+            return str(body["text"])
+        case "rule":
+            return ""
+        case _:
+            return plain(saved_runs(body["runs"]))
+
+
+def _saved(value: JsonValue) -> list[JsonValue]:
+    return [*value] if isinstance(value, list | tuple) else []

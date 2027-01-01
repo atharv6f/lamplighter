@@ -32,7 +32,7 @@ def arranged(
     at: ArtifactAt, part: str, asked: JsonObject
 ) -> tuple[ArtifactEdit, ...] | None:
     (found,) = (each for each in at.parts if each.part_id == part)
-    return FORM.arranged(at, found, asked)
+    return FORM.arranged(at, found, asked, ids_from(900))
 
 
 def after(at: ArtifactAt, part: str, asked: JsonObject) -> ArtifactAt:

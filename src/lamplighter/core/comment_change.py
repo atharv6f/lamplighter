@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from itertools import count
 
 from lamplighter.core.artifact_edits import edited_parts, with_edits
+from lamplighter.core.artifact_tabs import into_tab
 from lamplighter.core.comment_texts import (
     ALREADY_SO,
     CHANGE,
@@ -86,7 +87,8 @@ class CommentChange:
 
     `part_id` is the part the comment is on, or None for one on everything.
     `message_id` is the message's. The ids of new parts are worked out from
-    it, so the same text gives the same edits each time.
+    it, so the same text gives the same edits each time. `at` may be one tab alone,
+    and `saved_as` gives its edits as those of the whole artifact.
     """
 
     form: ArtifactForm
@@ -109,6 +111,10 @@ class CommentChange:
             # brings it back.
             return self._gone(self.scope[0])
         return edits
+
+    def saved_as(self, edits: tuple[ArtifactEdit, ...]) -> tuple[ArtifactEdit, ...]:
+        """Give the edits as the store takes them."""
+        return into_tab(edits, self.at.tab)
 
     def can_go(self) -> bool:
         """Say whether the comment is on a part that can be taken out.

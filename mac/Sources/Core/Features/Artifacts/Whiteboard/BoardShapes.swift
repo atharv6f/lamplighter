@@ -17,6 +17,11 @@ struct BoardPoint: Equatable, Sendable {
     }
 
     var length: Double { (x * x + y * y).squareRoot() }
+
+    /// The point as it is saved: less than a tenth can't be seen.
+    var saved: BoardPoint {
+        BoardPoint(x: (x * 10).rounded() / 10, y: (y * 10).rounded() / 10)
+    }
 }
 
 struct BoardSize: Equatable, Sendable {

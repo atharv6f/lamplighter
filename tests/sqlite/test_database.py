@@ -623,6 +623,8 @@ def test_a_version_20_store_s_comments_were_written_in_the_chat(tmp_path: Path) 
     connection = opened(path)
     connection.execute("DROP TABLE findings")
     connection.execute("ALTER TABLE artifact_comments DROP COLUMN written_in_chat")
+    # Every later step is taken again too.
+    connection.execute("ALTER TABLE artifact_sends DROP COLUMN tab")
     connection.execute(
         "INSERT INTO artifact_comments (comment_id, artifact_id, at_version)"
         " VALUES ('c-000000000001', 'a-000000000001', 1)"

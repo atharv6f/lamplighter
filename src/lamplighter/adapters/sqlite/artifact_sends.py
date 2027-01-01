@@ -14,7 +14,9 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "ArtifactSends/sqlite"
-_COLUMNS = "send_id, artifact_id, version, place, made_at, session_id, file, settled, v"
+_COLUMNS = (
+    "send_id, artifact_id, version, place, made_at, session_id, file, settled, tab, v"
+)
 
 
 class SqliteArtifactSends:
@@ -49,7 +51,8 @@ class SqliteArtifactSends:
 def add_artifact_send(connection: sqlite3.Connection, send: ArtifactSend) -> None:
     """Add the copy inside the caller's transaction."""
     connection.execute(
-        f"INSERT INTO artifact_sends ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        f"INSERT INTO artifact_sends ({_COLUMNS})"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             send.send_id,
             send.artifact_id,
@@ -59,6 +62,7 @@ def add_artifact_send(connection: sqlite3.Connection, send: ArtifactSend) -> Non
             send.session_id,
             None if send.file is None else saved_json(send.file.argument),
             None if send.settled is None else _settled_text(send.settled),
+            send.tab,
             send.v,
         ),
     )
@@ -86,7 +90,9 @@ def _settled_text(settled: SettledFile) -> str:
 
 def _send(row: tuple[Any, ...]) -> ArtifactSend:
     file = None if row[6] is None else handed_file(json.loads(row[6]))
-    return ArtifactSend(*row[:6], file=file, settled=_settled(row[7]), v=row[8])
+    return ArtifactSend(
+        *row[:6], file=file, settled=_settled(row[7]), tab=row[8], v=row[9]
+    )
 
 
 def _settled(text: str | None) -> SettledFile | None:

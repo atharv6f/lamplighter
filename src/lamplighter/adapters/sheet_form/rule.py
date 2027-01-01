@@ -6,7 +6,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from lamplighter.adapters.sheet_form.cells import WrongCell, read_cell
-from lamplighter.adapters.sheet_form.reading import Problems
+from lamplighter.adapters.sheet_form.problems import Problems
 from lamplighter.core.sheet import (
     MOST_AMOUNT,
     CellForm,
@@ -119,7 +119,7 @@ def _formula(
     if not isinstance(value, str):
         problems.add(f"`{name}` is a formula, written as a text.")
         return None
-    tree = read_formula(value, table.ids(), in_row=True)
+    tree = read_formula(value, table.ids(), True, table.ids_beside())
     if isinstance(tree, BadFormula):
         problems.add(f"The formula of `{name}`, {value[:80]}: {tree.why}")
         return None

@@ -4,9 +4,10 @@
 
 import Foundation
 
-/// One artifact with its look and its parts, as it is now or as it was at a version. A long one
-/// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
-/// join the pieces of `parts`. A deleted artifact is `no_such`.
+/// One artifact with its look and its parts, or those of one of its tabs, as it is now or as it was
+/// at a version. A long one comes in pieces: ask again with the `version` and the `tab` of the
+/// first answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact is
+/// `no_such`.
 public struct ArtifactGetParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -14,26 +15,32 @@ public struct ArtifactGetParams: Codable, Sendable, Equatable {
     /// The version to give. Left out, the newest.
     public let version: Int?
 
+    /// The tab to give, by its id. Left out, or when it isn't there, the first one.
+    public let tab: PartId?
+
     /// Where to start in the text of the parts, in Unicode code points. Left out, at its start.
     public let offset: Int?
 
     /// Makes the record from its fields.
-    public init(artifact: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+    public init(artifact: ArtifactId, version: Int? = nil, tab: PartId? = nil, offset: Int? = nil) {
         self.artifact = artifact
         self.version = version
+        self.tab = tab
         self.offset = offset
     }
 
     private enum CodingKeys: String, CodingKey {
         case artifact
         case version
+        case tab
         case offset
     }
 }
 
-/// One artifact with its look and its parts, as it is now or as it was at a version. A long one
-/// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
-/// join the pieces of `parts`. A deleted artifact is `no_such`.
+/// One artifact with its look and its parts, or those of one of its tabs, as it is now or as it was
+/// at a version. A long one comes in pieces: ask again with the `version` and the `tab` of the
+/// first answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact is
+/// `no_such`.
 public struct ArtifactGetReturns: Codable, Sendable, Equatable {
     /// What it is now.
     public let artifact: Artifact
@@ -44,9 +51,15 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
     /// The look at that version.
     public let look: ArtifactLook
 
-    /// A piece of the parts as JSON text. Whole, it is a list in reading order, each part before
-    /// the parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top), `name`,
-    /// `settings` and `body`.
+    /// Its tabs at that version, in their order. None when it has no tabs.
+    public let tabs: [ArtifactTab]
+
+    /// The tab given. Null for an artifact without tabs.
+    public let tab: PartId?
+
+    /// A piece of the parts as JSON text. The parts of a tab are given as those of an artifact
+    /// without tabs. Whole, it is a list in reading order, each part before the parts under it. A
+    /// part has `id`, `kind`, `parent` (an id, or null at the top), `name`, `settings` and `body`.
     public let parts: String
 
     /// Where the next piece starts. Null at the end.
@@ -59,10 +72,12 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, rev: Rev, atPos: Pos) {
+    public init(artifact: Artifact, version: Int, look: ArtifactLook, tabs: [ArtifactTab], tab: PartId? = nil, parts: String, nextOffset: Int? = nil, rev: Rev, atPos: Pos) {
         self.artifact = artifact
         self.version = version
         self.look = look
+        self.tabs = tabs
+        self.tab = tab
         self.parts = parts
         self.nextOffset = nextOffset
         self.rev = rev
@@ -73,6 +88,8 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
         case artifact
         case version
         case look
+        case tabs
+        case tab
         case parts
         case nextOffset = "next_offset"
         case rev
@@ -3722,19 +3739,24 @@ public struct DocumentTypeParams: Codable, Sendable, Equatable {
     /// The version it was typed into. Changes to other parts since then don't matter.
     public let version: Int
 
+    /// The tab it is in, by its id. Left out when the artifact has no tabs.
+    public let tab: PartId?
+
     /// What was typed, at most once for each part or cell.
     public let typed: [DocumentTyped]
 
     /// Makes the record from its fields.
-    public init(artifact: ArtifactId, version: Int, typed: [DocumentTyped]) {
+    public init(artifact: ArtifactId, version: Int, tab: PartId? = nil, typed: [DocumentTyped]) {
         self.artifact = artifact
         self.version = version
+        self.tab = tab
         self.typed = typed
     }
 
     private enum CodingKeys: String, CodingKey {
         case artifact
         case version
+        case tab
         case typed
     }
 }
@@ -7588,6 +7610,9 @@ public struct PageRowsParams: Codable, Sendable, Equatable {
     /// Which page.
     public let page: ArtifactId
 
+    /// The tab it is in, by its id. Left out when the artifact has no tabs.
+    public let tab: PartId?
+
     /// The version of the sheet, for the pieces after the first. Left out, the newest.
     public let version: Int?
 
@@ -7599,8 +7624,9 @@ public struct PageRowsParams: Codable, Sendable, Equatable {
     public let pageVersion: Int?
 
     /// Makes the record from its fields.
-    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil, pageVersion: Int? = nil) {
+    public init(page: ArtifactId, tab: PartId? = nil, version: Int? = nil, offset: Int? = nil, pageVersion: Int? = nil) {
         self.page = page
+        self.tab = tab
         self.version = version
         self.offset = offset
         self.pageVersion = pageVersion
@@ -7608,6 +7634,7 @@ public struct PageRowsParams: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case page
+        case tab
         case version
         case offset
         case pageVersion = "page_version"
@@ -7660,6 +7687,9 @@ public struct PageSaveParams: Codable, Sendable, Equatable {
     /// Which page.
     public let page: ArtifactId
 
+    /// The tab it is in, by its id. Left out when the artifact has no tabs.
+    public let tab: PartId?
+
     /// The version of the sheet whose rows the page has.
     public let version: Int
 
@@ -7676,8 +7706,9 @@ public struct PageSaveParams: Codable, Sendable, Equatable {
     public let cells: String?
 
     /// Makes the record from its fields.
-    public init(page: ArtifactId, version: Int, kind: PageSaveKind, table: String, row: String? = nil, cells: String? = nil) {
+    public init(page: ArtifactId, tab: PartId? = nil, version: Int, kind: PageSaveKind, table: String, row: String? = nil, cells: String? = nil) {
         self.page = page
+        self.tab = tab
         self.version = version
         self.kind = kind
         self.table = table
@@ -7687,6 +7718,7 @@ public struct PageSaveParams: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case page
+        case tab
         case version
         case kind
         case table
@@ -7728,6 +7760,9 @@ public struct PageBrokeParams: Codable, Sendable, Equatable {
     /// Which page.
     public let page: ArtifactId
 
+    /// The tab it is in, by its id. Left out when the artifact has no tabs.
+    public let tab: PartId?
+
     /// The version that was open.
     public let version: Int
 
@@ -7741,8 +7776,9 @@ public struct PageBrokeParams: Codable, Sendable, Equatable {
     public let error: String
 
     /// Makes the record from its fields.
-    public init(page: ArtifactId, version: Int, kind: PageBreakKind, line: Int? = nil, error: String) {
+    public init(page: ArtifactId, tab: PartId? = nil, version: Int, kind: PageBreakKind, line: Int? = nil, error: String) {
         self.page = page
+        self.tab = tab
         self.version = version
         self.kind = kind
         self.line = line
@@ -7751,6 +7787,7 @@ public struct PageBrokeParams: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case page
+        case tab
         case version
         case kind
         case line
@@ -7782,6 +7819,9 @@ public struct PageBehindParams: Codable, Sendable, Equatable {
     /// Which page.
     public let page: ArtifactId
 
+    /// The tab it is in, by its id. Left out when the artifact has no tabs.
+    public let tab: PartId?
+
     /// The table's name.
     public let table: String
 
@@ -7789,14 +7829,16 @@ public struct PageBehindParams: Codable, Sendable, Equatable {
     public let rows: [String]
 
     /// Makes the record from its fields.
-    public init(page: ArtifactId, table: String, rows: [String]) {
+    public init(page: ArtifactId, tab: PartId? = nil, table: String, rows: [String]) {
         self.page = page
+        self.tab = tab
         self.table = table
         self.rows = rows
     }
 
     private enum CodingKeys: String, CodingKey {
         case page
+        case tab
         case table
         case rows
     }
@@ -8995,6 +9037,9 @@ public struct ArtifactSendParams: Codable, Sendable, Equatable {
     /// Who an email goes to. Only for an email, which needs one at least.
     public let people: [String]?
 
+    /// The tab to send, by its id. An artifact with tabs is sent one tab at a time.
+    public let tab: PartId?
+
     /// What a page's button proposes, as the JSON text of an object. Only for a page, which needs
     /// it and has no account or people beside it. For `gmail` it has `to`, `subject` and `text`.
     /// For `calendar` it has `title`, `start` and `end`, and may have `where` and `notes`. For
@@ -9002,12 +9047,13 @@ public struct ArtifactSendParams: Codable, Sendable, Equatable {
     public let what: String?
 
     /// Makes the record from its fields.
-    public init(artifact: ArtifactId, version: Int, place: SendPlace, account: String? = nil, people: [String]? = nil, what: String? = nil) {
+    public init(artifact: ArtifactId, version: Int, place: SendPlace, account: String? = nil, people: [String]? = nil, tab: PartId? = nil, what: String? = nil) {
         self.artifact = artifact
         self.version = version
         self.place = place
         self.account = account
         self.people = people
+        self.tab = tab
         self.what = what
     }
 
@@ -9017,6 +9063,7 @@ public struct ArtifactSendParams: Codable, Sendable, Equatable {
         case place
         case account
         case people
+        case tab
         case what
     }
 }
@@ -9559,7 +9606,7 @@ public struct InstructionsSaveReturns: Codable, Sendable, Equatable {
 }
 
 /// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
-/// `artifact.get` does. `no_such` when the artifact is no sheet.
+/// `artifact.get` does. `no_such` when the artifact or the tab is no sheet.
 public struct SheetValuesParams: Codable, Sendable, Equatable {
     /// Which sheet.
     public let artifact: ArtifactId
@@ -9567,37 +9614,50 @@ public struct SheetValuesParams: Codable, Sendable, Equatable {
     /// The version to show. Left out, the newest.
     public let version: Int?
 
+    /// The tab it is in, by its id. Left out when the artifact has no tabs.
+    public let tab: PartId?
+
     /// Where to start in the text of the tables, in Unicode code points. Left out, at its start.
     public let offset: Int?
 
     /// Makes the record from its fields.
-    public init(artifact: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+    public init(artifact: ArtifactId, version: Int? = nil, tab: PartId? = nil, offset: Int? = nil) {
         self.artifact = artifact
         self.version = version
+        self.tab = tab
         self.offset = offset
     }
 
     private enum CodingKeys: String, CodingKey {
         case artifact
         case version
+        case tab
         case offset
     }
 }
 
 /// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
-/// `artifact.get` does. `no_such` when the artifact is no sheet.
+/// `artifact.get` does. `no_such` when the artifact or the tab is no sheet.
 public struct SheetValuesReturns: Codable, Sendable, Equatable {
     /// The version shown.
     public let version: Int
 
     /// A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`, `note`,
-    /// `columns`, `numbers`, `rows`, `rows_left`, how many rows are not in it, and `why_not`: null,
-    /// or why its formulas couldn't be worked out, in words for the owner. What was typed is there
-    /// then, and every other value is `wrong`. A column has `id`, `name`, `type`, `choices`,
-    /// `right` (whether it stands on the right), `worked` (whether a formula fills it) and `total`
-    /// (null, or a value). A number has `id`, `name` and `value`, which is a value too. A row has
-    /// `id` and `cells`, a value for each column. A value has `text`, `wrong` when its formula has
-    /// no answer, and `day` when it is one, as 2026-01-31.
+    /// `columns`, `numbers`, `marks`, `rows`, `rows_left`, how many of the rows that show are not
+    /// in it, `rows_hidden`, how many its filters hide, `sort` (null, or `column` and `down`) and
+    /// `why_not`: null, or why its formulas couldn't be worked out, in words for the owner. What
+    /// was typed is there then, and every other value is `wrong`. A column has `id`, `name`,
+    /// `type`, `choices`, `right` (whether it stands on the right), `worked` (whether a formula
+    /// fills it), `filter` and `total` (null, or a value, with `of`, what all rows come to, when
+    /// some are hidden). A filter is null, or has one of `is` (the words a cell may say), `during`
+    /// (today, this week, before this week, this month or this year) and `from` and `to`, each null
+    /// or a `value` and its `text`. The rows are those that show, in the order of `sort`. A number
+    /// has `id`, `name` and `value`, which is a value too. A mark colors the rows its formula is
+    /// true in, and has `id`, `name`, which says what the color means, and `color`: yellow, orange,
+    /// red, green or blue. A row has `id`, `cells`, a value for each column, `mark` (null, or the
+    /// color the row is shown in) and `own_mark` (whether the row itself says its color, or that no
+    /// mark may color it). A value has `text`, `wrong` when its formula has no answer, and `day`
+    /// when it is one, as 2026-01-31.
     public let tables: String
 
     /// Where the next piece starts. Null at the end.
@@ -9664,15 +9724,23 @@ public struct SheetBehindReturns: Codable, Sendable, Equatable {
     /// Where its rows came from. Empty when nothing says so.
     public let cameFrom: [RowsCameFrom]
 
+    /// The tab the number is in. Null for an artifact without tabs.
+    public let tab: PartId?
+
+    /// The other tabs whose rows it counts.
+    public let otherTabs: [PartId]
+
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(name: String, shown: String, parts: [PartOfNumber], cameFrom: [RowsCameFrom], atPos: Pos) {
+    public init(name: String, shown: String, parts: [PartOfNumber], cameFrom: [RowsCameFrom], tab: PartId? = nil, otherTabs: [PartId], atPos: Pos) {
         self.name = name
         self.shown = shown
         self.parts = parts
         self.cameFrom = cameFrom
+        self.tab = tab
+        self.otherTabs = otherTabs
         self.atPos = atPos
     }
 
@@ -9681,19 +9749,78 @@ public struct SheetBehindReturns: Codable, Sendable, Equatable {
         case shown
         case parts
         case cameFrom = "came_from"
+        case tab
+        case otherTabs = "other_tabs"
+        case atPos = "at_pos"
+    }
+}
+
+/// What the cells of a column of a sheet say, each once, to choose which rows show. Empty for
+/// amounts and days, which are chosen by from and to. `no_such` when the artifact is no sheet, or
+/// has no such column.
+public struct SheetChoicesParams: Codable, Sendable, Equatable {
+    /// Which sheet.
+    public let artifact: ArtifactId
+
+    /// The version that is shown. Left out, the newest.
+    public let version: Int?
+
+    /// The column's id.
+    public let column: String
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, column: String) {
+        self.artifact = artifact
+        self.version = version
+        self.column = column
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case column
+    }
+}
+
+/// What the cells of a column of a sheet say, each once, to choose which rows show. Empty for
+/// amounts and days, which are chosen by from and to. `no_such` when the artifact is no sheet, or
+/// has no such column.
+public struct SheetChoicesReturns: Codable, Sendable, Equatable {
+    /// In the order of the alphabet, 1,000 at most.
+    public let choices: [ColumnChoice]
+
+    /// How many are left out.
+    public let more: Int
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(choices: [ColumnChoice], more: Int, atPos: Pos) {
+        self.choices = choices
+        self.more = more
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case choices
+        case more
         case atPos = "at_pos"
     }
 }
 
 /// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac.
 /// Ask again with the `version` of the first answer and its `next_offset`, and join the bytes.
-/// `no_such` when an artifact of its type can't be made into such a file.
+/// `no_such` when what is in it can't be made into such a file.
 public struct ArtifactFileParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
 
     /// The version to make the file from. Left out, the newest.
     public let version: Int?
+
+    /// One tab alone, by its id. Left out, every tab that such a file can hold.
+    public let tab: PartId?
 
     /// What file.
     public let `as`: ArtifactFile
@@ -9702,9 +9829,10 @@ public struct ArtifactFileParams: Codable, Sendable, Equatable {
     public let offset: Int?
 
     /// Makes the record from its fields.
-    public init(artifact: ArtifactId, version: Int? = nil, `as`: ArtifactFile, offset: Int? = nil) {
+    public init(artifact: ArtifactId, version: Int? = nil, tab: PartId? = nil, `as`: ArtifactFile, offset: Int? = nil) {
         self.artifact = artifact
         self.version = version
+        self.tab = tab
         self.`as` = `as`
         self.offset = offset
     }
@@ -9712,6 +9840,7 @@ public struct ArtifactFileParams: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case artifact
         case version
+        case tab
         case `as`
         case offset
     }
@@ -9719,7 +9848,7 @@ public struct ArtifactFileParams: Codable, Sendable, Equatable {
 
 /// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac.
 /// Ask again with the `version` of the first answer and its `next_offset`, and join the bytes.
-/// `no_such` when an artifact of its type can't be made into such a file.
+/// `no_such` when what is in it can't be made into such a file.
 public struct ArtifactFileReturns: Codable, Sendable, Equatable {
     /// The version it was made from.
     public let version: Int

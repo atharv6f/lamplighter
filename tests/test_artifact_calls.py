@@ -13,6 +13,7 @@ from lamplighter.adapters.scripted_model import ScriptedReply
 from lamplighter.core import ArtifactParts, artifact_replies, artifact_run_spec
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
+from lamplighter.core.artifact_replies import FOLLOWS_A_SHEET
 from lamplighter.core.artifact_tools import artifact_entries, with_artifacts
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
@@ -159,7 +160,25 @@ def test_a_sheet_s_numbers_are_told_after_each_save(chat: ArtifactChat) -> None:
     row = next(line.split()[1] for line in made.splitlines() if "Taxi" in line)
     change = {"do": "write", "part": row, "text": '{"Cost": 24}'}
     saved = chat.one(call("change_artifact", id=at, version=1, changes=[change]))
-    assert "- the total of Cost: 54" in saved
+    assert "- the total of Cost: 54" in saved and "Taken out" not in saved
+    change = {"do": "remove", "part": row}
+    saved = chat.one(call("change_artifact", id=at, version=2, changes=[change]))
+    assert "Taken out now:\n- row: Taxi" in saved
+    assert "- the total of Cost: 30" in saved
+
+
+def test_a_document_beside_a_sheet_is_told_how_a_number_follows(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    read = call("read_artifact", id=artifact_id)
+    assert FOLLOWS_A_SHEET not in chat.one(read, session="first")
+    sheet = '{"name": "Costs", "columns": [{"name": "What"}], "rows": []}'
+    add: JsonObject = {"do": "add_tab", "type": "sheet", "name": "Costs", "text": sheet}
+    chat.run(change(artifact_id, 1, add))
+    once, again = chat.run(read, read, session="other")
+    assert FOLLOWS_A_SHEET in plain_text(once)
+    assert FOLLOWS_A_SHEET not in plain_text(again)
 
 
 @pytest.mark.parametrize(

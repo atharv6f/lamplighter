@@ -23,6 +23,11 @@
      "version",
      "int",
      "The version to lay out."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab to lay out. Null when the artifact has no tabs."
     ]
    ]
   }

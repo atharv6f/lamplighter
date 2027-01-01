@@ -9,8 +9,10 @@ import json
 import re
 from collections import ChainMap, defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 
+from lamplighter.core.artifact_tabs import MOST_TABS
 from lamplighter.core.cell_refs import (
     Area,
     InNames,
@@ -68,10 +70,15 @@ _ONE_THING = re.compile(r"[\d.]+|[A-Z][A-Z.]*\([^()]*\)")
 
 @dataclass(frozen=True, slots=True)
 class SheetText:
-    """A sheet as a model writes one, and what of the file is not in it."""
+    """A sheet as a model writes one, and what of the file is not in it.
+
+    `tabs` has the tabs of a file with several, each as its name and how many of the
+    tables are in it, in their order.
+    """
 
     text: str
     left_out: tuple[str, ...]
+    tabs: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(slots=True)
@@ -115,9 +122,9 @@ def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | str:
     `name` is the file's, without its ending.
     """
     told = _Told()
-    tables: list[JsonObject] = []
     notes: list[JsonValue] = []
     names: set[str] = set()
+    made: list[tuple[ReadTab, str, list[tuple[str, _TableMaker]]]] = []
     tabs = [tab for tab in book.tabs if tab.cells]
     if not tabs:
         return NO_TABLE
@@ -132,13 +139,21 @@ def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | str:
         held = _tab_cells(tab)
         makers = [_TableMaker(held, each, told, where, notes) for each in tables_found]
         main = max(makers, key=lambda maker: len(maker.cells))
-        makers = [maker for maker in makers if not main.takes(maker)]
+        named: list[tuple[str, _TableMaker]] = []
         for maker in makers:
-            table_name = own_name(called, names)
-            names.add(plain_name(table_name))
-            tables.append(maker.table(table_name))
+            if not main.takes(maker):
+                table_name = own_name(called, names)
+                names.add(plain_name(table_name))
+                named.append((table_name, maker))
+        made.append((tab, where, named))
+    _see_each_other(made)
+    tables: list[JsonObject] = []
+    for tab, where, named in made:
+        tables += [maker.table(name) for name, maker in named]
         notes += _notes(tab, where)
+    in_tabs = [(named[0][0], len(named)) for _, _, named in made]
     if notes:
+        in_tabs.append((own_name(_NOTES, names), 1))
         columns: list[JsonValue] = [{"name": "Where"}, {"name": "Note"}]
         tables.append(
             {"name": own_name(_NOTES, names), "columns": columns, "rows": notes}
@@ -151,7 +166,41 @@ def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | str:
     if book.not_cells:
         left_out.append(f"Not brought along: {', '.join(book.not_cells)}.")
     text = json.dumps({"tables": tables}, ensure_ascii=False)
-    return SheetText(text, tuple(left_out))
+    is_split = 1 < len(in_tabs) <= MOST_TABS
+    return SheetText(text, tuple(left_out), tuple(in_tabs) if is_split else ())
+
+
+def _see_each_other(
+    made: Sequence[tuple[ReadTab, str, Sequence[tuple[str, "_TableMaker"]]]],
+) -> None:
+    """Let a formula of one tab use the tables of the others."""
+    makers = [(tab, name, maker) for tab, _, named in made for name, maker in named]
+    # A total that uses another tab was no total before, but one more row.
+    for tab, _, maker in makers:
+        maker.elsewhere = _areas(makers, but=tab)
+    for _, _, maker in makers:
+        maker.rows, maker.under, maker.area = maker.split()
+    texts = {
+        f"{name}!{maker.found.names[at]}"
+        for _, name, maker in makers
+        for at, form in maker.forms.items()
+        if form.type == "text"
+    }
+    uses: dict[str, set[str]] = defaultdict(set)
+    for tab, name, maker in makers:
+        maker.area = replace(maker.area, elsewhere=_areas(makers, but=tab))
+        maker.links = _Links(name, uses, texts)
+
+
+def _areas(
+    makers: Sequence[tuple[ReadTab, str, "_TableMaker"]], but: ReadTab
+) -> dict[str, list[tuple[str, Area]]]:
+    """Give the tables of every tab but one, by the tab's name in small letters."""
+    found: dict[str, list[tuple[str, Area]]] = defaultdict(list)
+    for tab, name, maker in makers:
+        if tab is not but:
+            found[tab.name.casefold()].append((name, maker.area))
+    return dict(found)
 
 
 def _fits(tables: Sequence[FoundTable]) -> bool:
@@ -200,6 +249,33 @@ def _tab_cells(tab: ReadTab) -> _TabCells:
     return _TabCells(tab, filled, numbers)
 
 
+@dataclass(frozen=True, slots=True)
+class _Links:
+    """Which tables use which, for the table called `name`.
+
+    `texts` are the columns of all tables that hold texts, which no sum takes.
+    """
+
+    name: str
+    uses: dict[str, set[str]]
+    texts: AbstractSet[str]
+
+    def can_use(self, tables: Collection[str]) -> bool:
+        """Say whether these can be used: none of them uses this one, by any way.
+
+        A sheet reads one table after the other, and has no two that use each other.
+        """
+        left, seen = [*tables], set[str]()
+        while left:
+            each = left.pop()
+            if each == self.name:
+                return False
+            if each not in seen:
+                seen.add(each)
+                left += self.uses[each]
+        return True
+
+
 @dataclass(slots=True)
 class _TableMaker:
     """Makes one table of a sheet from the cells it was found in."""
@@ -213,6 +289,10 @@ class _TableMaker:
     rows: Rows = field(init=False)
     under: Rows = field(init=False)
     area: Area = field(init=False)
+    elsewhere: Mapping[str, Sequence[tuple[str, Area]]] = field(
+        default_factory=dict[str, Sequence[tuple[str, Area]]]
+    )
+    links: _Links | None = None
     forms: dict[int, CellForm] = field(default_factory=dict[int, CellForm])
     # The formulas above that became numbers, so the note leaves them out.
     numbered: set[Place] = field(default_factory=set[Place])
@@ -229,7 +309,7 @@ class _TableMaker:
             for cell in self.held.tab.cells
             if cell.column in found.names and cell.row in places
         ]
-        self.rows, self.under, self.area = self._split()
+        self.rows, self.under, self.area = self.split()
 
     def takes(self, other: "_TableMaker") -> bool:
         """Take in a small table beside this one that only sums this one up."""
@@ -291,7 +371,7 @@ class _TableMaker:
 
     # --- the rows, and what stands under them
 
-    def _split(self) -> tuple[Rows, Rows, Area]:
+    def split(self) -> tuple[Rows, Rows, Area]:
         """Split the rows from those under them that add them up.
 
         They start at the first row with a formula over all rows above it. All
@@ -335,6 +415,7 @@ class _TableMaker:
             filled=self.held.filled,
             tables=self.held.tab.tables,
             known=self.held.numbers,
+            elsewhere=self.elsewhere,
         )
 
     def _is_over_rows(self, cell: ReadCell, area: Area) -> bool:
@@ -375,7 +456,8 @@ class _TableMaker:
         if said is None:
             return None
         names = {name: name for name in self.found.names.values()}
-        tree = read_formula(said.text, names, row is not None)
+        beside = _names_beside(area) if said.tables else {}
+        tree = read_formula(said.text, names, row is not None, beside)
         if isinstance(tree, BadFormula):
             return None
         added = columns_added_up(tree)
@@ -385,6 +467,10 @@ class _TableMaker:
             for at, form in self.forms.items()
             if form.type == "text"
         }
+        if self.links is not None and said.tables:
+            texts |= self.links.texts
+            if not self.links.can_use(said.tables):
+                return None
         return None if added & texts else said
 
     # --- the numbers above and under the rows
@@ -455,6 +541,8 @@ class _TableMaker:
         numbers.append({"name": called, **form, "formula": formula})
 
     def _used(self, said: InNames) -> None:
+        if self.links is not None:
+            self.links.uses[self.links.name] |= said.tables
         self.told.written_in += [
             f"{self.where}{column_letters(column)}{row}"
             for row, column in said.used
@@ -531,6 +619,16 @@ class _TableMaker:
                 continue
             row[self.found.names[at]] = cell_value(cell, self.forms[at])
         return row
+
+
+def _names_beside(area: Area) -> dict[str, str]:
+    """Give each column of the other tabs' tables, each name by itself."""
+    return {
+        f"{table}!{name}": f"{table}!{name}"
+        for tables in area.elsewhere.values()
+        for table, other in tables
+        for name in other.columns.values()
+    }
 
 
 def _in_formula(text: str) -> str:

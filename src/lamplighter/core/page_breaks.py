@@ -15,27 +15,35 @@ MOST_KEPT = 5
 MOST_PAGES = 50
 
 
+# A page is an artifact, or one tab of it.
+type _Page = tuple[str, str | None]
+type _Broken = tuple[int, tuple[PageFault, ...]]
+
+
 class PageBreaks:
     """What broke in each page's newest version that broke."""
 
     def __init__(self) -> None:
         """Start with nothing broken."""
-        self._broken: OrderedDict[str, tuple[int, tuple[PageFault, ...]]] = (
-            OrderedDict()
-        )
+        self._broken: OrderedDict[_Page, _Broken] = OrderedDict()
 
-    def add(self, artifact_id: str, version: int, fault: PageFault) -> None:
+    def add(
+        self, artifact_id: str, version: int, tab: str | None, fault: PageFault
+    ) -> None:
         """Keep one fault of a version. The ones of an older version are let go."""
-        kept_version, kept = self._broken.pop(artifact_id, (version, ()))
+        page = (artifact_id, tab)
+        kept_version, kept = self._broken.pop(page, (version, ()))
         if version > kept_version:
             kept_version, kept = version, ()
         if version == kept_version and fault not in kept:
             kept = (*kept, fault)[:MOST_KEPT]
-        self._broken[artifact_id] = (kept_version, kept)
+        self._broken[page] = (kept_version, kept)
         if len(self._broken) > MOST_PAGES:
             self._broken.popitem(last=False)
 
-    def of(self, artifact_id: str, version: int) -> tuple[PageFault, ...]:
+    def of(
+        self, artifact_id: str, version: int, tab: str | None
+    ) -> tuple[PageFault, ...]:
         """Give what broke in this version of the page, the first fault first."""
-        kept_version, kept = self._broken.get(artifact_id, (0, ()))
+        kept_version, kept = self._broken.get((artifact_id, tab), (0, ()))
         return kept if kept_version == version else ()

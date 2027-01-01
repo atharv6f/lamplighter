@@ -152,6 +152,27 @@ private let wrongSlides: [(String, [String])] = [
         #expect(try await ask(slides.page, heading) == "Barley")
     }
 
+    @Test(.timeLimit(.minutes(1))) func eachTabOfSlidesComesBackAtTheSlideItWasLeftAt()
+        async throws
+    {
+        let slides = SlidesShown()
+        let first = PartId(rawValue: "p-0000000000a1"), other = PartId(rawValue: "p-0000000000a2")
+        for (tab, start) in [(first, 1), (other, 1), (first, 2)] {
+            let page = WalledPage(scripts: slides.scripts)
+            defer { page.close() }
+            slides.begin(in: page, of: tab)
+            #expect(slides.turned == nil)
+            await page.open(try text("Bread", "Rye", "Oat"))
+            let window = window(showing: try #require(page.view))
+            defer { window.close() }
+            #expect(try await comesTrue { slides.turned?.slide == start })
+            if tab == first {
+                await slides.show(2)
+                #expect(try await comesTrue { slides.turned?.slide == 2 })
+            }
+        }
+    }
+
     @Test(.timeLimit(.minutes(2))) func presentingStartsAtItsSlideAndEscapeEndsItWhereItIs()
         async throws
     {

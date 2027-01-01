@@ -1,5 +1,5 @@
-// A whiteboard while its page is open: its drawing, and what you drag and type
-// on the page, taken to the service.
+// A whiteboard while its page is open: its drawing, and what you do on the
+// page by hand, taken to the service.
 
 import Foundation
 import LinkRecords
@@ -8,7 +8,7 @@ import Observation
 /// A whiteboard while its page is open.
 @MainActor @Observable public final class BoardOnPage {
     /// The page as it is loaded, once the board is drawn. Later drawings go
-    /// into the page that is there, so it stays where it was scrolled to.
+    /// into the page that is there, so it stays where you look at it.
     public private(set) var firstText: String?
     /// The page as it should be now.
     public private(set) var text: String?
@@ -21,78 +21,116 @@ import Observation
     @ObservationIgnored private var shown: ShownArtifact
     /// Where everything stands in the newest drawing.
     @ObservationIgnored private var layout: BoardLayout?
-    /// The boxes you dragged that `shown` doesn't have in their new place yet.
-    @ObservationIgnored private var moved: [String: Board.Spot] = [:]
-    /// The words you typed that `shown` doesn't have yet, by their parts.
-    @ObservationIgnored private var typed: [String: TypedWords] = [:]
-    /// What you are typing now, for a page that closes before you are done.
-    @ObservationIgnored private var draft: TypedWords?
-    /// What is still to be saved, in the order you did it. A box dragged
-    /// again before its turn is saved once, where it is then.
-    @ObservationIgnored private var unsaved: [ByHand] = []
+    /// What you did that `shown` doesn't have yet, in that order.
+    @ObservationIgnored private var deeds: [Done] = []
+    /// The words you typed that `shown` doesn't have yet.
+    @ObservationIgnored private var typed: [BoardRef: Typed] = [:]
+    /// What you are doing now, for a page that closes before you are done.
+    @ObservationIgnored private var draft: BoardSaid?
+    /// What is still to be saved, in the order you did it.
+    @ObservationIgnored private var turns: [Turn] = []
     @ObservationIgnored private var saver: Task<Void, Never>?
-    /// The version in which each part was saved from here. It is newer than
-    /// the one shown until the whiteboard is read again.
-    @ObservationIgnored private var savedIn: [String: Int] = [:]
+    @ObservationIgnored private var steps: BoardSteps
+    /// What the next drawing marks.
+    @ObservationIgnored private var picked: [BoardRef] = []
     /// Draws one drawing after the other. Of those asked for meanwhile only
     /// the newest is drawn, so a very full board doesn't fall behind.
     @ObservationIgnored private var drawer: Task<Void, Never>?
     @ObservationIgnored private var isToDraw = false
     @ObservationIgnored private let acts: ActRunner?
+    @ObservationIgnored private let newKey: () -> String
     @ObservationIgnored private let readAgain: @MainActor () async -> ShownArtifact?
 
-    /// One thing you did to a part.
-    private enum ByHand: Equatable {
-        case dragged(String)
-        case typed(String)
+    /// One thing you did, and the version it was saved in.
+    private struct Done {
+        let deed: BoardDeed
+        let id: Int
+        var savedIn: Int?
     }
 
+    /// The words on one thing, and the version they were saved in.
+    private struct Typed: Equatable {
+        var words: TypedWords
+        var savedIn: Int?
+    }
+
+    private enum Turn: Equatable {
+        case deed(Int)
+        case typed(BoardRef)
+        case undo, redo
+    }
+
+    @ObservationIgnored private var lastDeed = 0
+
     /// A whiteboard of a source. A source that only reads has no `acts`, and
-    /// its boxes stay as they are. `readAgain` reads the whiteboard again and
-    /// gives it as it is now.
+    /// its page has no tools. `readAgain` reads the whiteboard again and gives
+    /// it as it is now. `newKey` gives the key of each new box.
     public init(
         _ shown: ShownArtifact, acts: ActRunner?,
+        newKey: @escaping () -> String = BoardOnPage.randomKey,
         readAgain: @escaping @MainActor () async -> ShownArtifact?
     ) {
         self.shown = shown
         self.acts = acts
+        self.newKey = newKey
         self.readAgain = readAgain
+        steps = BoardSteps(shown.version)
+    }
+
+    /// A key no other box has. A chat may add boxes at the same time, so the
+    /// next free number would not do.
+    public nonisolated static func randomKey() -> String {
+        "h" + UUID().uuidString.filter(\.isHexDigit).prefix(12).lowercased()
     }
 
     /// The page shows this version from now on.
     public func shows(_ shown: ShownArtifact) async {
-        self.shown = shown
-        // What is read may be from before the last save.
-        if saver == nil, shown.version >= savedIn.values.max() ?? 0 {
-            moved = [:]
-            typed = [:]
-            savedIn = [:]
-        }
+        take(shown)
+        // While something is being saved, its version is still to be told.
+        if saver == nil { steps.came(self.shown.version) }
         await draw()
     }
 
     /// Does what the page's script says you did.
     public func hear(_ text: String) async {
         guard let said = BoardSaid(text) else { return }
-        if case .draft(let words) = said { draft = words } else { await take(said) }
+        if case .draft(let inner) = said { draft = inner } else { await take(said) }
     }
 
     /// Saves what is still typed when the page closes. A field that is empty
     /// then is one you weren't done with, and it takes no box out.
     public func leaves() async {
-        if let draft, !draft.text.isEmpty { await take(.typed(draft)) }
+        guard let draft else { return }
+        if case .typed(let words) = draft, words.text.isEmpty { return }
+        await take(draft)
+    }
+
+    // What is on the board.
+
+    /// The board as it is saved, with all you did since.
+    private var now: Board {
+        deeds.reduce(Board(shown)) { $0.with($1.deed) }.with(words: typed.mapValues(\.words.text))
+    }
+
+    /// Takes in a version that was read. One from before the last save would
+    /// take back what you did.
+    private func take(_ read: ShownArtifact) {
+        guard read.version >= shown.version else { return }
+        shown = read
+        func isShown(_ version: Int?) -> Bool { version.map { $0 <= read.version } ?? false }
+        deeds.removeAll { isShown($0.savedIn) }
+        typed = typed.filter { !isShown($0.value.savedIn) }
     }
 
     private func take(_ said: BoardSaid) async {
         draft = nil
-        guard acts != nil, let done = taken(said) else {
+        guard acts != nil, let turn = turn(for: said) else {
             // The page waits for a drawing, which takes the box back.
             drawings += 1
             return
         }
         note = nil
-        unsaved.removeAll { $0 == done }
-        unsaved.append(done)
+        turns.append(turn)
         let saving = saver ?? Task { await saveAll() }
         saver = saving
         await draw()
@@ -100,40 +138,40 @@ import Observation
     }
 
     /// Keeps what you did until it is saved. Nil when it changes nothing.
-    private func taken(_ said: BoardSaid) -> ByHand? {
+    private func turn(for said: BoardSaid) -> Turn? {
         switch said {
-        case .moved(let part, let x, let y):
-            guard let spot = spot(of: part, movedBy: BoardPoint(x: x, y: y)) else { return nil }
-            moved[part] = spot
-            return .dragged(part)
-        case .typed(var words):
-            let board = Board(shown)
-            // A group is found by its name, so it always has one.
-            guard let there = board.words(on: words.part), words.text != words.was,
-                !words.text.isEmpty || !board.groups.contains(where: { $0.part == words.part })
-            else { return nil }
-            words.changedMeanwhile = words.was != typed[words.part]?.text ?? there
-            typed[words.part] = words
-            return .typed(words.part)
-        case .draft, .calledOff: return nil
+        case .undid: return canUndo ? .undo : nil
+        case .redid: return canRedo ? .redo : nil
+        case .typed(let words): return turn(for: words)
+        default:
+            guard let layout, let deed = now.deed(for: said, on: layout, newKey: newKey) else {
+                return nil
+            }
+            lastDeed += 1
+            deeds.append(Done(deed: deed, id: lastDeed))
+            picked = deed.picked
+            return .deed(lastDeed)
         }
     }
 
-    /// The place of a box that was moved this far from where it stood. Nil
-    /// when it wasn't moved, or no box can stand there.
-    private func spot(of part: String, movedBy step: BoardPoint) -> Board.Spot? {
-        guard let layout, let box = layout.boxes.first(where: { $0.box.part == part }) else {
-            return nil
-        }
-        // A box that was just dragged may not be drawn in its new place yet.
-        let before = moved[part].map { BoardPoint(x: $0.x, y: $0.y) } ?? box.rect.middle - box.own
-        let place = before + step
-        guard step.length > 0, abs(place.x) <= Board.Spot.furthest,
-            abs(place.y) <= Board.Spot.furthest
-        else { return nil }
-        return Board.Spot(
-            x: place.x, y: place.y, arrangement: layout.arrangement, boardWay: layout.board.way)
+    private func turn(for words: TypedWords) -> Turn? {
+        var words = words
+        // A group is found by its name, so it always has one.
+        if case .group = words.ref, words.text.isEmpty { return nil }
+        guard let there = now.words(on: words.ref), words.text != words.was else { return nil }
+        words.changedMeanwhile = words.was != there
+        typed[words.ref] = Typed(words: words)
+        // Typed anew before its turn, it is saved once.
+        turns.removeAll { $0 == .typed(words.ref) }
+        return .typed(words.ref)
     }
+
+    /// What isn't saved yet can be undone too: Undo waits for its turn.
+    private var canUndo: Bool { steps.back != nil || saver != nil }
+    /// What is being saved takes the place of what was undone.
+    private var canRedo: Bool { steps.forward != nil && saver == nil }
+
+    // Drawing.
 
     private func draw() async {
         isToDraw = true
@@ -145,9 +183,10 @@ import Observation
     private func drawAll() async {
         while isToDraw {
             isToDraw = false
+            let tools = BoardTools(canUndo: canUndo, canRedo: canRedo, picked: picked)
+            picked = []
             let drawing = await BoardDrawing.drawn(
-                Board(shown).with(moved, words: typed.mapValues(\.text)),
-                style: BoardStyle(shown.look), canMove: acts != nil)
+                now, style: BoardStyle(shown.look), tools: acts == nil ? nil : tools)
             layout = drawing.layout
             text = drawing.page
             firstText = firstText ?? text
@@ -156,74 +195,111 @@ import Observation
         drawer = nil
     }
 
+    // Saving, one thing after the other.
+
+    /// Reads the whiteboard again after each, so that the next one names what
+    /// is new by the part it is saved in.
     private func saveAll() async {
-        while !unsaved.isEmpty {
-            switch unsaved.removeFirst() {
-            case .dragged(let part): if let spot = moved[part] { await save(part, spot) }
-            case .typed(let part): if let words = typed[part] { await save(words) }
+        while !turns.isEmpty {
+            let turn = turns.removeFirst()
+            switch turn {
+            case .deed(let id): await saveDeed(id)
+            case .typed(let ref): if let typed = typed[ref] { await save(typed.words) }
+            case .undo: await go(to: steps.back) { $0.wentBack(as: $1) }
+            case .redo: await go(to: steps.forward) { $0.wentForward(as: $1) }
             }
+            await read()
+            if !turns.isEmpty { await draw() }
         }
         saver = nil
-        _ = await readAgain()
+        steps.came(shown.version)
+        await draw()
     }
 
-    private func save(_ part: String, _ spot: Board.Spot) async {
-        guard let settings = spot.settings else { return }
-        let asked = ArtifactChangeAsked(kind: .arrange, part: part, settings: settings)
-        let state = await press(asked, on: part, in: version(of: part))
-        if state == .done { return }
-        note = ArtifactWords.boxNotSaved(state)
-        // It may have been dragged again meanwhile, and that is still to save.
-        if moved[part] == spot { moved[part] = nil }
-        await draw()
+    @discardableResult private func read() async -> Bool {
+        guard let read = await readAgain() else { return false }
+        take(read)
+        return true
+    }
+
+    private func saveDeed(_ id: Int) async {
+        guard let deed = deeds.first(where: { $0.id == id })?.deed else { return }
+        var state = await press(deed)
+        // What somebody else changed meanwhile stays, and yours goes on top.
+        if state?.foundItChanged == true, await read() { state = await press(deed) }
+        if state == .done {
+            guard let at = deeds.firstIndex(where: { $0.id == id }) else { return }
+            deeds[at].savedIn = steps.newest
+        } else {
+            deeds.removeAll { $0.id == id }
+            if let state { note = ArtifactWords.notDone(state) }
+        }
+    }
+
+    /// Asks for all of a deed at once, of the board itself. Nil when nothing
+    /// of it is left to ask for.
+    private func press(_ deed: BoardDeed) async -> ActState? {
+        guard let root = shown.parts.first(where: { $0.kind == "board" }),
+            let settings = deed.asked(on: Board(shown))
+        else { return nil }
+        return await press(
+            ArtifactChangeAsked(kind: .arrange, part: root.id, settings: settings))
     }
 
     /// Words you typed go over what somebody else wrote there meanwhile, which
     /// an earlier version still has. A box they changed isn't taken out unseen.
     private func save(_ words: TypedWords) async {
-        let part = words.part
-        guard let asked = words.asked(on: Board(shown)) else { return }
+        guard let asked = words.asked(on: Board(shown)) else {
+            return takeBack(words, SlidesWords.gone.text)
+        }
         let isTakenOut = asked.kind == .remove
         if isTakenOut, words.changedMeanwhile {
-            return await takeBack(words, ArtifactWords.changedSoStays.text)
+            return takeBack(words, ArtifactWords.changedSoStays.text)
         }
-        var state = await press(asked, on: part, in: version(of: part))
+        var state = await press(asked)
         var isOverOthers = words.changedMeanwhile
         if state.foundItChanged {
-            if isTakenOut { return await takeBack(words, ArtifactWords.changedSoStays.text) }
-            guard let now = await readAgain(), now.parts.contains(where: { $0.id == part }) else {
-                return await takeBack(words, SlidesWords.gone.text)
+            if isTakenOut { return takeBack(words, ArtifactWords.changedSoStays.text) }
+            guard await read(), words.asked(on: Board(shown)) != nil else {
+                return takeBack(words, SlidesWords.gone.text)
             }
             isOverOthers = true
-            state = await press(asked, on: part, in: now.version)
+            state = await press(asked)
         }
-        guard state == .done else {
-            return await takeBack(words, ArtifactWords.whyNotSaved(state))
-        }
+        guard state == .done else { return takeBack(words, ArtifactWords.whyNotSaved(state)) }
+        if typed[words.ref]?.words == words { typed[words.ref]?.savedIn = steps.newest }
         if isOverOthers { note = SlidesWords.bothChanged.text }
     }
 
-    private func takeBack(_ words: TypedWords, _ why: String) async {
+    private func takeBack(_ words: TypedWords, _ why: String) {
         note = ArtifactWords.wordsNotSaved(why, words.text)
         // They may have been typed anew meanwhile, and that is still to save.
-        if typed[words.part] == words { typed[words.part] = nil }
-        await draw()
+        if typed[words.ref]?.words == words { typed[words.ref] = nil }
     }
 
-    /// The version to make a change on: the part is as it was in it.
-    private func version(of part: String) -> Int { max(shown.version, savedIn[part] ?? 0) }
-
-    private func press(_ asked: ArtifactChangeAsked, on part: String, in version: Int) async
-        -> ActState
-    {
+    private func press(_ asked: ArtifactChangeAsked) async -> ActState {
         guard let acts else { return .ended(.notSent) }
         let control = acts.control(for: Calls.artifactChange)
         await control.press(
             ArtifactChangeParams(
-                artifact: shown.artifact.id, version: version, changes: [asked]))
+                artifact: shown.artifact.id, version: shown.version, changes: [asked]))
         if case .done = control.state, let version = control.result?.version {
-            savedIn[part] = version
+            steps.saved(version)
         }
         return control.state
+    }
+
+    /// Puts an earlier version back, for Undo and Redo.
+    private func go(to version: Int?, _ went: (inout BoardSteps, Int) -> Void) async {
+        guard let version, let acts else { return }
+        let control = acts.control(for: Calls.artifactGoBack)
+        await control.press(
+            ArtifactGoBackParams(
+                artifact: shown.artifact.id, to: version, version: shown.version))
+        if case .done = control.state, let now = control.result?.version {
+            went(&steps, now)
+        } else {
+            note = ArtifactWords.whyNotSaved(control.state)
+        }
     }
 }

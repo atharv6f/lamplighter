@@ -1,13 +1,14 @@
 """Makes the files of a sheet: Excel, with real formulas, and CSV."""
 
-import io
-import zipfile
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 from datetime import date
 
-from lamplighter.app.link.artifact_files import Zipped, file_name
-from lamplighter.core.sheet import SheetTable, read_sheet
+from lamplighter.app.link.artifact_files import Zipped
+from lamplighter.app.zipped_files import zipped
+from lamplighter.core.artifact_tabs import held_as
+from lamplighter.core.sheet import SheetTable
+from lamplighter.core.sheet_beside import tables_of
 from lamplighter.core.sheet_book import sheet_book, table_csv
 from lamplighter.core.sheet_values import TableValues, work_out
 from lamplighter.ports import ArtifactAt, Failure, SheetCalculator, WorkbookWriter
@@ -44,14 +45,13 @@ class SheetFiles:
         files = [table_csv(table, values) for table, values in tables]
         if len(files) == 1:
             return files[0]
-        names = _names_apart([table.name for table, _ in tables])
-        return Zipped(_zip_of(zip(names, files, strict=True)))
+        return zipped([table.name for table, _ in tables], files, ".csv")
 
     async def _worked_out(
         self, at: ArtifactAt, today: date
     ) -> list[tuple[SheetTable, TableValues]] | Failure:
         found: list[tuple[SheetTable, TableValues]] = []
-        for table in read_sheet(at.parts):
+        for table in _tables(at):
             values = await work_out(self.calculator, table, today)
             if isinstance(values, Failure):
                 return values
@@ -59,27 +59,10 @@ class SheetFiles:
         return found
 
 
-def _names_apart(titles: Sequence[str]) -> list[str]:
-    """Give each table's file a name, with a number behind one that is used."""
-    used: set[str] = set()
-    names: list[str] = []
-    for title in titles:
-        name, count = file_name(title, ".csv"), 1
-        # A Mac takes two names for one file when only their capitals differ.
-        while name.casefold() in used:
-            count += 1
-            name = file_name(title, f" {count}.csv")
-        used.add(name.casefold())
-        names.append(name)
-    return names
-
-
-def _zip_of(files: Iterable[tuple[str, bytes]]) -> bytes:
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as packed:
-        for name, data in files:
-            # With no time of its own each has the same one, so a file that is
-            # asked for in pieces has the same bytes each time.
-            entry = zipfile.ZipInfo(name)
-            packed.writestr(entry, data, zipfile.ZIP_DEFLATED)
-    return out.getvalue()
+def _tables(at: ArtifactAt) -> Iterator[SheetTable]:
+    """Give the tables of every tab. A table alone in its tab goes by the tab's name."""
+    for name, sheet in held_as(at, "sheet"):
+        tables = tables_of(sheet)
+        if name and len(tables) == 1:
+            tables = (replace(tables[0], name=name),)
+        yield from tables

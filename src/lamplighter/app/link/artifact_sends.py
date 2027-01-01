@@ -14,8 +14,9 @@ from lamplighter.app.link.artifact_files import (
     StoreFailed,
     Zipped,
     file_named,
+    title_with_tab,
 )
-from lamplighter.app.link.artifacts import artifact_at, unseen
+from lamplighter.app.link.artifacts import artifact_at, tab_in, unseen
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.folding import session_events
 from lamplighter.app.link.handed_calls import (
@@ -124,14 +125,17 @@ async def _prepared(
     at = await artifact_at(context, params.artifact, params.version)
     if isinstance(at, Refusal | Failure):
         return at
+    title, at = title_with_tab(at, params.tab), tab_in(at, params.tab)
+    if isinstance(at, Refusal):
+        return at
     if (at.head.type == "page") != (params.what is not None):
         return refusal("bad_request", _ONLY_A_PAGE)
     if here:
         if at.head.type != "document":
             return refusal("no_such", _NOT_THERE)
-        file = await _file(context, at)
+        file = await _file(context, at, title)
         return file if isinstance(file, Refusal | Failure) else partial(_opens, file)
-    made = await _made(context, params, at)
+    made = await _made(context, params, at, title)
     if isinstance(made, Refusal | Failure):
         return made
     given = context.own.get(HandedCallParts).given()
@@ -140,9 +144,8 @@ async def _prepared(
 
 
 async def _made(
-    context: LinkContext, params: records.ArtifactSendParams, at: ArtifactAt
+    context: LinkContext, params: records.ArtifactSendParams, at: ArtifactAt, title: str
 ) -> _Made | Refusal | Failure:
-    title = at.head.title
     if params.what is not None:
         proposed = proposed_call(params.place, params.what)
         if isinstance(proposed, ProposalRefused):
@@ -162,7 +165,7 @@ async def _made(
         }
         call = HandedCall("notion", "create_page", {"pages": [page]}, params.account)
         return _Made(at, call, None, pressed)
-    file = await _file(context, at)
+    file = await _file(context, at, title)
     if isinstance(file, Refusal | Failure):
         return file
     if params.place == "google_drive":
@@ -179,7 +182,9 @@ async def _made(
     return _Made(at, call, file, pressed)
 
 
-async def _file(context: LinkContext, at: ArtifactAt) -> HandedFile | Refusal | Failure:
+async def _file(
+    context: LinkContext, at: ArtifactAt, title: str
+) -> HandedFile | Refusal | Failure:
     kind = _FILES.get(at.head.type)
     makers = context.own.get(FileMakers).by_type
     make = None if kind is None else makers.get((at.head.type, kind))
@@ -195,7 +200,7 @@ async def _file(context: LinkContext, at: ArtifactAt) -> HandedFile | Refusal | 
     kept = await context.own.get(RunRecordParts).blobs.put(made, MEDIA_TYPES[kind])
     if isinstance(kept, Failure):
         return kept
-    return HandedFile(file_named(at.head.title, kind), kept)
+    return HandedFile(file_named(title, kind), kept)
 
 
 async def _plan(
@@ -208,7 +213,7 @@ async def _plan(
     if gone is not None:
         return gone
     if made.from_page:
-        waits = await _last_one_waits(context, params.artifact)
+        waits = await _last_one_waits(context, params.artifact, params.tab)
         if waits is not None:
             return waits
     now = utc_text(context.clock.now())
@@ -233,6 +238,7 @@ async def _plan(
         made_at=now,
         session_id=row.conversation,
         file=made.file,
+        tab=params.tab,
     )
     result = records.ArtifactSendReturns(
         send=send.send_id, session=send.session_id, at_pos=0
@@ -242,14 +248,18 @@ async def _plan(
 
 
 async def _last_one_waits(
-    context: LinkContext, page_id: str
+    context: LinkContext, artifact: str, tab: str | None
 ) -> Refusal | Failure | None:
-    """Refuse a second question of a page, which could hide behind the first."""
+    """Refuse a second question of a page, which could hide behind the first.
+
+    A copy of another tab may be newer. One without a tab was made before there
+    were any, maybe by this very page.
+    """
     kept = context.own.get(KeptThings)
-    sends = await kept.artifacts.sends.of(page_id)
+    sends = await kept.artifacts.sends.of(artifact)
     if isinstance(sends, Failure):
         return sends
-    for send in sends[:1]:
+    for send in [each for each in sends if each.tab in (tab, None)][:1]:
         is_open = await kept.sends.is_open(send)
         if isinstance(is_open, Failure):
             return is_open
@@ -277,6 +287,7 @@ async def _opens(
         made_at=utc_text(context.clock.now()),
         session_id=None,
         file=file,
+        tab=params.tab,
     )
     result = records.ArtifactSendReturns(send=send.send_id, session=None, at_pos=0)
     return Plan(Saved(ActChange(send=send), result), state="")
@@ -376,6 +387,7 @@ async def _shown(
         can_undo=effect is not None and can_undo(effect),
         why_not=None if effect is None else _why_not(effect),
         file=_sent_file(send),
+        tab=send.tab,
     )
 
 
@@ -394,6 +406,7 @@ def _opened_here(send: ArtifactSend) -> records.ArtifactSend:
         can_undo=False,
         why_not=None,
         file=_sent_file(send),
+        tab=send.tab,
     )
 
 

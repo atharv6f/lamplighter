@@ -51,10 +51,11 @@ private func text(_ words: String, _ source: TextSource = .you) -> MarkedText {
 /// A comment whose lines are in these states, a minute apart.
 private func comment(
     _ name: String, _ states: CommentState..., on place: Int? = 1, from minute: Int = 0,
-    changed: Bool = false, parts: [Int] = [], landedIn: Int? = nil, inChat: Bool = true
+    changed: Bool = false, parts: [Int] = [], landedIn: Int? = nil, inChat: Bool = true,
+    tab: PartId? = nil
 ) -> LinkRecords.Comment {
     LinkRecords.Comment(
-        id: CommentId(rawValue: name), artifact: id, part: place.map(part),
+        id: CommentId(rawValue: name), artifact: id, part: place.map(part), tab: tab,
         label: place == nil ? nil : "What to bring", session: chat,
         writtenInChat: inChat, changed: changed,
         parts: parts.map(part),
@@ -205,36 +206,58 @@ private func comment(
     #expect(later.count == all.count - 1)
 }
 
+private let plan = PartId(rawValue: "p-0000000000a1")
+private let map = PartId(rawValue: "p-0000000000a2")
+
 /// A chat with comments, on a link with a service the test plays.
 @MainActor private struct Beside {
     let acts = ActRig(capabilities: ["link", "sessions", "artifacts"])
     let farEnd: PipeFarEnd
     let comments: ChatComments
+    let tabs: ArtifactTabs
     let beside: CommentedArtifact
-    private let open: OpenArtifact
 
     init() async {
         farEnd = await acts.link.connect()
         comments = ChatComments(
             session: chat, acts: acts.runner, loader: acts.link.loader,
             unsent: ChatDraft(text: "", attachments: nil))
-        open = OpenArtifact(id, loader: acts.link.loader)
-        beside = CommentedArtifact(of: open, beside: comments, loader: acts.link.loader)
+        tabs = ArtifactTabs(id, loader: acts.link.loader, acts: nil)
+        beside = CommentedArtifact(of: tabs, beside: comments, loader: acts.link.loader)
     }
 
     /// Answers the read of the artifact itself, which is then on the screen.
     func shows(_ type: ArtifactType) async throws {
         let made = try artifactShown(parts: 1, type: type)
         let loader = acts.link.loader
-        async let first: Void = loader.open(Calls.artifactGet, open.read)
+        async let first: Void = loader.open(Calls.artifactGet, tabs.open.read)
         await answer(
             ArtifactGetReturns(
-                artifact: made.artifact, version: 7, look: made.look,
+                artifact: made.artifact, version: 7, look: made.look, tabs: [],
                 parts: #"[{"id":"\#(part(1).rawValue)","kind":"text","parent":null,"name":"","#
                     + #""settings":{},"body":{}}]"#,
                 nextOffset: nil, rev: Rev(rawValue: "1"), atPos: 1))
         await first
-        await open.follow()
+        await tabs.open.follow()
+    }
+
+    /// The artifact has two tabs, and shows the first.
+    func hasTabs() async throws {
+        async let read: Void = acts.link.loader.open(Calls.artifactGet, tabs.open.read)
+        let given = try artifactShown()
+        await answer(
+            ArtifactGetReturns(
+                artifact: given.artifact, version: given.version, look: given.look,
+                tabs: [
+                    ArtifactTab(id: plan, name: "Plan", type: .document),
+                    ArtifactTab(id: map, name: "Map", type: .document),
+                ],
+                tab: plan,
+                parts: #"[{"id":"\#(part(1).rawValue)","kind":"text","parent":"\#(plan.rawValue)","#
+                    + #""name":"","settings":{},"body":{}}]"#,
+                rev: Rev(rawValue: "1"), atPos: 1))
+        await read
+        await tabs.open.follow()
     }
 
     /// What the page says of the pointer.
@@ -861,4 +884,54 @@ private func comment(
     }
     #expect(rig.comments.pressed?.part == part(2) && rig.comments.draft.isEmpty)
     #expect(rig.comments.refusedThere == nil && rig.comments.problems[second] != nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func commentsStandBesideTheirOwnTab() async throws {
+    let rig = await Beside()
+    let gone = PartId(rawValue: "p-0000000000a3")
+    await rig.holds([
+        comment("c1", .waiting, tab: plan), comment("c2", .waiting, on: 2, tab: map),
+        comment("c3", .waiting, tab: gone), comment("c4", .waiting, on: nil),
+    ])
+    try await rig.hasTabs()
+    // One of a tab that is gone, and one on the whole, are beside every tab.
+    #expect(rig.beside.cards.cards.map(\.id.rawValue).sorted() == ["c1", "c3", "c4"])
+    #expect(rig.beside.tabToShow == nil)
+    rig.beside.heard(#"{"say":"scrolled","to":"40"}"#)
+
+    // Gone to from the chat, its tab comes first and then its part.
+    rig.comments.show(CommentId(rawValue: "c2"), on: id)
+    #expect(rig.beside.tabToShow == map && rig.beside.placeToShow == nil)
+    rig.tabs.show(map)
+    #expect(rig.beside.tabToShow == nil)
+    #expect(rig.beside.placeToShow?.contains(part(2).rawValue) == true)
+    #expect(rig.beside.cards.cards.map(\.id.rawValue).sorted() == ["c2", "c3", "c4"])
+    #expect(rig.beside.scrolledTo == nil)
+    rig.tabs.show(plan)
+    #expect(rig.beside.scrolledTo == "40")
+    // Its tab isn't there any more, so none is looked for.
+    rig.comments.show(CommentId(rawValue: "c3"), on: id)
+    #expect(rig.beside.tabToShow == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCommentOnItsWayStandsOnlyBesideItsTab()
+    async throws
+{
+    let rig = await Beside()
+    try await rig.hasTabs()
+    guard case .shown(let first) = rig.tabs.open.state else {
+        Issue.record("no tab is shown")
+        return
+    }
+    rig.comments.press(press(part(1).rawValue), in: first)
+    rig.comments.write()
+    rig.comments.draft = "Shorter"
+    async let sent: Void = rig.comments.sendFromThere()
+    let call = await sentCall(rig.farEnd)
+    #expect(rig.beside.cards.cards.count == 1)
+    rig.tabs.show(map)
+    #expect(rig.beside.cards.cards.isEmpty)
+    await rig.farEnd.write(
+        refusalLine(callNumber(call), madeUpRefusal("no_such", kind: .conflict)))
+    await sent
 }
