@@ -358,7 +358,7 @@ public struct EffectId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
-/// The id of a copy of an artifact that was sent out.
+/// The id of a copy of an artifact that was sent out, or of what a page's button proposed.
 public struct SendId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.
     public let rawValue: String

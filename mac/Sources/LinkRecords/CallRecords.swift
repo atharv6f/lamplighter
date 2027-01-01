@@ -8977,7 +8977,10 @@ public struct SearchFindReturns: Codable, Sendable, Equatable {
 /// Send a copy of an artifact out. It makes the file and hands the call over, and no model takes
 /// part. Nothing leaves this Mac before the owner says yes to the question that its session then
 /// asks. For an app on this Mac it only makes the file, which the client then opens there, and asks
-/// nobody. `no_such` when an artifact of this type can't go there.
+/// nobody. `no_such` when an artifact of this type can't go there. For a page it sends no copy: it
+/// asks the owner about `what` a button on the page proposes, whose words count as outside ones.
+/// `bad_change` when what it proposes isn't whole, and `run_open` while the page's last one waits
+/// for an answer.
 public struct ArtifactSendParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -8998,14 +9001,21 @@ public struct ArtifactSendParams: Codable, Sendable, Equatable {
     /// The tab to send, by its id. An artifact with tabs is sent one tab at a time.
     public let tab: PartId?
 
+    /// What a page's button proposes, as the JSON text of an object. Only for a page, which needs
+    /// it and has no account or people beside it. For `gmail` it has `to`, `subject` and `text`.
+    /// For `calendar` it has `title`, `start` and `end`, and may have `where` and `notes`. For
+    /// `notion` it has `title` and `text`, and for `slack` `channel` and `text`.
+    public let what: String?
+
     /// Makes the record from its fields.
-    public init(artifact: ArtifactId, version: Int, place: SendPlace, account: String? = nil, people: [String]? = nil, tab: PartId? = nil) {
+    public init(artifact: ArtifactId, version: Int, place: SendPlace, account: String? = nil, people: [String]? = nil, tab: PartId? = nil, what: String? = nil) {
         self.artifact = artifact
         self.version = version
         self.place = place
         self.account = account
         self.people = people
         self.tab = tab
+        self.what = what
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -9015,13 +9025,17 @@ public struct ArtifactSendParams: Codable, Sendable, Equatable {
         case account
         case people
         case tab
+        case what
     }
 }
 
 /// Send a copy of an artifact out. It makes the file and hands the call over, and no model takes
 /// part. Nothing leaves this Mac before the owner says yes to the question that its session then
 /// asks. For an app on this Mac it only makes the file, which the client then opens there, and asks
-/// nobody. `no_such` when an artifact of this type can't go there.
+/// nobody. `no_such` when an artifact of this type can't go there. For a page it sends no copy: it
+/// asks the owner about `what` a button on the page proposes, whose words count as outside ones.
+/// `bad_change` when what it proposes isn't whole, and `run_open` while the page's last one waits
+/// for an answer.
 public struct ArtifactSendReturns: Codable, Sendable, Equatable {
     /// The copy.
     public let send: SendId

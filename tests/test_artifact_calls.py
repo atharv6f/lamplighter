@@ -10,7 +10,7 @@ import pytest
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.adapters.scripted_model import ScriptedReply
-from lamplighter.core import ArtifactParts, artifact_replies
+from lamplighter.core import ArtifactParts, artifact_replies, artifact_run_spec
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
 from lamplighter.core.artifact_replies import FOLLOWS_A_SHEET
@@ -23,6 +23,8 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactChange,
     ArtifactEdit,
+    ArtifactForm,
+    ArtifactType,
     ByRun,
     Failure,
     JsonObject,
@@ -50,6 +52,7 @@ from tests.artifact_kit import YOU
 from tests.documents.kit import id_of, whole
 from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
+from tests.page_kit import page_form
 from tests.run_history import SESSION, SPEC, inbound
 
 BRIEF = SubRunBrief("sess-child", "read_pages", "Look.", 10, 60, 1_000, 0, 1, {})
@@ -596,6 +599,23 @@ def test_a_text_that_can_not_be_read_gets_the_rules_with_what_is_wrong(
 def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
     (result,) = chat.run(make(PLAN))
     assert "read it once more" not in plain_text(result)
+
+
+def test_who_reads_a_page_is_told_once_what_a_page_can_do(chat: ArtifactChat) -> None:
+    parts = chat.loop.artifacts
+    assert parts is not None
+    pages = page_form(chat.world.library)
+    forms: dict[ArtifactType, ArtifactForm] = {**FORMS, "page": pages}
+    chat.loop.artifacts = replace(parts, forms=forms)
+    chat.spec = artifact_run_spec(SPEC, forms)
+    page = (
+        "<html><head><title>Plan</title></head><body><p>Bring cups.</p></body></html>"
+    )
+    (made,) = chat.run(call("make_artifact", type="page", title="Plan", text=page))
+    read = call("read_artifact", id=saved(made)[0])
+    first, again = chat.run(read, read, session="other")
+    assert pages.how_to in plain_text(first)
+    assert pages.how_to not in plain_text(again)
 
 
 # --- change

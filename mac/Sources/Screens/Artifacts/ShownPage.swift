@@ -22,14 +22,20 @@ import Words
     @ObservationIgnored private let acts: ActRunner?
     @ObservationIgnored private let other: PageScript?
     @ObservationIgnored private let writes: (@MainActor (String) -> Void)?
+    @ObservationIgnored private let proposes: Proposes?
 
-    /// `beside` is another script of the app's own, for every version, and
-    /// `writes` puts words in the message box beside the page.
+    /// Asks the owner about what a version of the page in a tab proposes.
+    typealias Proposes = @MainActor (SendPlace, String, PartId?, Int) async -> PageAnswer
+
+    /// `beside` is another script of the app's own, for every version, `writes`
+    /// puts words in the message box beside the page, and `proposes` asks the
+    /// owner about what it would do in an account.
     init(
         loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil,
-        writes: (@MainActor (String) -> Void)? = nil
+        writes: (@MainActor (String) -> Void)? = nil, proposes: Proposes? = nil
     ) {
         self.writes = writes
+        self.proposes = proposes
         self.loader = loader
         self.acts = acts
         self.other = other
@@ -90,13 +96,20 @@ import Words
     private func load(_ old: LoadedPage, of artifact: ArtifactId) -> LoadedPage {
         LoadedPage(
             old.html, of: artifact, tab: old.tab, version: old.version, in: old.sheet,
-            loader: loader, acts: acts, beside: other, writes: writes)
+            loader: loader, acts: acts, beside: other, writes: writes,
+            proposes: proposing(old.tab, old.version))
     }
 
     private func load(_ html: String, _ shown: ShownArtifact) -> LoadedPage {
         LoadedPage(
             html, of: shown.artifact.id, tab: shown.tab, version: shown.version,
-            in: shown.rowsSheet, loader: loader, acts: acts, beside: other, writes: writes)
+            in: shown.rowsSheet, loader: loader, acts: acts, beside: other, writes: writes,
+            proposes: proposing(shown.tab, shown.version))
+    }
+
+    private func proposing(_ tab: PartId?, _ version: Int) -> PageProposes? {
+        guard let proposes else { return nil }
+        return { place, form in await proposes(place, form, tab, version) }
     }
 
     private func turn(to next: LoadedPage) {
@@ -148,6 +161,17 @@ struct PageView: View {
             }
         }
         .task(id: artifact.version) { await shown.show(artifact) }
+    }
+}
+
+/// Over the whole page, while the owner is asked about what it proposed. What the
+/// page writes then is no part of the question, and no press reaches it.
+struct HeldPage: View {
+    var body: some View {
+        Palette.bg.opacity(0.75)
+            .contentShape(Rectangle())
+            .onTapGesture {}
+            .accessibilityHidden(true)
     }
 }
 

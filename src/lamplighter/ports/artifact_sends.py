@@ -1,4 +1,4 @@
-"""The port for the copies of artifacts that were sent out, and its record."""
+"""The port for what was sent out from artifacts, and its record."""
 
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -6,7 +6,9 @@ from typing import Literal, Protocol
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.handed_file import HandedFile
 
-type SendPlace = Literal["google_drive", "notion", "gmail", "word", "pages"]
+type SendPlace = Literal[
+    "google_drive", "notion", "gmail", "word", "pages", "calendar", "slack"
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +29,7 @@ class SettledFile:
 class ArtifactSend:
     """A copy of an artifact that you pressed to send somewhere.
 
+    For a page it is what a button on it proposed to do there, and no copy of it.
     `version` is the artifact's version it was made from. `session_id` is the
     session whose run asks you and sends it, which knows how it went. It is None
     for a copy that another app on this Mac opened, which nobody was asked about.
