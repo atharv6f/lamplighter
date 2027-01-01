@@ -15,7 +15,7 @@ from lamplighter.app.link.wire_connectors import ConnectorParts, wire_connectors
 from lamplighter.app.link.wire_things import wire_things
 from lamplighter.app.service import ServiceStores
 from lamplighter.core import Things
-from lamplighter.core.second_reading import SAY_IF_ASKED
+from lamplighter.core.harness_texts import SECOND_READING_SYSTEM
 from lamplighter.ports import (
     USER_MESSAGE,
     Failure,
@@ -69,14 +69,12 @@ class Script:
 
     def __call__(self, request: ModelRequest) -> ScriptedReply:
         """Give the reply to one request."""
-        if [tool.name for tool in request.tools] == [SAY_IF_ASKED]:
+        if request.system == (SECOND_READING_SYSTEM,):
             part = request.messages[0].parts[0]
             assert isinstance(part, TextPart)
             self.read_again.append(part.text)
-            if self.asked is None:
-                return ScriptedReply((TextPart(text="Hm."),), "end", USAGE)
-            call = ToolCallPart("again", SAY_IF_ASKED, {"asked": self.asked})
-            return ScriptedReply((call,), "tool_calls", USAGE)
+            said = {True: "Yes.", False: "no", None: "Hm."}[self.asked]
+            return ScriptedReply((TextPart(text=said),), "end", USAGE)
         move = self.moves.pop(0) if self.moves else "Done."
         if isinstance(move, str):
             return ScriptedReply((TextPart(text=move),), "end", USAGE)

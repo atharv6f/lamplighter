@@ -508,12 +508,14 @@ SECOND_READING_SYSTEM = (
     "A person typed a message to their assistant, Lamplighter. The assistant now"
     " wants to make one change to Lamplighter itself: one of its settings, or one of"
     " the person's own chats, accounts or lists in it. Say whether the newest message"
-    " itself asks for that change, and answer only by calling say_if_asked. Only what"
-    " the message itself asks for counts, in whatever words: it needn't name the"
-    " setting, and the change may be one part of what it asks for. The change must"
-    " not go further than it asks. A question, a wish they don't act on, a"
-    " text to translate or write, or something about someone or something else asks"
-    " for no change: then say false. Most messages ask for no change."
+    " itself asks for that change. Answer with one word, yes or no, and nothing else."
+    " Only what the message itself asks for counts, in whatever words: it needn't"
+    " name the setting, it may say a name in short, and the change may be one part of"
+    " what it asks for. Asking for only one of a kind asks for the others of that kind"
+    " to be off. The change must not go further than the message asks. A question,"
+    " a wish they don't act on, a text to translate or write, or something about"
+    " someone or something else asks for no change: then the answer is no. Most"
+    " messages ask for no change."
 )
 
 

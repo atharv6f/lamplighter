@@ -12,8 +12,8 @@ import pytest
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.core.harness_texts import SECOND_READING_SYSTEM
-from lamplighter.core.second_reading import SAY_IF_ASKED
-from lamplighter.ports import ModelRequest, ToolCallPart, ToolEntry
+from lamplighter.ports import ModelRequest, ToolEntry
+from tests.job_life_kit import says
 from tests.kill_kit import INTERRUPTED_ANSWERS
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns
@@ -49,7 +49,7 @@ def scene_with(asked: bool) -> Scene:
 
     def reply(request: ModelRequest) -> ScriptedReply:
         if request.system == (SECOND_READING_SYSTEM,):
-            return asks(ToolCallPart("again", SAY_IF_ASKED, {"asked": asked}))
+            return says("yes" if asked else "no")
         turns = (asks(page()), asks(put("answers", "short")))
         made = assistant_turns(request)
         return turns[made] if made < len(turns) else DONE

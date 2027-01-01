@@ -12,14 +12,13 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
-from lamplighter.core.arguments_check import problems
 from lamplighter.core.event_types import SECOND_READING, SPEND_NOTED
 from lamplighter.core.harness_texts import SECOND_READING_SYSTEM
 from lamplighter.core.model_step import ask_aside, reply_payload
 from lamplighter.core.offer_replay import typed_part
 from lamplighter.core.policy import NOT_ASKED_FOR, Decision
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import is_stopped, tool_calls
+from lamplighter.core.reply_shape import final_text, is_stopped
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
@@ -37,23 +36,14 @@ from lamplighter.ports import (
     NewEvent,
     TextPart,
     ToolEntry,
-    ToolSpec,
     utc_text,
 )
 
-SAY_IF_ASKED = "say_if_asked"
 MAX_OUTPUT = 1_500
 DEADLINE_MS = 120_000
-_TOOL = ToolSpec(
-    SAY_IF_ASKED,
-    "Say whether the message itself asks for this change.",
-    {
-        "type": "object",
-        "properties": {"asked": {"type": "boolean"}},
-        "required": ["asked"],
-        "additionalProperties": False,
-    },
-)
+# The one word it is asked for. A model of this Mac often wrote the call of a tool as
+# text here, and a word can't be written wrong.
+_ANSWERS = {"yes": True, "no": False}
 
 
 def is_read_again(
@@ -120,7 +110,7 @@ def reading_request(
     return ModelRequest(
         system=(SECOND_READING_SYSTEM,),
         messages=(Message(role="user", parts=(TextPart(text=text),)),),
-        tools=(_TOOL,),
+        tools=(),
         max_output=MAX_OUTPUT,
         cache_hints=(),
         deadline_ms=DEADLINE_MS,
@@ -130,13 +120,7 @@ def reading_request(
 
 def was_asked(reply: Reply) -> bool | None:
     """Say whether the reply says yes. None is no answer, which counts as no yes."""
-    calls = tool_calls(reply)
-    if len(calls) != 1 or calls[0].name != SAY_IF_ASKED:
-        return None
-    arguments = calls[0].arguments
-    if arguments is None or problems(_TOOL.arguments_schema, arguments):
-        return None
-    return arguments["asked"] is True
+    return _ANSWERS.get(final_text(reply).strip(" \n.*\"'").casefold())
 
 
 async def read_again(
