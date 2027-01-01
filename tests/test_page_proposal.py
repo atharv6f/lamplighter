@@ -123,7 +123,15 @@ def test_anything_else_is_refused_with_why(
 
 @pytest.mark.parametrize(
     "text",
-    ["", "{", "[" * 100_000, r'{"\ud800": "1"}', r'{"to": "a@b.example\udc00"}'],
+    [
+        "",
+        "{",
+        "[" * 100_000,
+        # Half of a letter, in a name and in words that are fine without it.
+        json.dumps({**EMAIL, "\ud800": "1"}),
+        json.dumps({**EMAIL, "text": "Bring a mat\udc00"}),
+    ],
 )
 def test_what_is_no_form_at_all_is_refused(text: str) -> None:
-    assert isinstance(proposed_call("gmail", text), ProposalRefused)
+    refused = proposed_call("gmail", text)
+    assert isinstance(refused, ProposalRefused) and "must be an object" in refused.why
