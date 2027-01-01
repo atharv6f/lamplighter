@@ -45,7 +45,9 @@ _SPEC = ToolSpec(
     " counts how often, how long, how much money, which most, and when. These numbers"
     " are nowhere else: not in files, memory or the text of chats. So for any question"
     " about your own past work, or about how a job has been going, call this first,"
-    " before you look elsewhere and before you say that you can't know. Nothing about"
+    " before you look elsewhere and before you say that you can't know. A question on"
+    " how often web pages, searches or commands fail, or how long they take, is about"
+    " your own calls too, not about the web in general. Nothing about"
     " the app itself or the Mac is in it. It counts exactly: give its numbers as they"
     " are, in its units, and never add up or guess any yourself. When it has no such"
     " count, say that this isn't recorded.",

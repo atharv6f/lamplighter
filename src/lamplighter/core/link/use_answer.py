@@ -24,9 +24,11 @@ from lamplighter.ports import LeftOut, UseCard, UseRow
 # What each count is, as the tool's description and each answer say it.
 MEANS = {
     "money": "Dollars spent on paid models, at list price. Models on this Mac are"
-    " free. Use it for spend, cost, price, paid, expensive.",
+    " free. Use it for spend, cost, price, paid, expensive. Spend is time"
+    " only where the question says time.",
     "work_time": "How long the work took. Waiting for the person's answer is not in"
-    " it and is given apart. Things done side by side count once.",
+    " it and is given apart. Things done side by side count once. By"
+    " tool, it says how long each tool took.",
     "messages": "Messages the person sent in chats, and how many failed to get an"
     " answer. Runs of jobs are not messages.",
     "job_runs": "How often jobs ran and failed. Messages in chats are not in it.",
