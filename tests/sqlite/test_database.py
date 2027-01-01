@@ -636,11 +636,11 @@ def test_a_version_20_store_s_comments_were_written_in_the_chat(tmp_path: Path) 
     assert saved.fetchall() == [(1,)]
 
 
-def test_a_version_21_store_gains_the_look_ups_of_sheets(tmp_path: Path) -> None:
+def test_a_version_22_store_gains_the_look_ups_of_sheets(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     connection = opened(path)
     connection.execute("DROP TABLE artifact_look_ups")
-    connection.execute("PRAGMA user_version = 21")
+    connection.execute("PRAGMA user_version = 22")
     connection.commit()
     connection.close()
     moved = opened(path)
