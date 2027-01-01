@@ -807,3 +807,12 @@ def test_a_sheet_s_file_goes_only_where_the_app_s_own_tool_takes_one(
     assert approved(mapping(tmp_path, WITH_A_SHEET), tools) == (
         f"connectors/notes.toml: tool add_note.sheet_into: {line}."
     )
+
+
+def test_a_tool_that_lost_one_of_its_texts_sends_nothing_by_itself(
+    tmp_path: Path,
+) -> None:
+    text = HTTP_FILE + SENDS.replace('["body"]', '["body", "footer"]')
+    note = with_property(CREATE_NOTE, "body", {"type": "string"})
+    fitted = approved(mapping(tmp_path, text), {**TOOLS, "create_note": note})
+    assert isinstance(fitted, ConnectorServer) and fitted.rows[1].sends is None

@@ -274,12 +274,15 @@ def _naming_a_sheet(schema: JsonObject, name: str | None, where: str) -> JsonObj
 def _sends(row: MappedRow, properties: Mapping[str, Any]) -> SendRule | None:
     # A service that renamed its argument leaves the tool as it was before a job
     # could send with it: each call asks. The account goes on working.
-    if row.sends is None or row.sends.text in properties:
+    if row.sends is None:
+        return None
+    gone = [name for name in row.sends.texts if name not in properties]
+    if not gone:
         return row.sends
     _log.warning(
         "No job can send with %s by itself: it has no argument %s any more.",
         row.model_name,
-        row.sends.text,
+        gone[0],
     )
     return None
 

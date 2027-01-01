@@ -159,22 +159,33 @@ class ConfirmRule:
 
 
 @dataclass(frozen=True, slots=True)
-class SendRule:
-    """How a row's change can go to one agreed place with nobody looking first.
+class LookUp:
+    """How a service is asked for a place by its name.
 
-    `to` names the argument that is the place, and `text` the one that is what is
-    said there. A call that gives any other isn't one of these. `look_up` is the
-    model name of the read that finds a place by its name, given as `query`. In
-    its answer, a line that starts with `name_line` holds the name of a place, and
-    the next one that starts with `place_line` the place itself.
+    `tool` is the model name of the read that finds it, given the name as `query`.
+    In its answer, a line that starts with `name_line` holds the name of a place,
+    and the next one that starts with `place_line` the place itself.
     """
 
-    to: str
-    text: str
-    look_up: str
+    tool: str
     query: str
     name_line: str
     place_line: str
+
+
+@dataclass(frozen=True, slots=True)
+class SendRule:
+    """How a row's change can go to one agreed place with nobody looking first.
+
+    `to` names the argument that is the place, and `texts` those that are what is
+    said there. A call that gives any other isn't one of these. `look_up` is None
+    where the place is an email address: it has no other name to ask for, and you
+    agree to it as it stands.
+    """
+
+    to: str
+    texts: tuple[str, ...]
+    look_up: LookUp | None
 
 
 @dataclass(frozen=True, slots=True)

@@ -388,9 +388,11 @@ def row_lines(
     if row.sends is not None:
         lines.append(
             "  A job may send with it by itself, to a place you agree to with the job:"
-            f" {escaped(row.sends.to)} names the place, {escaped(row.sends.text)} is"
-            f" the text, and {escaped(row.sends.look_up)} looks the place up."
+            f" {escaped(row.sends.to)} names the place, and"
+            f" {escaped(', '.join(row.sends.texts))} is what it says there."
         )
+        if row.sends.look_up is not None:
+            lines.append(f"  {escaped(row.sends.look_up.tool)} looks the place up.")
     return lines
 
 

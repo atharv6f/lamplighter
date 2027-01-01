@@ -26,6 +26,7 @@ from lamplighter.ports import (
     HttpServer,
     JsonObject,
     JsonValue,
+    LookUp,
     NoSignIn,
     OAuthSignIn,
     SendRule,
@@ -102,7 +103,8 @@ _TOOL_KEYS = frozenset(
         "sheet_into",
     }
 )
-_SENDS_KEYS = frozenset({"to", "text", "look_up", "query", "name_line", "place_line"})
+_LOOK_UP_KEYS = frozenset({"look_up", "query", "name_line", "place_line"})
+_SENDS_KEYS = frozenset({"to", "texts"}) | _LOOK_UP_KEYS
 # The most items a file may let a list argument hold.
 _MOST_ITEMS = 10_000
 _UNDO_KEYS = frozenset(
@@ -570,7 +572,8 @@ def _rows(names: _SetNames, given: object, limits: FileLimits) -> tuple[MappedRo
         rows.append(row)
     reads = {row.model_name for row in rows if row.action_class == "read"}
     for row in rows:
-        if row.sends is not None and row.sends.look_up not in reads:
+        look_up = None if row.sends is None else row.sends.look_up
+        if look_up is not None and look_up.tool not in reads:
             where = f"tool {row.model_name.split(_JOINED_BY, 1)[1]}.sends.look_up"
             raise _Refused(where, "must be the name of a read of this file")
     return tuple(rows)
@@ -702,15 +705,28 @@ def _sends_of(
     if table.get("class") == "read":
         raise _Refused(where, "a read sends nothing")
     given = _table(table["sends"], where)
-    for key in sorted(_SENDS_KEYS):
+    texts = _names(given, "texts", where, 1, 4)
+    if not texts:
+        raise _Refused(f"{where}.texts", "must name what is said there")
+    if target != (given.get("to"),):
+        # What the rules read as the call's target is then the place itself.
+        raise _Refused(f"{where}.to", "must be the tool's one target")
+    return SendRule(target[0], texts, _look_up_of(names, given, where))
+
+
+def _look_up_of(names: _SetNames, given: dict[str, Any], where: str) -> LookUp | None:
+    if not _LOOK_UP_KEYS & set(given):
+        return None
+    for key in sorted(_LOOK_UP_KEYS):
         value = given.get(key)
         if not isinstance(value, str) or not value or not value.isprintable():
             raise _Refused(f"{where}.{key}", "must be a text on a line")
-    if target != (given["to"],):
-        # What the rules read as the call's target is then the place itself.
-        raise _Refused(f"{where}.to", "must be the tool's one target")
-    look_up = f"{names.server}{_JOINED_BY}{given['look_up']}"
-    return SendRule(**{**cast(dict[str, str], given), "look_up": look_up})
+    return LookUp(
+        f"{names.server}{_JOINED_BY}{given['look_up']}",
+        given["query"],
+        given["name_line"],
+        given["place_line"],
+    )
 
 
 def _undo_of(

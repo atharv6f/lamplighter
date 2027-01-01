@@ -16,6 +16,7 @@ from lamplighter.ports import (
     ConfirmRule,
     ConnectorSet,
     HttpServer,
+    LookUp,
     NoSignIn,
     OAuthSignIn,
     SendRule,
@@ -671,7 +672,7 @@ def test_the_sets_and_the_rows_are_checked_by_their_tables(
 SENDS = """
 [tool.sends]
 to = "title"
-text = "body"
+texts = ["body"]
 look_up = "list_notes"
 query = "words"
 name_line = "Name:"
@@ -684,15 +685,22 @@ def test_a_tool_may_say_how_a_job_sends_with_it(tmp_path: Path) -> None:
     assert isinstance(found, MappingFile), found
     assert found.rows[0].sends is None
     assert found.rows[1].sends == SendRule(
-        "title", "body", "notes__list_notes", "words", "Name:", "ID:"
+        "title", ("body",), LookUp("notes__list_notes", "words", "Name:", "ID:")
     )
+
+
+def test_a_place_with_no_other_name_has_no_look_up(tmp_path: Path) -> None:
+    alone = SENDS[: SENDS.index("look_up")]
+    found = read(HTTP_FILE + alone, tmp_path)
+    assert isinstance(found, MappingFile), found
+    assert found.rows[1].sends == SendRule("title", ("body",), None)
 
 
 @pytest.mark.parametrize(
     ("old", "new", "line"),
     [
         (SENDS, SENDS + "more = 1\n", "tool 2.sends: more is not a key of this table"),
-        ('text = "body"', "text = 3", "tool add_note.sends.text: must be a text on a"),
+        ('texts = ["body"]\n', "", "tool add_note.sends.texts: must name what is said"),
         ('query = "words"\n', "", "tool add_note.sends.query: must be a text on a"),
         (
             'to = "title"',

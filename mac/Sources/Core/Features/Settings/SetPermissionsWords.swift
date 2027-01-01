@@ -20,6 +20,10 @@ public enum SetPermissionsWords {
     public static let mixed: AppWords = "Mixed"
     /// What always asks, whatever the owner's rules say.
     public static let alwaysAsks: [AppWords] = ["Send, post or share", "Delete for good"]
+    /// Under what each kind may do, since "Ask" there doesn't stop a job.
+    public static let jobs: AppWords =
+        "Jobs don't stop to ask. Your yes to a job covers what it reads and what it does in its "
+        + "work folder. Never still stops it."
     /// What VoiceOver says at the right of those, where a fingerprint is drawn.
     public static let askWithTouch: AppWords = "Ask, with Touch ID"
     /// The group of what the owner said yes to for good.
