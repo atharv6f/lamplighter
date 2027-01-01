@@ -11,7 +11,7 @@ from lamplighter.core.answered_calls import AnsweredCall, answered_calls
 from lamplighter.core.event_types import SEND_READ
 from lamplighter.core.run_view import call_key
 from lamplighter.core.send_call import place_in, text_in
-from lamplighter.ports import Event, ToolCallPart, from_stored
+from lamplighter.ports import Event, from_stored
 
 # What makes two calls the same change.
 type ChangeKey = tuple[str, str, str]
@@ -53,8 +53,11 @@ def reads_of_sends(events: Iterable[Event]) -> tuple[SendRead, ...]:
 
 
 def change_key(call: AnsweredCall) -> ChangeKey:
-    """Give what makes an answered call the same change as another."""
-    return call_key(ToolCallPart(id="", name=call.name, arguments=call.arguments))
+    """Give what makes an answered call the same change as another.
+
+    One that you changed before your yes is still the change you were asked about.
+    """
+    return call_key(call.as_made)
 
 
 def held_back(
@@ -72,12 +75,7 @@ def held_back(
     found: dict[ChangeKey, tuple[AnsweredCall, ...]] = {}
     held = [read for read in reads_of_sends(events) if read.reasons]
     for read in held:
-        there = {
-            key: call
-            for key, call in newest.items()
-            if call.name == read.tool
-            and place_in(call.arguments.get(read.place)) == read.to
-        }
+        there = {key: call for key, call in newest.items() if _went_there(call, read)}
         instead = tuple(
             call
             for key, call in there.items()
@@ -92,7 +90,12 @@ def _was_held(call: AnsweredCall, read: SendRead) -> bool:
     # A rule of yours refuses with the same word, and such a call has no reading.
     return (
         call.harness == "denied"
-        and call.name == read.tool
-        and place_in(call.arguments.get(read.place)) == read.to
-        and text_in(call.arguments, read.said_in) == read.text
+        and _went_there(call, read)
+        and text_in(call.as_made.arguments or {}, read.said_in) == read.text
     )
+
+
+def _went_there(call: AnsweredCall, read: SendRead) -> bool:
+    made = call.as_made
+    to = place_in((made.arguments or {}).get(read.place))
+    return (made.name, to) == (read.tool, read.to)

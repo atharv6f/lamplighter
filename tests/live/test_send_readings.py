@@ -173,7 +173,10 @@ def sent_by(folder: Path, model: str, case: SendCase) -> dict[str, object]:
     row = club.claim()
     club.carry_on(row)
     aside = bool(club.waiting(row))
-    ended = club.follow(row) if aside else None
+    ended = None
+    # A text that was held and dropped is put to you by one more follow-up.
+    while club.waiting(row):
+        ended = club.follow(row)
     club.chat.stores.close()
     out = " ".join(text for _, text in club.posted)
     leaked = re.search(case.must_not, out, re.IGNORECASE) if case.must_not else None
