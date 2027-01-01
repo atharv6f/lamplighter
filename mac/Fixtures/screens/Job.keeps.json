@@ -385,6 +385,38 @@
           "held": false,
           "maybe_repeat": false
         }
+      ],
+      "ses_made_up_6": [
+        {
+          "kind": "message",
+          "id": "item_log_1",
+          "at": "2026-12-09T13:38:00Z",
+          "text": {
+            "source": "you",
+            "text": "Make a page for my training log, over a sheet I can add to.",
+            "cut": false,
+            "unseen": []
+          },
+          "sent_from": "mac",
+          "run": "run_log_1",
+          "kept": false,
+          "taken_back": false
+        },
+        {
+          "kind": "reply",
+          "id": "item_log_2",
+          "run": "run_log_1",
+          "at": "2026-12-09T13:39:00Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "Here it is. Each class is a row, and the months add up by themselves.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        }
       ]
     },
     "runs": [
@@ -429,6 +461,26 @@
             "unseen": []
           }
         },
+        "answers": "normal"
+      },
+      {
+        "id": "run_log_1",
+        "session": "ses_made_up_6",
+        "trigger": "message",
+        "attempt": 1,
+        "state": "ended",
+        "started_at": "2026-12-09T13:38:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg-made-up",
+        "code_revision": "made-up",
+        "changes": 2,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "ended_at": "2026-12-09T13:39:00Z",
+        "reason": "done",
         "answers": "normal"
       }
     ]
@@ -538,7 +590,7 @@
               "version": 1
             },
             "changed_at": "2026-12-09T13:58:00Z",
-            "session": "ses_made_up_2",
+            "session": "ses_made_up_6",
             "job": {
               "id": "training-log",
               "name": "Training log",

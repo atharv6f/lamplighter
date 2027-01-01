@@ -374,6 +374,18 @@ private func line(_ line: JobsLine) -> String {
     #expect(hasPageAndRows(page, loader))
 }
 
+@MainActor @Test func openingThePageOfThatPictureGoesToAChatThatCanBeRead() throws {
+    let fixture = try screenFixture("Job.keeps")
+    let read = fixture.pictureFrame().source.loader.state(
+        Calls.jobGet, JobGetParams(job: JobId(rawValue: "training-log")))
+    guard case .loaded(let answer) = read else {
+        Issue.record("The job is \(read)")
+        return
+    }
+    let chat = try #require(answer.kept?.session?.rawValue)
+    #expect(fixture.records.timelines[chat]?.isEmpty == false)
+}
+
 @MainActor @Test func thePictureOfTheJobsHasOneThatKeepsAPage() throws {
     let frame = try screenFixture("Jobs.keeps").pictureFrame()
     let loader = frame.source.loader
