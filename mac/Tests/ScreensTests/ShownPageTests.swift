@@ -278,7 +278,9 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
     @Test(.timeLimit(.minutes(1))) func thePageHearsOnceTheStripKnows() async throws {
         let rig = try await Rig()
         let context = ShellWindow.picture(of: try frameOfAPage("Chat.page.json")).context
-        let sending = ArtifactSending(of: page, loader: rig.loader, acts: rig.acts)
+        let sending = ArtifactSending(
+            of: ArtifactTabs(page, loader: rig.loader, acts: rig.acts), loader: rig.loader,
+            acts: rig.acts)
         let strip = SendingStrip(
             shown: shown("<p>One</p>"), sending: sending,
             back: ComingBack(
