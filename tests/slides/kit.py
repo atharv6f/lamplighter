@@ -41,11 +41,15 @@ class MadeUpLayout:
     """A layout that gives what a test tells it, and notes what it was asked."""
 
     gives: LaidOutSlides | Failure = field(default_factory=lambda: LaidOutSlides(()))
-    asked: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
+    asked: list[tuple[str, int, str | None]] = field(
+        default_factory=list[tuple[str, int, str | None]]
+    )
 
-    async def lay_out(self, artifact_id: str, version: int) -> LaidOutSlides | Failure:
+    async def lay_out(
+        self, artifact_id: str, version: int, tab: str | None
+    ) -> LaidOutSlides | Failure:
         """Give what the test said."""
-        self.asked.append((artifact_id, version))
+        self.asked.append((artifact_id, version, tab))
         return self.gives
 
 

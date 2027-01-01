@@ -13,6 +13,7 @@ enum SharedFiles {
 
     /// Writes the file where only this user's apps can read it. Nil when it can't.
     static func put(_ file: FileToSave) -> URL? {
+        guard case .data(let data) = file.holds else { return nil }
         let files = FileManager.default
         let all = files.temporaryDirectory.appending(path: "shared", directoryHint: .isDirectory)
         letGoOfOld(in: all)
@@ -25,7 +26,7 @@ enum SharedFiles {
             try files.createDirectory(
                 at: folder, withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700])
-            try file.data.write(to: place, options: .withoutOverwriting)
+            try data.write(to: place, options: .withoutOverwriting)
         } catch { return nil }
         return place
     }

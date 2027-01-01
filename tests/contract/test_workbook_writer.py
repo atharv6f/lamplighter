@@ -12,6 +12,7 @@ from lamplighter.adapters import XlsxWorkbooks
 from lamplighter.ports import (
     BookCell,
     BookColumn,
+    BookFilter,
     BookStyle,
     BookTab,
     CellError,
@@ -68,6 +69,23 @@ def test_the_filter_and_the_choices_are_for_the_listed_rows(
     assert tab.freeze_panes == "A2"
     (rule,) = tab.data_validations.dataValidation
     assert (str(rule.sqref), rule.formula1) == ("A2:A3", '"rope,charts"')
+
+
+def test_a_filter_is_on_and_what_it_hides_is_hidden(writer: WorkbookWriter) -> None:
+    filters = (BookFilter(0, ("rope", None)), BookFilter(1, None, 10, 20.5))
+    tab = replace(TAB, filters=filters, hidden=frozenset({2}))
+    data = made(writer, replace(BOOK, tabs=(tab,)))
+    read = openpyxl.load_workbook(io.BytesIO(data))["Costs"]
+    words, amounts = read.auto_filter.filterColumn
+    assert words.filters is not None and amounts.customFilters is not None
+    assert (words.filters.filter, words.filters.blank) == (["rope"], True)
+    ends = [(each.operator, each.val) for each in amounts.customFilters.customFilter]
+    assert ends == [("greaterThanOrEqual", "10"), ("lessThanOrEqual", "20.5")]
+    # A row must be within both ends, and not one of them.
+    with zipfile.ZipFile(io.BytesIO(data)) as packed:
+        assert b'<customFilters and="1">' in packed.read("xl/worksheets/sheet1.xml")
+    assert [row for row in range(1, 6) if read.row_dimensions[row].hidden] == [3]
+    assert read["A3"].value == "http://made-up.example"
 
 
 @pytest.mark.parametrize("choice", ['a"&WEBSERVICE("http://made-up.example")&"', "a,b"])

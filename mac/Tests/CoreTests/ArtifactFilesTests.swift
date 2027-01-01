@@ -62,10 +62,10 @@ private func piece(_ text: String, size: Int, next: Int?) -> ArtifactFileReturns
 }
 
 @MainActor @Test func aFileTheAppMakesIsNamedAfterTheArtifact() async {
-    let artifact = shown(.whiteboard).artifact
-    let picture = ArtifactFileKind("Picture", of: artifact, ending: "png") { Data([1]) }
+    let board = shown(.whiteboard)
+    let picture = ArtifactFileKind("Picture", of: board, ending: "png") { Data([1]) }
     #expect(await picture.make() == FileToSave(name: "Food Fuel.png", data: Data([1])))
-    let none = ArtifactFileKind("Picture", of: artifact, ending: "png") { nil }
+    let none = ArtifactFileKind("Picture", of: board, ending: "png") { nil }
     #expect(await none.make() == nil)
     let rig = LoaderRig()
     #expect(ArtifactFileKind.fromService(shown(.slides), loader: rig.loader).count == 1)

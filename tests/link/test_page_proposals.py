@@ -6,13 +6,17 @@ made-up tools.
 
 import dataclasses
 import json
+from itertools import count
 from pathlib import Path
 
 import pytest
 
 from lamplighter.app.kept_things import KeptThings
+from lamplighter.core.artifact_tabs import Tab, tab_part, tabs_of, with_first_tab
 from lamplighter.core.event_types import APPROVAL_ASKED
 from lamplighter.core.taint import holds_outside_text
+from lamplighter.ports import FIRST, LAST, AddPart, ArtifactAt, Failure
+from tests.artifact_kit import ARTIFACT, change
 from tests.link.act_kit import refused
 from tests.link.test_artifact_sends import (
     GMAIL,
@@ -26,6 +30,7 @@ from tests.link.test_artifact_sends import (
 from tests.link.test_manage_sessions import chats_bench, run
 from tests.page_kit import make_page
 
+NOTES = Tab("p-0000000000b1", "Notes", "document")
 EMAIL = json.dumps({"to": [LEE], "subject": "Picnic", "text": "See you at noon."})
 
 
@@ -101,3 +106,44 @@ def test_only_a_page_proposes(tmp_path: Path) -> None:
     refused(document.presses("gmail", what=EMAIL), "bad_request")
     for place in ("calendar", "slack"):
         refused(document.presses(place), "no_such")
+
+
+def gets_tabs(page: Desk) -> str:
+    """Put the page in its first tab, add one with notes, and give the first's id."""
+    stores = page.bench.context.own.get(KeptThings).artifacts
+    now = run(stores.library.get(ARTIFACT))
+    assert isinstance(now, ArtifactAt)
+    ids = count(0xA1)
+    first = with_first_tab(now, lambda: f"p-{next(ids):012x}")
+    words = {"runs": [{"text": "Bring bread."}]}
+    line = AddPart("p-0000000000b2", "text", NOTES.part_id, FIRST, words)
+    saved = run(stores.store.save(change(*first, tab_part(NOTES, LAST), line)))
+    assert not isinstance(saved, Failure), saved
+    now = run(stores.library.get(ARTIFACT))
+    assert isinstance(now, ArtifactAt)
+    return tabs_of(now)[0].part_id
+
+
+def test_a_page_in_a_tab_proposes_and_the_notes_beside_it_do_not(page: Desk) -> None:
+    its = gets_tabs(page)
+    refused(page.presses("gmail", what=EMAIL, version=2), "no_such")
+    notes = page.presses("gmail", what=EMAIL, version=2, tab=NOTES.part_id)
+    refused(notes, "bad_request")
+    session = page.sent("gmail", what=EMAIL, version=2, tab=its)
+    assert page.shown()[0].tab == its
+    page.answers(session, "yes")
+    assert [name for name, _ in page.apps.done] == ["gmail__send_email"]
+
+
+def test_a_newer_copy_of_another_tab_hides_no_open_question(page: Desk) -> None:
+    its = gets_tabs(page)
+    page.sent("gmail", what=EMAIL, version=2, tab=its)
+    copy = page.presses("word", version=2, tab=NOTES.part_id)
+    assert isinstance(copy, dict) and page.shown()[0].place == "word"
+    refused(page.presses("gmail", what=EMAIL, version=2, tab=its), "run_open")
+
+
+def test_a_question_from_before_the_tabs_still_counts(page: Desk) -> None:
+    page.sent("gmail", what=EMAIL)
+    its = gets_tabs(page)
+    refused(page.presses("gmail", what=EMAIL, version=2, tab=its), "run_open")

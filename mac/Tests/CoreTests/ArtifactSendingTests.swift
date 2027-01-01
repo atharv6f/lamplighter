@@ -14,14 +14,17 @@ private let itsSession = SessionId(rawValue: "k-session")
 private let zone = DrawingZone(ownerZone: "America/Los_Angeles", orThisMacs: "UTC")
 private let now = Date(timeIntervalSince1970: 1_796_854_504)
 
+private let plan = PartId(rawValue: "p-0000000000a1")
+private let costs = PartId(rawValue: "p-0000000000a2")
+
 private func copy(
     _ name: String = "k-1", _ state: SendState = .sent, place: SendPlace = .googleDrive,
-    link: String? = nil, to: String? = nil
+    link: String? = nil, to: String? = nil, tab: PartId? = nil
 ) -> ArtifactSend {
     ArtifactSend(
         id: SendId(rawValue: name), version: 1, place: place, at: Time(now), session: itsSession,
         state: state, to: to.map { MarkedText(text: $0, source: .you, unseen: [], cut: false) },
-        link: link, canUndo: false)
+        link: link, canUndo: false, tab: tab)
 }
 
 /// The sending of an artifact on a link, with a service the test plays.
@@ -29,17 +32,41 @@ private func copy(
     let rig = ActRig(capabilities: ["link", "sessions", "artifacts", "connections"])
     private(set) var farEnd: PipeFarEnd
     private(set) var sending: ArtifactSending!
+    let tabs: ArtifactTabs
 
     /// `accounts` are those connected. Nil leaves them unknown.
     init(
         _ copies: [ArtifactSend] = [], accounts: [Connector]? = nil, apps: OpenedList? = nil
     ) async {
         farEnd = await rig.link.connect()
-        sending = ArtifactSending(of: id, loader: rig.link.loader, acts: rig.runner, apps: apps)
+        tabs = ArtifactTabs(id, loader: rig.link.loader, acts: nil)
+        sending = ArtifactSending(
+            of: tabs, loader: rig.link.loader, acts: rig.runner, apps: apps)
         async let read: Void = rig.link.loader.open(Calls.artifactSends, sending.read)
         _ = await answer("artifact.sends") { resultLine($0, listed(copies)) }
         await read
         if let accounts { await connected(accounts, first: true) }
+    }
+
+    /// The artifact has a document and a sheet as tabs, and shows the first.
+    func hasTabs() async {
+        async let read: Void = rig.link.loader.open(Calls.artifactGet, tabs.open.read)
+        _ = await answer("artifact.get") {
+            resultLine(
+                $0,
+                ArtifactGetReturns(
+                    artifact: Artifact(
+                        id: id, type: .document, title: "Trip", private: false, outside: false,
+                        version: 1),
+                    version: 1, look: sheetLook,
+                    tabs: [
+                        ArtifactTab(id: plan, name: "Plan", type: .document),
+                        ArtifactTab(id: costs, name: "Costs", type: .sheet),
+                    ],
+                    tab: plan, parts: "[]", rev: Rev(rawValue: "1"), atPos: 1))
+        }
+        await read
+        await tabs.open.follow()
     }
 
     /// The link drops before the press is answered, and comes back.
@@ -232,13 +259,16 @@ private func line(_ copy: ArtifactSend, of type: ArtifactType = .document) -> St
             == "It may not have gone out. Look in Sent in Gmail.")
 }
 
-private func opened(_ name: String, version: Int = 1, settled: Bool = false) -> ArtifactSend {
+private func opened(
+    _ name: String, version: Int = 1, settled: Bool = false, tab: PartId? = nil
+) -> ArtifactSend {
     ArtifactSend(
         id: SendId(rawValue: name), version: version, place: .word, at: Time(now), state: .sent,
         canUndo: false,
         file: SentFile(
             name: "Harvest plan.docx",
-            blob: BlobRef(id: "made-up", bytes: 6), settled: settled))
+            blob: BlobRef(id: "made-up", bytes: 6), settled: settled),
+        tab: tab)
 }
 
 @Test func onlyTheAppsOnThisMacAreOffered() {
@@ -323,6 +353,82 @@ func anotherVersionOrASettledCopyIsMadeAnew(version: Int, settled: Bool) async {
     #expect(desk.sending.step(asked: [question.id: question]) == .copy(opened("k-1")))
 }
 
+// A copy from before there were tabs is of what the first one holds now.
+@MainActor @Test(.timeLimit(.minutes(1))) func aCopyStandsOnlyOverTheTabItWasMadeOf() async {
+    let ofCosts = copy("k-3", .asking, tab: costs), ofPlan = copy("k-2", .asking, tab: plan)
+    let older = copy("k-1", .asking)
+    let desk = await Desk([ofCosts, ofPlan, older])
+    await desk.hasTabs()
+    #expect(desk.sending.copies == [ofPlan, older])
+    #expect(desk.sending.step(asked: [:]) == .copy(ofPlan))
+    desk.tabs.show(costs)
+    #expect(desk.sending.copies == [ofCosts])
+    #expect(desk.sending.step(asked: [:]) == .copy(ofCosts))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theTabThatIsShownIsWhatGoes() async {
+    let desk = await Desk(accounts: [madeUpConnector("drive"), madeUpConnector("gmail")])
+    await desk.hasTabs()
+    await desk.sending.start(.gmail, version: 1)
+    #expect(desk.sending.step(asked: [:]) == .whoTo)
+    // What is asked about one tab doesn't stand over another.
+    desk.tabs.show(costs)
+    #expect(desk.sending.step(asked: [:]) == nil)
+    async let pressed: Void = desk.sending.start(.googleDrive, version: 1)
+    let params = await desk.take([copy("k-1", .starting, tab: costs)])
+    await pressed
+    #expect(params["tab"] == .string(costs.rawValue))
+    #expect(params["place"] == .string("google_drive"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPressOnItsWayFromAnotherTabStopsNothing() async {
+    let apps = OpenedList()
+    let desk = await Desk(accounts: [madeUpConnector("drive")], apps: apps)
+    await desk.hasTabs()
+    async let first: Void = desk.sending.start(.word, version: 1)
+    let unanswered = await sentCall(desk.farEnd)
+    desk.tabs.show(costs)
+    async let second: Void = desk.sending.start(.googleDrive, version: 1)
+    let params = await desk.take([copy("k-2", .starting, tab: costs)])
+    await second
+    #expect(params["tab"] == .string(costs.rawValue))
+    await desk.farEnd.write(
+        refusalLine(callNumber(unanswered), madeUpRefusal("no_such", kind: .conflict)))
+    await first
+    #expect(desk.sending.step(asked: [:]) == .copy(copy("k-2", .starting, tab: costs)))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCopyForWordOpensThoughAnotherTabIsShownByThen()
+    async
+{
+    let apps = OpenedList()
+    let desk = await Desk(apps: apps)
+    await desk.hasTabs()
+    async let pressed: Void = desk.sending.start(.word, version: 1)
+    let call = await sentCall(desk.farEnd)
+    desk.tabs.show(costs)
+    await desk.farEnd.write(
+        resultLine(
+            callNumber(call),
+            ArtifactSendReturns(send: SendId(rawValue: "k-1"), session: nil, atPos: 2)))
+    _ = await desk.answer("artifact.sends") {
+        resultLine($0, desk.listed([opened("k-1", tab: plan)]))
+    }
+    _ = await desk.answer("artifact.sent_file") {
+        resultLine($0, ArtifactSentFileReturns(base64: "", atPos: 3))
+    }
+    await pressed
+    #expect(await apps.opened.map(\.id) == ["k-1"])
+    #expect(desk.sending.step(asked: [:]) == nil)
+}
+
+@Test func whatIsMadeFromATabNamesIt() {
+    #expect(SendOutWords.make(.slides, from: nil) == "Make slides from this.")
+    #expect(
+        SendOutWords.make(.whiteboard, from: "Plan")
+            == "Make a whiteboard from the tab “Plan” in this.")
+}
+
 // What a button on a page proposes.
 
 private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"At noon."}"#
@@ -330,7 +436,7 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
 @MainActor @Suite struct PageProposalTests {
     /// Has the page propose the email, and takes the press with this copy there.
     private func proposed(_ desk: Desk) async -> (Task<PageAnswer, Never>, [String: Json]) {
-        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        let asked = Task { await desk.sending.propose(.gmail, email, in: nil, version: 4) }
         let params = await desk.take([copy("k-1", .asking, place: .gmail)])
         return (asked, params)
     }
@@ -365,7 +471,7 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
         let desk = await Desk(accounts: [madeUpConnector("gmail")])
         let (asked, _) = await proposed(desk)
         #expect(
-            await desk.sending.propose(.gmail, email, version: 4)
+            await desk.sending.propose(.gmail, email, in: nil, version: 4)
                 == .refused(MadePageWords.actsOneAtATime.text))
         await became(.notSent, desk)
         #expect(await asked.value == .done("false"))
@@ -373,7 +479,7 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
 
     @Test(.timeLimit(.minutes(1))) func aFormThatIsWrongIsThePagesToMend() async {
         let desk = await Desk(accounts: [madeUpConnector("gmail")])
-        let asked = Task { await desk.sending.propose(.gmail, "{}", version: 4) }
+        let asked = Task { await desk.sending.propose(.gmail, "{}", in: nil, version: 4) }
         _ = await desk.answer("artifact.send") {
             refusalLine($0, madeUpRefusal("bad_change", kind: .invalidInput))
         }
@@ -383,7 +489,7 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
 
     @Test(.timeLimit(.minutes(1))) func aPressThatEndsByItselfIsGoneOnFrom() async {
         let desk = await Desk(accounts: [madeUpConnector("gmail")])
-        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        let asked = Task { await desk.sending.propose(.gmail, email, in: nil, version: 4) }
         await desk.dropped()
         while desk.sending.press?.state != .notConfirmed, !Task.isCancelled { await Task.yield() }
         // It goes once more by itself, and nobody waits for that.
@@ -408,7 +514,7 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
 
     @Test(.timeLimit(.minutes(1))) func aPressNobodyKnowsTheEndOfIsNotToldAsNo() async {
         let desk = await Desk(accounts: [madeUpConnector("gmail")])
-        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        let asked = Task { await desk.sending.propose(.gmail, email, in: nil, version: 4) }
         await desk.dropped()
         while desk.sending.press?.state != .notConfirmed, !Task.isCancelled { await Task.yield() }
         #expect(desk.sending.isAskingForThePage)
@@ -419,8 +525,8 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
 
     @Test(.timeLimit(.minutes(1))) func anAppThatIsMissingIsConnectedFirstOrLeft() async {
         let desk = await Desk(accounts: [madeUpConnector("notion")])
-        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
-        while desk.sending.place == nil { await Task.yield() }
+        let asked = Task { await desk.sending.propose(.gmail, email, in: nil, version: 4) }
+        while desk.sending.place == nil, !Task.isCancelled { await Task.yield() }
         // The email says who it goes to, so nobody is asked for that.
         #expect(
             desk.sending.step(asked: [:])
@@ -434,6 +540,53 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
         let (asked, _) = await proposed(desk)
         desk.sending.pageClosed()
         #expect(await asked.value == .done("false"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPageInATabNamesItsTabAndHearsFromAnother() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        await desk.hasTabs()
+        let asked = Task {
+            await desk.sending.propose(.gmail, email, in: plan, version: 1)
+        }
+        let params = await desk.take([copy("k-1", .asking, place: .gmail, tab: plan)])
+        #expect(params["tab"] == .string(plan.rawValue))
+        while !desk.sending.isAskingForThePage, !Task.isCancelled { await Task.yield() }
+        desk.tabs.show(costs)
+        #expect(!desk.sending.isAskingForThePage)
+        async let read: Void = desk.sending.readAgain()
+        _ = await desk.answer("artifact.sends") {
+            resultLine($0, desk.listed([copy("k-1", .sent, place: .gmail, tab: plan)]))
+        }
+        await read
+        desk.sending.tellThePage()
+        #expect(await asked.value == .done("true"))
+    }
+
+    // The page's script may ask a moment after the press, when the owner has gone on.
+    @Test(.timeLimit(.minutes(1))) func aPageThatIsNotShownAsksNothing() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        await desk.hasTabs()
+        desk.tabs.show(costs)
+        #expect(
+            await desk.sending.propose(.gmail, email, in: plan, version: 1) == .done("false"))
+        #expect(desk.sending.press == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPageLeftInAnotherTabStopsNoOther() async {
+        let desk = await Desk(accounts: [madeUpConnector("notion")])
+        await desk.hasTabs()
+        let first = Task { await desk.sending.propose(.gmail, email, in: plan, version: 1) }
+        while desk.sending.place == nil, !Task.isCancelled { await Task.yield() }
+        desk.tabs.show(costs)
+        #expect(!desk.sending.isAskingForThePage)
+        let second = Task {
+            await desk.sending.propose(.notion, "{}", in: costs, version: 1)
+        }
+        #expect(await first.value == .done("false"))
+        _ = await desk.answer("artifact.send") {
+            refusalLine($0, madeUpRefusal("bad_change", kind: .invalidInput))
+        }
+        #expect(await second.value == .refused("made-up words"))
     }
 
     @Test func eachAppSaysHowFarItIs() {

@@ -2,29 +2,42 @@
 
 The file looks as the sheet does in the app: the name, the numbers, then the
 table with its totals. Its formulas are real, and each has its value beside it.
+Every row is in it, in the order you see them, with your filters on.
+A marked row has its color as it was when the file was made: whoever gets the
+file tomorrow still sees which rows were new today.
 """
 
 import csv
 import io
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 
+from lamplighter.core.excel_tab_names import excel_tab_names
 from lamplighter.core.sheet import (
     AMOUNTS,
     CellForm,
+    MarkColor,
     SheetColumn,
+    SheetFilter,
     SheetNumber,
     SheetTable,
     day_number,
 )
+from lamplighter.core.sheet_filter import (
+    ends_of,
+    rows_in_order,
+    rows_showing,
+)
 from lamplighter.core.sheet_formula import (
     BadFormula,
     Node,
+    columns_in,
     read_saved_formula,
     written,
 )
+from lamplighter.core.sheet_marks import color_on_white, row_colors
 from lamplighter.core.sheet_shown import has_other_years, number_format, shown
 from lamplighter.core.sheet_values import (
     GONE,
@@ -36,6 +49,7 @@ from lamplighter.core.sheet_values import (
 from lamplighter.ports import (
     BookCell,
     BookColumn,
+    BookFilter,
     BookStyle,
     BookTab,
     CellError,
@@ -65,23 +79,64 @@ def sheet_book(
     today: date,
 ) -> Workbook:
     """Lay out the whole sheet, one tab for each table."""
-    tabs = tuple(
-        _TabLayout(table, values, look, today.year).tab() for table, values in tables
+    names = excel_tab_names(table.name for table, _ in tables)
+    layouts = [
+        _TabLayout(*_as_ordered(table, values), look, today, name)
+        for name, (table, values) in zip(names, tables, strict=True)
+    ]
+    # A formula reaches a column of another tab by that tab's name.
+    whole = {
+        part_id: place for each in layouts for part_id, place in each.seen_from_others()
+    }
+    return Workbook(title, tuple(each.tab(whole) for each in layouts), made_at)
+
+
+def _as_ordered(
+    table: SheetTable, values: TableValues
+) -> tuple[SheetTable, TableValues]:
+    """Put the rows in the order of the table's sort, as Excel itself would."""
+    places = rows_in_order(table, values)
+    marks = {
+        part_id: tuple(answers[at] for at in places)
+        for part_id, answers in values.marks.items()
+    }
+    rows = tuple(values.rows[at] for at in places)
+    return (
+        replace(table, rows=tuple(table.rows[at] for at in places)),
+        replace(values, rows=rows, marks=marks),
     )
-    return Workbook(title, tabs, made_at)
 
 
 @dataclass(frozen=True)
 class _TabLayout:
-    """Lays out one table: its name, its line, its numbers, its rows, its totals."""
+    """Lays out one table: its name, its line, its numbers, its rows, its totals.
+
+    `name` is the tab's.
+    """
 
     table: SheetTable
     values: TableValues
     look: Look
-    this_year: int
+    today: date
+    name: str
+    beside: Mapping[str, str] = field(default_factory=dict[str, str])
 
-    def tab(self) -> BookTab:
-        """Give the whole tab."""
+    @property
+    def this_year(self) -> int:
+        """The year whose days are written without it."""
+        return self.today.year
+
+    def seen_from_others(self) -> Iterator[tuple[str, str]]:
+        """Give each column with its place as a formula of another tab names it."""
+        quoted = self.name.replace("'", "''")
+        for part_id, place in self._places().wholes().items():
+            yield part_id, f"'{quoted}'!{place}"
+
+    def tab(self, whole: Mapping[str, str]) -> BookTab:
+        """Give the whole tab. `whole` has the places of all columns of the file."""
+        return replace(self, beside=whole)._tab()
+
+    def _tab(self) -> BookTab:
         header = self._header()
         names = tuple(
             BookCell(column.name, self._style(column.form, color=self.look.quiet))
@@ -89,22 +144,47 @@ class _TabLayout:
         )
         lines = (*self._top(), names, *self._rows(), *self._totals())
         listed = len(self.table.rows)
-        return BookTab(self.table.name, self._columns(), lines, header, listed)
+        shown = rows_showing(self.table, self.values, self.today)
+        hidden = frozenset(header + 1 + at for at in {*range(listed)} - {*shown})
+        filters = tuple(map(self._filter, self.table.filters))
+        return BookTab(
+            self.name, self._columns(), lines, header, listed, filters, hidden
+        )
+
+    def _filter(self, kept: SheetFilter) -> BookFilter:
+        ids = [column.part_id for column in self.table.columns]
+        at = ids.index(kept.column)
+        if kept.one_of is None:
+            low, high = ends_of(kept, self.today)
+            return BookFilter(at, None, _number_of(low), _number_of(high))
+        if self.table.columns[at].form.type != "tick":
+            return BookFilter(at, kept.one_of)
+        ticks: dict[str, tuple[bool | None, ...]] = {
+            "yes": (True,),
+            "no": (False, None),
+        }
+        said = (ticks.get(words.casefold(), ()) for words in kept.one_of)
+        return BookFilter(at, tuple(tick for each in said for tick in each))
 
     def _header(self) -> int:
         """Say how many lines stand above the columns' names."""
         numbers = 3 if self.table.numbers else 0
-        return 1 + bool(self.table.note) + 1 + numbers
+        return 1 + bool(self.table.note) + len(self.table.marks) + 1 + numbers
 
     def _places(self) -> Places:
         # The rows start under the columns' names, and Excel counts from 1.
         first = self._header() + 2
-        return places_of(self.table.columns, len(self.table.rows), first)
+        places = places_of(self.table.columns, len(self.table.rows), first)
+        return replace(places, beside=self.beside)
 
     def _top(self) -> Iterator[_Line]:
         yield (BookCell(self.table.name, self._heading()),)
         if self.table.note:
             yield (BookCell(self.table.note, self._plain(self.look.quiet)),)
+        for mark in self.table.marks:
+            # What each color means, for whoever gets the file.
+            style = _filled(self._plain(self.look.text), mark.color)
+            yield (BookCell(mark.name, style),)
         yield ()
         if self.table.numbers:
             quiet = self._plain(self.look.quiet)
@@ -126,18 +206,40 @@ class _TabLayout:
         ]
         above = self._places().first - 1
         cells = row_cells(self.table, lambda tree, row: self._text(tree, row + above))
-        for given, answers in zip(cells, self.values.rows, strict=True):
+        colors = row_colors(self.table, self.values.marks)
+        elsewhere = self._not_in_file()
+        for given, answers, color in zip(cells, self.values.rows, colors, strict=True):
             yield tuple(
                 _cell(
                     answer,
                     column.form,
-                    style,
-                    cell.text if isinstance(cell, Formula) else None,
+                    _filled(style, color),
+                    cell.text
+                    if isinstance(cell, Formula) and column.part_id not in elsewhere
+                    else None,
                 )
                 for column, style, cell, answer in zip(
                     self.table.columns, styles, given, answers, strict=True
                 )
             )
+
+    def _not_in_file(self) -> frozenset[str]:
+        """Give the columns whose formula uses a table that isn't in this file."""
+        trees = {
+            column.part_id: read_saved_formula(column.formula, in_row=True)
+            for column in self.table.columns
+            if column.formula is not None
+        }
+        return frozenset(
+            part_id
+            for part_id, tree in trees.items()
+            if not isinstance(tree, BadFormula) and not self._is_in_file(tree)
+        )
+
+    def _is_in_file(self, tree: Node) -> bool:
+        """Say whether all tables a formula uses are in the file, when only a tab is."""
+        out = self.table.ids_beside().values() - self.beside.keys()
+        return not any(named.column in out for named in columns_in(tree))
 
     def _totals(self) -> Iterator[_Line]:
         if not self.values.totals:
@@ -153,11 +255,15 @@ class _TabLayout:
         value = self.values.totals[column.part_id]
         return _cell(value, column.form, style, self._alone(formula))
 
-    def _alone(self, saved: str) -> str:
-        """Write a formula that belongs to no row, with places."""
+    def _alone(self, saved: str) -> str | None:
+        """Write a formula that belongs to no row, with places.
+
+        None when it uses a table that isn't in the file: its value stands alone.
+        """
         tree = read_saved_formula(saved, in_row=False)
-        broken = isinstance(tree, BadFormula)
-        return f"={GONE.code if broken else self._text(tree, None)}"
+        if isinstance(tree, BadFormula):
+            return f"={GONE.code}"
+        return f"={self._text(tree, None)}" if self._is_in_file(tree) else None
 
     def _text(self, tree: Node, row: int | None) -> str:
         places = self._places()
@@ -199,6 +305,14 @@ class _TabLayout:
         plain = self._plain(color or self.look.text)
         right = form.type in AMOUNTS
         return replace(plain, number=number, right=right, line_below=_LINE)
+
+
+def _number_of(end: float | str | None) -> float | None:
+    return float(day_number(end)) if isinstance(end, str) else end
+
+
+def _filled(style: BookStyle, color: MarkColor | None) -> BookStyle:
+    return style if color is None else replace(style, fill=color_on_white(color))
 
 
 def _cell(

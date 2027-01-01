@@ -5,8 +5,10 @@ what an earlier one wrote. So each is worked out on the parts as the ones
 before it leave them, and all are saved together.
 """
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from typing import cast
 
 from lamplighter.ports import (
     FIRST,
@@ -15,6 +17,7 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactEdit,
     ArtifactPart,
+    JsonObject,
     JsonValue,
     MovePart,
     SetLook,
@@ -142,3 +145,12 @@ class _Tree:
 def _with_cells(part: ArtifactPart, cells: Mapping[str, JsonValue]) -> ArtifactPart:
     body = {**part.body, **cells}
     return replace(part, body={key: v for key, v in body.items() if v is not None})
+
+
+def object_in(text: str) -> JsonObject:
+    """Give the fields of a text that is an object, and none of any other text."""
+    try:
+        value: object = json.loads(text)
+    except (ValueError, RecursionError):
+        return {}
+    return cast(JsonObject, value) if isinstance(value, dict) else {}

@@ -19,11 +19,12 @@ WAIT_S = 15.0
 
 @dataclass(frozen=True)
 class WantedLayout:
-    """One page that waits: the wait's id, the artifact and its version."""
+    """One page that waits: the wait's id, the artifact, its version and its tab."""
 
     layout_id: str
     artifact_id: str
     version: int
+    tab: str | None
 
 
 class PageLayouts:
@@ -45,11 +46,13 @@ class PageLayouts:
         """Ask `watched` if a client listens, and call `changed` when the list moves."""
         self._watched, self._changed = watched, changed
 
-    async def measured(self, artifact_id: str, version: int) -> str | Failure:
+    async def measured(
+        self, artifact_id: str, version: int, tab: str | None
+    ) -> str | Failure:
         """Wait for what the app measured on a page, as the JSON it sends."""
         if not self._watched():
             return _failure("unavailable", "The app is not open, and only it can look.")
-        wanted = WantedLayout(self._ids.new_id(), artifact_id, version)
+        wanted = WantedLayout(self._ids.new_id(), artifact_id, version, tab)
         answer: asyncio.Future[str | None] = asyncio.get_running_loop().create_future()
         self._waits[wanted] = answer
         self._changed()

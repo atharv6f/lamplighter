@@ -42,9 +42,10 @@ public struct Call<Params: Codable & Sendable, Returns: Codable & Sendable>: Sen
 
 /// Every call of the link.
 public enum Calls {
-    /// One artifact with its look and its parts, as it is now or as it was at a version. A long one
-    /// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
-    /// join the pieces of `parts`. A deleted artifact is `no_such`.
+    /// One artifact with its look and its parts, or those of one of its tabs, as it is now or as it
+    /// was at a version. A long one comes in pieces: ask again with the `version` and the `tab` of
+    /// the first answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact
+    /// is `no_such`.
     public static let artifactGet =
         Call<ArtifactGetParams, ArtifactGetReturns>(
         row: CallRow(
@@ -2585,7 +2586,7 @@ public enum Calls {
             reasons: ["confirmation_needed", "changed_since_shown", "bad_setting"]))
 
     /// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
-    /// `artifact.get` does. `no_such` when the artifact is no sheet.
+    /// `artifact.get` does. `no_such` when the artifact or the tab is no sheet.
     public static let sheetValues =
         Call<SheetValuesParams, SheetValuesReturns>(
         row: CallRow(
@@ -2608,9 +2609,22 @@ public enum Calls {
             safeMode: nil,
             reasons: ["not_worked_out"]))
 
+    /// What the cells of a column of a sheet say, each once, to choose which rows show. Empty for
+    /// amounts and days, which are chosen by from and to. `no_such` when the artifact is no sheet,
+    /// or has no such column.
+    public static let sheetChoices =
+        Call<SheetChoicesParams, SheetChoicesReturns>(
+        row: CallRow(
+            name: "sheet.choices",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_worked_out"]))
+
     /// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this
     /// Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the
-    /// bytes. `no_such` when an artifact of its type can't be made into such a file.
+    /// bytes. `no_such` when what is in it can't be made into such a file.
     public static let artifactFile =
         Call<ArtifactFileParams, ArtifactFileReturns>(
         row: CallRow(
@@ -3002,6 +3016,7 @@ public enum Calls {
         instructionsSave.row,
         sheetValues.row,
         sheetBehind.row,
+        sheetChoices.row,
         artifactFile.row,
         skillList.row,
         skillGet.row,

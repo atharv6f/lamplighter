@@ -1,16 +1,16 @@
 """The parts of the read of an artifact, built on the store's database."""
 
 from lamplighter.adapters.markdown_documents import DocumentTyping
-from lamplighter.adapters.sqlite import SqliteArtifactLibrary
 from lamplighter.app.link.artifact_change import ChangeParts
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.document_typing import TypingParts
 from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.link.wire_library import wire_library
 
 
 def wire_artifacts(sources: WireSources) -> ArtifactParts:
     """Give the parts in the service and in the reader alike: they only read."""
-    return ArtifactParts(SqliteArtifactLibrary(sources.stores.connection))
+    return ArtifactParts(wire_library(sources))
 
 
 def wire_artifact_changes(sources: WireSources) -> ChangeParts | None:

@@ -90,12 +90,12 @@ private func version(
     let listed = await Listed([version(3), version(2), version(1, .made)])
     let versions = listed.versions!
     versions.show(listed.rows[1])
-    #expect(versions.shown?.open.read == ArtifactGetParams(artifact: id, version: 2))
+    #expect(versions.shown?.tabs.open.read == ArtifactGetParams(artifact: id, version: 2))
     #expect(listed.rows.map(\.isShown) == [false, true, false])
     // The same row again keeps the page that is there.
-    let page = versions.shown?.open
+    let page = versions.shown?.tabs.open
     versions.show(listed.rows[1])
-    #expect(versions.shown?.open === page)
+    #expect(versions.shown?.tabs.open === page)
     versions.show(listed.rows[2])
     #expect(versions.shown?.version.version == 1)
     versions.show(listed.rows[0])

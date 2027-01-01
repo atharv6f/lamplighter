@@ -24,8 +24,8 @@ import Words
     @ObservationIgnored private let writes: (@MainActor (String) -> Void)?
     @ObservationIgnored private let proposes: Proposes?
 
-    /// Asks the owner about what a version of the page proposes.
-    typealias Proposes = @MainActor (SendPlace, String, Int) async -> PageAnswer
+    /// Asks the owner about what a version of the page in a tab proposes.
+    typealias Proposes = @MainActor (SendPlace, String, PartId?, Int) async -> PageAnswer
 
     /// `beside` is another script of the app's own, for every version, `writes`
     /// puts words in the message box beside the page, and `proposes` asks the
@@ -49,7 +49,8 @@ import Words
     /// nothing goes wrong in it.
     func show(_ shown: ShownArtifact) async {
         guard let html = ArtifactPages.text(of: shown) else { return }
-        guard let now = page else { return turn(to: load(html, shown)) }
+        // A page of another tab doesn't stand in for this one.
+        guard let now = page, now.tab == shown.tab else { return turn(to: load(html, shown)) }
         guard html != now.html else {
             // It was given another title, or went back to what is shown.
             failing = nil
@@ -87,26 +88,28 @@ import Words
     func mend(_ artifact: ArtifactId, asking ask: @MainActor (AppWords) async -> Void) async {
         guard let page, let acts, !asked else { return }
         asked = true
-        await page.breaks.tell(of: artifact, version: page.version, through: acts)
+        await page.breaks.tell(
+            of: artifact, tab: page.tab, version: page.version, through: acts)
         await ask(MadePageWords.pleaseFix)
     }
 
     private func load(_ old: LoadedPage, of artifact: ArtifactId) -> LoadedPage {
         LoadedPage(
-            old.html, of: artifact, version: old.version, in: old.sheet, loader: loader,
-            acts: acts, beside: other, writes: writes, proposes: proposing(old.version))
+            old.html, of: artifact, tab: old.tab, version: old.version, in: old.sheet,
+            loader: loader, acts: acts, beside: other, writes: writes,
+            proposes: proposing(old.tab, old.version))
     }
 
     private func load(_ html: String, _ shown: ShownArtifact) -> LoadedPage {
         LoadedPage(
-            html, of: shown.artifact.id, version: shown.version, in: shown.rowsSheet,
-            loader: loader, acts: acts, beside: other, writes: writes,
-            proposes: proposing(shown.version))
+            html, of: shown.artifact.id, tab: shown.tab, version: shown.version,
+            in: shown.rowsSheet, loader: loader, acts: acts, beside: other, writes: writes,
+            proposes: proposing(shown.tab, shown.version))
     }
 
-    private func proposing(_ version: Int) -> PageProposes? {
+    private func proposing(_ tab: PartId?, _ version: Int) -> PageProposes? {
         guard let proposes else { return nil }
-        return { place, form in await proposes(place, form, version) }
+        return { place, form in await proposes(place, form, tab, version) }
     }
 
     private func turn(to next: LoadedPage) {
@@ -139,7 +142,7 @@ struct PageView: View {
                     Task { await shown.mend(artifact.artifact.id, asking: ask) }
                 }
             }
-            if let page = shown.page {
+            if let page = shown.page, page.tab == artifact.tab {
                 // Another version is another view.
                 WalledPageView(html: page.html, page: page.walled)
                     .onChange(of: page.rows.sheet.trouble == nil) { _, hasRows in

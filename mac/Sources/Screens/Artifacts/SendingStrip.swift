@@ -52,7 +52,7 @@ struct SendingStrip: View {
         let store = context.source.store
         VStack(alignment: .leading, spacing: 0) {
             let step = sending.step(asked: questionsAskedNow(store, now: context.now()))
-            if step != nil || isBack {
+            if step != nil || cameBack != nil {
                 VStack(alignment: .leading, spacing: Space.related) { lines(step) }
                     .frame(minWidth: Self.leastWidth, maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -93,18 +93,23 @@ struct SendingStrip: View {
         ) { _ in
             Task { await back.look(at: sending.copies) }
         }
-        .onChange(of: sending.copies) { sending.tellThePage() }
+        // It may have been done while another tab was shown, where this view isn't told.
+        .onChange(of: sending.copies, initial: true) { sending.tellThePage() }
         .onChange(of: sending.press?.state) { Task { await sending.pressChanged() } }
         .onChange(of: undo.putBack) { Task { await sending.readAgain() } }
     }
 
-    private var isBack: Bool {
-        if case .changed = back.state { true } else { false }
+    /// The changes to a copy of the tab shown.
+    private var cameBack: (copy: ArtifactSend, came: CameBack)? {
+        guard case .changed(let copy, let came) = back.state,
+            sending.copies.contains(where: { $0.id == copy.id })
+        else { return nil }
+        return (copy, came)
     }
 
     /// The changes that came back, unless the owner is sending just now.
     @ViewBuilder private func lines(_ step: SendStep?) -> some View {
-        if case .changed(let copy, let came) = back.state, sending.place == nil {
+        if let (copy, came) = cameBack, sending.placeHere == nil {
             CameBackView(
                 copy: copy, came: came, back: back, zone: context.zone, now: context.now()
             ) {
@@ -254,13 +259,13 @@ private struct SendLine: View {
         FoldingBar {
             MemoryLineText(
                 SendOutWords.line(
-                    copy, of: shown.artifact.type, now: context.now(), in: context.zone),
+                    copy, of: shown.type, now: context.now(), in: context.zone),
                 role: .chatDetailText)
             buttons
             IconButton(.close, ChatWords.closePanel, action: close)
         }
         if copy.state == .sent, copy.version < shown.version, copy.place != .gmail,
-            shown.artifact.type != .page
+            shown.type != .page
         {
             Phrase(SendOutWords.changedSince, .note)
         }
