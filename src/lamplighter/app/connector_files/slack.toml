@@ -90,7 +90,7 @@ named_by = "slack_api/channel_name"
 # found and each message goes on asking.
 [tool.sends]
 to = "channel_id"
-text = "message"
+texts = ["message"]
 look_up = "search_channels"
 query = "query"
 name_line = "Name:"

@@ -40,6 +40,7 @@ final class SettingsUITests: XCTestCase {
         let commands = app.buttons["Run commands, Ask"]
         XCTAssertTrue(commands.waitForExistence(timeout: drawn))
         XCTAssertFalse(app.buttons["Never"].exists)
+        XCTAssertTrue(app.showing("Jobs don't stop to ask").exists)
         commands.click()
         XCTAssertTrue(app.buttons["Never"].waitForExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Allow"].exists)
