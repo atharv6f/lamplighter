@@ -12,7 +12,8 @@ private let paid = ModelsMadeUp.paid
 
 private func anthropic(_ model: String? = "paid") -> ModelProvider {
     ModelsMadeUp.provider(
-        "anthropic", [ProviderModel(name: "made-up-2", label: "Made-Up Paid 2", model: model)])
+        "anthropic",
+        [ProviderModel(name: "made-up-2", label: "Made-Up Paid 2", window: 200_000, model: model)])
 }
 
 private let both = ModelsMadeUp.sources(

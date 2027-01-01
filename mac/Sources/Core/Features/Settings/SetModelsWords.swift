@@ -10,9 +10,13 @@ public enum SetModelsWords {
     /// The page's title.
     public static let title: AppWords = "Models"
     /// The first group's label.
-    public static let defaults: AppWords = "Default models"
+    public static let newChats: AppWords = "New chats"
     /// The model that chats and jobs start on.
     public static let main: AppWords = "Main model"
+    /// How much the models of new chats think.
+    public static let thinking: AppWords = "Thinking"
+    /// How long the answers in new chats are.
+    public static let answers: AppWords = "Answers"
     /// The model that takes over.
     public static let backup: AppWords = "Backup model"
     /// Under it.
