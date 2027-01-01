@@ -136,6 +136,13 @@ public enum JobsReviewCard {
                 draft, text: reviewText, accounts: accounts, models: models, zone: zone))
     }
 
+    /// What the job under review will read, and do without asking, as its card in a
+    /// chat says it. Nil for a change to a job.
+    public func reviewReaches(accounts: [Connector]) -> JobsLine? {
+        guard case .review(let draft) = stage else { return nil }
+        return jobsCardReach(draft, accounts: accounts)
+    }
+
     /// A text of the draft under review, read whole or as it came.
     func reviewText(_ which: JobsCardText) -> MarkedText? {
         guard case .review(let draft) = stage else { return nil }
