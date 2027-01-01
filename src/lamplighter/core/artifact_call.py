@@ -656,6 +656,8 @@ async def _worked_out(work: _Call, kept: JsonObject) -> _Change | _Did:
         if isinstance(fill, SheetFill):
             look_ups, told = (fill.look_up,), replies.filled_text(fill.filled)
         edited = fill.filled.edited if isinstance(fill, SheetFill) else fill
+    elif kept.get(_ROWS_ONLY) and _asks_for_more_than_rows(work, now):
+        edited = Refused(replies.ROWS_ONLY)
     else:
         edited = await _edited(work, form, now, apart)
     if isinstance(edited, Edited):
@@ -666,6 +668,18 @@ async def _worked_out(work: _Call, kept: JsonObject) -> _Change | _Did:
         return _not_changed(edited.why)
     allowed, yours = edited
     return _Change(head, form, apart, allowed, yours, look_ups, told)
+
+
+def _asks_for_more_than_rows(work: _Call, now: ArtifactAt) -> bool:
+    """Say whether a call asks for what no run of the job may change, by its look.
+
+    Asked before the change is worked out, or a run hears first that its colors
+    are hard to read and tries others, and then tells you the wrong reason.
+    """
+    title = work.said("title")
+    if title is not None and _one_line(title) != now.head.title:
+        return True
+    return _look(now.look, work) != now.look
 
 
 async def _fill(

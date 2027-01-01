@@ -27,7 +27,7 @@ private func copy(
 /// The sending of an artifact on a link, with a service the test plays.
 @MainActor private final class Desk {
     let rig = ActRig(capabilities: ["link", "sessions", "artifacts", "connections"])
-    let farEnd: PipeFarEnd
+    private(set) var farEnd: PipeFarEnd
     private(set) var sending: ArtifactSending!
 
     /// `accounts` are those connected. Nil leaves them unknown.
@@ -40,6 +40,19 @@ private func copy(
         _ = await answer("artifact.sends") { resultLine($0, listed(copies)) }
         await read
         if let accounts { await connected(accounts, first: true) }
+    }
+
+    /// The link drops before the press is answered, and comes back.
+    func dropped() async {
+        _ = await sentCall(farEnd)
+        rig.sendSwitch.mayBeSent = false
+        await farEnd.close()
+    }
+
+    func back() async {
+        farEnd = await rig.link.connect()
+        // The app says that acts may go again, which is what a press waits for.
+        rig.sendSwitch.mayBeSent = true
     }
 
     nonisolated func listed(_ copies: [ArtifactSend]) -> ArtifactSendsReturns {
@@ -308,4 +321,133 @@ func anotherVersionOrASettledCopyIsMadeAnew(version: Int, settled: Bool) async {
     let desk = await Desk([opened("k-1")])
     let question = MadeUp.question("q-1", session: itsSession.rawValue)
     #expect(desk.sending.step(asked: [question.id: question]) == .copy(opened("k-1")))
+}
+
+// What a button on a page proposes.
+
+private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"At noon."}"#
+
+@MainActor @Suite struct PageProposalTests {
+    /// Has the page propose the email, and takes the press with this copy there.
+    private func proposed(_ desk: Desk) async -> (Task<PageAnswer, Never>, [String: Json]) {
+        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        let params = await desk.take([copy("k-1", .asking, place: .gmail)])
+        return (asked, params)
+    }
+
+    /// The copy is this far now.
+    private func became(_ state: SendState, _ desk: Desk) async {
+        async let read: Void = desk.sending.readAgain()
+        _ = await desk.answer("artifact.sends") {
+            resultLine($0, desk.listed([copy("k-1", state, place: .gmail)]))
+        }
+        await read
+        desk.sending.tellThePage()
+    }
+
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [(SendState.sent, "true"), (.notSent, "false"), (.unknown, "false")])
+    func thePageHearsOnlyWhetherItWasDone(_ end: SendState, _ said: String) async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let (asked, params) = await proposed(desk)
+        #expect(params["what"] == .string(email) && params["version"] == .int(4))
+        // It names nobody else and no account beside what is on the card.
+        #expect(params["people"] == nil && params["account"] == nil)
+        await became(.sending, desk)
+        let question = MadeUp.question("q-1", session: itsSession.rawValue)
+        #expect(desk.sending.step(asked: [question.id: question]) == .asking(question))
+        await became(end, desk)
+        #expect(await asked.value == .done(said))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSecondOneIsRefusedWhileTheFirstWaits() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let (asked, _) = await proposed(desk)
+        #expect(
+            await desk.sending.propose(.gmail, email, version: 4)
+                == .refused(MadePageWords.actsOneAtATime.text))
+        await became(.notSent, desk)
+        #expect(await asked.value == .done("false"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFormThatIsWrongIsThePagesToMend() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let asked = Task { await desk.sending.propose(.gmail, "{}", version: 4) }
+        _ = await desk.answer("artifact.send") {
+            refusalLine($0, madeUpRefusal("bad_change", kind: .invalidInput))
+        }
+        #expect(await asked.value == .refused("made-up words"))
+        #expect(desk.sending.step(asked: [:]) == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPressThatEndsByItselfIsGoneOnFrom() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        await desk.dropped()
+        while desk.sending.press?.state != .notConfirmed, !Task.isCancelled { await Task.yield() }
+        // It goes once more by itself, and nobody waits for that.
+        await desk.back()
+        let call = await sentCall(desk.farEnd, "artifact.send")
+        #expect(call["method"] == .string("artifact.send"))
+        await desk.farEnd.write(
+            resultLine(
+                callNumber(call),
+                ArtifactSendReturns(
+                    send: SendId(rawValue: "k-1"), session: itsSession, atPos: 2)))
+        while desk.sending.press?.state != .done, !Task.isCancelled { await Task.yield() }
+        async let heard: Void = desk.sending.pressChanged()
+        async let twice: Void = desk.sending.pressChanged()
+        _ = await desk.answer("artifact.sends") {
+            resultLine($0, desk.listed([copy("k-1", .sent, place: .gmail)]))
+        }
+        _ = await (heard, twice)
+        #expect(await asked.value == .done("true"))
+        #expect(desk.sending.place == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPressNobodyKnowsTheEndOfIsNotToldAsNo() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        await desk.dropped()
+        while desk.sending.press?.state != .notConfirmed, !Task.isCancelled { await Task.yield() }
+        #expect(desk.sending.isAskingForThePage)
+        desk.sending.leave()
+        #expect(await asked.value == .refused(ActWords.notConfirmed.text + "."))
+        #expect(!desk.sending.isAskingForThePage)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anAppThatIsMissingIsConnectedFirstOrLeft() async {
+        let desk = await Desk(accounts: [madeUpConnector("notion")])
+        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        while desk.sending.place == nil { await Task.yield() }
+        // The email says who it goes to, so nobody is asked for that.
+        #expect(
+            desk.sending.step(asked: [:])
+                == .needsApp(AppNeeded(service: "gmail", title: "Gmail")))
+        desk.sending.leave()
+        #expect(await asked.value == .done("false"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aClosedPageIsWaitedForNoMore() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let (asked, _) = await proposed(desk)
+        desk.sending.pageClosed()
+        #expect(await asked.value == .done("false"))
+    }
+
+    @Test func eachAppSaysHowFarItIs() {
+        let said = { (place: SendPlace, state: SendState) in
+            line(copy("k-1", state, place: place), of: .page)
+        }
+        #expect(said(.calendar, .sending) == "Adding the event…")
+        #expect(said(.calendar, .sent).hasPrefix("Event added, "))
+        #expect(said(.calendar, .takenBack) == "The event was deleted.")
+        #expect(said(.notion, .sent).hasPrefix("Page added to Notion, "))
+        #expect(said(.slack, .notSent) == "Nothing was sent.")
+        #expect(said(.slack, .unknown) == "It may not have gone out. Look in Slack.")
+        #expect(
+            line(copy("k-1", .sent, place: .gmail, to: "lee@halyard.example"), of: .page)
+                .hasPrefix("Emailed lee@halyard.example, "))
+    }
 }

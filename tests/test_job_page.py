@@ -83,6 +83,13 @@ def test_a_run_changes_no_more_than_rows(page: JobPage) -> None:
     assert (page.world.now(), page.world.now(SHEET_ID)) == before
 
 
+def test_a_run_hears_of_its_job_before_its_colors(page: JobPage) -> None:
+    hard_to_read: JsonObject = {"page": "#111111", "text": "#121212"}
+    for artifact_id in (SHEET_ID, ARTIFACT):
+        said = page.said(page.changing(artifact_id=artifact_id, look=hard_to_read))
+        assert said == replies.refused(replies.ROWS_ONLY, replies.NOTHING_CHANGED)
+
+
 def test_a_run_is_not_told_of_a_look_it_can_t_put_right(page: JobPage) -> None:
     wrong = "is hard to read"
     in_a_run = page.said(page.changing(page.add(squat(62))))

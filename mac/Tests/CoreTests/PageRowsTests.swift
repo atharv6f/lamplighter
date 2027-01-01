@@ -294,6 +294,58 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         #expect(!rig.rows.savedByItself)
     }
 
+    @Test func aPageProposesOnceForAPressAndMaySaveWhatCameOfIt() async {
+        let rig = await Rig()
+        var proposed: [String] = []
+        rig.rows.proposes = { place, form in
+            proposed.append(place.rawValue + form)
+            // The owner presses on the page while they are asked.
+            rig.rows.pressBegan()
+            rig.time += PageRows.savesFor * 2
+            // No to the first, and yes to the next.
+            return .done(proposed.count == 1 ? "false" : "true")
+        }
+        let asks = #"{"what": "act", "place": "gmail", "form": "{\"to\":[]}"}"#
+        let no = PageAnswer.refused(MadePageWords.asksAfterAPress.text)
+        #expect(await rig.rows.answer(asks) == no)
+        rig.rows.pressed()
+        #expect(await rig.rows.answer(asks) == no)
+        rig.rows.pressBegan()
+        #expect(await rig.rows.answer(asks) == .done("false"))
+        #expect(await rig.rows.answer(asks) == no)
+        #expect(proposed == [#"gmail{"to":[]}"#])
+        // The owner said no, and long after the press the page saves nothing.
+        let adds = #"{"what": "add", "table": "Log", "cells": "{}"}"#
+        let late = PageAnswer.refused(MadePageWords.savesAfterAPress.text)
+        #expect(await rig.rows.answer(adds) == late)
+        rig.rows.pressBegan()
+        #expect(await rig.rows.answer(asks) == .done("true"))
+        // Their yes was a press too. It lets the page save, and not ask again.
+        #expect(await rig.rows.answer(asks) == no)
+        async let answer = rig.rows.answer(adds)
+        await rig.answer("page.rows") { resultLine($0, piece("{}", version: 1)) }
+        await rig.answer("page.save") {
+            resultLine($0, PageSaveReturns(version: 2, row: row, atPos: 1))
+        }
+        #expect(await answer == .done(#""p-000000000021""#))
+    }
+
+    @Test func aPageProposesOnlyWhereItCanBeDone() async {
+        let rig = await Rig()
+        let no = PageAnswer.refused(MadePageWords.cannotAsk.text)
+        rig.rows.pressBegan()
+        #expect(await rig.rows.answer(#"{"what": "act", "place": "gmail", "form": "{}"}"#) == no)
+        rig.rows.proposes = { _, _ in
+            Issue.record("Nothing was proposed.")
+            return .done("true")
+        }
+        for asks in [
+            #"{"what": "act", "place": "google_drive", "form": "{}"}"#,
+            #"{"what": "act", "place": "word", "form": "{}"}"#,
+            #"{"what": "act", "form": "{}"}"#, #"{"what": "act", "place": "gmail"}"#,
+        ] { #expect(await rig.rows.answer(asks) == no) }
+    }
+
     @Test func aPageWithNoMessageBoxOrNoWordsAsksNothing() async {
         let rig = await Rig()
         rig.rows.pressBegan()

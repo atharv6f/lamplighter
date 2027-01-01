@@ -118,7 +118,8 @@ type RunId = str
 # The row of one action in the action ledger.
 type EffectId = int
 
-# The id of a copy of an artifact that was sent out.
+# The id of a copy of an artifact that was sent out, or of what a page's button
+# proposed.
 type SendId = str
 
 # An id the client makes for one act, new for each act and kept for its repeats. A UUID
@@ -1225,14 +1226,18 @@ FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
     "skill",
 )
 
-# Where a copy of an artifact can go.
-type SendPlace = Literal["google_drive", "notion", "gmail", "word", "pages"]
+# Where a copy of an artifact can go, and where a page's button can do something.
+type SendPlace = Literal[
+    "google_drive", "notion", "gmail", "word", "pages", "calendar", "slack"
+]
 SEND_PLACE_VALUES: tuple[SendPlace, ...] = (
     "google_drive",
     "notion",
     "gmail",
     "word",
     "pages",
+    "calendar",
+    "slack",
 )
 
 # How far a copy is.
@@ -6123,7 +6128,8 @@ class SearchHit:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactSend:
-    """A copy of an artifact that the owner pressed to send out."""
+    """A copy of an artifact that the owner pressed to send out. For a page, what a
+    button on it proposed."""
 
     # Its id.
     id: SendId
@@ -13360,7 +13366,10 @@ class ArtifactSendParams:
     no model takes part. Nothing leaves this Mac before the owner says yes to the
     question that its session then asks. For an app on this Mac it only makes the
     file, which the client then opens there, and asks nobody. `no_such` when an
-    artifact of this type can't go there."""
+    artifact of this type can't go there. For a page it sends no copy: it asks the
+    owner about `what` a button on the page proposes, whose words count as outside
+    ones. `bad_change` when what it proposes isn't whole, and `run_open` while the
+    page's last one waits for an answer."""
 
     # Which.
     artifact: ArtifactId
@@ -13378,6 +13387,13 @@ class ArtifactSendParams:
     # Who an email goes to. Only for an email, which needs one at least.
     people: tuple[str, ...] | None = None
 
+    # What a page's button proposes, as the JSON text of an object. Only for a page,
+    # which needs it and has no account or people beside it. For `gmail` it has `to`,
+    # `subject` and `text`. For `calendar` it has `title`, `start` and `end`, and may
+    # have `where` and `notes`. For `notion` it has `title` and `text`, and for `slack`
+    # `channel` and `text`.
+    what: str | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -13392,7 +13408,10 @@ class ArtifactSendReturns:
     no model takes part. Nothing leaves this Mac before the owner says yes to the
     question that its session then asks. For an app on this Mac it only makes the
     file, which the client then opens there, and asks nobody. `no_such` when an
-    artifact of this type can't go there."""
+    artifact of this type can't go there. For a page it sends no copy: it asks the
+    owner about `what` a button on the page proposes, whose words count as outside
+    ones. `bad_change` when what it proposes isn't whole, and `run_open` while the
+    page's last one waits for an answer."""
 
     # The copy.
     send: SendId
@@ -16585,6 +16604,8 @@ CALLS = {
             "no_account",
             "all_kept_here",
             "not_worked_out",
+            "bad_change",
+            "run_open",
         ),
     ),
     "artifact.sends": CallRow(
