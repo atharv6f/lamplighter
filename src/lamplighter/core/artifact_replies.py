@@ -9,15 +9,14 @@ from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from itertools import pairwise
 
+from lamplighter.core.artifact_tabs import tab_holding
 from lamplighter.core.run_view import CallRecord
 from lamplighter.core.shared_words import shown_words
-from lamplighter.core.sheet import MARK, NUMBER, TABLE
 from lamplighter.ports import (
-    COLUMN,
-    ROW,
     ArtifactAt,
     ArtifactForm,
     ArtifactHead,
+    ArtifactPart,
     ArtifactType,
     ArtifactVersion,
     ByYou,
@@ -155,7 +154,7 @@ NOT_FROM_FILE = (
 NO_FILE = "There is no file {number} in this chat."
 # Parts and results named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
-_OF_A_SHEET = frozenset({TABLE, COLUMN, NUMBER, MARK, ROW})
+_MADE_OF_PIECES: frozenset[ArtifactType] = frozenset({"sheet", "whiteboard"})
 _EARLIER = "Earlier versions, for back_to in change_artifact:"
 # A longer list is in the app. Each line is read by every model that reads one.
 _MOST_EARLIER = 8
@@ -228,10 +227,10 @@ def saved_text(
 
 
 def taken_out(before: ArtifactAt, now: ArtifactAt, form: ArtifactForm) -> list[str]:
-    """Name the parts of a sheet that a change took out.
+    """Name the parts of a sheet or a whiteboard that a change took out.
 
-    A text with some of a table's rows takes the others out. A model that didn't mean
-    that, and isn't told, gives the user a total of rows that are gone.
+    Both are often written anew as a whole, and a row or a box left out of the text is
+    gone. A model that didn't mean that, and isn't told, can't tell the user.
     """
     here = {part.part_id for part in now.parts}
     gone = [part for part in before.parts if part.part_id not in here]
@@ -239,11 +238,16 @@ def taken_out(before: ArtifactAt, now: ArtifactAt, form: ArtifactForm) -> list[s
     lines = [
         f"- {form.word(before, part)}: {form.label(before, part.part_id)}"
         for part in gone
-        if part.kind in _OF_A_SHEET and part.parent not in gone_too
+        if part.parent not in gone_too and _type_of(before, part) in _MADE_OF_PIECES
     ]
     if len(lines) > _MOST_NAMED:
         lines[_MOST_NAMED:] = [f"- and {len(lines) - _MOST_NAMED} more"]
     return lines
+
+
+def _type_of(at: ArtifactAt, part: ArtifactPart) -> ArtifactType:
+    tab = tab_holding(at, part.part_id)
+    return at.head.type if tab is None else tab.type
 
 
 def earlier_text(before: Sequence[ArtifactVersion], zone: tzinfo) -> str:

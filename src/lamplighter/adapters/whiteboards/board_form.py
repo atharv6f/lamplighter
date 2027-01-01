@@ -205,7 +205,11 @@ class WhiteboardForm:
         return " to ".join(words.get(key, key) for key in ends)
 
     async def faults(self, at: ArtifactAt) -> tuple[str, ...]:
-        """Name each question's arrow with no answer, and each box left alone."""
+        """Name each question's arrow with no answer, and each new box left alone.
+
+        One that stood alone before is so on purpose: told of it after every change, a
+        model drew arrows that nobody asked for.
+        """
         kept = kept_board(at.parts)
         board = kept.board
         words = {box.key: box for box in board.boxes}
@@ -220,10 +224,12 @@ class WhiteboardForm:
                     "doesn't say its answer."
                 )
         for box in board.boxes:
-            alone = box.key not in joined and not box.group and box.shape != "note"
-            if alone and len(board.boxes) > 1:
+            part = kept.boxes[box.key]
+            is_new = at.version in (part.layout_since, part.contents_since)
+            needs_one = not box.group and box.shape not in ("note", "text")
+            if is_new and needs_one and box.key not in joined and len(board.boxes) > 1:
                 faults.append(
-                    f"The box {box.key} ({kept.boxes[box.key].part_id}), "
+                    f"The box {box.key} ({part.part_id}), "
                     f"{quoted(box.text)}, has no arrow."
                 )
         return tuple(faults)

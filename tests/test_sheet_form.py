@@ -824,7 +824,7 @@ def test_some_rows_without_the_columns_take_no_other_rows_out() -> None:
         asked: list[JsonObject] = [{"do": "write", **part, "text": one}]
         done = run(edits_for({"sheet": FORM}, at, since(at, at), asked, ids_from(500)))
         assert isinstance(done, Refused)
-        assert "leaves out 2 of the rows of Receipts" in done.why
+        assert "leaves out 2 of the rows" in done.why
     columns = json.dumps(json.loads(RECEIPTS)["columns"])
     alone = f'{{"columns": {columns}, {one[1:]}'
     now = changed(at, {"do": "write", "part": table, "text": alone})

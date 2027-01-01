@@ -237,8 +237,7 @@ def test_no_marks_takes_the_rows_own_colors_off_too() -> None:
     assert colors(gone) == [None, None, None]
     # What stands in the same text is new, so it stays.
     rows = [{"Where": "Rail", "_mark": "blue"}, {"Where": "Alma"}]
-    whole = {"columns": json.loads(RECEIPTS)["columns"], "rows": rows}
-    new = after(at, rewritten(at, table, {"marks": None, **whole}))
+    new = after(at, rewritten(at, table, {"marks": None, "rows": rows}))
     assert colors(new) == ["blue", None]
 
 

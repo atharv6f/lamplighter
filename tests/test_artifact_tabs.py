@@ -13,6 +13,7 @@ from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_replies import taken_out
 from lamplighter.core.artifact_tabs import (
     LONGEST_NAME,
     MOST_TABS,
@@ -262,6 +263,19 @@ def test_a_tab_whose_text_shows_its_type_needs_no_type(text: str, kind: str) -> 
     at = changed(plan(), {"do": "add_tab", "name": "New", "text": text})
     assert [tab.type for tab in tabs_of(at)] == ["document", kind]
     assert "needs type" in refused(plan(), {"do": "add_tab", "text": "Ripe plums"})
+
+
+def test_a_box_that_a_new_text_leaves_out_is_named() -> None:
+    at = trip()
+    form = TabbedForm(FORMS, at.head.type)
+    route = next(tab.part_id for tab in tabs_of(at) if tab.name == "Route")
+    less = {"boxes": json.loads(ROUTE)["boxes"][:1]}
+    now = changed(at, {"do": "write", "part": route, "text": json.dumps(less)})
+    first, *others = [box["text"] for box in json.loads(ROUTE)["boxes"]]
+    gone = taken_out(at, now, form)
+    assert {f"- box: {other}" for other in others} <= set(gone)
+    assert f"- box: {first}" not in gone
+    assert taken_out(at, at, form) == []
 
 
 def test_there_is_a_most_of_tabs() -> None:

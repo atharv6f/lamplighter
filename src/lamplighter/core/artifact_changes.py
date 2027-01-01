@@ -397,7 +397,27 @@ async def _write(asked: _Asked) -> _Done:
     done = await asked.form.rewrite(asked.at, scope, text, asked.new_id)
     if isinstance(done, tuple) and _takes_all_out(done, asked.roots(scope)):
         return Refused("The text says nothing. To take a part out, use remove.")
+    if isinstance(done, tuple) and (left := _rows_left_out(asked, text, done)):
+        return Refused(_LEAVES_ROWS_OUT.format(rows=left))
     return done
+
+
+_LEAVES_ROWS_OUT = (
+    "This text leaves out {rows} of the rows that are there. To change a row, write to"
+    " its own id. To take one out, use remove. To have these rows alone, write the"
+    " table with its `columns` too."
+)
+
+
+def _rows_left_out(asked: _Asked, text: str, edits: Sequence[ArtifactEdit]) -> int:
+    """Count the rows a text without columns would take out.
+
+    It is no whole table, so its rows are most likely the ones to change, and the
+    others would be lost.
+    """
+    gone = {edit.part_id for edit in edits if isinstance(edit, TakeOutPart)}
+    rows = sum(part.part_id in gone and part.kind == ROW for part in asked.at.parts)
+    return 0 if '"columns"' in text else rows
 
 
 def _takes_all_out(edits: Sequence[ArtifactEdit], roots: Sequence[str]) -> bool:
