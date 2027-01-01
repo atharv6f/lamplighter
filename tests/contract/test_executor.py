@@ -556,7 +556,11 @@ def test_a_child_that_left_the_group_does_not_hold_the_call(
 def test_output_that_comes_after_the_command_ended_counts_toward_the_limit(
     executor: Executor, work: Path
 ) -> None:
-    script = leaves_the_group("select(undef, undef, undef, 0.1); print 'x' x 1001")
+    # The child prints only once the shell that started it is gone. After a fixed
+    # wait the shell of a slow Mac may still be there, and then the output is over
+    # the limit first and the command is killed for it.
+    after_the_shell = "select(undef, undef, undef, 0.01) while getppid() == $$"
+    script = leaves_the_group(f"{after_the_shell}; print 'x' x 1001")
     result = result_of(
         run(executor.run(command(work, "/bin/sh", "-c", script, capture_bytes=1_000)))
     )
