@@ -13,7 +13,7 @@ from lamplighter.app.draft_in_use import version_now
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.own_pages.page import NO_REQUEST_YET, Asking, Change
-from lamplighter.app.own_pages.setting import NONE, Setting, cant_be, one_of
+from lamplighter.app.own_pages.setting import ANY, NONE, Setting, cant_be, one_of
 from lamplighter.ports import Failure, OwnChange, PageStep, PageYes
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
@@ -41,15 +41,25 @@ NO_CHAT = "This chat can't have a model of its own."
 _MAIN = "the main model"
 _A_MODEL = "a model from the list of models, by its name"
 _MIXED = "mixed"
+# What is so with a model for each use of it, and with none.
+_MAIN_LINES = {ANY: "New chats use {to}.", NONE: "No main model is set."}
+_BACKUP_LINES = {
+    ANY: "When the main model can't finish, work goes to {to}.",
+    NONE: "No model takes over when the main one can't finish.",
+}
+_CHAT_LINES = {
+    ANY: "From your next message, this chat uses {to}.",
+    _MAIN: "From your next message, this chat uses the main model.",
+}
 _DECISIONS: Mapping[str, Decision] = {"allow": "allow", "ask": "ask", "never": "deny"}
 _KINDS: Mapping[PermissionKind, tuple[str, str]] = {
     "read_files": (
         "reading files in the folders the person opened",
-        "read files there",
+        "read files in the folders you opened",
     ),
     "change_files": (
         "changing files in the folders the person opened",
-        "change files there",
+        "change files in the folders you opened",
     ),
     "read_websites": ("reading websites", "read websites"),
     "save_drafts": (
@@ -233,9 +243,9 @@ async def _kind_change(
             request_id=NO_REQUEST_YET,
         ),
         shown=OwnChange(
-            line=_kind_line(kind, made),
+            line=_kind_lines(kind)[made],
             page="permissions",
-            was=None if mixed else _kind_line(kind, now),
+            was=None if mixed else _kind_lines(kind)[now],
         ),
         step=PageStep("set", name, made),
         now=now,
@@ -262,13 +272,13 @@ def _decided(kind: PermissionKind, found: RuleListReturns) -> str:
     return _MIXED if decision is None else words[decision]
 
 
-def _kind_line(kind: PermissionKind, value: str) -> str:
+def _kind_lines(kind: PermissionKind) -> Mapping[str, str]:
     does = _KINDS[kind][1]
     return {
         "allow": f"Lamplighter may {does} without asking you.",
         "ask": f"Lamplighter asks you before it may {does}.",
         "never": f"Lamplighter may never {does}.",
-    }[value]
+    }
 
 
 def _shown(model: Model) -> str:
@@ -310,21 +320,16 @@ def _with_place(found: ModelListReturns, name: str) -> str:
 
 
 def _use_line(use: ModelUse, found: ModelListReturns, name: str | None) -> str:
-    if use == "main":
-        return (
-            "No main model is set."
-            if name is None
-            else f"New chats use {_with_place(found, name)}."
-        )
+    lines = _MAIN_LINES if use == "main" else _BACKUP_LINES
     if name is None:
-        return "No model takes over when the main one can't finish."
-    return f"When the main model can't finish, work goes to {_with_place(found, name)}."
+        return lines[NONE]
+    return lines[ANY].format(to=_with_place(found, name))
 
 
 def _chat_line(found: ModelListReturns, name: str | None) -> str:
     if name is None:
-        return "From your next message, this chat uses the main model."
-    return f"From your next message, this chat uses {_with_place(found, name)}."
+        return _CHAT_LINES[_MAIN]
+    return _CHAT_LINES[ANY].format(to=_with_place(found, name))
 
 
 WORK_SETTINGS: Mapping[str, Setting] = {
@@ -334,6 +339,7 @@ WORK_SETTINGS: Mapping[str, Setting] = {
         f"{_A_MODEL}, or {_MAIN}",
         _chat_model_now,
         _chat_model_change,
+        _CHAT_LINES,
     ),
     "main_model": Setting(
         "models",
@@ -341,6 +347,7 @@ WORK_SETTINGS: Mapping[str, Setting] = {
         _A_MODEL,
         partial(_model_now, "main"),
         partial(_model_change, "main"),
+        {ANY: _MAIN_LINES[ANY]},
     ),
     "backup_model": Setting(
         "models",
@@ -348,6 +355,7 @@ WORK_SETTINGS: Mapping[str, Setting] = {
         f"{_A_MODEL}, or none",
         partial(_model_now, "backup"),
         partial(_model_change, "backup"),
+        _BACKUP_LINES,
     ),
     **{
         kind: Setting(
@@ -356,6 +364,7 @@ WORK_SETTINGS: Mapping[str, Setting] = {
             ", ".join(_DECISIONS),
             partial(_kind_now, kind),
             partial(_kind_change, kind),
+            _kind_lines(kind),
         )
         for kind, words in _KINDS.items()
     },

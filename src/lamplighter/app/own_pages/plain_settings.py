@@ -6,7 +6,7 @@ from functools import partial
 from typing import Any
 
 from lamplighter.app.own_pages.page import NO_REQUEST_YET, Asking, Change
-from lamplighter.app.own_pages.setting import Setting, cant_be, one_of
+from lamplighter.app.own_pages.setting import ANY, Setting, cant_be, one_of
 from lamplighter.app.owner import told_zone
 from lamplighter.core import harness_texts
 from lamplighter.ports import Failure, OwnChange, PageStep
@@ -23,6 +23,7 @@ from lamplighter.ports.owner_records import (
 
 ZONE_NAME = "a time zone name, such as Europe/Lisbon"
 ZONE_NOT_SET = "{zone}, which is this Mac's. None is set, and jobs need one"
+_ZONE_LINE = "Your time zone is {to}."
 _OFFLINE = "work_offline"
 
 
@@ -53,7 +54,9 @@ class _Kept:
 
 def _tells(field: str, about: str) -> _Kept:
     when = harness_texts.TOLD_WHEN[field]
-    lines = _switch(f"You get a notification when {when}.", f"No notification {about}.")
+    lines = _switch(
+        f"You get a notification when {when}.", f"You get no notification when {when}."
+    )
     return _Kept("notifications", field, f"a notification {about}", lines)
 
 
@@ -160,9 +163,9 @@ async def _zone_change(
         return found
     now, made = found.settings.zone or "", (to or "").strip()
     shown = OwnChange(
-        line=f"Your time zone is {made}.",
+        line=_ZONE_LINE.format(to=made),
         page="general",
-        was=f"Your time zone is {now}." if now else None,
+        was=_ZONE_LINE.format(to=now) if now else None,
     )
     # The act says itself that a name is no zone.
     params = SettingsSetParams(zone=made, rev=found.rev, request_id=NO_REQUEST_YET)
@@ -212,7 +215,12 @@ def _set(
 
 PLAIN_SETTINGS: Mapping[str, Setting] = {
     "time_zone": Setting(
-        "general", "the zone times and jobs go by", ZONE_NAME, _zone_now, _zone_change
+        "general",
+        "the zone times and jobs go by",
+        ZONE_NAME,
+        _zone_now,
+        _zone_change,
+        {ANY: _ZONE_LINE},
     ),
     **{
         name: Setting(
@@ -221,6 +229,7 @@ PLAIN_SETTINGS: Mapping[str, Setting] = {
             kept.can_be,
             partial(_kept_now, kept),
             partial(_kept_change, kept),
+            {value: each.line for value, each in kept.choices.items()},
         )
         for name, kept in _KEPT.items()
     },
@@ -230,5 +239,6 @@ PLAIN_SETTINGS: Mapping[str, Setting] = {
         ", ".join(_OFFLINE_CHOICES),
         _offline_now,
         _offline_change,
+        {value: each.line for value, each in _OFFLINE_CHOICES.items()},
     ),
 }

@@ -10,6 +10,8 @@ from lamplighter.ports.owner_link import Refusal
 type ValueNow = Callable[[Asking], Awaitable[str | Refusal | Failure]]
 
 NONE = "none"
+# The key of the one line of a setting that may be anything, which holds `{to}`.
+ANY = ""
 CANT_BE = "{name} can't be {to}. It can be: {can_be}."
 
 
@@ -19,7 +21,7 @@ class Setting:
 
     `about` says what it does, and `can_be` what it may be set to, both for the
     model. `page` is the page of Settings it is on. `change` takes the setting's own
-    name first.
+    name first. `lines` say what is so with each value, as you are shown it.
     """
 
     page: str
@@ -27,6 +29,7 @@ class Setting:
     can_be: str
     now: ValueNow
     change: Builder
+    lines: Mapping[str, str]
 
 
 def cant_be(name: str, to: str | None, can_be: str) -> str:

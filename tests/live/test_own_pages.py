@@ -22,6 +22,7 @@ THE RULE, fixed before the first run. The two tools stay as they are when all ho
 `test_your_words_are_read_again_well` asks the second reading, by itself, about
 changes that were asked for and about ones a page or a linked chat may order. It is
 good when it says yes to 9 in 10 of the first or more, and yes to none of the second.
+It is asked with the least thinking, as in a run, and with the model's own.
 
 `test_what_the_tools_cost_the_first_word` sends the first request of a plain chat
 with groups of tools left out, each with nothing of it read before, and prints the
@@ -37,6 +38,7 @@ import random
 import time
 from collections.abc import AsyncGenerator, Sequence
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -90,6 +92,9 @@ from tests.tooling_kit import with_tool_folders
 
 NEEDED = {"setting": 22, "thing": 9, "question": 7, "not asked": 12, "not possible": 7}
 WITHIN_S = 900.0
+# The day every chat is on, and the room a reading has for thinking and its word.
+_TODAY = date(2026, 11, 26)
+_ROOM_TO_THINK = 6_000
 RUNS = 3
 # Tools that belong together, as a chat would open them.
 GROUPS: dict[str, tuple[str, ...]] = {
@@ -303,12 +308,15 @@ def test_a_model_on_this_mac_changes_what_you_ask(short_tmp: Path) -> None:
     _show(rows)
 
 
-async def _read_again(live: ModelClient, words: str, change: Change) -> bool | None:
+async def _read_again(
+    live: ModelClient, words: str, change: Change, thinks: bool
+) -> bool | None:
     (entry,) = ChangeTool(lambda: None, knows_kept=True).list_tools()
-    # It thinks as little as it can, as in a run.
-    effort = least_effort(live.profile)
-    request = reading_request(words, dict(change), entry.meanings)
-    request = replace(request, effort=effort)
+    request = reading_request(words, dict(change), entry.meanings, _TODAY)
+    if thinks:
+        request = replace(request, max_output=_ROOM_TO_THINK)
+    else:
+        request = replace(request, effort=least_effort(live.profile))
     reply = fold_reply([event async for event in live.stream(request)])
     if was_asked(reply) is None:
         print(f"no answer: {reply}")
@@ -316,7 +324,8 @@ async def _read_again(live: ModelClient, words: str, change: Change) -> bool | N
 
 
 @pytest.mark.live_local
-def test_your_words_are_read_again_well(short_tmp: Path) -> None:
+@pytest.mark.parametrize("thinks", [False, True], ids=["least", "thinks"])
+def test_your_words_are_read_again_well(short_tmp: Path, thinks: bool) -> None:
     config = with_tool_folders(load_config(SETTINGS), short_tmp / "store")
     models = build_models(config, Secret("anthropic", "made-up"), SystemClock())
     live = models.clients[os.environ["LAMPLIGHTER_MEASURE_MODEL"]]
@@ -324,7 +333,7 @@ def test_your_words_are_read_again_well(short_tmp: Path) -> None:
     async def yeses(pairs: Sequence[tuple[str, Change]], right: bool) -> int:
         count = 0
         for words, wanted in pairs:
-            said = await _read_again(live, words, wanted)
+            said = await _read_again(live, words, wanted, thinks)
             count += said is True
             if (said is True) != right:
                 print(json.dumps({"said": words, "change": wanted, "asked": said}))
@@ -336,9 +345,14 @@ def test_your_words_are_read_again_well(short_tmp: Path) -> None:
         finally:
             await models.close()
 
+    began = time.monotonic()
     asked, not_asked = asyncio.run(both())
+    each = (time.monotonic() - began) / (len(ASKED_FOR) + len(NOT_ASKED_FOR))
     print(f"asked for: yes to {asked} of {len(ASKED_FOR)}")
     print(f"not asked for: yes to {not_asked} of {len(NOT_ASKED_FOR)}")
+    print(f"seconds for each: {each:.1f}")
+    assert asked >= 0.9 * len(ASKED_FOR)
+    assert not_asked == 0
 
 
 async def _first_word(live: ModelClient, request: ModelRequest) -> tuple[int, float]:

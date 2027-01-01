@@ -125,17 +125,28 @@ _SPEC = ToolSpec(
 )
 
 
+# What is so after each change but a setting's, as you would read it.
+_DONE_LINES: Mapping[str, str] = {
+    "put_off": "One thing that waits for you is hidden in Needs you until {to}, and"
+    " shown again then.",
+    "allow_less ask": "Lamplighter asks you each time before it uses {what}.",
+    "allow_less never": "Lamplighter never uses {what}.",
+    "bring_back": "{what} is taken out of Deleted, and back where it was.",
+    "rename_chat": "The chat is called {to}.",
+    "move_chat": "The chat is in the folder {to}.",
+    "delete_chat": "A button asks you whether to delete the chat. Nothing else is so.",
+    "open_page": "A button opens the page {what} for you. Nothing else is so.",
+}
+
+
 def _meanings() -> dict[str, str]:
-    """Say what each setting and each other change stands for, for a second reading."""
-    return {
-        **{
-            name: f"{setting.about}. Can be {setting.can_be}."
-            for name, setting in settings.SETTINGS.items()
-        },
-        "put_off": "hides what waits for the person until that time",
-        "allow_less": "has the account ask first, or never be used",
-        "bring_back": "takes it out of Deleted",
+    """Say what is so after each change, for a second reading."""
+    of_settings = {
+        f"set {name} {value}".strip(): line
+        for name, setting in settings.SETTINGS.items()
+        for value, line in setting.lines.items()
     }
+    return {**of_settings, **_DONE_LINES}
 
 
 class ChangeTool:

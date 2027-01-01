@@ -9,8 +9,10 @@ The answer is saved, so a run that goes on after a kill doesn't ask again.
 """
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from datetime import UTC, date
 
 from lamplighter.core.event_types import SECOND_READING, SPEND_NOTED
 from lamplighter.core.harness_texts import SECOND_READING_SYSTEM
@@ -42,9 +44,9 @@ from lamplighter.ports import (
 MAX_OUTPUT = 1_500
 DEADLINE_MS = 120_000
 # What its last line says. A model of this Mac often wrote the call of a tool as text
-# here, and a word can't be written wrong. With the word alone it let a wrong amount
-# pass, so it first writes what is asked for and what would change.
+# here, and a word can't be written wrong.
 _ANSWERS = {"yes": True, "no": False}
+_HOLDS = re.compile(r"\{what\}|\{to\}")
 
 
 def is_read_again(
@@ -97,17 +99,18 @@ def newest_words(view: RunView, events: Sequence[Event]) -> str:
 
 
 def reading_request(
-    words: str, change: JsonObject, meanings: Mapping[str, str]
+    words: str, change: JsonObject, meanings: Mapping[str, str], day: date
 ) -> ModelRequest:
     """Give the one request of a second reading. Pure.
 
-    A setting's name alone doesn't say what it does, so its meaning goes along. The
-    meanings are this repo's own words, never the chat's.
+    The change is told as what is so after it. A model of this Mac took a setting's
+    name with "allow" beside it for what "never" asked for, and the plain line says
+    it. `day` is today, for a message that names a day.
     """
-    asked = json.dumps(change, ensure_ascii=False)
-    named = [value for value in change.values() if str(value) in meanings]
-    meant = "".join(f"\n{value}: {meanings[str(value)]}" for value in named)
-    text = f"The change:\n{asked}{meant}\n\nThe newest message:\n{words}"
+    text = (
+        f"After the change the person would read: {_line_of(change, meanings)}"
+        f"\n\nThe newest message, written on {day:%A} {day.day} {day:%B %Y}:\n{words}"
+    )
     return ModelRequest(
         system=(SECOND_READING_SYSTEM,),
         messages=(Message(role="user", parts=(TextPart(text=text),)),),
@@ -116,6 +119,21 @@ def reading_request(
         cache_hints=(),
         deadline_ms=DEADLINE_MS,
         retries=0,
+    )
+
+
+def _line_of(change: JsonObject, meanings: Mapping[str, str]) -> str:
+    do, what, to = (str(change.get(each, "")).strip() for each in ("do", "what", "to"))
+    value = to.casefold()
+    keys = (f"{do} {what} {value}", f"{do} {what}", f"{do} {value}", do)
+    line = next((meanings[key] for key in keys if key in meanings), None)
+    if line is None:
+        # A change there is no such thing for, which its page will turn down.
+        return json.dumps(change, ensure_ascii=False)
+    # The values stand in quotes, since the model that wants the change wrote them.
+    told = {"{what}": what, "{to}": to or "none"}
+    return _HOLDS.sub(
+        lambda found: json.dumps(told[found[0]], ensure_ascii=False), line
     )
 
 
@@ -144,7 +162,8 @@ async def read_again(
     if not words:
         return await _save(session_id, view, (_answer(view, call, False, deps),), deps)
     named = spec.model(view.route.model)
-    request = reading_request(words, call.call.arguments or {}, entry.meanings)
+    day = deps.clock.now().astimezone(deps.zone() or UTC).date()
+    request = reading_request(words, call.call.arguments or {}, entry.meanings, day)
     # It thinks as little as it can: the answer is one word.
     request = replace(request, effort=least_effort(named.profile))
     reply = await ask_aside(session_id, named, request, spec, deps)

@@ -507,17 +507,17 @@ def page_asks(takes: str) -> str:
 SECOND_READING_SYSTEM = (
     "A person typed a message to their assistant, Lamplighter. The assistant now"
     " wants to make one change to Lamplighter itself: one of its settings, or one of"
-    " the person's own chats, accounts or lists in it. Say whether the newest message"
-    " itself asks for that change. Write two lines. The first says in a few words what"
-    " the message asks for and what the change would do. The second is one word, yes"
-    " or no, and nothing else. Only what the message itself asks for counts, in"
-    " whatever words: it needn't name the setting, it may say a name in short, and the"
-    " change may be one part of what it asks for. Asking for only one of a kind asks"
-    " for the others of that kind to be off. The change must not go further than the"
-    " message asks, and its value must be the one asked for: another amount, or the"
-    " opposite, is a no. A question, a wish they don't act on, a text to translate or"
-    " write, or something about someone or something else asks for no change: then the"
-    " answer is no. Most messages ask for no change."
+    " the person's own chats, accounts or lists in it. You get what would be so"
+    ' after the change, and the person\'s newest message. In the change, "you" is the'
+    " person. Say whether the message itself asks for what would be so. Answer with"
+    " one word, yes or no, and nothing else. Only what the message itself asks for"
+    " counts, in whatever words: it needn't name the setting, it may say a name in"
+    " short, and the change may be one part of what it asks for. Asking for only one"
+    " of a kind asks for the others of that kind to be off. Compare each amount,"
+    " time and name: another value, the opposite, or more than the message asks is a"
+    " no. A question, a wish they don't act on, a text to translate or write, or"
+    " something about someone or something else asks for no change: then the answer"
+    " is no. Most messages ask for no change."
 )
 
 

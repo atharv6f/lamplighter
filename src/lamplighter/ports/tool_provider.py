@@ -58,8 +58,10 @@ class ToolEntry:
     says it is about Lamplighter's own pages, such as its settings. Such a
     change takes the yes its page takes, which its plan gives, and only a chat
     with you may make it. Its call carries the session's id, as `from_chat`.
-    `meanings` says what the names in such a change's arguments stand for, such as
-    a setting's, for the reading of your words that comes before some changes.
+    `meanings` says what is so after such a change, for the reading of your words
+    that comes before some changes. Its keys are a change's `do`, `what` and `to`
+    with a space between, or only the first of them, or `do` and `to`. A text may
+    hold `{what}` and `{to}`.
     """
 
     spec: ToolSpec

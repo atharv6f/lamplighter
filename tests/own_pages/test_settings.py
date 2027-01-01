@@ -42,7 +42,7 @@ def test_a_look_gives_every_setting_with_what_it_is_and_may_be(short_tmp: Path) 
         (
             "notify_job_news",
             "off",
-            "No notification when a job has something to tell.",
+            "You get no notification when a job has news.",
         ),
         ("new_chats_answers", "short", "Answers in new chats are Short."),
         ("new_chats_thinking", "deep", "Thinking in new chats is Deep."),

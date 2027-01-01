@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from functools import partial
 
 from lamplighter.app.own_pages.page import NO_REQUEST_YET, Asking, Change
-from lamplighter.app.own_pages.setting import NONE, Setting, cant_be
+from lamplighter.app.own_pages.setting import ANY, NONE, Setting, cant_be
 from lamplighter.core import harness_texts
 from lamplighter.ports import Failure, OwnChange, PageStep
 from lamplighter.ports.owner_link import Refusal
@@ -22,11 +22,15 @@ _MILLIONTHS = 1_000_000
 
 @dataclass(frozen=True, slots=True)
 class _Unit:
-    """How a limit is written: from the model's text, and back to a text."""
+    """How a limit is written: from the model's text, and back to a text.
+
+    `as_given` is what a line says of a text the model wrote, before it is read.
+    """
 
     can_be: str
     read: Callable[[str], int | None]
     write: Callable[[int], str]
+    as_given: str = "{to}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +82,12 @@ _DOLLARS = _Unit(
     lambda amount: f"${harness_texts.dollars(amount)}",
 )
 _COUNT = _Unit("a whole number, or none", _whole, str)
-_MINUTES = _Unit("minutes, or none", _minutes, _minutes_text)
+_MINUTES = _Unit(
+    "minutes, or none",
+    _minutes,
+    _minutes_text,
+    "{to}, in minutes where no unit is named",
+)
 _LIMITS: Mapping[str, _Limit] = {
     "day_spend_limit": _Limit(
         "day_cost",
@@ -164,6 +173,7 @@ LIMIT_SETTINGS: Mapping[str, Setting] = {
         limit.unit.can_be,
         partial(_now, limit),
         partial(_change, limit),
+        {NONE: limit.no_limit, ANY: limit.line.format(to=limit.unit.as_given)},
     )
     for name, limit in _LIMITS.items()
 }
