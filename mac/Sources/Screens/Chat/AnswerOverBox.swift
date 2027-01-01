@@ -19,6 +19,8 @@ struct AnswerOverBox: View {
     @State private var sentOnScreen: SentRowsOnScreen
     /// The height of what the box holds, once laid out.
     @State private var whole: CGFloat = 0
+    /// How far down it the box shows. Nil until it has been drawn.
+    @State private var shownTo: CGFloat?
     @Environment(\.chatParts) private var parts
 
     /// The most height the words take before they scroll, so the page under
@@ -97,6 +99,12 @@ struct AnswerOverBox: View {
                 whole = $0
             }
         }
+        .onScrollGeometryChange(for: CGFloat.self) {
+            $0.visibleRect.maxY
+        } action: { _, now in
+            shownTo = now
+        }
+        .fadesAtFoot(hasMoreBelow: whole - (shownTo ?? most) > 1)
         // While an answer is written, its newest words are in view.
         .defaultScrollAnchor(.bottom)
         .scrollBounceBehavior(.basedOnSize)
