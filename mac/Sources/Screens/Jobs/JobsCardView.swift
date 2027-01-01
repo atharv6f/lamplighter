@@ -22,7 +22,7 @@ enum JobsCardReading: Equatable {
 /// A job's card, inside the box its page or question draws around it.
 struct JobsCardView: View {
     let card: JobsCard
-    /// What the job will read, and ask before doing. None on a change to a job.
+    /// What the job will read, and do without asking. None on a change to a job.
     let reaches: JobsLine?
     let reading: JobsCardReading
     /// Whether all of its text is open.

@@ -122,6 +122,11 @@ private func line(_ line: JobsLine) -> String {
     }
     #expect(card.lead?.text.isEmpty == false && card.check != nil)
     #expect(card.lines.map(\.name.text) == ["When", "Check"])
+    // The yes covers what its runs never ask about, so the card says it.
+    #expect(
+        flow.reviewReaches(accounts: []).map(line)
+            == "It'll read files on this Mac and the web, and only write to you."
+            + " It can change files and run commands in the work folder without asking.")
     #expect(
         card.lines.last?.value
             == .line(

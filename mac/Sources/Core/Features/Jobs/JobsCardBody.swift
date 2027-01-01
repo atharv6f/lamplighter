@@ -67,8 +67,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
     /// What the job will read, and what it will ask before doing, in one
     /// sentence. Nil for a change to a job, whose lines say what is different.
     public func reaches(accounts: [Connector]) -> JobsLine? {
-        guard let draft, draft.before == nil else { return nil }
-        return jobWillReach(draft.job, accounts: accounts)
+        draft.flatMap { jobsCardReach($0, accounts: accounts) }
     }
 
     /// Whether the card holds every text of the job whole.

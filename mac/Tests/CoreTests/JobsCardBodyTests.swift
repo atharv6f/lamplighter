@@ -270,7 +270,7 @@ private func yes(_ question: Question) -> String {
             argument("job", text("inbox-digest")), argument("brief", text("Sum up unread mail")),
             argument("times", text("[\"07:30\"]")),
         ])
-    #expect(heading(question) == "Change the job inbox-digest?")
+    #expect(heading(question) == "Change the job Inbox digest?")
     #expect(yes(question) == "Change")
     let lines = linesOf(question)
     #expect(lines.map(\.first) == ["Does", "Becomes", "When", "Becomes"])
@@ -281,6 +281,12 @@ private func yes(_ question: Question) -> String {
     let body = JobsCardBody(question: question, client: rig.link.client)
     let card = rig.card(question, parts: [.job: body])
     #expect(card.named(in: card.changes[0]).isEmpty)
+}
+
+@MainActor @Test func aRenamedJobIsAskedAboutByTheNameItHasNow() {
+    let question = changing(
+        ["name"], from: ["name": .string("Mail digest")], to: ["name": .string("Morning mail")])
+    #expect(heading(question) == "Change the job Mail digest?")
 }
 
 @MainActor @Test func aChangeOfAccountsNamesEachAccountOrSaysNone() {
@@ -306,17 +312,17 @@ private func yes(_ question: Question) -> String {
     let on: [String: Json] = ["enabled": .bool(true)]
     let off: [String: Json] = ["enabled": .bool(false)]
     let pauses = changing(["enabled"], from: on, to: off)
-    #expect(heading(pauses) == "Pause the job inbox-digest?")
+    #expect(heading(pauses) == "Pause the job Inbox digest?")
     #expect(yes(pauses) == "Pause")
     #expect(linesOf(pauses).map(\.first) == ["When"])
     let turnsOn = changing(["enabled"], from: off, to: on)
-    #expect(heading(turnsOn) == "Turn the job inbox-digest back on?")
+    #expect(heading(turnsOn) == "Turn the job Inbox digest back on?")
     #expect(yes(turnsOn) == "Turn on")
     // With another change beside it, the pause is a line like the others.
     let both = changing(
         ["enabled", "times"], from: on,
         to: ["enabled": .bool(false), "times": .array([.string("07:30")])])
-    #expect(heading(both) == "Change the job inbox-digest?")
+    #expect(heading(both) == "Change the job Inbox digest?")
     #expect(linesOf(both).suffix(2) == [["It is", "On"], ["Becomes", "Paused"]])
 }
 
