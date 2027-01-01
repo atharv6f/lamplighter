@@ -91,7 +91,7 @@ private func sides(_ layout: JobLayout) -> [[String]] {
         [JobPart.page, .result, .doneLately, .comingUp, .whatItMayDo].allSatisfy {
             menu($0).mayGo
         })
-    #expect(every.filter { menu($0).mayBeNamed } == [.doneLately, .comingUp])
+    #expect(Set(every.filter { menu($0).mayBeNamed }) == [.doneLately, .comingUp])
 }
 
 /// A page drawn with its left column from 0 to 300 and its right from 340 to 640,

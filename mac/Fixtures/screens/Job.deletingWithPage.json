@@ -1,5 +1,5 @@
 {
-  "screen": "Job.deletingWithPage",
+  "screen": "Job",
   "route": {
     "job": {
       "job": "training-log"

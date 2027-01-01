@@ -1,5 +1,5 @@
 {
-  "screen": "Job.arranged",
+  "screen": "Job",
   "route": {
     "job": {
       "job": "release-watch"

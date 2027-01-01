@@ -5,10 +5,6 @@
 import Foundation
 import LinkRecords
 
-#if canImport(CoreGraphics)
-    import CoreGraphics
-#endif
-
 /// Where the parts and the sides of a job's page are drawn.
 public struct JobPageFrames: Sendable {
     /// Each part on the page now.
@@ -27,14 +23,24 @@ public func jobPartPlace(
 ) -> JobPartPlace? {
     guard let side = side(at: pointer, frames) else { return nil }
     let others = layout[side].filter { $0 != part && frames.parts[$0] != nil }
-    let under = others.first { pointer.y < (frames.parts[$0]?.midY ?? 0) }
+    let under = others.first { pointer.y < (frames.parts[$0]?.middle ?? 0) }
     return JobPartPlace(side, before: under)
 }
 
 private func side(at pointer: CGPoint, _ frames: JobPageFrames) -> JobPageSide? {
     guard let left = frames.columns[.left], let right = frames.columns[.right] else { return nil }
-    guard pointer.y >= min(left.minY, right.minY) else { return .top }
+    guard pointer.y >= min(left.top, right.top) else { return .top }
     // In a narrow window one column stands under the other.
-    if right.minY >= left.maxY { return pointer.y < right.minY ? .left : .right }
-    return pointer.x < (left.maxX + right.minX) / 2 ? .left : .right
+    if right.top >= left.bottom { return pointer.y < right.top ? .left : .right }
+    return pointer.x < (left.rightEdge + right.leftEdge) / 2 ? .left : .right
+}
+
+// On a Mac Foundation shows only where a rectangle starts and its size. Its
+// sides come with CoreGraphics, which this part of the app may not use.
+extension CGRect {
+    fileprivate var top: Double { Double(origin.y) }
+    fileprivate var middle: Double { Double(origin.y + size.height / 2) }
+    fileprivate var bottom: Double { Double(origin.y + size.height) }
+    fileprivate var leftEdge: Double { Double(origin.x) }
+    fileprivate var rightEdge: Double { Double(origin.x + size.width) }
 }

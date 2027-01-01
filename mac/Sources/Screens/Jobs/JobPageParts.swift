@@ -248,9 +248,9 @@ struct JobPartFrame<Content: View>: View {
 /// The mark of a thing that can be dragged.
 private struct SixDots: View {
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: Space.inControl) {
             ForEach(0..<2, id: \.self) { _ in
-                VStack(spacing: 3) {
+                VStack(spacing: Space.inControl) {
                     ForEach(0..<3, id: \.self) { _ in Circle().frame(width: 3, height: 3) }
                 }
             }
