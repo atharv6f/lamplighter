@@ -82,6 +82,7 @@ def test_what_goes_on_working_later_is_asked_about_alone() -> None:
     assert may_share(plain, asked)
     for alone in (
         replace(plain, standing=True),
+        replace(plain, own_pages=True),
         replace(plain, checked_first=True),
         replace(plain, action_class="read"),
     ):

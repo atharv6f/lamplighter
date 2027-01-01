@@ -17,6 +17,7 @@ from lamplighter.core.harness_texts import (
     IMAGE_WORDS_NOTE,
     about_fact,
     about_job,
+    about_page,
     picked_skill,
     skills_changed,
 )
@@ -241,6 +242,8 @@ def _about_line(about: AboutThing) -> str:
     match about.kind:
         case "job":
             return about_job(about.id)
+        case "page":
+            return about_page(about.id)
         case "fact":
             words = about.words or ""
             if about.outside:

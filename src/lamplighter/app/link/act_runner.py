@@ -32,8 +32,10 @@ as a fault.
 """
 
 import asyncio
+import contextlib
 import dataclasses
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, Protocol, cast
@@ -254,6 +256,32 @@ class ActRow:
     quiet_lanes: bool = False
 
 
+@dataclass(frozen=True)
+class ActLook:
+    """What doing an act now would take, with nothing changed.
+
+    `level` is how much of a yes it takes, and `lines` what a challenge would say.
+    `unchanged` says that the act's end state holds already.
+    """
+
+    level: ConfirmLevel
+    lines: tuple[str, ...] = ()
+    unchanged: bool = False
+
+
+# From the least yes to the most.
+_YESES: tuple[ConfirmLevel, ...] = ("none", "press", "strong")
+
+
+@dataclass
+class _Hold:
+    # The act lock, held for what goes on in one act and the tasks it waits for.
+    on: bool = True
+
+
+_HOLD: ContextVar[_Hold | None] = ContextVar("act_lock_hold", default=None)
+
+
 class _ActParams(Protocol):
     # Every act's params record has these two fields.
     @property
@@ -302,6 +330,61 @@ class ActRunner:
         self._rows = rows
         self._levels = levels
 
+    async def look(
+        self, call: str, params: object, client: str
+    ) -> ActLook | Refusal | Failure:
+        """Say what doing the act now would take. It changes nothing."""
+        refused = self._state_refusal(call)
+        if refused is not None:
+            return refused
+        handler = self._one_step_handler(call)
+        async with self._lock_held():
+            plan = await handler(self._context, params, client)
+        if isinstance(plan, Unchanged):
+            return ActLook("none", unchanged=True)
+        if not isinstance(plan, Plan):
+            return plan
+        level, _, lines = self._level(call, plan)
+        told = tuple(line.text for line in plan.statement + lines)
+        return ActLook(level, told)
+
+    async def run_on_your_yes(
+        self, call: str, params: object, client: str, given: ConfirmLevel
+    ) -> JsonObject | Refusal | Failure:
+        """Run an act for a chat, on the yes you gave there, and give its answer.
+
+        `given` is how much of a yes that was. An act that takes more now is
+        refused. The chat's own log holds the yes and its proof, so the saved
+        act names none.
+        """
+        self._one_step_handler(call)
+        return await self._run(call, params, client, given)
+
+    def _one_step_handler(self, call: str) -> ActHandler:
+        # An act with a slow step, or one that waits for every lane, can't be
+        # done from a chat, whose own run holds a lane.
+        row = self._rows[call]
+        if isinstance(row.handler, Prepared) or row.quiet_lanes:
+            raise ValueError(f"{call} is not an act a chat may do")
+        return row.handler
+
+    @contextlib.asynccontextmanager
+    async def _lock_held(self) -> AsyncGenerator[None]:
+        # An undo is an act, and it may do the act that puts a change back.
+        hold = _HOLD.get()
+        if hold is not None and hold.on:
+            yield
+            return
+        async with self._parts.lock:
+            hold = _Hold()
+            token = _HOLD.set(hold)
+            try:
+                yield
+            finally:
+                # A task begun meanwhile has this hold too, and may live longer.
+                hold.on = False
+                _HOLD.reset(token)
+
     async def run(
         self, call: str, params: object, client: str
     ) -> JsonObject | Refusal | Failure:
@@ -310,6 +393,11 @@ class ActRunner:
         `client` is the name the client gave in `link.hello`, which an act
         that saves an event names it by.
         """
+        return await self._run(call, params, client, None)
+
+    async def _run(
+        self, call: str, params: object, client: str, given: ConfirmLevel | None
+    ) -> JsonObject | Refusal | Failure:
         row = self._rows[call]
         asked = cast(_ActParams, params)
         args_hash = request_hash(call, owner_wire.to_wire(params))
@@ -318,10 +406,11 @@ class ActRunner:
             return await self._repeat(row, params, handler, args_hash)
         if isinstance(handler, Refusal | Failure):
             return handler
-        async with self._parts.lock:
-            outcome = await self._under_lock(
-                call, row, handler, asked, client, args_hash
-            )
+        first_time = partial(
+            self._first_time, call, row, handler, asked, client, args_hash, given
+        )
+        async with self._lock_held():
+            outcome = await self._under_lock(asked, first_time)
         if isinstance(outcome, SavedAct):
             return await self._repeat(row, params, outcome, args_hash)
         if isinstance(outcome, _RefusalSaved):
@@ -365,18 +454,16 @@ class ActRunner:
 
     async def _under_lock(
         self,
-        call: str,
-        row: ActRow,
-        handler: ActHandler,
         asked: _ActParams,
-        client: str,
-        args_hash: str,
+        first_time: Callable[
+            [], Awaitable["_Answered | _RefusalSaved | Refusal | Failure"]
+        ],
     ) -> "SavedAct | _Answered | _RefusalSaved | Refusal | Failure":
         # The act saved under this request id before, or this act done now.
         found = await self._parts.acts.find(asked.request_id)
         if found is not None:
             return found
-        return await self._first_time(call, row, handler, asked, client, args_hash)
+        return await first_time()
 
     async def _first_time(
         self,
@@ -386,11 +473,14 @@ class ActRunner:
         asked: _ActParams,
         client: str,
         args_hash: str,
+        given: ConfirmLevel | None,
     ) -> "_Answered | _RefusalSaved | Refusal | Failure":
         refused = self._state_refusal(call)
         if refused is not None:
             return refused
-        done = partial(self._planned_and_done, call, handler, asked, client, args_hash)
+        done = partial(
+            self._planned_and_done, call, handler, asked, client, args_hash, given
+        )
         if not row.quiet_lanes:
             return await done()
         lanes = self._context.own.get(QuietLanes)
@@ -403,6 +493,7 @@ class ActRunner:
         asked: _ActParams,
         client: str,
         args_hash: str,
+        given: ConfirmLevel | None,
     ) -> "_Answered | _RefusalSaved | Refusal | Failure":
         plan = await handler(self._context, asked, client)
         if isinstance(plan, Unchanged):
@@ -413,7 +504,11 @@ class ActRunner:
             return refusal(
                 "changed_since_shown", "It changed since you saw it. Look again."
             )
-        proof = self._confirmed(call, asked.confirm, plan, args_hash)
+        proof = (
+            self._confirmed(call, asked.confirm, plan, args_hash)
+            if given is None
+            else self._enough(call, plan, given)
+        )
         if isinstance(proof, Refusal):
             return proof
         if proof is not None and proof.key is not None:
@@ -477,6 +572,13 @@ class ActRunner:
                 "not_ready", "The service is still reading the runs that were cut off."
             )
         return None
+
+    def _enough(self, call: str, plan: Plan, given: ConfirmLevel) -> None | Refusal:
+        # The state may have moved since the chat asked, so the act may take more.
+        level, _, _ = self._level(call, plan)
+        if _YESES.index(level) <= _YESES.index(given):
+            return None
+        return refusal("challenge_gone", "This now needs a different confirmation.")
 
     def _confirmed(
         self, call: str, confirm: Confirm | None, plan: Plan, args_hash: str

@@ -374,6 +374,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "sign_in_awaited",
         "signed_in_again",
         "send_read",
+        "second_reading",
     }
 )
 

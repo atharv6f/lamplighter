@@ -13,9 +13,16 @@ import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, cast
 
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
-from lamplighter.app.link_undo import ENDED_EARLY, LEFT_ITEM, NOTHING_UNDONE, UNDONE
+from lamplighter.app.link_undo import (
+    ENDED_EARLY,
+    LEFT_ITEM,
+    NOTHING_UNDONE,
+    TAKES_A_TOUCH,
+    UNDONE,
+)
 from lamplighter.core.link import marked
 from lamplighter.ports import owner_records as records
 from lamplighter.ports import owner_wire
@@ -204,6 +211,49 @@ def test_a_plan_that_changed_since_you_read_it_is_shown_again(
     ]
     assert made.out.getvalue().count("Type yes to undo the 1") == 2
     assert made.typed.asked == 2
+
+
+def challenged(level: records.ConfirmLevel) -> Frame:
+    """What the service answers to an undo that takes a yes of this level."""
+    challenge = records.Challenge(
+        id="made-up-challenge",
+        level=level,
+        statement=(marked("Made-up change back.", "harness"),),
+        accepts=(),
+        expires_at="2026-11-26T07:37:12.345Z",
+    )
+    frame = refused("confirmation_needed", "Made-up ask.")
+    error = cast(dict[str, Any], frame["error"])
+    error["data"]["challenge"] = owner_wire.to_wire(challenge)
+    return frame
+
+
+def test_the_yes_you_typed_is_the_press_an_undo_asks_for(short_tmp: Path) -> None:
+    service = answering(
+        **{
+            "undo.plan": [planned(line(4))],
+            "undo.apply": [challenged("press"), undone([4])],
+        }
+    )
+    made, code = ran(short_tmp, service, SESSION, "1")
+
+    assert code == 0
+    first, second = service.params("undo.apply")
+    assert first == apply_params(HASH, "undo-0001")
+    assert isinstance(second, dict)
+    assert second["confirm"] == {"challenge": "made-up-challenge", "proof": None}
+    assert made.typed.asked == 1
+
+
+def test_an_undo_that_takes_your_touch_is_left_to_the_app(short_tmp: Path) -> None:
+    service = answering(
+        **{"undo.plan": [planned(line(4))], "undo.apply": [challenged("strong")]}
+    )
+    made, code = ran(short_tmp, service, SESSION, "1")
+
+    assert code == 1
+    assert made.errors.getvalue() == f"{TAKES_A_TOUCH}\n"
+    assert len(service.params("undo.apply")) == 1
 
 
 def test_a_turn_going_on_is_waited_for_by_asking_again(short_tmp: Path) -> None:

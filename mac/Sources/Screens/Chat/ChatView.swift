@@ -512,7 +512,7 @@ struct ChatNotRead: View {
 
 /// Above the composer: the lines of the last send the service refused, and
 /// at the day's cap the way to raise it.
-private struct ChatAbove: View {
+struct ChatAbove: View {
     let chat: OpenChat
     let context: ScreenContext
 

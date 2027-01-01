@@ -65,6 +65,8 @@ struct ChatRowView: View {
         case .handedOn(let item):
             PartsHost(kind: .chatItem, plugged: parts, context: context)
                 .environment(\.chatItem, item)
+        case .ownPages(let pages):
+            OwnPagesView(pages: pages, context: context)
         case .keepGoing(let offer):
             KeepGoingView(offer: offer, session: session, sends: chat.sends, context: context)
         case .keptJob(let kept):

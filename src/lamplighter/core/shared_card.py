@@ -81,7 +81,9 @@ def may_share(entry: ToolEntry, decision: Decision) -> bool:
         decision.decision == "ask"
         and decision.rule_id not in _ASKED_ALONE
         and entry.action_class != "read"
-        and not (entry.standing or entry.checked_first or entry.saves_first)
+        # How much of a yes a change on an own page takes is known only from its plan.
+        and not (entry.standing or entry.own_pages)
+        and not (entry.checked_first or entry.saves_first)
     )
 
 

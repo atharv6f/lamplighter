@@ -11,6 +11,7 @@ from lamplighter.core.changed_call import MayChange, form_of, read_may_change
 from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.own_pages import own_change_asked
 from lamplighter.core.link.project_session import place_of_channel
 from lamplighter.core.link.project_step import step_label, step_target, steps_asked
 from lamplighter.core.link.proposed_job import proposed_job
@@ -297,6 +298,7 @@ def _question(
         only_on_mac=payload.get("only_on_mac") is True,
         always=_command(payload.get("always")),
         opens=_opened(payload.get("whole")),
+        own_change=own_change_asked(payload.get("whole")),
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,

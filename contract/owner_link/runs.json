@@ -136,8 +136,8 @@
     "not_asked": "Nobody was asked: the rules let it run.",
     "press": "The owner, with a press or in words.",
     "touch": "The owner, with their finger."
-    }
-   },
+   }
+  },
   "ReminderRepeat": {
    "doc": "How often a reminder comes again.",
    "values": {
@@ -145,6 +145,34 @@
     "week": "Every week, on its weekday.",
     "month": "Every month, on its day.",
     "year": "Every year, on its date."
+   }
+  },
+  "OwnPage": {
+   "doc": "A page of the app that a row, a button or a line of a change opens.",
+   "values": {
+    "needs_you": "Needs you.",
+    "sent_and_changed": "Sent and changed.",
+    "connections": "Connections, or one account's page.",
+    "deleted": "Deleted.",
+    "general": "Settings, General.",
+    "models": "Settings, Models.",
+    "permissions": "Settings, Permissions.",
+    "privacy": "Settings, Privacy.",
+    "notifications": "Settings, Notifications.",
+    "usage": "Usage, with the limits.",
+    "phone": "The phone's page.",
+    "chat": "A chat.",
+    "job": "A job's page.",
+    "skill": "A skill's page.",
+    "fact": "A fact on Memory.",
+    "artifact": "An artifact.",
+    "folder": "A folder of chats."
+   }
+  },
+  "PageAct": {
+   "doc": "What a press on a button under a step does, when it does more than open a page.",
+   "values": {
+    "delete": "It asks to delete the chat, as the chat's own menu does."
    }
   }
  },
@@ -551,6 +579,11 @@
      "paths",
      "int",
      "How many paths it changed in the work folder."
+    ],
+    [
+     "own_change",
+     "OwnChange?",
+     "What is so now on one of Lamplighter's own pages, when it changed one. Null for any other action."
     ]
    ]
   },
@@ -716,8 +749,13 @@
      "left_out",
      "[LeftOutThing]?",
      "What the call passed over. Shown to the owner alone. Null when it passed over nothing."
-     ],
-     [
+    ],
+    [
+     "pages",
+     "[PageLink]?",
+     "Rows and buttons that open pages, from a look at one or a change only the owner can make. Null when there are none."
+    ],
+    [
      "artifact",
      "ArtifactId?",
      "The artifact it made or changed. Null when it saved none."
@@ -851,6 +889,11 @@
      "check",
      "MarkedText?",
      "The name of the check that is put back as it was, when the action changed one. Such a line has false for `makes_up`."
+     ],
+     [
+     "own_change",
+     "OwnChange?",
+     "The change on one of Lamplighter's own pages, when it was one. Such a line has false for `makes_up`. An undo that gives Lamplighter more power again takes the stronger confirmation."
     ]
    ]
   },
@@ -986,6 +1029,61 @@
      "undone_at",
      "Time?",
      "When it was put back, when it was."
+    ]
+   ]
+  },
+  "PageLink": {
+   "doc": "A row or a button under a step that opens a page of Lamplighter's own. The harness writes it from what is saved.",
+   "fields": [
+    [
+     "page",
+     "OwnPage",
+     "The page."
+    ],
+    [
+     "id",
+     "string?",
+     "The one thing on it to open: a chat, a job, an account, a step to answer. Null opens the page."
+    ],
+    [
+     "title",
+     "MarkedText",
+     "What the row says first, such as a job's name or a button's words."
+    ],
+    [
+     "note",
+     "MarkedText?",
+     "One thing more about it, such as what a waiting question asks."
+    ],
+    [
+     "act",
+     "PageAct?",
+     "What a press does in place of only opening it."
+    ]
+   ]
+  },
+  "OwnChange": {
+   "doc": "A change a chat made, or asks to make, on one of Lamplighter's own pages. The harness writes the line from what is saved, never from the model's words.",
+   "fields": [
+    [
+     "line",
+     "MarkedText",
+     "What is so after it, in one sentence."
+    ],
+    [
+     "was",
+     "string?",
+     "What it was before, in the page's words. Null when that says nothing."
+    ],
+    [
+     "page",
+     "OwnPage",
+     "The page it is on."
+    ],
+    [
+     "id",
+     "string?",
+     "The one thing on the page it is about."
     ]
    ]
   }
@@ -1255,7 +1353,7 @@
      "The actions it could not put back, each with its reason."
     ]
    ],
-   "confirm": "press",
+   "confirm": "service",
    "safe_mode": "refused",
    "reasons": [
     "changed_since_shown",

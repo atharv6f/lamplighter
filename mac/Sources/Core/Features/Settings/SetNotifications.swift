@@ -1,7 +1,8 @@
 // The notifications page: what the owner is told of, and whether this Mac
-// shows it. Every switch here is the app's own and changes nothing in the
-// service.
+// shows it. What they are told of is in the service's settings, so a chat can
+// change it when asked. Whether this Mac shows it is the app's own switch.
 
+import LinkRecords
 import Observation
 import Ports
 import Words
@@ -35,8 +36,8 @@ public enum SetNotificationsWords {
 
 /// One thing the owner may be told of.
 public struct SetNotificationsRow: Sendable, Equatable {
-    /// Its switch.
-    public let setting: AppSetting
+    /// The kind of thing.
+    public let kind: AlertKind
     /// What happened.
     public let words: AppWords
     /// Whether they are told.
@@ -45,8 +46,11 @@ public struct SetNotificationsRow: Sendable, Equatable {
 
 /// The notifications page.
 public struct SetNotificationsState: Sendable, Equatable {
-    /// What the owner may be told of, in the canvas's order.
+    /// What the owner may be told of, in the canvas's order. Empty until the
+    /// settings are read.
     public let tellMeWhen: [SetNotificationsRow]
+    /// Whether those switches may be flipped now.
+    public let flip: MaySend
     /// Whether this Mac shows notifications.
     public let thisMac: Bool
     /// The note under "This Mac": where macOS asks while it asks, then what it
@@ -54,26 +58,41 @@ public struct SetNotificationsState: Sendable, Equatable {
     public let note: AppWords?
 }
 
-/// The page from the app's switches and its own presses.
+/// The page from the owner's settings, the app's switches and its own presses.
 @MainActor public func setNotificationsState(
-    switches: AppSwitches, presses: SetNotificationsPresses
+    settings: OwnerSettings?, flip: MaySend, switches: AppSwitches,
+    presses: SetNotificationsPresses
 ) -> SetNotificationsState {
     SetNotificationsState(
-        tellMeWhen: tellMeWhen.map { setting, words in
-            SetNotificationsRow(setting: setting, words: words, on: switches.value(of: setting))
-        },
+        tellMeWhen: settings.map { settings in
+            tellMeWhen.map { kind, words in
+                SetNotificationsRow(kind: kind, words: words, on: kind.isOn(in: settings))
+            }
+        } ?? [],
+        flip: flip,
         thisMac: switches.value(of: .notifyMe),
         note: presses.askingMacOS
             ? SetNotificationsWords.asking
             : presses.answer.flatMap(SetNotificationsWords.refused))
 }
 
-private let tellMeWhen: [(AppSetting, AppWords)] = [
-    (.tellQuestions, "It needs my answer"),
-    (.tellJobTrouble, "A job can't do its work"),
-    (.tellJobNews, "A job has something to tell me"),
-    (.tellLongAnswers, "A long answer is ready"),
+private let tellMeWhen: [(AlertKind, AppWords)] = [
+    (.question, "It needs my answer"),
+    (.jobTrouble, "A job can't do its work"),
+    (.jobNews, "A job has something to tell me"),
+    (.longAnswer, "A long answer is ready"),
 ]
+
+/// What flipping a kind's switch sends. Nil for a kind that has none.
+private func flipped(_ kind: AlertKind, _ on: Bool, rev: Rev) -> SettingsSetParams? {
+    switch kind {
+    case .question: SettingsSetParams(tellQuestions: on, rev: rev)
+    case .jobTrouble: SettingsSetParams(tellJobTrouble: on, rev: rev)
+    case .jobNews, .found: SettingsSetParams(tellJobNews: on, rev: rev)
+    case .longAnswer: SettingsSetParams(tellLongAnswers: on, rev: rev)
+    case .safeMode, .keyChanged: nil
+    }
+}
 
 /// The notifications page's presses, kept while the page is open.
 @MainActor @Observable public final class SetNotificationsPresses {
@@ -81,19 +100,26 @@ private let tellMeWhen: [(AppSetting, AppWords)] = [
     public private(set) var answer: NotificationPermission?
     /// Whether macOS is asking the owner now, after the switch was turned on.
     public private(set) var askingMacOS = false
-    @ObservationIgnored private let switches: AppSwitches
+    /// The act that sets what the owner is told of. None on a source that
+    /// takes no act.
+    public let telling: ActControl<SettingsSetParams, SettingsSetReturns>?
     @ObservationIgnored private let alerting: Alerting?
 
     /// The presses of a page. `alerting` is the main source's, where the app
     /// raises notifications at all.
-    public init(switches: AppSwitches, alerting: Alerting?) {
-        self.switches = switches
+    public init(acts: ActRunner?, alerting: Alerting?) {
+        telling = acts?.control(for: Calls.settingsSet)
         self.alerting = alerting
     }
 
-    /// The owner flipped one of the things they are told of.
-    public func tell(_ setting: AppSetting, _ on: Bool) {
-        switches.set(setting, to: on)
+    /// The owner flipped one of the things they are told of. It is sent with
+    /// the settings' mark as the page drew it, as every setting is.
+    public func tell(
+        _ kind: AlertKind, _ on: Bool, shownRev: Rev,
+        stillAsShown: @escaping @MainActor () -> Bool
+    ) async {
+        guard let change = flipped(kind, on, rev: shownRev) else { return }
+        await telling?.press(change, stillAsShown: stillAsShown)
     }
 
     /// The owner flipped "This Mac". Turning it on asks macOS first, and the

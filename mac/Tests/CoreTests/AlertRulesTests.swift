@@ -211,7 +211,13 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
 }
 
 @MainActor @Test func whatACheckFoundFollowsTheSwitchForAJobsNews() {
-    #expect(AlertKind.found.setting == .tellJobNews)
+    for on in [true, false] {
+        let settings = OwnerSettings(
+            defaultMode: .auto, defaultThinking: .normal, defaultAnswers: .normal,
+            noticesToPhone: true, traceViewerUp: false, dayFollowsZone: false,
+            tellJobTrouble: !on, tellJobNews: on)
+        #expect(AlertKind.found.isOn(in: settings) == on)
+    }
     let rules = AlertRules(ids: CountingIds())
     let store = caughtUpStore(rules)
     let found = [ChecksMadeUp.check("lease", found: [("f1", true)])]
@@ -230,6 +236,27 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
     #expect(rules.look(at: store, jobs: nil, front: nil).isEmpty)
     store.applyChanges(event(12, asked("q2", in: "s3")))
     #expect(kinds(rules.look(at: store, jobs: nil, front: front)) == ["A question is waiting"])
+}
+
+@MainActor @Test func whatComesBeforeTheSettingsAreReadIsHeldForThem() {
+    let rules = AlertRules(ids: CountingIds())
+    let store = caughtUpStore(rules)
+    store.applyChanges(event(11, asked("q1", in: "s1"), jobRun("r1")))
+    #expect(rules.look(at: store, jobs: nil, front: nil, wants: nil).isEmpty)
+    #expect(
+        kinds(rules.look(at: store, jobs: nil, front: nil) { $0 != .question })
+            == ["A job can't do its work"])
+}
+
+@MainActor @Test func whatWaitedWhenTheAppStartedRaisesNothingOnceTheSettingsAreRead() {
+    let rules = AlertRules(ids: CountingIds())
+    let store = Store()
+    store.applySnapshot(MadeUp.snapshot(head: 9))
+    store.applyChanges(event(10, asked("q-old", in: "s1")))
+    store.applyCaughtUp(WatchCaughtUpParams(pos: 10))
+    #expect(rules.look(at: store, jobs: nil, front: nil, wants: nil).isEmpty)
+    store.applyChanges(event(11, asked("q1", in: "s1")))
+    #expect(kinds(rules.look(at: store, jobs: nil, front: nil)) == ["A question is waiting"])
 }
 
 @MainActor @Test func afterAReconnectOneNotificationCountsWhatArrived() {

@@ -43,7 +43,8 @@
    "doc": "What a message can be about.",
    "values": {
     "job": "One of the owner's jobs.",
-    "fact": "A saved fact."
+    "fact": "A saved fact.",
+    "page": "One of Lamplighter's own pages, whose box the message was typed in. Its id is the page's name: `needs_you`, `sent_and_changed`, `connections`, `deleted`, `settings`, `jobs`, `artifacts`, `memory` or `skills`."
    }
   },
   "SessionKind": {
@@ -400,7 +401,7 @@
     [
      "id",
      "string",
-     "The job's or the fact's id."
+     "The job's or the fact's id, or the page's name."
     ]
    ]
   },

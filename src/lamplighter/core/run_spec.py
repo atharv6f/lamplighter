@@ -166,7 +166,8 @@ class RunSpec:
     A child has none: what it finds goes to the run that asked.
 
     `asks_you` is True for a run you talk with, which has the tools that ask
-    you a question and hand you what only you can finish. A job's run, a
+    you a question and hand you what only you can finish, and the one that changes
+    Lamplighter's own pages. A job's run, a
     helper's and a trial's have no one to answer, so theirs is False.
 
     `go_without` are the apps you told the job to do without, by their names

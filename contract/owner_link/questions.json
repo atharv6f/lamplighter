@@ -294,6 +294,11 @@
      "Where the answer came from."
     ],
     [
+     "own_change",
+     "OwnChange?",
+     "The change on one of Lamplighter's own pages its yes makes. Null for every other question."
+     ],
+     [
      "deletes",
      "bool?",
      "Whether a yes deletes something for good. Null for a question saved before it said so."

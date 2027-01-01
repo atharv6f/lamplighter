@@ -41,8 +41,9 @@ extension Question {
     /// touch. `count` is how many of the changes the owner would say yes to.
     func cardHeading(count: Int) -> QuestionHeading {
         if isAboutSeveral || deletes == true { return asksForAll(count: count) }
-        // The body of a new skill has all but its name.
-        if label == newSkillLabel { return heading }
+        // The body of a new skill has all but its name, and the body of a change to one
+        // of Lamplighter's own pages only what is so before it.
+        if label == newSkillLabel || ownChange != nil { return heading }
         // The body names the tool.
         if ownHeading == nil { return .asks(anyAction, target: nil) }
         guard case .asks(let words, _) = heading, !arguments.isEmpty else { return heading }
@@ -72,6 +73,11 @@ extension Question {
     /// The heading of the call the question's own fields name. Nil for a label
     /// this app has no question for.
     var ownHeading: QuestionHeading? {
+        // The service wrote the line from the change it would make, so it says
+        // more than the call's own words.
+        if let ownChange {
+            return .asks(QuestionWords.makeThisChange, target: ownChange.line)
+        }
         if let draft = proposesJob, draft.watch != nil {
             guard draft.before == nil else { return .setsUp(checkChangeHeading(draft)) }
             // Its name comes with the row after the yes, and is mostly the chat's own.
@@ -104,11 +110,15 @@ extension Question {
 
     /// The changes the question asks for, the one its own fields name first.
     public var changes: [AskedChange] {
+        // The heading says a change to Lamplighter's own pages in full, unless
+        // it was too long to: then the call's words are there to read.
+        let isSaidInFull = ownChange.map { !$0.line.cut } ?? false
         let first = AskedChange(
             step: step, tool: tool, heading: ownHeading ?? namedBy(target, tool: tool),
             account: account, isSeenByOthers: seenByOthers == true && actionClass != .read,
             isSentForGood: outward && !canUndo && actionClass != .read,
-            goesTo: goesTo, label: label, arguments: arguments)
+            goesTo: goesTo, label: label, was: ownChange?.was,
+            arguments: isSaidInFull ? [] : arguments)
         return [first]
             + (also ?? []).map { more in
                 let heading = calledFor(
@@ -194,6 +204,10 @@ let folderAskedLabel = "asked_for_folder"
 let questionsPressLabel = "pressed_on_page"
 
 extension QuestionWords {
+    /// The question for a change to one of Lamplighter's own pages, before what
+    /// is so after it.
+    static let makeThisChange: AppWords = "Make this change?"
+
     /// The question for a call of this label, the target left to follow it:
     /// "Open web page?". Nil for a label this app has no question for,
     /// and for no label: a service older than the label sends none.
@@ -214,6 +228,7 @@ extension QuestionWords {
         case questionsPressLabel: "Press on page?"
         case sentEmailLabel: "Send email?"
         case "saved_email_draft": "Save draft?"
+        case "changed_lamplighter": "Change this in Lamplighter?"
         case "added_event": "Add event?"
         case folderAskedLabel: "Allow access to folder?"
         case pushedLabel: "Push changes?"

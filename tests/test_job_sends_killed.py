@@ -17,6 +17,7 @@ from lamplighter.core.approval_step import Waiting
 from lamplighter.core.send_reading import SEND_READING_SYSTEM
 from lamplighter.ports import ModelRequest, OccurrenceRow, TextPart
 from tests.job_life_kit import says
+from tests.loop_kit import Loop
 from tests.question_kit import asks
 from tests.send_kit import CLUB, LINE, TOLD, Club, finds, post
 
@@ -55,7 +56,7 @@ def written(most: int) -> tuple[Club, OccurrenceRow]:
     return club, row
 
 
-def killed_at(club: Club, at: int, after: bool) -> list[str]:
+def killed_at(loop: Loop, at: int, after: bool) -> list[str]:
     """Have the process die before or after the write number `at`. Gives each made."""
     made: list[str] = []
 
@@ -73,7 +74,7 @@ def killed_at(club: Club, at: int, after: bool) -> list[str]:
         return write
 
     for store, name in WRITES:
-        held = getattr(club.loop, store)
+        held = getattr(loop, store)
         setattr(held, name, dying(name, getattr(held, name)))
     return made
 
@@ -84,13 +85,13 @@ def test_a_kill_at_any_write_sends_nothing_twice_and_loses_no_question(
     most: int, after: bool
 ) -> None:
     club, row = written(most)
-    made = killed_at(club, 0, after)
+    made = killed_at(club.loop, 0, after)
     assert isinstance(club.follow(row), Waiting)
     whole = club.posted
     assert len(whole) == most and {"append", "begin", "apply"} <= set(made)
     for at in range(1, len(made) + 1):
         club, row = written(most)
-        killed_at(club, at, after)
+        killed_at(club.loop, at, after)
         with pytest.raises(KeyboardInterrupt):
             club.follow(row)
         assert isinstance(club.follow(row), Waiting), at
