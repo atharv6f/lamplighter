@@ -24,9 +24,9 @@ from lamplighter.ports import LeftOut, UseCard, UseRow
 # What each count is, as the tool's description and each answer say it.
 MEANS = {
     "money": "Dollars spent on paid models, at list price. Models on this Mac are"
-    " free. Use it for spend, cost, price, paid, expensive. Spend is time"
-    " only where the question says time.",
-    "work_time": "How long the work took. Waiting for the person's answer is not in"
+    " free. Use it for spend, cost, price, paid, expensive.",
+    "work_time": "How long the work took. Not for what was spent, which is money"
+    " unless the question says time. Waiting for the person's answer is not in"
     " it and is given apart. Things done side by side count once. By"
     " tool, it says how long each tool took.",
     "messages": "Messages the person sent in chats, and how many failed to get an"
@@ -160,7 +160,9 @@ def _all_together(counted: _Counted) -> list[str]:
     if by in ("total", "run", "step") or not facts:
         return []
     who = {"job": "Jobs", "chat": "Chats", "folder": "Chats"}.get(by, "All")
-    whole = measured(facts, replace(counted.question, by="total"))
+    # The time of tools is counted from their calls, and any other from the runs.
+    of_all = counted.question if by == "tool" else replace(counted.question, by="total")
+    whole = measured(facts, of_all)
     return [f"{who} together: {whole.text}"]
 
 

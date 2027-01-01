@@ -237,3 +237,19 @@ def test_a_model_that_got_another_label_is_counted_as_one() -> None:
     kept = told(log, {"count": "money", "by": "model", "only": only}, names_of()).text
     assert "Garden 35B: $0.02" in kept
     assert "home" not in by_model + kept
+
+
+def test_the_time_of_all_tools_together_is_that_of_their_calls() -> None:
+    log = MadeUpLog()
+    run = log.run("chat-a", "run-1")
+    run.start(at_ms=_DAY_MS)
+    shell, page = tool_call("c1", "shell"), tool_call("c2", "web_fetch")
+    run.request(at_ms=_DAY_MS)
+    run.reply(shell, page, reason="tool_calls", duration_ms=0, at_ms=_DAY_MS)
+    for number, call in enumerate((shell, page)):
+        began = _DAY_MS + 60_000 * number
+        run.intent(call, at_ms=began)
+        run.result(call, "Done.", duration_ms=60_000, at_ms=began + 60_000)
+    run.end(at_ms=_DAY_MS + 120_000)
+    said = told(log, {"count": "work_time", "by": "tool"}, names_of()).text
+    assert "All together: 2 min 0 s in 2 calls, 1 min 0 s each" in said
