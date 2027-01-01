@@ -40,11 +40,29 @@ struct SkillReachView: View {
             } else {
                 named(SkillsWords.namesWebsites, outside.websites)
             }
+            if !outside.installs.isEmpty { installs }
             if !outside.leftOut.isEmpty { named(SkillsWords.leftOut, outside.leftOut) }
             Phrase(SkillsWords.toldEveryChat, .skillBody)
             MarkedTextView(
                 outside.toldEveryChat, role: .skillBody,
                 outsideLabel: SkillsWords.someoneElseWrote)
+        }
+    }
+
+    /// Each line that has something installed, under the name of its file.
+    private var installs: some View {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            Phrase(SkillsWords.asksToInstall, .skillBody)
+            ForEach(Array(outside.installs.enumerated()), id: \.offset) { _, install in
+                VStack(alignment: .leading, spacing: Space.inControl) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.inControl) {
+                        Phrase(SkillsWords.theLineIn, .note)
+                        Text(MarkedTextView.drawn(install.file)).role(.exact)
+                    }
+                    MarkedTextView(inBox: install.line, role: .exact)
+                }
+                .padding(.leading, Space.inCard)
+            }
         }
     }
 

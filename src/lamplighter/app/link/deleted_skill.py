@@ -17,7 +17,7 @@ from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
 from lamplighter.app.own_files import SKILL_FILE, SKILLS
-from lamplighter.app.skill_draft import skill_files, with_skill_files
+from lamplighter.app.skill_draft import name_of_deleted, skill_files, with_skill_files
 from lamplighter.app.skill_history import puts_in_use, skill_texts
 from lamplighter.core.link import marked
 from lamplighter.ports import (
@@ -72,24 +72,12 @@ async def skill_not_kept(
 async def refused_as_deleted(
     context: LinkContext, now: VersionNow, name: str
 ) -> Refusal | None | Failure:
-    """Refuse a skill that isn't in use under the name of one you deleted.
-
-    A name is a skill's id, and an id is never used for another thing.
-    """
-    skill = thing_name("skill", name)
+    """Refuse a skill that isn't in use under the name of one you deleted."""
     # One you made again by hand, in its folder, is in use and yours to change.
-    in_use = now.active is not None and name in skill_texts(now.active)
-    if skill is None or in_use:
+    if now.active is not None and name in skill_texts(now.active):
         return None
-    known = await context.own.get(KeptThings).store.get(skill)
-    if known is None or isinstance(known, Failure):
-        return known
-    if known.emptied_at is None:
-        return refusal(
-            "bad_skill",
-            f"You deleted a skill named {name}. Bring it back, or pick another name.",
-        )
-    return refusal("bad_skill", f"You had a skill named {name}. Pick another name.")
+    why = await name_of_deleted(context.own.get(KeptThings).store, name)
+    return refusal("bad_skill", why) if isinstance(why, str) else why
 
 
 async def skills_in_use(context: LinkContext) -> frozenset[str] | Failure:

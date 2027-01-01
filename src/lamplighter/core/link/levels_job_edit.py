@@ -1,13 +1,10 @@
 """The level rows of `job.save` and `job.put_back`: how much a yes to a job takes.
 
-A job runs later with nobody watching, so setting one up, or changing
-what it does, when, where its result goes, what it may use or what
-judges it, adds standing power and asks for the stronger confirmation.
-A change that only takes power away is a press: a tighter mode, telling you
-after every run, or fewer places to send to by itself. So is any change of its
-model or of the job's own limits, since a job has none unless you want one. Every
-field a draft can change is named here, so none falls to the rule for an unnamed
-field by accident.
+A job runs later with nobody watching, so setting one up or changing it takes
+a press on a card that shows it. What lets a job do more by itself takes the
+stronger confirmation: a place more that it sends to, a tool more that it may
+use, or a looser mode. Every field a draft can change is named here, so none falls
+to the rule for an unnamed field by accident.
 """
 
 from collections.abc import Mapping
@@ -17,8 +14,8 @@ from lamplighter.core.mode_in_force import as_mode, looser
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_records import ConfirmLevel
 
-# The fields whose every change adds power. `job` is a new job as a whole.
-STRONG_FIELDS = (
+# The fields whose every change is a press. `job` is a new job as a whole.
+PRESS_FIELDS = (
     "job",
     "brief",
     "times",
@@ -33,7 +30,6 @@ STRONG_FIELDS = (
     "enabled",
     "check",
     "first_look",
-    "connector_tools",
     "repo",
     "base",
     "skill",
@@ -42,50 +38,23 @@ STRONG_FIELDS = (
     "until.words",
     "paused_until",
     "ended_at",
-)
-# What a job is called gives it no power, and neither does the model it runs on: it
-# may use and send no more with another one.
-POWERLESS_FIELDS = ("name", "model")
-# What a job does and when. Another than you said yes to adds power, and the one
-# you had said yes to before doesn't.
-SAID_YES_TO = (
-    "brief",
-    "times",
-    "days",
-    "every_minutes",
-    "once",
-    "starts",
-    "until.date",
-    "until.words",
-    "skill",
-    "check",
-    "catch_up_hours",
+    "name",
+    "model",
+    "telling",
 )
 LIMIT_FIELDS = ("limits.steps", "limits.seconds", "limits.cost")
 
 
-def strong(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change that adds power, either way: strong."""
+def press_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
+    """Class a change that you read on the card and press: a press, either way."""
     del difference, facts
-    return "strong"
+    return "press"
 
 
 def tools_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class putting back the tools a job had: only fewer is a press."""
+    """Class a change of the tools it may use: only fewer is a press."""
     del facts
     return _fewer(difference)
-
-
-def limit_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of a limit, set, moved or taken away: a press."""
-    del difference, facts
-    return "press"
-
-
-def powerless_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of the job's name or its model: a press."""
-    del difference, facts
-    return "press"
 
 
 def mode_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
@@ -95,15 +64,6 @@ def mode_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
     if before is None or after is None or looser(after, before):
         return "strong"
     return "press"
-
-
-def telling_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of telling: to every run is a press, to fewer is strong.
-
-    Telling you less is watching less, so it adds power.
-    """
-    del facts
-    return "press" if difference.after == "always" else "strong"
 
 
 def sends_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
@@ -121,21 +81,17 @@ def _fewer(difference: Difference) -> ConfirmLevel:
 
 # Every field a draft can change is in one of these, and so is every one that
 # putting a job back can.
-_BY_CHANGE: LevelRow = {
-    **dict.fromkeys(LIMIT_FIELDS, limit_level),
-    **dict.fromkeys(POWERLESS_FIELDS, powerless_level),
+_ROW: LevelRow = {
+    **dict.fromkeys((*PRESS_FIELDS, *LIMIT_FIELDS), press_level),
     "mode": mode_level,
-    "telling": telling_level,
     "sends": sends_level,
+    "connector_tools": tools_level,
 }
+
 JOB_EDIT_LEVELS: Mapping[str, LevelRow] = {
-    "job.save": {**dict.fromkeys(STRONG_FIELDS, strong), **_BY_CHANGE},
-    # You had said yes to these as they were, so they come back by a press.
-    # The rest is as for a save: it may reach further than the job does now.
-    "job.put_back": {
-        **dict.fromkeys(STRONG_FIELDS, strong),
-        **_BY_CHANGE,
-        **dict.fromkeys(SAID_YES_TO, powerless_level),
-        "connector_tools": tools_level,
-    },
+    "job.save": _ROW,
+    "job.put_back": _ROW,
+    # Turned back on, a job does again what it did: `enabled` is the change, and
+    # `sends` stands beside it for one that sends by itself.
+    "job.resume": {"enabled": press_level, "sends": sends_level},
 }

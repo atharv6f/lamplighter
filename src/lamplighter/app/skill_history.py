@@ -18,6 +18,7 @@ from lamplighter.ports import (
     CandidateRow,
     ConfigStore,
     Failure,
+    FromChat,
     JsonObject,
     MoveRow,
     OverrideRow,
@@ -34,13 +35,23 @@ class PutInUse:
 
     `candidate` is the candidate's own row body, or None for your draft
     and for a going back. `unmeasured` says it was put in use with no
-    trial.
+    trial. `from_chat` is the ask in a chat that wrote one of its skills.
     """
 
     at: str
     config: str
     candidate: CandidateBody | None
     unmeasured: bool
+    from_chat: FromChat | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SkillAsk:
+    """What one ask in a chat did to a skill: a line for each time it saved."""
+
+    session: str
+    run: str
+    said: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +62,9 @@ class SkillText:
     switch is no change of its text, and `on` says how the switch stood.
     `since` is when a config holding it last went in use after one that
     held another text or none. `unmeasured` and `from_outside` are its
-    candidate's, for a text Lamplighter wrote, and false for yours.
+    candidate's, for a text Lamplighter wrote, and false for yours. `ask` is
+    the ask in a chat that made the text, or None for a text that came another
+    way.
     """
 
     rev: str
@@ -61,6 +74,7 @@ class SkillText:
     unmeasured: bool
     from_outside: bool
     on: bool = True
+    ask: SkillAsk | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,7 +123,9 @@ def puts_in_use(rows: Sequence[RolloutRow]) -> list[PutInUse]:
         if isinstance(row, OverrideRow):
             body = row.body
             made = candidates.get(body.candidate) if body.candidate else None
-            found.append(PutInUse(row.at, body.config, made, body.unmeasured))
+            found.append(
+                PutInUse(row.at, body.config, made, body.unmeasured, body.from_chat)
+            )
         elif isinstance(row, MoveRow):
             moved = row.body
             if isinstance(moved, PromotedMove) and moved.candidate is not None:
@@ -146,10 +162,14 @@ def skill_history(
 
     A text keeps the author it had when it first went in use, so a text of
     Lamplighter's that comes back by a going back is still Lamplighter's.
+
+    All that one ask changed is one text of the skill, however often it saved:
+    those in between were never what you asked for, so none of them is kept.
     """
     current: dict[str, SkillText] = {}
     earlier: dict[str, dict[str, SkillText]] = {}
     authors: dict[tuple[str, str], _Author] = {}
+    asks: dict[tuple[str, str], SkillAsk | None] = {}
     for put, texts in puts:
         for name in [name for name in current if name not in texts]:
             _retire(current, earlier, name)
@@ -161,7 +181,8 @@ def skill_history(
             if held is not None and held.rev == rev:
                 current[name] = replace(held, on=on)
                 continue
-            if held is not None:
+            ask = asks.setdefault((name, rev), _ask(put, name, held))
+            if held is not None and not _same_ask(held.ask, ask):
                 _retire(current, earlier, name)
             author = authors.setdefault((name, rev), _author(put, name))
             current[name] = SkillText(
@@ -172,9 +193,24 @@ def skill_history(
                 author.unmeasured,
                 author.from_outside,
                 on,
+                ask,
             )
     names = current.keys() | earlier.keys()
     return {name: _history(current.get(name), earlier.get(name, {})) for name in names}
+
+
+def _ask(put: PutInUse, name: str, held: SkillText | None) -> SkillAsk | None:
+    asked = put.from_chat
+    if asked is None or asked.skill != name:
+        return None
+    before = None if held is None else held.ask
+    goes_on = before is not None and before.run == asked.run
+    said = (*before.said, asked.said) if before and goes_on else (asked.said,)
+    return SkillAsk(asked.session, asked.run, said)
+
+
+def _same_ask(before: SkillAsk | None, now: SkillAsk | None) -> bool:
+    return before is not None and now is not None and before.run == now.run
 
 
 def _retire(
@@ -199,7 +235,10 @@ def _history(
 
 def _author(put: PutInUse, name: str) -> _Author:
     # A text is Lamplighter's when the candidate that brought it in was a
-    # skill of that name that a model or the agent wrote.
+    # skill of that name that a model or the agent wrote, or when a chat wrote it
+    # at your ask. Then its header says whether it was after outside text.
+    if put.from_chat is not None and put.from_chat.skill == name:
+        return _Author("lamplighter", unmeasured=False, from_outside=False)
     made = put.candidate
     if made is None or made.surface != "skill" or made.target != name:
         return _YOURS

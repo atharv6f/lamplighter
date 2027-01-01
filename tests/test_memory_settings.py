@@ -82,11 +82,11 @@ def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
     tmp_path: Path,
 ) -> None:
     # The front of the built-in tools and memory's leaves enough of a limit of
-    # 16,000 while the index may take 500 tokens. With 2,000 it doesn't.
-    least = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 16_000")
+    # 17,250 while the index may take 500 tokens. With 2,000 it doesn't.
+    least = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 17_250")
     small = ("max_index_tokens = 2_000", "max_index_tokens = 500")
     assert load_config(written(tmp_path, least, (OFF, ON), small)).memory.enabled
-    with pytest.raises(ValueError, match="can take 16000 tokens at once"):
+    with pytest.raises(ValueError, match="can take 17250 tokens at once"):
         load_config(written(tmp_path, least, (OFF, ON)))
 
 

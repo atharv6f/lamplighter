@@ -126,10 +126,10 @@ private struct MemoryFactDetails: View {
         case .notKept: Phrase(MemoryWords.sourceNotKept, .note)
         case nil: EmptyView()
         }
-        MemoryAfter(control: acts.confirm, zone: context.zone)
-        MemoryAfter(control: acts.share, zone: context.zone)
+        MemoryAfter(control: acts.confirm)
+        MemoryAfter(control: acts.share)
         MemoryAfter(
-            control: page.forgets[shown.id], zone: context.zone,
+            control: page.forgets[shown.id],
             tryAgain: { await page.tryForgetAgain(shown.id) })
     }
 

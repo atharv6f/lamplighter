@@ -47,6 +47,7 @@ def settings_mark(owner: Owner, versions: JsonValue) -> str:
         owner.trace_port,
         owner.day_follows_zone,
         owner.stay_awake,
+        owner.authentication,
         versions,
     ]
     return hashlib.sha256(canonical_json(kept).encode("utf-8")).hexdigest()
@@ -154,6 +155,7 @@ def _changed(trace_setting: str, owner: Owner, params: SettingsSetParams) -> Own
         "trace_port": port,
         "day_follows_zone": params.day_follows_zone,
         "stay_awake": params.stay_awake,
+        "authentication": params.authentication,
     }
     return dataclasses.replace(
         owner, **{name: value for name, value in given.items() if value is not None}
@@ -176,6 +178,7 @@ def _differences(trace_setting: str, was: Owner, now: Owner) -> tuple[Difference
         ),
         ("day_follows_zone", was.day_follows_zone, now.day_follows_zone),
         ("stay_awake", was.stay_awake, now.stay_awake),
+        ("authentication", was.authentication, now.authentication),
     )
     return tuple(
         Difference(name, before, after)
@@ -212,6 +215,9 @@ def _line(difference: Difference) -> str:
             return harness_texts.day_turn_asked(after is True)
         case "stay_awake":
             return harness_texts.stay_awake_asked(after is True)
+        case "authentication":
+            assert isinstance(after, str), after
+            return harness_texts.AUTHENTICATION_ASKED[after]
         case _:
             raise AssertionError(f"no line for the setting {difference.field}")
 
@@ -234,6 +240,7 @@ def _record(parts: SettingsParts, owner: Owner, viewer_up: bool) -> OwnerSetting
         trace_viewer_up=viewer_up,
         day_follows_zone=owner.day_follows_zone,
         stay_awake=owner.stay_awake,
+        authentication=owner.authentication,
     )
 
 

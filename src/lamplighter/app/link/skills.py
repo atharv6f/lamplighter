@@ -19,14 +19,12 @@ Expected failures, and what each becomes:
 Any other failure of a store is a fault.
 """
 
-import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 
 from lamplighter.app.config_record import Draft, DraftReader, refused_config
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
-from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
@@ -40,10 +38,10 @@ from lamplighter.app.outside_skill import websites_in
 from lamplighter.app.own_files import (
     REFERENCES,
     SKILL_FILE,
-    SKILLS,
     left_out_skill,
 )
 from lamplighter.app.skill_draft import (
+    remove_skill_files,
     skill_files,
     with_skill_text,
     without_skill,
@@ -85,6 +83,7 @@ from lamplighter.ports.owner_records import (
     MarkedText,
     Skill,
     SkillAuthor,
+    SkillFromChat,
     SkillGetParams,
     SkillGetReturns,
     SkillGoBackParams,
@@ -164,11 +163,13 @@ async def skill_get(
         text=_body(current),
         files=files,
         websites=_websites(current, files),
+        from_chat=_from_chat(current),
         versions=tuple(
             SkillVersion(
                 skill_rev=earlier.rev,
                 saved_at=earlier.since,
                 author=_author(earlier),
+                from_chat=_from_chat(earlier),
                 text=_body(earlier),
             )
             for earlier in _earlier(held)
@@ -639,20 +640,7 @@ def _remove_skill(
     stores: VersionStores, name: str, files: Mapping[str, str]
 ) -> Callable[[], Awaitable[Refusal | Failure | None]]:
     async def write() -> Refusal | Failure | None:
-        # SKILL.md goes last, so a kill part way leaves a skill that still
-        # loads, which the repeat finds and removes the rest of.
-        for path in sorted(files, key=lambda path: path == SKILL_FILE):
-            written = await asyncio.to_thread(
-                write_own_file,
-                stores.own_dir,
-                f"{SKILLS}/{name}/{path}",
-                files[path],
-                None,
-                stores.ids,
-            )
-            if isinstance(written, Failure):
-                return written
-        return None
+        return await remove_skill_files(stores, name, files)
 
     return write
 
@@ -679,6 +667,13 @@ def _header(text: str) -> SkillFile:
 
 def _body(held: SkillText) -> MarkedText:
     return marked(_header(held.text).body, _SOURCE[_author(held)])
+
+
+def _from_chat(held: SkillText) -> SkillFromChat | None:
+    if held.ask is None:
+        return None
+    said = tuple(marked(line, "model") for line in held.ask.said)
+    return SkillFromChat(session=held.ask.session, said=said)
 
 
 def _author(held: SkillText) -> SkillAuthor:

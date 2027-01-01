@@ -54,7 +54,7 @@ struct RerunPage: View {
                     .disabled(askAgain == nil)
                     if let askAgain {
                         DeveloperActLines(
-                            control: askAgain, zone: context.zone, pressAgain: pressAskAgain)
+                            control: askAgain, pressAgain: pressAskAgain)
                     }
                     DeveloperWorkLine(work: state.askAgain)
                     if case .done(let asked) = state.askAgain {
@@ -69,7 +69,7 @@ struct RerunPage: View {
                     .disabled(fromStep == nil)
                     if let fromStep {
                         DeveloperActLines(
-                            control: fromStep, zone: context.zone, pressAgain: pressFromStep)
+                            control: fromStep, pressAgain: pressFromStep)
                     }
                     DeveloperWorkLine(work: state.fromStep)
                     if case .done(let rehearsed) = state.fromStep {

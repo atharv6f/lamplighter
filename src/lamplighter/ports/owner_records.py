@@ -1224,6 +1224,15 @@ PERMISSION_KIND_VALUES: tuple[PermissionKind, ...] = (
     "run_commands",
 )
 
+# When macOS asks the owner to authenticate, by Touch ID or the Mac's password, after a
+# yes.
+type Authentication = Literal["sensitive", "all", "never"]
+AUTHENTICATION_VALUES: tuple[Authentication, ...] = (
+    "sensitive",
+    "all",
+    "never",
+)
+
 # What kind of failure a refusal is. These are the code's own kinds.
 type FailureKind = Literal[
     "transient",
@@ -1359,9 +1368,9 @@ SKILL_STATE_VALUES: tuple[SkillState, ...] = (
 )
 
 # Why a skill someone else wrote is refused whole.
-type UnsafeSkill = Literal["installs", "loads_later", "hides_text"]
+type UnsafeSkill = Literal["runs_download", "loads_later", "hides_text"]
 UNSAFE_SKILL_VALUES: tuple[UnsafeSkill, ...] = (
-    "installs",
+    "runs_download",
     "loads_later",
     "hides_text",
 )
@@ -3676,8 +3685,8 @@ class JobDraft:
     # True when saving it sends words that are kept on this Mac to another model.
     sends_out: bool | None = None
 
-    # What saving it will take: a press when it only takes power away, else the stronger
-    # confirmation.
+    # What saving it will take: the stronger confirmation when it lets the job do more
+    # by itself, such as send to one more place, else a press.
     level: ConfirmLevel
 
     # When it was drafted.
@@ -5051,10 +5060,11 @@ class Question:
     # When it closes. The service closes it; the client only shows the time.
     expires_at: Time
 
-    # `press` or `strong`.
+    # `press` or `strong`, as the owner's setting `authentication` has it now.
     level: ConfirmLevel
 
-    # Why it needs the stronger confirmation, when it does.
+    # The gravest thing about the change, for a channel that asks for a typed code. Null
+    # when a press is enough there.
     why_strong: StrongReason | None = None
 
     # Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter
@@ -5074,6 +5084,11 @@ class Question:
 
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
+
+    # The proofs the service takes for a yes with `always`, which gives Lamplighter more
+    # power, so it can need one where a plain yes needs none. Empty when it needs none.
+    # Null when `always` is null or the question has ended.
+    accepts_always: tuple[ProofKind, ...] | None = None
 
     # The question as the harness wrote it, for a chat that has only text: its first
     # line, then each argument on a line of its own. A client that draws the arguments
@@ -5139,9 +5154,9 @@ class Question:
     # service writes it from the question's id, its `shown` hash and its expiry.
     sign: str | None = None
 
-    # The exact text a `signature` proof signs for a yes with `always`, when `accepts`
-    # lists `signature` and `always` is not null. It is another text than `sign`, so a
-    # yes can never be made into an "always".
+    # The exact text a `signature` proof signs for a yes with `always`, when
+    # `accepts_always` lists `signature`. It is another text than `sign`, so a yes can
+    # never be made into an "always".
     sign_always: str | None = None
 
     # The exact text a `signature` proof signs for a yes with `read_only`, when
@@ -5173,9 +5188,6 @@ class Question:
     # whole.
     proposes_job: JobDraft | None = None
 
-    # For a question that saves a skill: the skill's text, whole.
-    proposes_skill: MarkedText | None = None
-
     # For a push: the changed files, each one that can run code marked.
     changed_files: tuple[ChangedFile, ...] | None = None
 
@@ -5202,6 +5214,10 @@ class Question:
 
     # Where the answer came from.
     ended_on: Place | None = None
+
+    # Whether a yes deletes something for good. Null for a question saved before it said
+    # so.
+    deletes: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5326,6 +5342,11 @@ class CallChanges:
 
     # The id of the account to make it in, when it is another.
     account: str | None = None
+
+    # Leave this one out: the rest are said yes to, and this one no. Only where the
+    # question is put for several, never for all of them, and with nothing else changed
+    # in it.
+    leave_out: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6096,6 +6117,10 @@ class OwnerSettings:
     # may still sleep. Null from a service older than this field.
     stay_awake: bool | None = None
 
+    # When a yes takes the stronger confirmation. Null from a service older than this
+    # field.
+    authentication: Authentication | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Permission:
@@ -6439,8 +6464,22 @@ class SkillVersion:
     # Who wrote it.
     author: SkillAuthor
 
+    # The ask in a chat that made it, when one did.
+    from_chat: SkillFromChat | None = None
+
     # The text.
     text: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillFromChat:
+    """What one ask in a chat did to a skill. All it changed is one version."""
+
+    # The chat.
+    session: SessionId
+
+    # What changed, in Lamplighter's words, a line for each time it saved.
+    said: tuple[MarkedText, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6483,9 +6522,24 @@ class FoundSkill:
     # The sites its texts name, by their host.
     websites: tuple[MarkedText, ...]
 
-    # The files that are not added, by name: programs, pictures and any other file that
-    # is no text.
+    # The lines that have something installed, in the order they stand. The owner
+    # decides by them.
+    installs: tuple[SkillInstall, ...]
+
+    # The files that are not added, by name: programs, pictures, and texts its
+    # instructions don't name.
     left_out: tuple[MarkedText, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillInstall:
+    """A line of a skill someone else wrote that has something installed."""
+
+    # The file the line stands in.
+    file: MarkedText
+
+    # The line.
+    line: MarkedText
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -10385,8 +10439,7 @@ class JobPutBackReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeParams:
-    """Turn a job that is paused or has ended back on. It always takes the stronger
-    confirmation."""
+    """Turn a job that is paused or has ended back on."""
 
     # Which.
     job: JobId
@@ -10404,8 +10457,7 @@ class JobResumeParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeReturns:
-    """Turn a job that is paused or has ended back on. It always takes the stronger
-    confirmation."""
+    """Turn a job that is paused or has ended back on."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -13245,6 +13297,9 @@ class SettingsSetParams:
     # Keep the Mac from sleeping on power.
     stay_awake: bool | None = None
 
+    # When a yes takes the stronger confirmation.
+    authentication: Authentication | None = None
+
     # The settings as the owner saw them.
     rev: Rev
 
@@ -13581,6 +13636,9 @@ class SkillGetReturns:
 
     # For a skill someone else wrote, the sites its texts name. Empty for any other.
     websites: tuple[MarkedText, ...]
+
+    # The ask in a chat that made the text in use, when one did.
+    from_chat: SkillFromChat | None = None
 
     # Its earlier texts, newest first.
     versions: tuple[SkillVersion, ...]
@@ -14694,9 +14752,12 @@ CALLS = {
         capability="deleted",
         params=DeletedEmptyParams,
         returns=DeletedEmptyReturns,
-        confirm="press",
+        confirm="strong",
         safe_mode="works",
-        reasons=("changed_since_shown",),
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
     ),
     "record.events": CallRow(
         name="record.events",
@@ -14946,7 +15007,7 @@ CALLS = {
         capability="improvement",
         params=CandidateTryParams,
         returns=CandidateTryReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="refused",
         reasons=(
             "confirmation_needed",
@@ -14961,7 +15022,7 @@ CALLS = {
         capability="improvement",
         params=CandidatePromoteParams,
         returns=CandidatePromoteReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -14995,7 +15056,7 @@ CALLS = {
         capability="improvement",
         params=ImprovementGoBackParams,
         returns=ImprovementGoBackReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -15038,7 +15099,7 @@ CALLS = {
         capability="configs",
         params=ConfigUseDraftParams,
         returns=ConfigUseDraftReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -15254,7 +15315,7 @@ CALLS = {
         capability="jobs",
         params=JobResumeParams,
         returns=JobResumeReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",

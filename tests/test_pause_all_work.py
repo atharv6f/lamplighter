@@ -132,6 +132,10 @@ def test_a_stop_ends_a_job_that_is_paused() -> None:
     assert end.payload["reason"] == "cancelled"
 
 
+async def never() -> bool:
+    return False
+
+
 def test_a_run_that_is_paused_gives_way_until_you_resume_and_a_chat_s_never() -> None:
     way = RightOfWay(lambda: None, lambda: True)
 
@@ -143,7 +147,7 @@ def test_a_run_that_is_paused_gives_way_until_you_resume_and_a_chat_s_never() ->
 
     held, nothing = asyncio.run(turned(GivesWay(way)))
     assert (held, nothing) == (GaveWay(SESSION, "you_resume"), ())
-    answered, _ = asyncio.run(turned(GoesFirst(way)))
+    answered, _ = asyncio.run(turned(GoesFirst(way, never)))
     assert not isinstance(answered, GaveWay)
 
 

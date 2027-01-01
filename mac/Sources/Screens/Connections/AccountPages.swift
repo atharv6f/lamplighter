@@ -21,7 +21,7 @@ struct AccountChoosePage: View {
         } action: {
             DisconnectButton(isAsked: $disconnecting, context: context)
         } content: {
-            MemoryAfter(control: acts.remove, zone: context.zone)
+            MemoryAfter(control: acts.remove)
             AccountChooseForm(page: page, acts: acts, context: context) {
                 context.navigation.back()
             }
@@ -170,7 +170,7 @@ private struct AfterAct<Params: Codable & Sendable, Returns: Codable & Sendable>
 
     var body: some View {
         MemoryAfter(
-            control: control, zone: context.zone,
+            control: control,
             confirm: { if let control { await acts.confirm(control) } })
     }
 }
@@ -190,7 +190,7 @@ private struct AccountNotAnswering: View {
                 maySend: context.memoryMaySend(Calls.connectorCheck), state: acts.check?.state
             ) { Task { await acts.checkIt() } }
         }
-        MemoryAfter(control: acts.check, zone: context.zone)
+        MemoryAfter(control: acts.check)
     }
 }
 
@@ -255,7 +255,7 @@ struct AccountConnectedPage: View {
     @ViewBuilder private var parts: some View {
         if newName != nil { nameField }
         AfterAct(control: acts.change, acts: acts, context: context)
-        MemoryAfter(control: acts.remove, zone: context.zone)
+        MemoryAfter(control: acts.remove)
         if let trouble = page.trouble {
             AccountNotAnswering(words: trouble, acts: acts, context: context)
         }
@@ -393,7 +393,7 @@ private struct AccountSignInCard: View {
                 MarkedTextView(found, role: .note, outsideLabel: ShellWords.fromOutside)
             }
             // An account that does not answer has its lines at the top.
-            if page.trouble == nil { MemoryAfter(control: acts.check, zone: context.zone) }
+            if page.trouble == nil { MemoryAfter(control: acts.check) }
         }
     }
 
@@ -531,7 +531,7 @@ struct AccountReviewPage: View {
             // the service cannot approve it, as with a tool that is gone.
             DisconnectButton(isAsked: $disconnecting, context: context)
         } content: {
-            MemoryAfter(control: acts.remove, zone: context.zone)
+            MemoryAfter(control: acts.remove)
             Phrase(ConnectionsWords.reviewLead, .lead)
             VStack(alignment: .leading, spacing: Space.cards) {
                 if !page.changed.isEmpty {

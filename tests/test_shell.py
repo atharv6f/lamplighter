@@ -97,6 +97,31 @@ def test_such_a_command_does_not_run_where_no_copy_could_be_taken(
     assert held_command(work) == NO_COPY_TAKEN
 
 
+def test_the_plan_of_such_a_command_says_whether_a_copy_fits(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (work / "notes").mkdir()
+    (work / "notes" / "a.txt").write_text("made up")
+
+    def has_an_undo(copies: bool = True, held: bool = True) -> bool:
+        given: JsonObject = {"command": "true", **({UNDO_ONLY: True} if held else {})}
+        plan = asyncio.run(tools_on(work, copies=copies).plan("shell", given))
+        assert isinstance(plan, Plan)
+        return plan.undo is not None
+
+    assert has_an_undo()
+    # One you say yes to on its card needs none, so nothing looks.
+    assert not has_an_undo(held=False)
+    assert not has_an_undo(copies=False)
+    copy = "lamplighter.adapters.builtin_tools.tree_copy"
+    monkeypatch.setattr(f"{copy}.MOST_ENTRIES", 1)
+    assert not has_an_undo()
+    monkeypatch.setattr(f"{copy}.MOST_ENTRIES", 2)
+    assert has_an_undo()
+    monkeypatch.setattr(f"{copy}.MOST_FILE_BYTES", 6)
+    assert not has_an_undo()
+
+
 def ran(text: str, is_error: bool) -> ToolResult:
     return ToolResult(text, is_error, "done")
 

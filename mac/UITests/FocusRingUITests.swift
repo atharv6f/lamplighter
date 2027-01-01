@@ -36,7 +36,7 @@ final class FocusRingUITests: XCTestCase {
             "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
-        XCTAssertTrue(app.buttons["Allow once"].waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.buttons["Allow"].waitForExistence(timeout: drawn))
         // The least window, on every Mac, so the side menu's last rows lie
         // below its foot and Tab must bring them into sight.
         app.menuBars.menuBarItems["Window Size"].click()

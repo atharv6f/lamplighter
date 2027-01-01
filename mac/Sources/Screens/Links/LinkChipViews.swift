@@ -100,8 +100,9 @@ private struct SentLinkChip: View {
     }
 }
 
-/// The look of a chip: its icon, then what it says, on a quiet ground.
-private struct LinkChipFace<Said: View>: View {
+/// The look of a chip in a message: its icon, then what it says, on a quiet
+/// ground. The skill picked for a message has the same.
+struct LinkChipFace<Said: View>: View {
     let icon: Icon
     @ViewBuilder let said: Said
 

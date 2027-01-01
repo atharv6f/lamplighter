@@ -12,9 +12,8 @@
 // new one only saves a skill. Adding one from a link or a file reads what is
 // there and adds it (`skill_adding`). A suggestion's page reads, tries, promotes and
 // withdraws it, all calls of `improvement`. In a chat, the list over the
-// composer reads the skills, the body on a question's card shows a skill to
-// save, and the links and the control by that card open skills' pages and put a
-// suggestion in use: each needs `skills`.
+// composer reads the skills, and the body on a question's card shows a skill to
+// make: each needs `skills`.
 
 /// The skills and improvement area's lines.
 public enum SkillsRoutes {
@@ -43,7 +42,7 @@ public enum SkillsRoutes {
     ]
     /// Its part lines.
     public static let parts: [PartLine] = [
-        pickList, picked, homePickList, homePicked, cardBodyPart, byTheCard,
+        pickList, picked, homePickList, homePicked, cardBodyPart,
     ]
 
     /// The list of skills over a chat's composer, opened by "/".
@@ -63,15 +62,7 @@ public enum SkillsRoutes {
     public static let picked = PartLine(
         into: .chat, kind: .chatComposer, screens: [], needs: "skills")
 
-    /// A skill's text on the card of the question that saves it. A screen is
-    /// named by one line, so this line names the chat that makes a skill,
-    /// "SkillNew", for the body and the links by the card.
+    /// A new skill on the card of the question that makes it.
     public static let cardBodyPart = PartLine(
         into: .chat, kind: .cardBody, screens: ["SkillNew"], needs: "skills")
-
-    /// By that card: "Write it yourself", "All skills" and "Put it in use
-    /// now, without a trial", which the scripted link's "SkillUnmeasured"
-    /// presses.
-    public static let byTheCard = PartLine(
-        into: .chat, kind: .chatItem, screens: ["SkillUnmeasured"], needs: "skills")
 }

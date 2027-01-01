@@ -11,8 +11,8 @@ public enum SetPrivacyWords {
     public static let title: AppWords = "Privacy"
     /// The switch that keeps everything on this Mac.
     public static let offline: AppWords = KeepHereWords.title
-    /// The row that says whether what can't be undone needs a finger.
-    public static let touchID: AppWords = "Touch ID for things that can't be undone"
+    /// The row that says whether approvals are signed with a key of this Mac.
+    public static let signing: AppWords = "Sign approvals with this Mac's key"
     /// What left today.
     public static let sentToday: AppWords = "Sent from this Mac today"
     /// Its one row when nothing did.

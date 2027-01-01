@@ -192,7 +192,7 @@ async def config_use_draft(
         state=draft_hash(draft.record, active),
         shown=params.draft_hash,
         statement=_statement(parts, now),
-        why="adds_power",
+        differences=tuple(part.difference() for part in parts),
     )
 
 
@@ -224,7 +224,7 @@ def _config_part(part: Part, sources: PartSources, facts: JsonObject) -> ConfigP
         target=part.target,
         before=_text(part, part.before_text, sources),
         after=_text(part, part.after_text, sources),
-        loosens=found.level == "strong",
+        loosens=found.level != "none",
     )
 
 

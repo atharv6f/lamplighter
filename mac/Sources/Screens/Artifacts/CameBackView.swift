@@ -41,7 +41,7 @@ struct CameBackView: View {
         if came.shownOnly { Phrase(SendOutWords.shownOnly, .note) }
         if let press = back.press {
             PageActAfter(
-                control: press, zone: zone,
+                control: press,
                 tryAgain: { if await back.tryAgain() { await settled() } }, pressAgain: nil)
         }
         FlowRow(spacing: Space.blocks, packedTo: .trailing) {

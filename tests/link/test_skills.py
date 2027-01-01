@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.app import skill_draft
 from lamplighter.app.config_record import Draft, own_folder_of, read_draft
 from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link import skills
@@ -19,12 +20,16 @@ from lamplighter.app.own_context import loadable
 from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.skill_header import skill_file_text, with_outside_mark
 from lamplighter.app.skill_history import skill_rev, skill_texts
-from lamplighter.core.link import SkillUses
+from lamplighter.app.skill_tools import SkillTools
+from lamplighter.core.link import SkillUses, marked
 from lamplighter.ports import (
     Failure,
     JsonObject,
+    JsonValue,
+    Plan,
     RolloutRow,
     ToolCallPart,
+    ToolResult,
     inbound_event_id,
     rollout_state,
 )
@@ -32,6 +37,7 @@ from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     DeletedListParams,
     DeletedListReturns,
+    SkillFromChat,
     SkillGetParams,
     SkillGetReturns,
     SkillListParams,
@@ -39,6 +45,7 @@ from lamplighter.ports.owner_records import (
     SkillUse,
 )
 from tests.fake_clock import FakeClock
+from tests.link.act_kit import present
 from tests.link.test_skill_uses import saved_again
 from tests.link.version_kit import (
     VersionLink,
@@ -58,6 +65,7 @@ from tests.rollout_kit import (
     share,
     withdrawn,
 )
+from tests.skill_kit import Deleted
 from tests.span_kit import MadeUpLog
 
 WORDS = "Read the whole file before you change it.\n"
@@ -381,8 +389,7 @@ def test_a_new_skill_never_takes_the_name_of_a_deleted_one(tmp_path: Path) -> No
     assert said == (
         "You deleted a skill named careful. Bring it back, or pick another name."
     )
-    empty = deleted_mark(link)
-    link.act("deleted.empty", expect=empty)
+    empty_deleted(link)
     said = refused(save(link, OTHER_WORDS), "bad_skill").message.text
     assert said == "You had a skill named careful. Pick another name."
     # Removed again, it was gone already, and nothing of it is kept anew.
@@ -394,6 +401,14 @@ def deleted_mark(link: VersionLink) -> str:
     found = asyncio.run(deleted_list(link.context, DeletedListParams()))
     assert isinstance(found, DeletedListReturns), found
     return found.rev
+
+
+def empty_deleted(link: VersionLink) -> None:
+    """Empty the deleted things as they stand, with your yes."""
+    expect = deleted_mark(link)
+    confirm, _ = asked(link.act("deleted.empty", expect=expect), "strong")
+    found = link.act("deleted.empty", expect=expect, confirm=present(confirm))
+    assert found == {"emptied": 1, "at_pos": 0}
 
 
 def test_going_back_to_a_deleted_skill_s_text_is_refused(tmp_path: Path) -> None:
@@ -469,7 +484,7 @@ def test_a_skill_made_again_by_hand_is_kept_when_its_remove_is_cut_short(
     link = in_use_link(tmp_path)
     save(link)
     link.act("skill.remove", name="careful")
-    link.act("deleted.empty", expect=deleted_mark(link))
+    empty_deleted(link)
     # Made again, and in use at a later time than the delete.
     file = hand_made(link)
     link.stores.clock.wall += timedelta(days=1)  # type: ignore[attr-defined]
@@ -500,7 +515,7 @@ def test_a_remove_takes_the_references_before_the_skill_file(
         removed.append(name)
         return write_own_file(own_dir, name, *rest)
 
-    monkeypatch.setattr(skills, "write_own_file", noted)
+    monkeypatch.setattr(skill_draft, "write_own_file", noted)
     assert link.act("skill.remove", name="careful") == {"at_pos": 0}
     # A kill between the two leaves a skill that still loads.
     assert removed == [
@@ -756,6 +771,42 @@ def test_saving_a_skill_of_lamplighters_as_it_is_keeps_who_wrote_it(
         "lamplighter",
         shown.skill.in_use_since,
     )
+
+
+def test_a_version_says_which_ask_in_a_chat_made_it(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    made_in_a_chat(link, "propose_skill", name="tidy", description=LINE, body=WORDS)
+    later(link)
+    changes: JsonValue = [{"old": WORDS.strip(), "new": OTHER_WORDS.strip()}]
+    said = "Read the file first"
+    made_in_a_chat(
+        link, "change_skill", skill="tidy", changes=changes, what_changed=said
+    )
+    read = got(link, "tidy")
+    assert read.from_chat == SkillFromChat(
+        session="chat-1", said=(marked(said, "model"),)
+    )
+    (first,) = read.versions
+    assert first.from_chat is not None and first.from_chat.session == "chat-1"
+    assert (read.skill.author, first.author) == ("lamplighter", "lamplighter")
+    # One you wrote on the page came from no chat.
+    assert got(link).from_chat is None and got(link).skill.author == "you"
+
+
+def made_in_a_chat(link: VersionLink, tool: str, **arguments: JsonValue) -> None:
+    """Make or change a skill as a chat's tool does once you said yes, a run a call."""
+    tools = SkillTools(link.stores, Deleted(), lambda: None)
+    marks = {"from_chat": "chat-1", "from_run": f"run-of-{tool}"}
+    call = {**arguments, **marks}
+
+    async def both() -> None:
+        plan = await tools.plan(tool, call)
+        assert isinstance(plan, Plan), plan
+        done = await tools.apply(tool, call, plan)
+        assert isinstance(done, ToolResult) and done.effect == "done", done
+
+    asyncio.run(both())
 
 
 def test_the_skills_mark_is_the_lists(tmp_path: Path) -> None:

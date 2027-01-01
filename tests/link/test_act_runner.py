@@ -39,6 +39,7 @@ from lamplighter.app.link import (
 from lamplighter.core import NO_KEY, ProofsNow
 from lamplighter.core.link import Challenges, Difference, LevelRow
 from lamplighter.core.link.challenges import LIFETIME
+from lamplighter.core.link.levels_job_edit import sends_level
 from lamplighter.core.link.request_hash import request_hash
 from lamplighter.core.signed_texts import act_text
 from lamplighter.ports import (
@@ -151,7 +152,8 @@ def _resume(world: World, params: Any) -> Plan:
         Saved(ActChange(), JobPauseReturns(at_pos=0)),
         state=params.job_hash,
         statement=(LINE,),
-        why="standing_change",
+        # It sends by itself.
+        differences=(Difference("sends", [], ["chat__post"]),),
     )
 
 
@@ -196,7 +198,10 @@ def _looser(difference: Difference, facts: JsonObject) -> ConfirmLevel:
     return "strong" if facts.get("read_outside") is True else "press"
 
 
-LEVELS: Mapping[str, LevelRow] = {"session.set_mode": {"mode": _looser}}
+LEVELS: Mapping[str, LevelRow] = {
+    "session.set_mode": {"mode": _looser},
+    "job.resume": {"sends": sends_level},
+}
 
 
 def _line(text: str) -> MarkedText:
@@ -726,13 +731,13 @@ def test_a_signed_act_whose_use_cannot_be_counted_is_a_failure(
     assert _saved_acts(bench) == 0
 
 
-def test_an_act_the_contract_calls_strong_is_always_challenged(bench: Bench) -> None:
+def test_a_strong_act_is_always_challenged(bench: Bench) -> None:
     asked = bench.act("job.resume", job="j-1", job_hash="h-1", request_id="r-1")
     refused = _refused(asked, "confirmation_needed")
     assert refused.challenge is not None
     assert (refused.challenge.level, refused.challenge.why) == (
         "strong",
-        "standing_change",
+        "adds_power",
     )
     assert refused.challenge.statement == (LINE,)
 

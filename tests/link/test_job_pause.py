@@ -15,6 +15,7 @@ from lamplighter.ports import (
     JsonObject,
     RolloutRow,
     ScheduledJob,
+    SendLine,
     ToldLine,
     Until,
     job_hash,
@@ -209,13 +210,13 @@ def test_an_ended_job_turned_back_on_has_no_last_day_that_passed(bench: Bench) -
     assert bench.job("water").until == Until(None, "when I drink enough")
 
 
-def test_a_resume_says_what_it_turns_on_and_takes_your_presence(
+def test_a_resume_says_what_it_turns_on_and_takes_your_press(
     bench: Bench,
 ) -> None:
     bench.save(NOTES, OFF)
     shown = bench.hash_of("water")
     challenge = bench.challenged("water")
-    assert (challenge.level, challenge.why) == ("strong", "adds_power")
+    assert (challenge.level, challenge.why) == ("press", None)
     assert lines_of(challenge) == [
         "Turn water back on. Each run of it does this:",
         "Remind me to drink water.",
@@ -223,13 +224,27 @@ def test_a_resume_says_what_it_turns_on_and_takes_your_presence(
         "It has not run yet.",
         "No missed time runs at once.",
     ]
+    assert bench.job("water") == OFF
+    answer = bench.resume("water", shown, Confirm(challenge=challenge.id))
+    assert isinstance(answer, dict) and isinstance(answer["at_pos"], int), answer
+    assert bench.job("water") == WATER
+
+
+def test_a_job_that_sends_by_itself_is_turned_on_with_your_presence(
+    bench: Bench,
+) -> None:
+    line = SendLine(tool="chat__post", to="C1", name="#club", most=1)
+    off = dataclasses.replace(OFF, connector_tools=("chat__post",), sends=(line,))
+    bench.save(off)
+    shown = bench.hash_of("water")
+    challenge = bench.challenged("water")
+    assert (challenge.level, challenge.why) == ("strong", "adds_power")
     pressed = Confirm(challenge=challenge.id)
     refused = bench.resume("water", shown, pressed)
     assert isinstance(refused, Refusal) and refused.reason == "proof_refused"
-    assert bench.job("water") == OFF
-    answer = bench.resume("water", shown, shown_by(challenge))
-    assert isinstance(answer, dict) and isinstance(answer["at_pos"], int), answer
-    assert bench.job("water") == WATER
+    assert bench.job("water") == off
+    assert isinstance(bench.resume("water", shown, shown_by(challenge)), dict)
+    assert bench.job("water").paused_at is None
 
 
 def test_a_pause_up_to_a_day_then_a_resume_gives_back_the_same_job(

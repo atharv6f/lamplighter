@@ -32,7 +32,7 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     let ground = Palette.sheet
     #expect(try contrast(TextRole.askTitle.colour, on: ground) >= 4.5, "the title")
     #expect(try contrast(TextRole.askWhy.colour, on: ground) >= 4.5, "the lines after it")
-    for kind in [ButtonKind.ink, .line, .remove] {
+    for kind in [ButtonKind.ink, .line, .remove, .delete] {
         let colours = CanvasButtonStyle(kind).kindColours
         #expect(try contrast(colours.words, on: colours.ground) >= 4.5, "the \(kind) control")
     }
