@@ -7,6 +7,7 @@ import Ports
 public final class SettingsTable: AppSettings, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [AppSetting: Bool] = [:]
+    private var kept = AppLook.sameAsTheMac
 
     /// Makes a table with no switch set.
     public init() {}
@@ -19,5 +20,15 @@ public final class SettingsTable: AppSettings, @unchecked Sendable {
     /// Sets the switch.
     public func set(_ setting: AppSetting, to value: Bool) {
         lock.withLock { values[setting] = value }
+    }
+
+    /// The look as it was set last.
+    public func look() -> AppLook {
+        lock.withLock { kept }
+    }
+
+    /// Sets the look.
+    public func set(look: AppLook) {
+        lock.withLock { kept = look }
     }
 }

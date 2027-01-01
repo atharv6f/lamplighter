@@ -28,6 +28,8 @@ public struct Speech<Content: View>: View {
                     .frame(width: 46, height: 44)
                     .offset(x: tail, y: 32)
             }
+            // The paper is light in both looks, so what is written on it is dark.
+            .environment(\.colorScheme, .light)
     }
 }
 

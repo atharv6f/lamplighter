@@ -15,7 +15,7 @@ import SwiftUI
 @main
 struct LamplighterApp: App {
     @NSApplicationDelegateAdaptor private var dockAndMenuBar: DockAndMenuBar
-    @State private var app = Self.makeApp()
+    @State private var app: OwnersApp
     /// The owner's text size from the View menu, kept between runs.
     @KeptTextScale private var textScale
 
@@ -26,6 +26,10 @@ struct LamplighterApp: App {
 
     init() {
         putBackNoKeptWindows()
+        let app = Self.makeApp()
+        // Before the window first opens, so it never opens in the other look.
+        NSApplication.shared.draw(dark: app.switches.drawsDark)
+        _app = State(initialValue: app)
     }
 
     var body: some Scene {
@@ -105,6 +109,7 @@ private struct MainWindow: View {
         .onChange(of: app.switches.value(of: .showInMenuBar)) { _, shows in
             dockAndMenuBar.lampSwitched(on: shows, app: app)
         }
+        .onChange(of: app.switches.drawsDark) { _, dark in NSApp.draw(dark: dark) }
         .onDisappear { dockAndMenuBar.windowClosed() }
         .task { await checkPageWalls() }
     }

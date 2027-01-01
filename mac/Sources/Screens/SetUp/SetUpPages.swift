@@ -22,6 +22,13 @@ private struct SetUpStep: View {
     let context: ScreenContext
 
     var body: some View {
+        step
+            // The street is one drawing for both looks, and the signs and the
+            // paper on it are light.
+            .environment(\.colorScheme, .light)
+    }
+
+    @ViewBuilder private var step: some View {
         switch page {
         case .welcome: WelcomeStep(flow: context.setUp)
         case .checkMac: CheckStep(context: context)

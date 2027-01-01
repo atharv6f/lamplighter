@@ -16,6 +16,10 @@ public struct SetGeneralState: Sendable, Equatable {
     public let stayAwake: SetGeneralStayAwake?
     /// The app's switch for the lamp in the menu bar.
     public let showInMenuBar: Bool
+    /// The look the app draws in.
+    public let look: AppLook
+    /// The looks to pick from.
+    public let looks: [AppLook]
     /// Whether Option-Space opens the app from any other app.
     public let openFromAnyApp: Bool
     /// The time zone's row. None while the zone is the one this Mac is in,
@@ -108,6 +112,8 @@ public struct SetGeneralInputs: Sendable {
         opensAtLogin: opensAtLogin(presses.opensAtLogin),
         stayAwake: stayAwake(inputs),
         showInMenuBar: switches.value(of: .showInMenuBar),
+        look: switches.look,
+        looks: AppLook.allCases,
         openFromAnyApp: switches.value(of: .openFromAnyApp),
         zone: zoneRow(inputs, act: presses.zone?.state ?? .ready),
         version: RecordText(inputs.version, look: .mono),

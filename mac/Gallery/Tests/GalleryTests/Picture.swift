@@ -16,12 +16,13 @@ private let galleryFolder = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
 
 /// The view drawn into a picture one pixel to a point, as tall as it needs
-/// at the width given.
-@MainActor func picture(of view: some View, width: CGFloat) -> NSImage {
+/// at the width given. It takes the look given, never the Mac's.
+@MainActor func picture(
+    of view: some View, width: CGFloat, look: NSAppearance.Name = .aqua
+) -> NSImage {
     let host = NSHostingView(
         rootView: view.frame(width: width).fixedSize(horizontal: false, vertical: true))
-    // The canvas has no dark look, so the picture never takes the Mac's.
-    host.appearance = NSAppearance(named: .aqua)
+    host.appearance = NSAppearance(named: look)
     let size = host.fittingSize
     host.frame = CGRect(origin: .zero, size: size)
     host.layoutSubtreeIfNeeded()
@@ -45,11 +46,14 @@ private let galleryFolder = URL(fileURLWithPath: #filePath)
 /// Compares the view's picture with the one saved as `name` in the gallery's
 /// folder `folder`, and records an issue when they differ or none is saved.
 @MainActor func expectPicture(
-    of view: some View, width: CGFloat = 720, named name: String, in folder: String,
+    of view: some View, width: CGFloat = 720, look: NSAppearance.Name = .aqua,
+    named name: String, in folder: String,
     sourceLocation: SourceLocation = #_sourceLocation
 ) {
     _ = Typefaces.load()
-    expect(picture(of: view, width: width), named: name, in: folder, sourceLocation: sourceLocation)
+    expect(
+        picture(of: view, width: width, look: look), named: name, in: folder,
+        sourceLocation: sourceLocation)
 }
 
 /// The same for a view that is in a window already.

@@ -1,6 +1,7 @@
 // The settings' own controls, pressed as the owner would: a switch turns, what
 // a kind of work may do opens as a list of three, each allowed thing has its
-// own "Remove", and a page under General opens from its row and goes back.
+// own "Remove", a page under General opens from its row and goes back, and the
+// look picked is the one shown.
 
 import XCTest
 
@@ -57,5 +58,22 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.showing("Stop what it's doing").waitForExistence(timeout: drawn))
         app.buttons["General"].firstMatch.click()
         XCTAssertTrue(app.checkBoxes["Show in the menu bar"].waitForExistence(timeout: drawn))
+    }
+
+    @MainActor func testTheLookPickedIsTheOneShown() throws {
+        let app = open("SetGeneral.json")
+        let look = app.buttons["Same as the Mac"].firstMatch
+        XCTAssertTrue(look.waitForExistence(timeout: drawn))
+        look.click()
+        let dark = app.buttons["Dark"].firstMatch
+        XCTAssertTrue(dark.waitForExistence(timeout: drawn))
+        dark.click()
+        // The menu is gone and the row says what was picked.
+        XCTAssertTrue(app.buttons["Light"].waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(app.buttons["Dark"].firstMatch.exists)
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = "settings_dark"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 }

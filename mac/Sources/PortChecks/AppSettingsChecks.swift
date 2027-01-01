@@ -21,4 +21,9 @@ public func checkAppSettings(open: () -> any AppSettings) {
         settings.set(setting, to: setting.startingValue)
         #expect(open().value(of: setting) == setting.startingValue, "\(setting)")
     }
+    #expect(settings.look() == .sameAsTheMac)
+    for look in AppLook.allCases {
+        settings.set(look: look)
+        #expect(open().look() == look)
+    }
 }

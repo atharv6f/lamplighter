@@ -138,6 +138,8 @@ struct SettingsPicker<Value: Hashable>: View {
     let chosen: Value?
     /// What VoiceOver calls the choice. Else it reads the words of it.
     var spoken: AttributedString?
+    /// The size of the choice's words: that of what stands beside them.
+    var role: TextRole = .settingValue
     /// What picking one does.
     let pick: (Value) -> Void
     @State private var open = false
@@ -146,7 +148,7 @@ struct SettingsPicker<Value: Hashable>: View {
         Button {
             open.toggle()
         } label: {
-            SettingsShown(shown, role: .settingValue)
+            SettingsShown(shown, role: role)
         }
         .buttonStyle(.settingChoice)
         .accessibilityLabel(Text(spoken ?? AttributedString()), isEnabled: spoken != nil)

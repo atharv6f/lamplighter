@@ -212,7 +212,7 @@ private struct UsageMonthView: View {
         } label: {
             VStack(spacing: Space.inControl) {
                 Phrase(day.number, isEnd ? .usageDayEnd : .usageRow)
-                Capsule().fill(isEnd ? Palette.white : Palette.ink3)
+                Capsule().fill(isEnd ? Palette.onStrong : Palette.ink3)
                     .frame(width: day.share > 0 ? max(2, 18 * day.share) : 0, height: 3)
             }
             .frame(width: Self.side, height: Self.side + Space.inControl)
@@ -236,5 +236,5 @@ private struct UsageMonthView: View {
 
 extension TextRole {
     /// The number of the first or the last day shown.
-    fileprivate static let usageDayEnd = TextRole(.body, Palette.white, oneLine: true)
+    fileprivate static let usageDayEnd = TextRole(.body, Palette.onStrong, oneLine: true)
 }

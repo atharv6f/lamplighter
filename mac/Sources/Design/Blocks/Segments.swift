@@ -56,6 +56,6 @@ public struct Segments<Value: Hashable>: View {
     }
 
     private var raised: some View {
-        RoundedRectangle(cornerRadius: Radius.small).fill(Palette.sheet).dropShadow(.card)
+        RoundedRectangle(cornerRadius: Radius.small).fill(Palette.segment).dropShadow(.card)
     }
 }

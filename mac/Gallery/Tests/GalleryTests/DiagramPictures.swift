@@ -1,6 +1,6 @@
 // Pictures of a reply's Mermaid block: its diagram drawn by the Mermaid the
-// app carries in its hidden page, on the day ground and on a private chat's
-// night ground. The diagram is made up.
+// app carries in its hidden page, on the day ground and on the dark
+// one. The diagram is made up.
 
 import Core
 import Design
@@ -29,13 +29,17 @@ private var madeUpBlock: CodeBlock {
 @MainActor private let patientRenderer = DiagramRenderer(timeLimit: .seconds(120))
 
 @Test @MainActor func aDrawnDiagram() async throws {
-    let pdf = try #require(await patientRenderer.picture(of: madeUpBlock.text, night: false))
+    let pdf = try #require(
+        await patientRenderer.picture(
+            of: madeUpBlock.text, on: Palette.pageGround(on: .day, in: .light)))
     let view = whitePage { CodeBlockView(block: madeUpBlock, role: .chatCode, drawn: pdf) }
     expectPicture(of: view, named: "Diagram", in: "blocks")
 }
 
-@Test @MainActor func aDrawnDiagramInAPrivateChat() async throws {
-    let pdf = try #require(await patientRenderer.picture(of: madeUpBlock.text, night: true))
+@Test @MainActor func aDrawnDiagramOnTheDarkGround() async throws {
+    let pdf = try #require(
+        await patientRenderer.picture(
+            of: madeUpBlock.text, on: Palette.pageGround(on: .night, in: .light)))
     let view = CodeBlockView(block: madeUpBlock, role: .chatCode, drawn: pdf)
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)

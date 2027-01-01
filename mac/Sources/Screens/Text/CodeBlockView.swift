@@ -24,6 +24,7 @@ struct CodeBlockView: View {
     /// The role the lines are set in.
     let role: TextRole
     @Environment(\.ground) private var ground
+    @Environment(\.colorScheme) private var look
     /// Whether long lines wrap, or scroll sideways.
     @State private var wraps = false
     /// Whether a folded block shows all its lines.
@@ -68,7 +69,7 @@ struct CodeBlockView: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(edge))
         .clipShape(RoundedRectangle(cornerRadius: Radius.control))
         // Drawn again when the code changes, as while a reply is written.
-        .task(id: DrawnFrom(code: block.text, night: ground == .night)) { await drawDiagram() }
+        .task(id: DrawnFrom(code: block.text, ground: pageGround)) { await drawDiagram() }
     }
 
     /// The lines, and "Show all" under a folded block.
@@ -119,7 +120,7 @@ struct CodeBlockView: View {
     /// What a diagram is drawn from.
     private struct DrawnFrom: Hashable {
         let code: String
-        let night: Bool
+        let ground: Palette.PageGround
     }
 
     /// Draws a diagram block's diagram when the block shows, and again when
@@ -130,10 +131,13 @@ struct CodeBlockView: View {
             diagram = .holdsHidden
             return
         }
-        let pdf = await DiagramRenderer.shared.picture(of: block.text, night: ground == .night)
+        let pdf = await DiagramRenderer.shared.picture(of: block.text, on: pageGround)
         guard !Task.isCancelled else { return }
         diagram = pdf.flatMap(NSImage.init(data:)).map(Diagram.drawn) ?? .notDrawn
     }
+
+    /// The ground a diagram is drawn on, this block's own.
+    private var pageGround: Palette.PageGround { Palette.pageGround(on: ground, in: look) }
 
     /// The language, then Wrap and Copy.
     private var header: some View {

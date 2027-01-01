@@ -3,6 +3,7 @@
 // size of the canvas's picture. A new fixture gets its picture here with no
 // new code, but for the states the UI test pictures.
 
+import AppKit
 import Core
 import Foundation
 import Screens
@@ -25,7 +26,9 @@ private func fixtures(in folder: String) -> [String] {
     return (names ?? []).filter { $0.hasSuffix(".json") }.sorted()
 }
 
-@MainActor private func expectWindow(_ file: String, in folder: String) throws {
+@MainActor private func expectWindow(
+    _ file: String, in folder: String, look: NSAppearance.Name = .aqua, savedIn saved: String
+) throws {
     let fixture = try Fixture(
         contentsOf: fixturesFolder.appendingPathComponent(folder).appendingPathComponent(file))
     let window = ShellWindow.picture(of: fixture.pictureFrame())
@@ -33,13 +36,25 @@ private func fixtures(in folder: String) -> [String] {
     // Named by the file, so a second state of one screen ("Memory.open")
     // keeps a picture of its own beside the screen's ("Memory").
     let name = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
-    expectPicture(of: window, width: CGFloat(fixture.app.width), named: name, in: folder)
+    expectPicture(of: window, width: CGFloat(fixture.app.width), look: look, named: name, in: saved)
 }
 
 @MainActor @Test(arguments: fixtures(in: "screens")) func aPictureOfEachScreen(_ file: String)
     throws
 {
-    try expectWindow(file, in: "screens")
+    try expectWindow(file, in: "screens", savedIn: "screens")
+}
+
+/// The screens pictured in the dark look too: between them they draw every
+/// block, card, band and kind of text the app has.
+private let alsoDark = [
+    "Main.json", "Chat.json", "ChatAsk.json", "ChatCode.json", "Jobs.json", "Job.json",
+    "Memory.json", "Skills.json", "Connections.json", "SetGeneral.json", "SetPermissions.json",
+    "SetUsage.json", "MenuBar.json", "FirstModel.json", "Tour.json",
+]
+
+@MainActor @Test(arguments: alsoDark) func aPictureOfTheDarkLook(_ file: String) throws {
+    try expectWindow(file, in: "screens", look: .darkAqua, savedIn: "dark")
 }
 
 /// A menu wider than a narrow page draws itself narrower and stays inside it.
@@ -85,5 +100,5 @@ private let notFromAStore: Set<String> = [
 func aPictureOfEachState(_ file: String)
     throws
 {
-    try expectWindow(file, in: "states")
+    try expectWindow(file, in: "states", savedIn: "states")
 }

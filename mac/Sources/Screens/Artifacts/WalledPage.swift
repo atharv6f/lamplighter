@@ -125,6 +125,9 @@ import WebKit
         view.uiDelegate = self
         // A firm press on a link would load it for a preview.
         view.allowsLinkPreview = false
+        // What was made is shown on light paper also in the app's dark look, as
+        // whoever it is sent to will see it. A page may ask for the look.
+        view.appearance = NSAppearance(named: .aqua)
         view.keyboardLeft = { [weak self] in self?.scripts.keyboardLeft() }
         self.view = view
         firstLoadToCome = true

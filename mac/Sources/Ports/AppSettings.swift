@@ -1,5 +1,5 @@
-// The port for the app's own few switches. Another program running as the
-// owner can change them, so each may only change how the app looks.
+// The port for the app's own few switches and its look. Another program running
+// as the owner can change them, so each may only change how the app looks.
 
 /// One of the app's own switches.
 public enum AppSetting: Sendable, CaseIterable {
@@ -52,15 +52,28 @@ public enum AppSetting: Sendable, CaseIterable {
     }
 }
 
-/// Reads and keeps the app's own switches.
+/// The look the app draws in. Each value is the name it is kept under, never
+/// changed once shipped, or the owner's choice would be lost.
+public enum AppLook: String, Sendable, CaseIterable {
+    /// The look the Mac has now, as it changes.
+    case sameAsTheMac = "mac"
+    case light, dark
+}
+
+/// Reads and keeps the app's own switches, and its look.
 ///
 /// What a caller can rely on:
 /// - A switch the owner never set reads as its `startingValue`.
 /// - A switch reads as it was set last, also after the app starts again.
 /// - Setting one switch changes no other.
+/// - The look reads as it was set last, and as the Mac's before that.
 public protocol AppSettings: Sendable {
     /// The switch's value.
     func value(of setting: AppSetting) -> Bool
     /// Sets the switch.
     func set(_ setting: AppSetting, to value: Bool)
+    /// The look the owner picked.
+    func look() -> AppLook
+    /// Sets the look.
+    func set(look: AppLook)
 }

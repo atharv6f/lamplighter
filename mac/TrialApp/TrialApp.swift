@@ -38,8 +38,6 @@ struct TrialApp: App {
     private let macEvents = WorkspaceEvents.fromThisMac()
 
     init() {
-        // As the owner's app does, before its window first opens.
-        NSApplication.shared.takeTheLightAppearance()
         putBackNoKeptWindows()
     }
 
@@ -74,6 +72,7 @@ struct TrialApp: App {
                 }
             }
             .task { await checkPageWalls() }
+            .onChange(of: shell.switches.drawsDark) { _, dark in NSApp.draw(dark: dark) }
             .drawsText(atScale: textScale)
             .biggerOnCommandEquals($textScale)
         }

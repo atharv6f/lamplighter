@@ -202,9 +202,9 @@ public struct SendButton: View {
         switch kind {
         case .send:
             IconView(.send, size: .size16)
-                .foregroundStyle(ground == .night ? Palette.night : Palette.white)
+                .foregroundStyle(ground == .night ? Palette.night : Palette.onStrong)
         case .stop:
-            IconView(.stop, size: .size14).foregroundStyle(Palette.white)
+            IconView(.stop, size: .size14).foregroundStyle(Palette.onStrong)
         }
     }
 

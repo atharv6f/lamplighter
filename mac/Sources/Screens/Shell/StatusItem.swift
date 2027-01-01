@@ -74,7 +74,10 @@ import Words
     private static func image(of light: LampLight) -> NSImage? {
         // Room around the dot for the lit lamp's halo.
         let renderer = ImageRenderer(
-            content: Dot(light.dot, size: .size10).padding(Space.inControl))
+            content: Dot(light.dot, size: .size10).padding(Space.inControl)
+                // The menu bar takes its look from the picture behind it, not
+                // from the app. The light look's colours show on either.
+                .environment(\.colorScheme, .light))
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
         let image = renderer.nsImage
         image?.isTemplate = light == .ring

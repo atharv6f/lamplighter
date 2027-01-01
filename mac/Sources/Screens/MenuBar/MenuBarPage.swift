@@ -208,7 +208,7 @@ private struct PanelWorkRow: View {
             if let stop = working.stop, let control {
                 Button(action: { Task { await control.press(stop) } }) {
                     RoundedRectangle(cornerRadius: Radius.mark)
-                        .fill(Palette.white)
+                        .fill(Palette.onStrong)
                         .frame(width: 9, height: 9)
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(Palette.teal))
