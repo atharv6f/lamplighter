@@ -157,6 +157,11 @@
      "Whether it sees images."
     ],
     [
+     "thinking",
+     "[Thinking]",
+     "How much it can be told to think, from the least. Empty for a model with no such choice, or when nothing says which it has."
+    ],
+    [
      "app",
      "ModelApp?",
      "What runs it, for a model on this Mac that the owner put there. Null for any other."
@@ -350,6 +355,46 @@
      "unfit",
      "UnfitReason?",
      "Why it cannot be used, when it cannot."
+    ],
+    [
+     "here",
+     "bool",
+     "Whether it is on this Mac already, from an earlier download."
+    ]
+   ]
+  },
+  "SuggestedModel": {
+   "doc": "The model to suggest for this Mac.",
+   "fields": [
+    [
+     "short",
+     "string",
+     "Its name without its size, such as Qwen4."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "repo",
+     "string",
+     "Its repository on Hugging Face, as owner and name."
+    ],
+    [
+     "file",
+     "string",
+     "The path of its first file there."
+    ],
+    [
+     "name",
+     "string",
+     "The path its file has on this Mac once it is here."
+    ],
+    [
+     "size_bytes",
+     "int",
+     "What it takes on the disk."
     ],
     [
      "here",
@@ -818,6 +863,28 @@
     "changed_since_shown",
     "no_key",
     "failed_try"
+   ]
+  },
+  "model.suggest": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The model to suggest for this Mac, by its memory. Nothing leaves this Mac.",
+   "result": [
+    [
+     "memory_bytes",
+     "int",
+     "This Mac's memory."
+    ],
+    [
+     "least_memory_bytes",
+     "int",
+     "The least memory that any model to suggest runs well in."
+    ],
+    [
+     "suggested",
+     "SuggestedModel?",
+     "The model. Null when this Mac has less memory than that, and from a service that downloads no models."
+    ]
    ]
   },
   "model.search": {

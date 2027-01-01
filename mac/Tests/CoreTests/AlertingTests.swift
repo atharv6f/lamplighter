@@ -117,20 +117,20 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
         _ = await read
     }
 
-    /// The titles shown, after a short time for one that should not be there
+    /// The kinds shown, after a short time for one that should not be there
     /// to come.
     func shownNow() async -> [String] {
         try? await Task.sleep(for: .milliseconds(100))
-        return await notifier.shown.map(\.title)
+        return await notifier.shown.map(\.text.whenHidden)
     }
 
-    /// The titles shown, once at least `count` are, or what is shown when the
+    /// The kinds shown, once at least `count` are, or what is shown when the
     /// wait runs out.
     func shown(atLeast count: Int) async -> [String] {
         await waitUntil { await self.notifier.shown.count >= count }
         // A notification that should not be there would come in this time.
         try? await Task.sleep(for: .milliseconds(50))
-        return await notifier.shown.map(\.title)
+        return await notifier.shown.map(\.text.whenHidden)
     }
 }
 
@@ -260,7 +260,7 @@ private actor OwnerAnswersLater: Notifier {
         waiting = []
     }
 
-    func show(title: String, token: String) -> NotificationShowing { .notAllowed }
+    func show(_ text: NotificationText, token: String) -> NotificationShowing { .notAllowed }
     func takeBack(token: String) {}
     func nextClick() async -> String? { nil }
 }

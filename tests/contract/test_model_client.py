@@ -13,6 +13,8 @@ from lamplighter.ports import (
     ImagePart,
     Message,
     ModelEvent,
+    ReasoningEvent,
+    ReasoningTextEvent,
     StopEvent,
     TextEvent,
     TextPart,
@@ -124,6 +126,18 @@ def test_part_indexes_start_at_zero_and_never_skip_or_go_back(
     ]
     assert indexes == sorted(indexes)
     assert sorted(set(indexes)) == list(range(len(set(indexes))))
+
+
+def test_what_the_model_thinks_comes_in_pieces_before_its_whole_part(
+    kind: ClientKind,
+) -> None:
+    events = play(kind, tool_call_reply(kind))
+    [whole] = [event for event in events if isinstance(event, ReasoningEvent)]
+    before = events[: events.index(whole)]
+    pieces = [event for event in before if isinstance(event, ReasoningTextEvent)]
+    assert "".join(piece.text for piece in pieces) == whole.part.text
+    assert {piece.index for piece in pieces} <= {whole.index}
+    assert not [e for e in events[len(before) :] if isinstance(e, ReasoningTextEvent)]
 
 
 def test_a_text_reply_folds_back_to_the_text_that_was_sent(

@@ -584,8 +584,9 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
     connection = opened(path)
     for index in ("events_named", "events_privacy", "events_sent_out"):
         connection.execute(f"DROP INDEX {index}")
-    for table in ("files_kept_here", "commands_kept_here"):
+    for table in ("files_kept_here", "commands_kept_here", "artifact_sends"):
         connection.execute(f"DROP TABLE {table}")
+    connection.execute("ALTER TABLE artifact_comments DROP COLUMN written_in_chat")
     connection.execute("PRAGMA user_version = 17")
     connection.commit()
     connection.close()
@@ -610,6 +611,21 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
     ):
         plan = moved.execute(f"EXPLAIN QUERY PLAN {asked}").fetchall()
         assert any(f"USING INDEX {index}" in row[-1] for row in plan), (index, plan)
+
+
+def test_a_version_20_store_s_comments_were_written_in_the_chat(tmp_path: Path) -> None:
+    path = tmp_path / "state.db"
+    connection = opened(path)
+    connection.execute("ALTER TABLE artifact_comments DROP COLUMN written_in_chat")
+    connection.execute(
+        "INSERT INTO artifact_comments (comment_id, artifact_id, at_version)"
+        " VALUES ('c-000000000001', 'a-000000000001', 1)"
+    )
+    connection.execute("PRAGMA user_version = 20")
+    connection.commit()
+    connection.close()
+    saved = opened(path).execute("SELECT written_in_chat FROM artifact_comments")
+    assert saved.fetchall() == [(1,)]
 
 
 def test_a_version_8_store_s_ledger_rows_are_not_kept_on_this_mac(

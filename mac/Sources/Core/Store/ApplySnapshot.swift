@@ -16,6 +16,9 @@ extension Store {
             dropEverything()
             followUps.append(.everyScreenReadsAgain)
         }
+        // The end of the work on a comment may have been told while the link
+        // was down. What still goes on is told again right after this.
+        commentWork = [:]
         let head = snapshot.headPos
         snapshotHead = head
         status = snapshot.status

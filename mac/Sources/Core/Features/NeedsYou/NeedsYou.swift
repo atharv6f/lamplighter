@@ -1,4 +1,4 @@
-// What needs the owner now, as the group at the top of the side menu lists
+// What needs the owner now, as the list of its own in the side menu shows
 // it: one line for each chat, job or account that waits, under its own name,
 // however many things it asks. The menu bar counts these lines too, so every
 // place that says something waits says the same.
@@ -27,7 +27,7 @@ public enum NeedsYouPlace: Sendable, Hashable {
     }
 }
 
-/// One line of the group.
+/// One line of that list.
 public struct NeedsYouRow: Sendable, Equatable {
     /// What waits.
     public let place: NeedsYouPlace
@@ -46,7 +46,7 @@ public struct NeedsYouRow: Sendable, Equatable {
         let place = needsYouPlace(of: entry, in: store)
         guard listed.insert(place).inserted else { return nil }
         return NeedsYouRow(
-            place: place, name: name(of: place, entry: entry, in: store),
+            place: place, name: needsYouName(of: place, account: entry.account, in: store),
             need: needsYouText(entry, in: store),
             entry: entry)
     }
@@ -91,7 +91,17 @@ private func isLeftByARun(_ entry: AttentionEntry) -> Bool {
     if let server = entry.connector { return .account(server) }
     let asked = entry.question.flatMap { store.openQuestions[$0] }
     if let job = entry.job ?? asked?.job?.job { return .job(job) }
-    guard let session = entry.session else { return .status }
+    return entry.session.map { needsYouPlace(of: $0, in: store) } ?? .status
+}
+
+/// Where a question is answered, by the same rule.
+@MainActor func needsYouPlace(of question: Question, in store: Store) -> NeedsYouPlace {
+    question.job.map { .job($0.job) } ?? needsYouPlace(of: question.session, in: store)
+}
+
+@MainActor private func needsYouPlace(
+    of session: SessionId, in store: Store
+) -> NeedsYouPlace {
     let held = store.sessions[session]
     let chat = held?.sessionKind == .helper ? held?.parent ?? session : session
     if let own = store.sessions[chat], own.sessionKind == .job, let job = own.job {
@@ -100,13 +110,15 @@ private func isLeftByARun(_ entry: AttentionEntry) -> Bool {
     return .chat(chat)
 }
 
-@MainActor private func name(
-    of place: NeedsYouPlace, entry: AttentionEntry, in store: Store
+/// The place's own name. `account` is what the owner calls the account, when
+/// it is one.
+@MainActor func needsYouName(
+    of place: NeedsYouPlace, account: String?, in store: Store
 ) -> SideChatName {
     switch place {
     case .chat(let session): store.sessions[session].map(chatName) ?? .unnamed
     case .job(let job): .named(jobsName(job))
-    case .account(let server): .named(RecordText(entry.account ?? ToolNames.readable(server)))
+    case .account(let server): .named(RecordText(account ?? ToolNames.readable(server)))
     case .status: .named(RecordText(NeedsYouWords.lamplighter.text))
     }
 }

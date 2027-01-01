@@ -1,0 +1,311 @@
+// Sending an artifact out while it is open: the places it can go, what is asked
+// of the owner before the press leaves the app, and the line of the copy.
+
+import Foundation
+import LinkRecords
+import Ports
+import TestKit
+import Testing
+
+@testable import Core
+
+private let id = ArtifactId(rawValue: "a-00000000000a")
+private let itsSession = SessionId(rawValue: "k-session")
+private let zone = DrawingZone(ownerZone: "America/Los_Angeles", orThisMacs: "UTC")
+private let now = Date(timeIntervalSince1970: 1_796_854_504)
+
+private func copy(
+    _ name: String = "k-1", _ state: SendState = .sent, place: SendPlace = .googleDrive,
+    link: String? = nil, to: String? = nil
+) -> ArtifactSend {
+    ArtifactSend(
+        id: SendId(rawValue: name), version: 1, place: place, at: Time(now), session: itsSession,
+        state: state, to: to.map { MarkedText(text: $0, source: .you, unseen: [], cut: false) },
+        link: link, canUndo: false)
+}
+
+/// The sending of an artifact on a link, with a service the test plays.
+@MainActor private final class Desk {
+    let rig = ActRig(capabilities: ["link", "sessions", "artifacts", "connections"])
+    let farEnd: PipeFarEnd
+    private(set) var sending: ArtifactSending!
+
+    /// `accounts` are those connected. Nil leaves them unknown.
+    init(
+        _ copies: [ArtifactSend] = [], accounts: [Connector]? = nil, apps: OpenedList? = nil
+    ) async {
+        farEnd = await rig.link.connect()
+        sending = ArtifactSending(of: id, loader: rig.link.loader, acts: rig.runner, apps: apps)
+        async let read: Void = rig.link.loader.open(Calls.artifactSends, sending.read)
+        _ = await answer("artifact.sends") { resultLine($0, listed(copies)) }
+        await read
+        if let accounts { await connected(accounts, first: true) }
+    }
+
+    nonisolated func listed(_ copies: [ArtifactSend]) -> ArtifactSendsReturns {
+        ArtifactSendsReturns(sends: copies, atPos: 1)
+    }
+
+    /// The accounts are these now.
+    func connected(_ accounts: [Connector], first: Bool = false) async {
+        let list = ConnectorListReturns(
+            connectors: accounts, offered: nil, rev: Rev(rawValue: "c-1"), atPos: 3)
+        let loader = rig.link.loader
+        async let read: Void =
+            first
+            ? loader.open(Calls.connectorList, ConnectorListParams())
+            : loader.tryAgain(Calls.connectorList, ConnectorListParams())
+        _ = await answer("connector.list") { resultLine($0, list) }
+        await read
+    }
+
+    /// Answers the next call, which must be of this method, and gives its params.
+    func answer(_ method: String, _ line: (Int) -> [UInt8]) async -> [String: Json] {
+        let call = await sentCall(farEnd)
+        #expect(call["method"] == .string(method))
+        await farEnd.write(line(callNumber(call)))
+        guard case .object(let params) = call["params"] else { return [:] }
+        return params
+    }
+
+    /// Takes the press, and then says that these copies are there.
+    func take(_ copies: [ArtifactSend]) async -> [String: Json] {
+        let params = await answer("artifact.send") {
+            resultLine(
+                $0, ArtifactSendReturns(send: copies[0].id, session: itsSession, atPos: 2))
+        }
+        _ = await answer("artifact.sends") { resultLine($0, listed(copies)) }
+        return params
+    }
+}
+
+private func line(_ copy: ArtifactSend, of type: ArtifactType = .document) -> String {
+    SendOutWords.line(copy, of: type, now: now, in: zone).map { piece in
+        switch piece {
+        case .words(let words): words.text
+        case .record(let text):
+            text.drawnPieces.map { if case .shown(let shown) = $0 { shown } else { "?" } }.joined()
+        case .chat: "?"
+        }
+    }.joined()
+}
+
+@Test func eachTypeGoesWhereItCan() {
+    let titles = { (type: ArtifactType) in SendOffer.offers(for: type).map(\.title.text) }
+    #expect(titles(.document) == ["Google Docs", "Notion", "Email"])
+    #expect(titles(.sheet) == ["Google Sheets", "Email"])
+    #expect(titles(.slides) == ["Google Slides", "Email"])
+    #expect(titles(.page).isEmpty)
+    #expect(titles(.whiteboard).isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPressHandsTheCopyOverAndItsQuestionStandsThere()
+    async throws
+{
+    let desk = await Desk(accounts: [madeUpConnector("drive")])
+    async let pressed: Void = desk.sending.start(.googleDrive, version: 3)
+    let params = await desk.take([copy("k-1", .starting)])
+    await pressed
+    #expect(params["artifact"] == .string(id.rawValue))
+    #expect(params["version"] == .int(3))
+    #expect(params["place"] == .string("google_drive"))
+    #expect(params["people"] == nil)
+    #expect(desk.sending.step(asked: [:]) == .copy(copy("k-1", .starting)))
+    let question = MadeUp.question("q-1", session: itsSession.rawValue)
+    #expect(desk.sending.step(asked: [question.id: question]) == .asking(question))
+    let another = MadeUp.question("q-2", session: "another")
+    #expect(desk.sending.step(asked: [another.id: another]) == .copy(copy("k-1", .starting)))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anAppWithNoAccountIsConnectedFirst() async {
+    let app = AppNeeded(service: "notion", title: "Notion")
+    let waiting = madeUpConnector("notion", .notApproved, approved: nil)
+    let desk = await Desk(accounts: [madeUpConnector("drive"), waiting])
+    await desk.sending.start(.notion, version: 1)
+    #expect(desk.sending.step(asked: [:]) == .needsApp(app))
+    #expect(desk.sending.accountsReady.isEmpty)
+    await desk.connected([madeUpConnector("notion")])
+    #expect(desk.sending.accountsReady.count == 1)
+    // The owner pressed for it before, so it goes on by itself.
+    async let came: Void = desk.sending.accountCame(version: 1)
+    let params = await desk.take([copy("k-1", .starting, place: .notion)])
+    await came
+    #expect(params["place"] == .string("notion"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anAccountThatCanNotTakeTheCopyIsLookedAtFirst()
+    async
+{
+    // Its sign-in is older than the tool that sends a file.
+    let desk = await Desk(accounts: [madeUpConnector("drive")])
+    async let pressed: Void = desk.sending.start(.googleDrive, version: 1)
+    _ = await desk.answer("artifact.send") {
+        refusalLine($0, madeUpRefusal("no_account", kind: .needsUser))
+    }
+    await pressed
+    #expect(
+        desk.sending.step(asked: [:])
+            == .needsApp(AppNeeded(service: "drive", title: "Google Drive")))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anEmailAsksWhoToBeforeItIsMade() async {
+    let desk = await Desk(accounts: [madeUpConnector("gmail")])
+    let sending = desk.sending!
+    await sending.start(.gmail, version: 1)
+    #expect(sending.step(asked: [:]) == .whoTo)
+    #expect(!sending.hasPeople)
+    sending.typedPeople = "mira@fenwick.example, not an address"
+    #expect(sending.notAnAddress == "not")
+    await sending.goOn(toPeopleFor: 1)
+    #expect(sending.step(asked: [:]) == .whoTo)
+    sending.typedPeople = "mira@fenwick.example; jo@larkspur.example "
+    #expect(sending.hasPeople)
+    async let gone: Void = sending.goOn(toPeopleFor: 1)
+    let params = await desk.take([copy("k-1", .starting, place: .gmail)])
+    await gone
+    #expect(
+        params["people"]
+            == .array([.string("mira@fenwick.example"), .string("jo@larkspur.example")]))
+    // The next email asks anew.
+    await sending.start(.gmail, version: 1)
+    #expect(sending.step(asked: [:]) == .whoTo)
+    #expect(sending.typedPeople.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPressThatWasTurnedDownStaysUntilTheOwnerLeaves()
+    async
+{
+    let desk = await Desk(accounts: [madeUpConnector("drive")])
+    async let pressed: Void = desk.sending.start(.googleDrive, version: 1)
+    _ = await desk.answer("artifact.send") {
+        refusalLine($0, madeUpRefusal("all_kept_here", kind: .needsUser))
+    }
+    await pressed
+    #expect(desk.sending.step(asked: [:]) == .pressed)
+    desk.sending.leave()
+    #expect(desk.sending.step(asked: [:]) == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func onlyACopyThatSaysSomethingHasALineWhenItIsOpened()
+    async
+{
+    let there = copy(link: "https://drive.google.com/open?id=f-1")
+    for (made, shows) in [
+        (there, true), (copy("k-1", .asking), true), (copy("k-1", .unknown), true),
+        (copy("k-1", .sent, place: .gmail), false), (copy("k-1", .notSent), false),
+        (copy("k-1", .takenBack), false),
+    ] {
+        let desk = await Desk([made])
+        #expect(desk.sending.step(asked: [:]) == (shows ? .copy(made) : nil))
+    }
+    let desk = await Desk([there])
+    desk.sending.close(there)
+    #expect(desk.sending.step(asked: [:]) == nil)
+}
+
+@Test func theLineOfACopySaysWhereItIs() {
+    let time = clockTime(now, in: zone).text
+    #expect(line(copy()) == "In Google Docs since \(time)")
+    #expect(line(copy(), of: .sheet) == "In Google Sheets since \(time)")
+    #expect(
+        line(copy("k-1", .sent, place: .gmail, to: "mira@fenwick.example"))
+            == "Emailed mira@fenwick.example, \(time)")
+    #expect(line(copy("k-1", .sending)) == "Sending it to Google Docs…")
+    #expect(line(copy("k-1", .notSent)) == "Nothing was sent.")
+    #expect(
+        line(copy("k-1", .takenBack, place: .notion)) == "The copy is in the trash of your Notion.")
+    #expect(
+        line(copy("k-1", .unknown, place: .gmail))
+            == "It may not have gone out. Look in Sent in Gmail.")
+}
+
+private func opened(_ name: String, version: Int = 1, settled: Bool = false) -> ArtifactSend {
+    ArtifactSend(
+        id: SendId(rawValue: name), version: version, place: .word, at: Time(now), state: .sent,
+        canUndo: false,
+        file: SentFile(
+            name: "Harvest plan.docx",
+            blob: BlobRef(id: "made-up", bytes: 6), settled: settled))
+}
+
+@Test func onlyTheAppsOnThisMacAreOffered() {
+    #expect(SendOffer.opening([]).isEmpty)
+    #expect(SendOffer.opening([.pages]).map(\.title.text) == ["Pages"])
+    #expect(SendOffer.opening(DocumentApp.allCases).map(\.place) == [.word, .pages])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCopyForWordIsKeptOnThisMacAndOpened() async {
+    let apps = OpenedList()
+    let desk = await Desk(apps: apps)
+    let copy = opened("k-1")
+    async let pressed: Void = desk.sending.start(.word, version: 1)
+    let params = await desk.take([copy])
+    #expect(params["place"] == .string("word"))
+    // The file comes in pieces.
+    for (offset, piece, next) in [(0, "made", 4), (4, " up", nil)] as [(Int, String, Int?)] {
+        let asked = await desk.answer("artifact.sent_file") {
+            resultLine(
+                $0,
+                ArtifactSentFileReturns(
+                    base64: Data(piece.utf8).base64EncodedString(), nextOffset: next, atPos: 3))
+        }
+        #expect(asked["offset"] == .int(offset))
+    }
+    await pressed
+    let file = OpenedCopy(id: "k-1", name: "Harvest plan.docx")
+    #expect(await apps.copies == [file: Data("made up".utf8)])
+    #expect(await apps.opened == [file])
+    #expect(!desk.sending.couldNotOpen)
+    #expect(line(copy) == "Opened in Word, \(clockTime(now, in: zone).text)")
+    // The same version again is the same file again, and no second copy.
+    await desk.sending.start(.word, version: 1)
+    #expect(await apps.opened == [file, file])
+    #expect(desk.sending.step(asked: [:]) == .copy(copy))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCopyThatDidNotOpenSaysSo() async {
+    let apps = OpenedList()
+    let desk = await Desk(apps: apps)
+    async let pressed: Void = desk.sending.start(.word, version: 1)
+    _ = await desk.take([opened("k-1")])
+    // A piece that brings nothing is not asked for again.
+    _ = await desk.answer("artifact.sent_file") {
+        resultLine($0, ArtifactSentFileReturns(base64: "", nextOffset: 0, atPos: 3))
+    }
+    await pressed
+    #expect(desk.sending.couldNotOpen)
+    #expect(await apps.copies.isEmpty)
+}
+
+// A settled copy may still hold what the owner left out of the document.
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [(2, false), (1, true)])
+func anotherVersionOrASettledCopyIsMadeAnew(version: Int, settled: Bool) async {
+    let apps = OpenedList()
+    let old = opened("k-1", settled: settled)
+    _ = await apps.put(Data(), as: OpenedCopy(id: "k-1", name: "Harvest plan.docx"))
+    let desk = await Desk([old], apps: apps)
+    async let pressed: Void = desk.sending.start(.word, version: version)
+    let params = await desk.take([opened("k-2", version: version), old])
+    _ = await desk.answer("artifact.sent_file") {
+        resultLine($0, ArtifactSentFileReturns(base64: "", atPos: 3))
+    }
+    await pressed
+    #expect(params["version"] == .int(version))
+    #expect(await apps.opened.map(\.id) == ["k-2"])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theOwnerCanGoBackToAnOlderCopy() async {
+    let older = opened("k-1"), newer = copy("k-2", link: "https://drive.google.com/open?id=f-1")
+    let desk = await Desk([newer, older])
+    #expect(desk.sending.shownCopy == newer)
+    desk.sending.close(older)
+    desk.sending.goBack(to: older)
+    #expect(desk.sending.step(asked: [:]) == .copy(older))
+}
+
+// It has no session, so no question of another one is ever taken for its own.
+@MainActor @Test(.timeLimit(.minutes(1))) func aCopyOnThisMacAsksNothing() async {
+    let desk = await Desk([opened("k-1")])
+    let question = MadeUp.question("q-1", session: itsSession.rawValue)
+    #expect(desk.sending.step(asked: [question.id: question]) == .copy(opened("k-1")))
+}

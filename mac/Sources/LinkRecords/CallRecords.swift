@@ -287,8 +287,11 @@ public struct ArtifactCommentParams: Codable, Sendable, Equatable {
     /// The chat it is shown in.
     public let session: SessionId?
 
+    /// Whether you wrote it in the chat, or at the part itself.
+    public let writtenInChat: Bool
+
     /// Makes the record from its fields.
-    public init(comment: CommentId, artifact: ArtifactId, part: PartId? = nil, version: Int, marked: MarkedWords? = nil, text: String, session: SessionId? = nil) {
+    public init(comment: CommentId, artifact: ArtifactId, part: PartId? = nil, version: Int, marked: MarkedWords? = nil, text: String, session: SessionId? = nil, writtenInChat: Bool) {
         self.comment = comment
         self.artifact = artifact
         self.part = part
@@ -296,6 +299,7 @@ public struct ArtifactCommentParams: Codable, Sendable, Equatable {
         self.marked = marked
         self.text = text
         self.session = session
+        self.writtenInChat = writtenInChat
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -306,6 +310,7 @@ public struct ArtifactCommentParams: Codable, Sendable, Equatable {
         case marked
         case text
         case session
+        case writtenInChat = "written_in_chat"
     }
 }
 
@@ -713,7 +718,7 @@ public struct ArtifactRenameReturns: Codable, Sendable, Equatable {
 }
 
 /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
-/// `deleted.bring_back` puts it back.
+/// `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.
 public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -729,7 +734,7 @@ public struct ArtifactDeleteParams: Codable, Sendable, Equatable {
 }
 
 /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
-/// `deleted.bring_back` puts it back.
+/// `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.
 public struct ArtifactDeleteReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -1115,6 +1120,12 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// out: the main model.
     public let model: String?
 
+    /// How much its model thinks. Left out: the owner's default.
+    public let thinking: Thinking?
+
+    /// How long its answers are. Left out: the owner's default.
+    public let answers: AnswerStyle?
+
     /// What was open where the owner typed the message. The model is told it. One that is not there
     /// any more is `no_such`, and no chat is made. One that is kept on this Mac needs `send_out`
     /// when the chat's model isn't on it.
@@ -1125,7 +1136,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     public let sendOut: Bool?
 
     /// Makes the record from its fields.
-    public init(text: String, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, about: OpenThing? = nil, sendOut: Bool? = nil) {
+    public init(text: String, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, thinking: Thinking? = nil, answers: AnswerStyle? = nil, about: OpenThing? = nil, sendOut: Bool? = nil) {
         self.text = text
         self.mode = mode
         self.folder = folder
@@ -1134,6 +1145,8 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.model = model
+        self.thinking = thinking
+        self.answers = answers
         self.about = about
         self.sendOut = sendOut
     }
@@ -1147,6 +1160,8 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case files
         case links
         case model
+        case thinking
+        case answers
         case about
         case sendOut = "send_out"
     }
@@ -1218,6 +1233,12 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// this Mac has no model there that answers.
     public let replaces: ItemId?
 
+    /// How this message is answered, in place of what the chat is set to, which stays as it is.
+    /// Only with `replaces`, to have a message answered again in another way. A model that isn't on
+    /// this Mac, for a chat kept on it, needs `send_out`, and the chat isn't kept on this Mac from
+    /// then on.
+    public let once: AnswerOnce?
+
     /// The choice, or the offer, this message answers by a press. `text` is then one of the
     /// choice's answers, or "Skip this one.", or the offer's `yes`, and nothing is attached.
     /// Refused with nothing saved when it is closed, or when a press for it already waits.
@@ -1228,7 +1249,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     public let sendOut: Bool?
 
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil, sendOut: Bool? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, once: AnswerOnce? = nil, answers: ItemId? = nil, sendOut: Bool? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
@@ -1236,6 +1257,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.replaces = replaces
+        self.once = once
         self.answers = answers
         self.sendOut = sendOut
     }
@@ -1248,6 +1270,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case files
         case links
         case replaces
+        case once
         case answers
         case sendOut = "send_out"
     }
@@ -1694,6 +1717,54 @@ public struct SessionSetModelReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Set how much the model of a chat thinks, or how long its answers are, from its next message on.
+/// It may be set while a run is open, which goes on as it began.
+public struct SessionSetAnsweringParams: Codable, Sendable, Equatable {
+    /// Which. One the owner sends messages to.
+    public let session: SessionId
+
+    /// How much its model thinks. Left out: as it is.
+    public let thinking: Thinking?
+
+    /// How long its answers are. Left out: as they are.
+    public let answers: AnswerStyle?
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, thinking: Thinking? = nil, answers: AnswerStyle? = nil) {
+        self.session = session
+        self.thinking = thinking
+        self.answers = answers
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case thinking
+        case answers
+    }
+}
+
+/// Set how much the model of a chat thinks, or how long its answers are, from its next message on.
+/// It may be set while a run is open, which goes on as it began.
+public struct SessionSetAnsweringReturns: Codable, Sendable, Equatable {
+    /// The session as it now is.
+    public let session: Session
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(session: Session, atPos: Pos) {
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case atPos = "at_pos"
+    }
+}
+
 /// Give a session a name, or take its name away.
 public struct SessionRenameParams: Codable, Sendable, Equatable {
     /// Which.
@@ -1939,12 +2010,18 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// out: the main model.
     public let model: String?
 
+    /// How much its model thinks. Left out: the owner's default.
+    public let thinking: Thinking?
+
+    /// How long its answers are. Left out: the owner's default.
+    public let answers: AnswerStyle?
+
     /// The owner's yes to send what the message links to a model that isn't on this Mac. Left out,
     /// one that needs it is refused as `goes_out`.
     public let sendOut: Bool?
 
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, sendOut: Bool? = nil) {
+    public init(repos: [String], base: String? = nil, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, thinking: Thinking? = nil, answers: AnswerStyle? = nil, sendOut: Bool? = nil) {
         self.repos = repos
         self.base = base
         self.text = text
@@ -1954,6 +2031,8 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.model = model
+        self.thinking = thinking
+        self.answers = answers
         self.sendOut = sendOut
     }
 
@@ -1967,6 +2046,8 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case files
         case links
         case model
+        case thinking
+        case answers
         case sendOut = "send_out"
     }
 }
@@ -2495,9 +2576,9 @@ public struct ConnectorSetAnswersReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Change what an account is called, when it is used, or make it the app's main one. The main
-/// account is one that is used when it fits: when it stops being so, the oldest that is takes its
-/// place.
+/// Change what an account is called, how it is marked, when it is used, or make it the app's main
+/// one. The main account is one that is used when it fits: when it stops being so, the oldest that
+/// is takes its place.
 public struct ConnectorChangeParams: Codable, Sendable, Equatable {
     /// Which account.
     public let server: String
@@ -2511,12 +2592,20 @@ public struct ConnectorChangeParams: Codable, Sendable, Equatable {
     /// True makes it the app's main account.
     public let main: Bool?
 
+    /// The picture that marks it.
+    public let symbol: AccountSymbol?
+
+    /// The colour of its mark.
+    public let colour: AccountColour?
+
     /// Makes the record from its fields.
-    public init(server: String, name: String? = nil, use: AccountUse? = nil, main: Bool? = nil) {
+    public init(server: String, name: String? = nil, use: AccountUse? = nil, main: Bool? = nil, symbol: AccountSymbol? = nil, colour: AccountColour? = nil) {
         self.server = server
         self.name = name
         self.use = use
         self.main = main
+        self.symbol = symbol
+        self.colour = colour
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2524,12 +2613,14 @@ public struct ConnectorChangeParams: Codable, Sendable, Equatable {
         case name
         case use
         case main
+        case symbol
+        case colour
     }
 }
 
-/// Change what an account is called, when it is used, or make it the app's main one. The main
-/// account is one that is used when it fits: when it stops being so, the oldest that is takes its
-/// place.
+/// Change what an account is called, how it is marked, when it is used, or make it the app's main
+/// one. The main account is one that is used when it fits: when it stops being so, the oldest that
+/// is takes its place.
 public struct ConnectorChangeReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -6853,6 +6944,44 @@ public struct ModelAssignFromProviderReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The model to suggest for this Mac, by its memory. Nothing leaves this Mac.
+public struct ModelSuggestParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The model to suggest for this Mac, by its memory. Nothing leaves this Mac.
+public struct ModelSuggestReturns: Codable, Sendable, Equatable {
+    /// This Mac's memory.
+    public let memoryBytes: Int
+
+    /// The least memory that any model to suggest runs well in.
+    public let leastMemoryBytes: Int
+
+    /// The model. Null when this Mac has less memory than that, and from a service that downloads
+    /// no models.
+    public let suggested: SuggestedModel?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(memoryBytes: Int, leastMemoryBytes: Int, suggested: SuggestedModel? = nil, atPos: Pos) {
+        self.memoryBytes = memoryBytes
+        self.leastMemoryBytes = leastMemoryBytes
+        self.suggested = suggested
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case memoryBytes = "memory_bytes"
+        case leastMemoryBytes = "least_memory_bytes"
+        case suggested
+        case atPos = "at_pos"
+    }
+}
+
 /// Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.
 public struct ModelSearchParams: Codable, Sendable, Equatable {
     /// What to look for, or a link to a model or to someone's models there. Empty gives a short
@@ -8715,6 +8844,255 @@ public struct SearchFindReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Send a copy of an artifact out. It makes the file and hands the call over, and no model takes
+/// part. Nothing leaves this Mac before the owner says yes to the question that its session then
+/// asks. For an app on this Mac it only makes the file, which the client then opens there, and asks
+/// nobody. `no_such` when an artifact of this type can't go there.
+public struct ArtifactSendParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version the owner sees.
+    public let version: Int
+
+    /// Where to.
+    public let place: SendPlace
+
+    /// The account it goes to. Left out, the app's main one, and the owner can change it in the
+    /// question.
+    public let account: String?
+
+    /// Who an email goes to. Only for an email, which needs one at least.
+    public let people: [String]?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, place: SendPlace, account: String? = nil, people: [String]? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.place = place
+        self.account = account
+        self.people = people
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case place
+        case account
+        case people
+    }
+}
+
+/// Send a copy of an artifact out. It makes the file and hands the call over, and no model takes
+/// part. Nothing leaves this Mac before the owner says yes to the question that its session then
+/// asks. For an app on this Mac it only makes the file, which the client then opens there, and asks
+/// nobody. `no_such` when an artifact of this type can't go there.
+public struct ArtifactSendReturns: Codable, Sendable, Equatable {
+    /// The copy.
+    public let send: SendId
+
+    /// The session that asks. Null when nobody is asked.
+    public let session: SessionId?
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(send: SendId, session: SessionId? = nil, atPos: Pos) {
+        self.send = send
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case send
+        case session
+        case atPos = "at_pos"
+    }
+}
+
+/// The copies of an artifact that the owner pressed to send out, newest first, with how far each
+/// is.
+public struct ArtifactSendsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// The copies of an artifact that the owner pressed to send out, newest first, with how far each
+/// is.
+public struct ArtifactSendsReturns: Codable, Sendable, Equatable {
+    /// Newest first.
+    public let sends: [ArtifactSend]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sends: [ArtifactSend], atPos: Pos) {
+        self.sends = sends
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sends
+        case atPos = "at_pos"
+    }
+}
+
+/// What was changed in a copy of a document since it was last settled. It looks into Google Drive
+/// for a copy there. For one on this Mac the client adds the file with `file.add` first. Nothing is
+/// changed.
+public struct ArtifactCameBackParams: Codable, Sendable, Equatable {
+    /// The copy.
+    public let send: SendId
+
+    /// The id of the file's bytes, as `file.add` gave it. Only for a copy on this Mac.
+    public let file: String?
+
+    /// Makes the record from its fields.
+    public init(send: SendId, file: String? = nil) {
+        self.send = send
+        self.file = file
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case send
+        case file
+    }
+}
+
+/// What was changed in a copy of a document since it was last settled. It looks into Google Drive
+/// for a copy there. For one on this Mac the client adds the file with `file.add` first. Nothing is
+/// changed.
+public struct ArtifactCameBackReturns: Codable, Sendable, Equatable {
+    /// What came back.
+    public let came: CameBack
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(came: CameBack, atPos: Pos) {
+        self.came = came
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case came
+        case atPos = "at_pos"
+    }
+}
+
+/// The file of a copy, in pieces small enough for one line each. Ask again with `next_offset`, and
+/// join the bytes.
+public struct ArtifactSentFileParams: Codable, Sendable, Equatable {
+    /// The copy.
+    public let send: SendId
+
+    /// Where the piece starts, in bytes. Left out, at the file's start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(send: SendId, offset: Int? = nil) {
+        self.send = send
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case send
+        case offset
+    }
+}
+
+/// The file of a copy, in pieces small enough for one line each. Ask again with `next_offset`, and
+/// join the bytes.
+public struct ArtifactSentFileReturns: Codable, Sendable, Equatable {
+    /// The piece.
+    public let base64: String
+
+    /// Where the next piece starts, in bytes. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(base64: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.base64 = base64
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case base64
+        case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
+/// Take changes that were made to a copy into the artifact, as one new version, and let the others
+/// go. A change let go is not told of again. The copy itself is never touched.
+public struct ArtifactSettleParams: Codable, Sendable, Equatable {
+    /// The copy.
+    public let send: SendId
+
+    /// The id of the bytes that `artifact.came_back` compared.
+    public let file: String
+
+    /// The version it compared them with.
+    public let version: Int
+
+    /// The ids of the changes to take in. Empty lets all of them go.
+    public let take: [String]
+
+    /// Makes the record from its fields.
+    public init(send: SendId, file: String, version: Int, take: [String]) {
+        self.send = send
+        self.file = file
+        self.version = version
+        self.take = take
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case send
+        case file
+        case version
+        case take
+    }
+}
+
+/// Take changes that were made to a copy into the artifact, as one new version, and let the others
+/// go. A change let go is not told of again. The copy itself is never touched.
+public struct ArtifactSettleReturns: Codable, Sendable, Equatable {
+    /// The artifact's version now.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
 /// The owner's settings.
 public struct SettingsGetParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
@@ -8755,6 +9133,12 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     /// The mode a new chat starts in.
     public let defaultMode: PermissionMode?
 
+    /// How much the model of a new chat thinks.
+    public let defaultThinking: Thinking?
+
+    /// How long the answers in a new chat are.
+    public let defaultAnswers: AnswerStyle?
+
     /// Copy notices that need the owner to the phone.
     public let noticesToPhone: Bool?
 
@@ -8771,9 +9155,11 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
+    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, defaultThinking: Thinking? = nil, defaultAnswers: AnswerStyle? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
         self.zone = zone
         self.defaultMode = defaultMode
+        self.defaultThinking = defaultThinking
+        self.defaultAnswers = defaultAnswers
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.dayFollowsZone = dayFollowsZone
@@ -8784,6 +9170,8 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case zone
         case defaultMode = "default_mode"
+        case defaultThinking = "default_thinking"
+        case defaultAnswers = "default_answers"
         case noticesToPhone = "notices_to_phone"
         case tracePort = "trace_port"
         case dayFollowsZone = "day_follows_zone"

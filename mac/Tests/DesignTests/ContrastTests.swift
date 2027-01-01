@@ -74,6 +74,16 @@ private let bothLooks: [NSAppearance.Name] = [.aqua, .darkAqua]
     try expectContrast(Palette.ink, on: Palette.segment, atLeast: 4.5, "the choice made")
 }
 
+@Test @MainActor func theSetUpsTextCanBeRead() throws {
+    for words in [StreetPalette.ink, StreetPalette.ink2] {
+        try expectContrast(words, on: StreetPalette.speech, atLeast: 4.5, "what he says")
+    }
+    for kind in [StreetButtonKind.main, .other, .plain] {
+        let button = StreetButtonStyle(kind)
+        try expectContrast(button.words, on: button.ground, atLeast: 4.5, "the \(kind) button")
+    }
+}
+
 @Test @MainActor func aStampsLetterCanBeRead() throws {
     for (place, ground) in Palette.stamps.enumerated() {
         try expectContrast(Palette.white, on: ground, atLeast: 4.5, "stamp \(place)")
@@ -117,8 +127,11 @@ private let bothLooks: [NSAppearance.Name] = [.aqua, .darkAqua]
     for look in bothLooks {
         let page = try luminance(try drawn(Palette.bg, in: look))
         #expect(try luminance(try drawn(Palette.sheet, in: look)) > page)
-        let choices = try luminance(try drawn(Palette.fill, in: look))
-        #expect(try luminance(try drawn(Palette.segment, in: look)) > choices)
+        for choices in [Palette.fill, Palette.picked] {
+            #expect(
+                try luminance(try drawn(Palette.segment, in: look))
+                    > luminance(try drawn(choices, in: look)))
+        }
     }
     #expect(try luminance(try drawn(Palette.night, in: .darkAqua)) > dark)
 }

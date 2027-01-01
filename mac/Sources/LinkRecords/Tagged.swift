@@ -167,6 +167,8 @@ public enum Signal: Codable, Sendable, Equatable {
     case queue(QueueSignal)
     case waiting(WaitingSignal)
     case writing(WritingSignal)
+    case thinking(ThinkingSignal)
+    case commentWork(CommentWorkSignal)
     case operation(OperationSignal)
     case dropped(DroppedSignal)
     /// A kind this app does not know. Every reader skips it.
@@ -186,6 +188,8 @@ public enum Signal: Codable, Sendable, Equatable {
         case "queue": self = .queue(try QueueSignal(from: decoder))
         case "waiting": self = .waiting(try WaitingSignal(from: decoder))
         case "writing": self = .writing(try WritingSignal(from: decoder))
+        case "thinking": self = .thinking(try ThinkingSignal(from: decoder))
+        case "comment_work": self = .commentWork(try CommentWorkSignal(from: decoder))
         case "operation": self = .operation(try OperationSignal(from: decoder))
         case "dropped": self = .dropped(try DroppedSignal(from: decoder))
         default: self = .unknown(kind: kind)
@@ -200,6 +204,8 @@ public enum Signal: Codable, Sendable, Equatable {
         case .queue(let value): try value.encode(to: encoder)
         case .waiting(let value): try value.encode(to: encoder)
         case .writing(let value): try value.encode(to: encoder)
+        case .thinking(let value): try value.encode(to: encoder)
+        case .commentWork(let value): try value.encode(to: encoder)
         case .operation(let value): try value.encode(to: encoder)
         case .dropped(let value): try value.encode(to: encoder)
         case .unknown(let kind):

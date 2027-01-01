@@ -65,6 +65,11 @@ public struct DefaultsSettings: AppSettings {
         case .showDeveloper: "showDeveloper"
         case .sawPlanWelcome: "sawPlanWelcome"
         case .memoryByDate: "memoryByDate"
+        case .settingUp: "settingUp"
+        case .setUpPastCheck: "setUpPastCheck"
+        case .setUpPastModel: "setUpPastModel"
+        case .setUpPastApps: "setUpPastApps"
+        case .skippedModel: "skippedModel"
         }
     }
 }

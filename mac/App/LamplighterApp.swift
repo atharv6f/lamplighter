@@ -35,7 +35,6 @@ struct LamplighterApp: App {
     var body: some Scene {
         Window("Lamplighter", id: "main") {
             MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
-                .keepsItsWindowFrame(as: "Lamplighter main window")
                 .drawsText(atScale: textScale)
                 .biggerOnCommandEquals($textScale)
                 .environment(\.fingerMark, Self.markSource)
@@ -78,9 +77,11 @@ struct LamplighterApp: App {
             log: SystemLog(subsystem: "io.github.atharv6f.lamplighter"),
             commands: ProcessRunner(), files: files, presence: TouchPresence(),
             signer: signer, finger: mark, events: WorkspaceEvents.fromThisMac(),
-            settings: DefaultsSettings(suite: nil), notifier: UserNotifier(),
+            settings: DefaultsSettings(suite: nil),
+            notifier: UserNotifier(whenHidden: AlertRules.whenHidden.map(\.text)),
             opener: WorkspaceOpener(settingsFile: built.settingsFile), icons: WorkspaceIcons(),
-            copies: DiskCopies(under: files.temporaryFolder()), loginItem: ServiceLoginItem(),
+            copies: DiskCopies(under: files.temporaryFolder()),
+            documents: OpenedDocuments.ofThisApp(), loginItem: ServiceLoginItem(),
             anywhereKey: OptionSpaceKey())
         return OwnersApp(ports: ports, built: built)
     }
@@ -99,6 +100,7 @@ private struct MainWindow: View {
             startService: startService, backToMine: backToMine,
             tryAgain: { app.watcher.tryAgain() }
         )
+        .keepsItsWindowFrame(as: "Lamplighter main window", settingUp: app.isSettingUp)
         .onAppear {
             app.bringWindowForward = open
             dockAndMenuBar.windowOpened(

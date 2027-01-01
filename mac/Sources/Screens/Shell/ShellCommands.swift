@@ -66,10 +66,13 @@ public struct ShellCommands: Commands {
         Button(words.text, action: action).keyboardShortcut(key, modifiers: .command)
     }
 
-    /// Brings the window forward, and shows what needs the owner first. With
-    /// nothing to show, the page stays as it is.
+    /// Brings the window forward, and shows what needs the owner first, with
+    /// the rest listed beside it. With nothing to show, the window stays as it
+    /// is.
     func openWhatNeedsYou() {
-        if let page = needsYouFirst() { open(page) } else { bringForward() }
+        guard let page = needsYouFirst() else { return bringForward() }
+        open(page)
+        ChatsInOrderWindow.of(navigation(), local: [:]).list = .needsYou
     }
 
     /// Brings the window forward, then shows the page as the side menu

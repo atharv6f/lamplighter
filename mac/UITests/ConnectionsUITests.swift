@@ -52,6 +52,21 @@ final class ConnectionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Disconnect"].exists)
     }
 
+    @MainActor func testAnAccountsMarkOpensItsIconsAndEscapeClosesThem() throws {
+        let app = launched(on: "Connector.gmailWork")
+        let mark = app.buttons["Change icon"]
+        XCTAssertTrue(mark.waitForExistence(timeout: drawn), "The mark can't be pressed")
+        mark.click()
+        let briefcase = app.buttons["Briefcase"]
+        XCTAssertTrue(briefcase.waitForExistence(timeout: drawn), "No icons under the mark")
+        XCTAssertTrue(briefcase.isHittable && app.buttons["Lamp"].isHittable)
+        XCTAssertTrue(app.buttons["Teal"].isHittable, "No colours under the icons")
+        // It has its letter already.
+        XCTAssertFalse(app.buttons["Use letter"].isEnabled)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(briefcase.waitForNonExistence(timeout: drawn), "Escape leaves it open")
+    }
+
     @MainActor func testAnAppIsConnectedInTheCardOfTheChatThatNeedsIt() throws {
         let app = launched(on: "ChatAsk.connect")
         let connect = app.buttons["Connect Notion"]

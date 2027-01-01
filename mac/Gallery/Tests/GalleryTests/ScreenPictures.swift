@@ -50,7 +50,7 @@ private func fixtures(in folder: String) -> [String] {
 private let alsoDark = [
     "Main.json", "Chat.json", "ChatAsk.json", "ChatCode.json", "Jobs.json", "Job.json",
     "Memory.json", "Skills.json", "Connections.json", "SetGeneral.json", "SetPermissions.json",
-    "SetUsage.json", "MenuBar.json",
+    "SetUsage.json", "MenuBar.json", "FirstModel.json", "Tour.json",
 ]
 
 @MainActor @Test(arguments: alsoDark) func aPictureOfTheDarkLook(_ file: String) throws {

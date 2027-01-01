@@ -113,6 +113,8 @@ def connector_record(
         address=account.address,
         use=account.use,
         main=account.main,
+        symbol=account.symbol,
+        colour=account.colour,
         state=state,
         signed_in_since=None if saved is None else utc_text(saved.since),
         sign_in_ends=None if ends is None else utc_text(ends),

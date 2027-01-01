@@ -172,7 +172,7 @@ def _asked_in(events: Sequence[Event], run: Sequence[Event]) -> dict[int, PutAsi
 
 @dataclass(frozen=True, slots=True)
 class FirstReply:
-    """The first reply of a follow-up, and the accounts its calls go to, as saved."""
+    """A run's first reply, when code wrote it, and its calls' accounts, as saved."""
 
     reply: JsonObject
     picks: tuple[JsonObject, ...]
@@ -196,15 +196,24 @@ def first_reply(
             pick = to_plain(_pick_now(ask.pick, accounts, call.id))
             assert isinstance(pick, dict)
             picks.append(pick)
-    reply = Reply(
+    return FirstReply(saved_from_code(reply_by_code(calls)), tuple(picks))
+
+
+def reply_by_code(calls: Sequence[ToolCallPart]) -> Reply:
+    """Give the reply that makes these calls, which no model was asked for."""
+    return Reply(
         message=Message(role="assistant", parts=tuple(calls)),
         usage=Usage(0, 0, 0, 0),
         end=StopEvent("tool_calls", "tool_calls", model_reported=None, skipped=0),
     )
+
+
+def saved_from_code(reply: Reply) -> JsonObject:
+    """Give the saved form of a reply that code wrote. It cost nothing."""
     plain = to_plain(reply)
     assert isinstance(plain, dict)
     free: JsonObject = {"cost_micro_dollars": 0, "cost_with_no_cache": 0}
-    return FirstReply({**plain, **free, "from_code": True}, tuple(picks))
+    return {**plain, **free, "from_code": True}
 
 
 def _pick_now(pick: SavedPick, accounts: Sequence[Account], call_id: str) -> SavedPick:

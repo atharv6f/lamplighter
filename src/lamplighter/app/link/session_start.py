@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from lamplighter.app.link.about_open import opened
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
 from lamplighter.app.link.attached import attached
+from lamplighter.app.link.chat_answering import answering_set
 from lamplighter.app.link.chat_model import chat_sent_out, model_set, refused_model
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
@@ -24,6 +25,7 @@ from lamplighter.core.link import (
 from lamplighter.ports import (
     ActChange,
     Failure,
+    HowToAnswer,
     Inbound,
     NewEvent,
     SideLogEvents,
@@ -71,6 +73,7 @@ async def session_start(
     about = await opened(context, params.about, reach)
     if isinstance(about, Refusal | Failure):
         return about
+    how = how_to_start(context, params.thinking, params.answers)
     row = mac_message(
         params.request_id,
         session_id,
@@ -78,6 +81,7 @@ async def session_start(
         params.text,
         params.skill,
         utc_text(context.clock.now()),
+        how,
         added,
     )
     row = replace(row, about=about)
@@ -91,6 +95,19 @@ async def session_start(
     mode = params.mode or context.default_mode()
     beside = Beside(params.folder, params.model)
     return await new_session_plan(context, row, mode, beside, client, answer)
+
+
+def how_to_start(
+    context: LinkContext,
+    thinking: records.Thinking | None,
+    answers: records.AnswerStyle | None,
+) -> HowToAnswer:
+    """Give how a new chat answers: as given, and else as you set for new chats."""
+    own = context.settings.held.get()
+    return HowToAnswer(
+        thinking=thinking or own.default_thinking,
+        answers=answers or own.default_answers,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +133,8 @@ async def new_session_plan(
 ) -> Plan | Refusal | Failure:
     """Plan a new session's first row, its mode and what is beside it, saved as one.
 
-    `row` is the first message's inbox row, which names the session.
+    `row` is the first message's inbox row, which names the session and says how
+    its messages are answered.
     `answer(session, kept)` gives the act's result from the new session as
     the list shows it, and whether its message is only kept, as in safe
     mode. Refused as `session.send` is for a message the inbox would not
@@ -130,11 +148,14 @@ async def new_session_plan(
     service = await context.feed.parts.service_now()
     if isinstance(service, Failure):
         return service
+    how = row.how or HowToAnswer()
     side = replace(
         new_fold(session_id, Outside()),
         changed_mode=mode,
         filed=beside.folder,
         chosen_model=beside.model,
+        chosen_thinking=how.thinking,
+        chosen_answers=how.answers,
     )
     facts = StateFacts(
         safe=service.safe, waiting=True, carried=False, asking=False, working=False
@@ -146,6 +167,9 @@ async def new_session_plan(
     if beside.model is not None:
         chosen = model_set(session_id, beside.model, client, row.received_at)
         side_events.append(chosen)
+    # Saved with the chat, so a later change of what new chats start with
+    # changes no chat that is there.
+    side_events.append(answering_set(session_id, how, client, row.received_at))
     if beside.sent_out:
         side_events.append(chat_sent_out(session_id, client, row.received_at))
     change = ActChange(
