@@ -816,6 +816,20 @@ def test_a_color_for_no_row_makes_no_empty_row(text: str) -> None:
     assert isinstance(done, Refused) and "to the id of that row" in done.why
 
 
+def test_a_field_written_twice_is_refused() -> None:
+    at = colored('{"_mark": "green"}')
+    asked: list[JsonObject] = [
+        {
+            "do": "replace",
+            "part": tables(at)[0].part_id,
+            "old": '{"name": "Receipts"',
+            "new": '{"marks": [], "name": "Receipts"',
+        }
+    ]
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), asked, ids_from(500)))
+    assert isinstance(done, Refused) and 'has "marks" twice' in done.why
+
+
 def test_a_filter_is_not_added_over_one_somebody_else_set() -> None:
     at = made(RECEIPTS)
     table = tables(at)[0].part_id

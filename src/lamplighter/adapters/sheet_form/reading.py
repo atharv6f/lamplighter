@@ -95,11 +95,27 @@ def read_json(text: str) -> JsonValue:
     if bare.startswith("```"):
         bare = bare.partition("\n")[2].rstrip().removesuffix("```")
     try:
-        return cast(JsonValue, json.loads(bare, parse_constant=_no_constant))
+        return cast(
+            JsonValue,
+            json.loads(bare, parse_constant=_no_constant, object_pairs_hook=_each_once),
+        )
     except (ValueError, RecursionError) as wrong:
         where = f" {wrong}." if isinstance(wrong, json.JSONDecodeError) else ""
         quotes = _QUOTES if _OPEN_FORMULA.search(bare) else ""
         raise Unfit(f"The text is not JSON.{where}{quotes}") from wrong
+
+
+def _each_once(fields: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
+    """Give an object, or end the reading when it has a field twice.
+
+    Only the last of the two would count, and nobody would be told of the other.
+    """
+    said = dict(fields)
+    if len(said) < len(fields):
+        names = [name for name, _ in fields]
+        twice = next(name for name in names if names.count(name) > 1)
+        raise Unfit(f'One object has "{twice[:40]}" twice. Write it once.')
+    return said
 
 
 def _no_constant(name: str) -> float:
