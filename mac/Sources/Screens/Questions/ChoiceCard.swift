@@ -18,7 +18,7 @@ struct ChoiceCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.inCard) {
+            HStack(alignment: .top, spacing: Space.inCard) {
                 MarkedTextView(
                     choice.question, role: .partTitle, outsideLabel: ShellWords.fromOutside
                 )

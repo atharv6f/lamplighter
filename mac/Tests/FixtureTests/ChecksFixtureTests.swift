@@ -66,6 +66,9 @@ private let chat = SessionId(rawValue: "ses_made_up_6")
             return
         }
         #expect(list.jobs.map(\.watch?.over) == [over])
+        let asked = checksToAskAbout(
+            shown, in: .loaded(list), now: frame.now(), zone: frame.zone)
+        #expect(asked == (over == nil ? [] : checks))
     }
 }
 

@@ -185,12 +185,15 @@ private struct DeleteQuestion<Asked: Deletion>: View {
         if let notYet = deletion.notYet {
             Phrase(notYet, .askWhy)
         } else {
-            Phrase(deletion.thing.consequence, .askWhy)
+            if deletion.chats.isEmpty {
+                Phrase(deletion.thing.consequence, .askWhy)
+            } else {
+                ChatsGoLines(
+                    consequence: deletion.thing.consequence, chats: deletion.chats,
+                    context: context)
+            }
             if case .skill(let skill) = deletion.thing {
                 JobsStopWithoutLine(skill: skill, context: context)
-            }
-            if !deletion.chats.isEmpty {
-                ChecksStopLine(chats: deletion.chats, context: context)
             }
             if case .chat(let chat) = deletion.thing, context.takesLinks {
                 ChatUsedInLine(session: chat, context: context)

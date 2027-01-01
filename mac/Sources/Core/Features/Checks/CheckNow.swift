@@ -25,6 +25,21 @@ public func checkPower(_ job: Job, now: Date, zone: DrawingZone) -> CheckPower {
     return job.enabled ? .on : .paused(jobPaused(job, now: now, zone: zone))
 }
 
+/// The checks of a chat that look finished, to ask about at its end: each whose own
+/// row has more of the chat under it.
+public func checksToAskAbout(
+    _ rows: [ChatRow], in list: ReadState<JobListReturns>, now: Date, zone: DrawingZone
+) -> [JobId] {
+    guard case .loaded(let answer) = list else { return [] }
+    return rows.compactMap { row in
+        guard case .keptCheck(let kept) = row, !kept.isLast,
+            let job = answer.jobs.first(where: { $0.id == kept.job }), job.watch?.over != nil,
+            checkPower(job, now: now, zone: zone) != .ended
+        else { return nil }
+        return kept.job
+    }
+}
+
 /// The presses on one check.
 @MainActor @Observable public final class CheckActs {
     /// Stops it for now.

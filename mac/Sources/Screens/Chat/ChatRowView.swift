@@ -70,7 +70,7 @@ struct ChatRowView: View {
         case .keptJob(let kept):
             KeptJobView(kept: kept, context: context)
         case .keptCheck(let kept):
-            CheckRowView(check: kept.job, context: context)
+            CheckRowView(check: kept.job, asks: kept.isLast, context: context)
         }
     }
 }

@@ -250,6 +250,13 @@ struct ChatView: View {
                 .accessibilityLabel(Text(verbatim: ChatWords.earlierMessages.text))
             }
             talkRows(rows[first...], session: state.session, found: found, fading: fading)
+            if state.stretch == nil, !state.isEarlierVersion {
+                let jobs = context.source.loader.state(Calls.jobList, JobListParams())
+                ForEach(
+                    checksToAskAbout(state.rows, in: jobs, now: context.now(), zone: context.zone),
+                    id: \.self
+                ) { CheckRowView(check: $0, asks: true, context: context) }
+            }
         } above: {
             if state.stretch != nil, !state.isEarlierVersion {
                 Button(ChatWords.goToNewest.text, action: goToNewest)

@@ -43,10 +43,38 @@ private func proposal(
     #expect(
         shown.contains(
             .keptCheck(
-                KeptCheckRow(id: QuestionId(rawValue: "q_r1"), job: JobId(rawValue: "the-lease")))))
+                KeptCheckRow(
+                    id: QuestionId(rawValue: "q_r1"), job: JobId(rawValue: "the-lease"),
+                    isLast: true))))
     #expect(try kept([asks, proposal(ending: "yes", of: ChecksMadeUp.draft())]).isEmpty)
     let refused = try rows([asks, proposal(ending: "no", of: ChecksMadeUp.draft())])
     #expect(!refused.contains { if case .keptCheck = $0 { true } else { false } })
+}
+
+@MainActor @Test func aCheckThatLooksFinishedIsAskedAboutUnderWhatCameLater() throws {
+    let setUp = try [
+        messageJSON("m1", "Watch my lease"), proposal(ending: "yes", of: ChecksMadeUp.draft()),
+    ]
+    let wentOn = try rows(setUp + [messageJSON("m2", "Thanks", run: "r2")], runs: ["r1", "r2"])
+    let asked = { (rows: [ChatRow], over: Bool, more: [String: Json]) in
+        checksToAskAbout(
+            rows,
+            in: .loaded(
+                JobListReturns(
+                    jobs: [
+                        ChecksMadeUp.check("the-lease", over: over ? "it is signed" : nil, more)
+                    ],
+                    drafts: [], rev: Rev(rawValue: "made-up"), atPos: 1)),
+            now: Date(timeIntervalSince1970: 1_796_854_504),
+            zone: DrawingZone(ownerZone: "UTC", orThisMacs: "UTC")
+        ).map(\.rawValue)
+    }
+    #expect(asked(wentOn, true, [:]) == ["the-lease"])
+    #expect(asked(wentOn, false, [:]).isEmpty)
+    #expect(asked(wentOn, true, ["ended_at": .string("2026-12-09T14:00:00Z")]).isEmpty)
+    // With nothing under it, its own row asks.
+    let only = try rows(setUp)
+    #expect(asked(only, true, [:]).isEmpty)
 }
 
 @MainActor @Test func aYesToANewJobSaysThatItIsInJobs() throws {

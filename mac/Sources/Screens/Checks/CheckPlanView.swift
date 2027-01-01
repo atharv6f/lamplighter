@@ -122,7 +122,7 @@ private struct CheckWordPress: View {
         } label: {
             Text(RecordTextView.drawn(word.text))
                 .role(role)
-                .padding(.horizontal, Space.related)
+                .padding(.horizontal, Space.inControl)
                 .background(
                     RoundedRectangle(cornerRadius: Radius.small)
                         .fill(Palette.ownTile)

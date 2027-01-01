@@ -1,7 +1,7 @@
 // A check in the chat it lives in: its name, that it is in Jobs too, and one
-// press that stops it for now or has it look again. Once what ends it has come, the
-// row asks whether it is finished. The row goes when the check does, so what it
-// says is always so.
+// press that stops it for now or has it look again. Once what ends it has come, it is
+// asked whether it is finished, at the chat's end, where the reason stands. The row
+// goes when the check does, so what it says is always so.
 
 import Core
 import Design
@@ -12,11 +12,14 @@ import Words
 /// "The lease", with "Pause".
 struct CheckRowView: View {
     let check: JobId
+    /// Whether it may ask here whether it is finished.
+    let asks: Bool
     let context: ScreenContext
     @State private var acts: CheckActs
 
-    init(check: JobId, context: ScreenContext) {
+    init(check: JobId, asks: Bool, context: ScreenContext) {
         self.check = check
+        self.asks = asks
         self.context = context
         _acts = State(initialValue: CheckActs(job: check, acts: context.acts))
     }
@@ -41,7 +44,7 @@ struct CheckRowView: View {
     private func card(_ job: Job) -> some View {
         let power = checkPower(job, now: context.now(), zone: context.zone)
         // Over once and for all, it asks nothing.
-        let over = power == .ended ? nil : job.watch?.over
+        let over = asks && power != .ended ? job.watch?.over : nil
         return AnswerCard {
             TileRow {
                 Tile(.clock, .own)

@@ -25,6 +25,9 @@ public struct KeptCheckRow: Sendable, Equatable {
     public let id: QuestionId
     /// The check.
     public let job: JobId
+    /// Whether nothing came after it in the chat. Only then does it ask here whether
+    /// it is finished: later that is asked at the chat's end, under what made it so.
+    public let isLast: Bool
 }
 
 /// The words of that line.
@@ -46,7 +49,9 @@ func keptJobs(in items: [Item]) -> [RunId: [ChatRow]] {
         guard let draft = newJob(in: question) else { continue }
         guard draft.watch == nil else {
             kept[question.run, default: []].append(
-                .keptCheck(KeptCheckRow(id: question.id, job: draft.job.id)))
+                .keptCheck(
+                    KeptCheckRow(
+                        id: question.id, job: draft.job.id, isLast: question.run == newest)))
             continue
         }
         kept[question.run, default: []].append(
