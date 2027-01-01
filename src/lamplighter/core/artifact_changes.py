@@ -6,6 +6,7 @@ goes, and whether the part is still as the model read it.
 """
 
 import json
+import re
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
@@ -29,6 +30,7 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactEdit,
     ArtifactForm,
+    ArtifactPart,
     ArtifactType,
     Failure,
     JsonObject,
@@ -64,8 +66,8 @@ class Refused:
 
 
 @dataclass(frozen=True, slots=True)
-class _WordsNotFound:
-    """Why one replace can't be made, which says nothing of the changes beside it."""
+class _LeftOut:
+    """Why one change can't be made, which says nothing of the changes beside it."""
 
     why: str
 
@@ -105,15 +107,15 @@ async def edits_that_fit(
     changes: Sequence[JsonObject],
     new_id: NewPartId,
 ) -> Edited | Refused | Failure:
-    """Give the edits for the changes, less those that look for words not there.
+    """Give the edits for the changes, less those that miss what they are for.
 
     A model that asks for fifteen changes often has the words of one a little
-    wrong. Sent back whole, it writes all fifteen again, which on this Mac
-    takes a minute. Every other reason refuses them all, above all a part that
-    somebody else changed: a save gives the model a newer version, and with
-    that it could write over their words without having read them. So do words
-    that an earlier change of the call took away: saved, it would leave the
-    owner without what the later one was to keep.
+    wrong, or a remove that names nothing. Sent back whole, it writes all fifteen
+    again, which on this Mac takes a minute. Every other reason refuses them all,
+    above all a part that somebody else changed: a save gives the model a newer
+    version, and with that it could write over their words without having read
+    them. So do words that an earlier change of the call took away: saved, it would
+    leave the owner without what the later one was to keep.
     """
     form = TabbedForm(forms, now.head.type)
     at, edits, not_made = now, list[ArtifactEdit](), list[str]()
@@ -125,7 +127,7 @@ async def edits_that_fit(
         done = await _one(asked)
         if isinstance(done, Failure):
             return done
-        if isinstance(done, (_WordsNotFound, Refused)):
+        if isinstance(done, (_LeftOut, Refused)):
             alone = await _one(replace(asked, at=now, settled=frozenset()))
             if isinstance(alone, tuple):
                 return Refused(f"{where}{done.why} {_AN_EARLIER_ONE}")
@@ -229,7 +231,7 @@ class _Asked:
         return tuple(each for each in parts if self.parent_of(each) not in parts)
 
 
-type _Done = tuple[ArtifactEdit, ...] | Refused | _WordsNotFound | Unreadable | Failure
+type _Done = tuple[ArtifactEdit, ...] | Refused | _LeftOut | Unreadable | Failure
 
 
 async def _one(asked: _Asked) -> _Done:
@@ -339,13 +341,13 @@ async def _replace(asked: _Asked) -> _Done:
         old, new = _without_braces(old), _without_braces(new)
         count = text.count(old)
     if count == 0:
-        return _WordsNotFound(_not_in_it(asked, asked.said("old") or ""))
+        return _LeftOut(_not_in_it(asked, asked.said("old") or ""))
     if count > 1 and _is_its_name(asked, text, old):
         # Its formulas follow a new name by themselves.
         renamed = json.dumps({"name": new}, ensure_ascii=False)
         return await asked.form.rewrite(asked.at, scope, renamed, asked.new_id)
     if count > 1:
-        return _WordsNotFound(
+        return _LeftOut(
             f"The words {_quoted(old)} are there {count} times. Give more of the words"
             " around them, or the part they are in."
         )
@@ -456,6 +458,11 @@ async def _write(asked: _Asked) -> _Done:
     clash = _clash(asked, part, asked.form.scope)
     if clash is not None:
         return clash
+    named = _on_a_board(asked, part)
+    if named is not None and _is_one_line_of_words(text):
+        typed = asked.form.arranged(asked.at, named, {"text": text}, asked.new_id)
+        if typed is not None:
+            return typed
     scope = asked.form.scope(asked.at, part)
     done = await asked.form.rewrite(asked.at, scope, text, asked.new_id)
     if isinstance(done, tuple) and _takes_all_out(done, asked.roots(scope)):
@@ -463,6 +470,22 @@ async def _write(asked: _Asked) -> _Done:
     if isinstance(done, tuple) and (left := _rows_left_out(asked, text, done)):
         return Refused(_LEAVES_ROWS_OUT.format(rows=left))
     return done
+
+
+def _on_a_board(asked: _Asked, part: str | None) -> ArtifactPart | None:
+    """Give the part when it is on a whiteboard, where each has one line of words."""
+    found = next((each for each in asked.at.parts if each.part_id == part), None)
+    if found is None or view_on(asked.at, part)[0].head.type != "whiteboard":
+        return None
+    return found
+
+
+# What a box or an arrow is written with, as in `b6: Pay` and `b5 -> b6`.
+_A_PIECE_OF_A_BOARD = re.compile(r"[{}\n]|->|→|^\s*[a-z]\d{1,3}:")
+
+
+def _is_one_line_of_words(text: str) -> bool:
+    return bool(text.strip()) and _A_PIECE_OF_A_BOARD.search(text.strip()) is None
 
 
 _LEAVES_ROWS_OUT = (
@@ -522,7 +545,7 @@ async def _add(asked: _Asked) -> _Done:
 def _remove(asked: _Asked) -> _Done:
     part = asked.said("part")
     if part is None:
-        return Refused("remove needs part.")
+        return _LeftOut("remove needs part.")
     if part in asked.settled and asked.form.type != "sheet":
         # The new text stands, and this would take a piece of it out again. A sheet
         # keeps the rows that a table's text leaves out, so there it is a new change.

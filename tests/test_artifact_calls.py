@@ -711,7 +711,6 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
         ({"do": "write"}, "needs text"),
         ({"do": "add", "text": "x"}, "Give after or before"),
         ({"do": "add", "after": "last", "before": "first", "text": "x"}, "no part's"),
-        ({"do": "remove"}, "needs part"),
         ({"do": "move", "after": "last"}, "needs part"),
     ],
 )
@@ -725,6 +724,16 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     assert text.startswith("Nothing was changed. Change 2: ") and says in text
     assert result["is_error"] is True and "artifact" not in result
     assert whole(now(chat, artifact_id)) == PLAN
+
+
+def test_a_remove_that_names_nothing_is_told_and_the_rest_is_saved(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    good: JsonObject = {"do": "replace", "old": "noon", "new": "one"}
+    (result,) = chat.run(change(artifact_id, 1, good, {"do": "remove"}))
+    text = str(result["text"])
+    assert "We meet at one." in text and "Change 2: remove needs part." in text
 
 
 @pytest.mark.parametrize(

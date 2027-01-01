@@ -39,6 +39,7 @@ from lamplighter.adapters.slides import SlidesForm
 from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.core import ArtifactParts, Route, TurnEnd, artifact_run_spec
 from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.tabbed_form import TabbedForm
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
@@ -213,7 +214,8 @@ async def one_chat(folder: Path, asked: Asked) -> dict[str, object]:
         chat.stores.close()
         world.connection.close()
     assert isinstance(after, ArtifactAt), after
-    form = forms[asked.type]
+    # It may have put a tab beside what was there.
+    form = TabbedForm(forms, asked.type)
     text = form.written(after, form.scope(after, None))
     refused = _refused(events[before:])
     lost = [words for words in asked.stays if words.lower() not in text.lower()]

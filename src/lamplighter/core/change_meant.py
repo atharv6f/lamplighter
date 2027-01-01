@@ -245,9 +245,10 @@ def _names_a_place(change: JsonObject) -> bool:
 def _with_place(within: _Within, change: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """Read the type, such as `whiteboard`, in place of an id as all of it.
 
-    A whiteboard has no order, a page is one part, and a sheet's new rows go under
-    the others, so what is added to one needs no place. A page's words are in its one
-    part, whatever a model calls the place they stand in, such as `script`.
+    A whiteboard has no order, a page is one part, a sheet's new rows go under the
+    others, and the tool says that new slides go last. So none of them needs a place.
+    A page's words are in its one part, whatever a model calls the place they stand in,
+    such as `script`.
     """
     part = change.get("part")
     if change["do"] == "add" and change.get("after") == "true" and part is not None:
@@ -269,7 +270,7 @@ def _with_place(within: _Within, change: dict[str, JsonValue]) -> dict[str, Json
     if change.get("after") == within.type:
         change["after"] = LAST
     if not _names_a_place(change) and (
-        whole or within.type in ("whiteboard", "page", "sheet")
+        whole or within.type in ("whiteboard", "page", "sheet", "slides")
     ):
         change["after"] = LAST
     return change

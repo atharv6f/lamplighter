@@ -11,7 +11,13 @@ from typing import cast
 
 import pytest
 
-from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
+from lamplighter.core.artifact_changes import (
+    Edited,
+    Refused,
+    edits_for,
+    edits_that_fit,
+    since,
+)
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import (
     ArtifactAt,
@@ -726,6 +732,47 @@ def test_after_true_beside_a_part_means_after_that_part() -> None:
     chair = id_of(at, "A chair")
     assert "- A chair\n- A lamp\n- Soup" in after(at, {**add, "part": chair})
     assert '"true" is no part' in why_not(at, add)
+
+
+# --- what is left open, and what is not
+
+
+def test_slides_with_no_place_go_last() -> None:
+    at = made(CASES["slides"]().form, DECK)
+    said = after(at, {"do": "add", "text": "<section><h1>Thank you</h1></section>"})
+    assert said.rstrip().endswith("<h1>Thank you</h1></section>")
+
+
+def test_a_remove_that_names_nothing_holds_no_other_change_back() -> None:
+    at = letter()
+    lamp: JsonObject = {"do": "add", "after": "last", "text": "Bring a lamp."}
+    forms: Forms = {"document": CASES["document"]().form}
+    done = asyncio.run(
+        edits_that_fit(
+            forms, at, since(at, at), [{"do": "remove"}, lamp], ids_from(900)
+        )
+    )
+    assert isinstance(done, Edited)
+    assert done.not_made == ("Change 1: remove needs part.",)
+    assert len(with_edits(at, done.edits).parts) == len(at.parts) + 1
+    assert why_not(at, {"do": "remove"}) == "remove needs part."
+
+
+def test_a_box_may_be_written_as_its_words_alone() -> None:
+    at = steps()
+    for part in (id_of(at, "Order comes in"), "b1"):
+        text = after(at, {"do": "write", "part": part, "text": "Wrap it: twice"})
+        box, other = json.loads(text)["boxes"]
+        assert box == {"id": "b1", "text": "Wrap it: twice", "group": "Shop"}
+        assert other["text"] == "Courier brings it"
+
+
+@pytest.mark.parametrize("text", ["b2: Wrap it", "b1 -> b2", "Wrap it\nSend it", "{1}"])
+def test_what_may_be_more_than_the_words_of_a_box_is_not_written_in_it(
+    text: str,
+) -> None:
+    said = why_not(steps(), {"do": "write", "part": "b1", "text": text})
+    assert "JSON" in said
 
 
 # --- a piece for the end of a page

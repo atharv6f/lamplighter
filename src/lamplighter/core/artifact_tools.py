@@ -245,7 +245,9 @@ def _one_change(types: Sequence[ArtifactType]) -> JsonObject:
             "part": _part("The part to change."),
             # Before the texts: a model writes the fields in this order, and
             # one that had written a place never went back to the text.
-            "after": _part("A part's id, first or last."),
+            "after": _part(
+                "A part's id, first or last. New slides with no place go last."
+            ),
             "before": _part("A part's id."),
             "type": {
                 "type": "string",
