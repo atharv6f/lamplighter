@@ -44,6 +44,21 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     await turned
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func undoingAChangeCarriesTheMarkOfTheJobAsShown() async {
+    let rig = ActRig(capabilities: ["link", "jobs"])
+    let farEnd = await rig.link.connect()
+    let controls = JobControls(job: job, acts: rig.runner)
+    async let undone: Void = controls.putBack(
+        shown: Hash(rawValue: "hash-as-shown"), shownNow: { nil })
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("job.put_back"))
+    #expect(params(line)["job"] == .string("release-watch"))
+    #expect(params(line)["job_hash"] == .string("hash-as-shown"))
+    await farEnd.write(resultLine(callNumber(line), JobPutBackReturns(atPos: 2)))
+    await undone
+    #expect(controls.puttingBack?.state == .done)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aResultThatWasShownIsSaidToBeSeenOnce() async {
     let rig = ActRig(capabilities: ["link", "jobs", "sessions"])
     let farEnd = await rig.link.connect()

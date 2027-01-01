@@ -1,0 +1,330 @@
+"""Putting a job back as it was, and giving it another model, over the link."""
+
+import asyncio
+import dataclasses
+from collections.abc import Iterator
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from lamplighter.adapters.sqlite import SqliteJobStore
+from lamplighter.app.link.job_put_back import (
+    BACK_GOES_OUT,
+    CHANGED,
+    DAY_PASSED,
+    GOES_OUT,
+    NEVER_CHANGED,
+    NO_KEY,
+    NO_SKILL,
+    NOT_SO,
+    TIME_PASSED,
+)
+from lamplighter.app.link.saved_job import NO_SUCH_JOB
+from lamplighter.core.job_put_back import what_changed
+from lamplighter.ports import (
+    AtTimes,
+    ByRun,
+    ByYou,
+    JobPut,
+    JsonObject,
+    Once,
+    ScheduledJob,
+    SendLine,
+    ThingChange,
+    ThingName,
+    ToldLine,
+    Until,
+    job_hash,
+    job_json,
+    utc_text,
+)
+from lamplighter.ports.owner_records import Confirm, PresenceProof
+from scripts.made_up_jobs import jobs_in
+from tests.link.job_act_bench import JobActBench, job_act_bench
+from tests.settings_text import with_paid_first
+
+(NOTES,) = jobs_in("""
+zone = "UTC"
+
+[[jobs]]
+id = "notes"
+times = ["07:30"]
+brief = "Read my made-up notes."
+""")
+LATER = dataclasses.replace(NOTES, starts=(AtTimes(("09:00",), NOTES.starts[0].days),))  # type: ignore[union-attr]
+CLUB = SendLine("chat__post", "C1", "#club", 1)
+
+
+class Bench(JobActBench):
+    """The act bench, with a job that a chat or a press changes."""
+
+    def change(self, after: ScheduledJob, by: ByRun | ByYou | None = None) -> None:
+        """Save the job as `after`, as a yes in a chat does unless `by` is another."""
+        was = job_hash(job_json(self.job(after.id)))
+        put = JobPut(after, was, by or ByRun("chat-1", "run-1"))
+        saved = SqliteJobStore(self.connection).put(put, utc_text(self.clock.now()))
+        assert asyncio.run(saved) is None
+
+    def hash_of(self, job_id: str) -> str:
+        """Give the job's hash as its page shows it."""
+        return job_hash(job_json(self.job(job_id)))
+
+    def back(self, request_id: str = "req-1") -> None:
+        """Put the job back, with a press on the card that says what comes back."""
+        shown = self.hash_of("notes")
+        asked = self.refused("job.put_back", request_id, job="notes", job_hash=shown)
+        assert asked.challenge is not None and asked.challenge.level == "press", asked
+        yes = Confirm(challenge=asked.challenge.id, proof=None)
+        self.answered(
+            "job.put_back", request_id, job="notes", job_hash=shown, confirm=yes
+        )
+
+
+@pytest.fixture
+def bench(tmp_path: Path) -> Iterator[Bench]:
+    made = job_act_bench(tmp_path, (NOTES,), settings=with_paid_first())
+    yield Bench(**vars(made))
+    made.connection.close()
+
+
+def test_a_job_goes_back_to_what_it_was_and_forward_again(bench: Bench) -> None:
+    bench.change(LATER)
+    bench.back()
+    assert bench.job("notes") == NOTES
+    bench.back("req-2")
+    assert bench.job("notes") == LATER
+
+
+def test_only_the_last_change_is_put_back(bench: Bench) -> None:
+    bench.change(LATER)
+    tea = dataclasses.replace(LATER, told=(ToldLine("Read about tea."),), name="Tea")
+    bench.change(tea)
+    bench.back()
+    assert bench.job("notes") == LATER
+
+
+def test_a_job_paused_since_stays_paused(bench: Bench) -> None:
+    bench.change(LATER)
+    bench.answered("job.pause", "req-0", job="notes")
+    bench.back()
+    paused = bench.job("notes")
+    assert paused.paused_at is not None
+    assert dataclasses.replace(paused, paused_at=None) == NOTES
+
+
+@pytest.mark.parametrize(
+    "mark",
+    ["paused_at", "paused_until", "ended_at", "private", "outside", "sent_out_at"]
+    + ["kept_on", "without"],
+)
+def test_what_goes_on_or_is_held_is_no_part_of_how_a_job_is_set_up(mark: str) -> None:
+    before: JsonObject = {mark: "a", "name": "Tides"}
+    after: JsonObject = {mark: "b", "name": "The tides"}
+    name = ThingName("job", "tides")
+    at = "2026-11-26T07:35:00.000Z"
+    change = ThingChange(name, "changed", at, ByYou("app"), before, after)
+    assert what_changed(change, "UTC") == ("name",)
+
+
+@pytest.mark.parametrize(
+    ("was", "refusal"),
+    [
+        ({"model": "gone"}, NOT_SO.format("its model gone is not in your settings")),
+        ({"skill": "gone"}, NO_SKILL.format("gone")),
+        (
+            {"code": "gone"},
+            NOT_SO.format("it codes in gone, and your settings have no [code] table"),
+        ),
+        ({"starts": (Once("2026-11-26 07:00"),)}, TIME_PASSED),
+        ({"until": Until("2026-11-25")}, DAY_PASSED),
+    ],
+)
+def test_a_job_does_not_go_back_to_what_would_never_run(
+    tmp_path: Path, was: dict[str, Any], refusal: str
+) -> None:
+    old = dataclasses.replace(NOTES, **was)
+    made = job_act_bench(tmp_path, (old,), settings=with_paid_first())
+    bench = Bench(**vars(made))
+    # What it had was still to come when it was changed.
+    bench.clock.wall -= timedelta(days=5)
+    bench.change(NOTES)
+    bench.clock.wall += timedelta(days=5)
+    shown = bench.hash_of("notes")
+    refused = bench.refused("job.put_back", job="notes", job_hash=shown)
+    assert (refused.reason, refused.message.text) == ("bad_job", refusal)
+    assert bench.job("notes") == NOTES
+    made.connection.close()
+
+
+def test_a_name_goes_back_though_the_job_s_model_is_gone(tmp_path: Path) -> None:
+    # Only what comes back is judged: the job is no worse for its old name.
+    lost = dataclasses.replace(NOTES, model="gone")
+    made = job_act_bench(tmp_path, (lost,), settings=with_paid_first())
+    bench = Bench(**vars(made))
+    bench.change(dataclasses.replace(lost, name="Tea"))
+    bench.back()
+    assert bench.job("notes") == lost
+    made.connection.close()
+
+
+def test_turning_a_job_back_on_is_no_change_to_undo(tmp_path: Path) -> None:
+    # Turned on after its last day, a job loses that day. Undo then takes back what
+    # you changed before, and doesn't end the job again.
+    over = dataclasses.replace(NOTES, until=Until("2026-11-25"))
+    made = job_act_bench(tmp_path, (over,), settings=with_paid_first())
+    bench = Bench(**vars(made))
+    bench.change(dataclasses.replace(over, name="Tea"))
+    bench.change(dataclasses.replace(NOTES, name="Tea"))
+    bench.back()
+    assert bench.job("notes") == NOTES
+    made.connection.close()
+
+
+@pytest.mark.parametrize(
+    ("zone", "counts"), [("America/Los_Angeles", True), ("Asia/Tokyo", False)]
+)
+def test_a_last_day_is_over_when_it_is_in_the_job_s_zone(
+    zone: str, counts: bool
+) -> None:
+    # At this moment it is still the 25th in Los Angeles, and the 26th in Tokyo.
+    at = "2026-11-25T20:00:00.000Z"
+    before: JsonObject = {"until": {"date": "2026-11-25"}}
+    change = ThingChange(ThingName("job", "tea"), "changed", at, ByYou("a"), before, {})
+    assert bool(what_changed(change, zone)) is counts
+
+
+def test_a_job_never_changed_has_nothing_to_undo(bench: Bench) -> None:
+    bench.answered("job.pause", "req-0", job="notes")
+    refused = bench.refused(
+        "job.put_back", job="notes", job_hash=bench.hash_of("notes")
+    )
+    assert (refused.reason, refused.message.text) == ("no_such", NEVER_CHANGED)
+
+
+def test_a_place_to_send_to_comes_back_only_by_your_touch(bench: Bench) -> None:
+    club = dataclasses.replace(
+        NOTES, connector_tools=("chat__post",), sends=(CLUB,), name="Club"
+    )
+    bench.change(club)
+    bench.change(dataclasses.replace(club, sends=()))
+    shown = bench.hash_of("notes")
+    refused = bench.refused("job.put_back", job="notes", job_hash=shown)
+    assert refused.reason == "confirmation_needed"
+    assert refused.challenge is not None and refused.challenge.level == "strong"
+    assert "#club (C1)" in " ".join(line.text for line in refused.challenge.statement)
+    assert bench.job("notes").sends == ()
+    yes = Confirm(challenge=refused.challenge.id, proof=PresenceProof(by="touch_id"))
+    bench.answered("job.put_back", job="notes", job_hash=shown, confirm=yes)
+    assert bench.job("notes") == club
+
+
+def test_a_job_changed_since_the_touch_was_asked_is_left(bench: Bench) -> None:
+    club = dataclasses.replace(NOTES, connector_tools=("chat__post",), sends=(CLUB,))
+    bench.change(club)
+    bench.change(dataclasses.replace(club, sends=()))
+    shown = bench.hash_of("notes")
+    refused = bench.refused("job.put_back", job="notes", job_hash=shown)
+    assert refused.challenge is not None
+    bench.change(dataclasses.replace(LATER, name="Another"))
+    yes = Confirm(challenge=refused.challenge.id, proof=PresenceProof(by="touch_id"))
+    late = bench.refused("job.put_back", job="notes", job_hash=shown, confirm=yes)
+    assert late.reason == "changed_since_shown"
+    assert bench.job("notes").name == "Another"
+
+
+def test_a_job_on_another_page_than_you_saw_is_left(bench: Bench) -> None:
+    seen = bench.hash_of("notes")
+    bench.change(LATER)
+    refused = bench.refused("job.put_back", job="notes", job_hash=seen)
+    assert refused.reason == "changed_since_shown"
+    assert bench.job("notes") == LATER
+
+
+def test_what_a_job_did_here_stays_here_when_its_old_model_is_elsewhere(
+    bench: Bench,
+) -> None:
+    bench.change(dataclasses.replace(NOTES, model="frontier"))
+    bench.change(dataclasses.replace(NOTES, model="local"))
+    kept = dataclasses.replace(NOTES, model="local", private=True)
+    bench.change(kept, ByYou("made-up client"))
+    refused = bench.refused(
+        "job.put_back", job="notes", job_hash=bench.hash_of("notes")
+    )
+    assert (refused.reason, refused.message.text) == ("goes_out", BACK_GOES_OUT)
+    assert bench.job("notes") == kept
+
+
+def test_a_model_is_given_and_taken_away_by_a_press(bench: Bench) -> None:
+    bench.answered("job.use_model", job="notes", model="local")
+    assert bench.job("notes") == dataclasses.replace(NOTES, model="local")
+    bench.answered("job.use_model", "req-2", job="notes", model="")
+    assert bench.job("notes") == NOTES
+
+
+@pytest.mark.parametrize("model", ["frontier", ""])
+def test_what_is_kept_here_goes_to_a_paid_model_only_by_your_yes(
+    bench: Bench, model: str
+) -> None:
+    kept = dataclasses.replace(NOTES, model="local", private=True)
+    bench.change(kept)
+    if model == "":
+        # With no model of its own a kept job goes on here, so nothing goes out.
+        bench.answered("job.use_model", job="notes", model=model)
+        assert bench.job("notes").private
+        return
+    refused = bench.refused("job.use_model", job="notes", model=model)
+    assert (refused.reason, refused.message.text) == ("goes_out", GOES_OUT)
+    assert bench.job("notes") == kept
+    bench.answered("job.use_model", "req-2", job="notes", model=model, send_out=True)
+    given = bench.job("notes")
+    assert (given.model, given.private) == ("frontier", False)
+    assert given.sent_out_at == utc_text(bench.clock.now())
+
+
+def test_a_model_the_settings_do_not_have_is_refused(bench: Bench) -> None:
+    refused = bench.refused("job.use_model", job="notes", model="made-up")
+    assert refused.reason == "bad_job"
+    assert "made-up is not in your settings" in refused.message.text
+    assert bench.job("notes") == NOTES
+
+
+def test_a_paid_model_with_no_key_is_refused_either_way(tmp_path: Path) -> None:
+    # A run passes such a model over, so another would answer than the one you chose.
+    paid = dataclasses.replace(NOTES, model="frontier")
+    made = job_act_bench(tmp_path, (paid,), settings=with_paid_first(), keys=())
+    bench = Bench(**vars(made))
+    bench.change(dataclasses.replace(NOTES, model="local"))
+    shown = bench.hash_of("notes")
+    back = bench.refused("job.put_back", job="notes", job_hash=shown)
+    given = bench.refused("job.use_model", "req-2", job="notes", model="frontier")
+    assert back.reason == given.reason == "no_key"
+    assert back.message.text == NO_KEY
+    assert bench.job("notes").model == "local"
+    made.connection.close()
+
+
+def test_a_job_that_is_not_there_is_refused(bench: Bench) -> None:
+    gone = bench.refused("job.use_model", job="made-up", model="local")
+    assert gone.message.text == NO_SUCH_JOB
+    gone = bench.refused("job.put_back", job="made-up", job_hash="a" * 64)
+    assert gone.message.text == NO_SUCH_JOB
+
+
+def test_the_job_changed_as_it_is_saved_is_left(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Another writer comes between the plan and its save.
+    before = bench.acts.save
+    put = JobPut(LATER, job_hash(job_json(NOTES)), ByRun("chat-1", "run-1"))
+    at = utc_text(bench.clock.now())
+
+    async def late(*args: Any, **more: Any) -> object:
+        assert await SqliteJobStore(bench.connection).put(put, at) is None
+        return await before(*args, **more)
+
+    monkeypatch.setattr(bench.acts, "save", late)
+    refused = bench.refused("job.use_model", job="notes", model="local")
+    assert (refused.reason, refused.message.text) == ("changed_since_shown", CHANGED)
+    assert bench.job("notes") == LATER

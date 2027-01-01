@@ -18,19 +18,31 @@ private enum JobReach {
     case codes(in: String)
 }
 
+/// What the owner's yes to a job covers in every run of it, and so is never asked
+/// about again. A job in another mode asks first.
+private func jobAgreedTo(_ job: Job) -> JobsLine {
+    guard job.mode == .auto else { return JobsLine("") }
+    return JobsLine(
+        " It can change files and run commands in the work folder without asking.")
+}
+
 /// What the job does now: "It reads Gmail, files on this Mac and the web, and only
 /// writes to you."
 func jobReaches(_ job: Job, accounts: [Connector]) -> JobsLine {
     let places = jobReads(job, among: accounts)
     switch jobReach(job) {
     case .readsOnly: return JobsLine("It reads ") + places + ", and can't change anything."
-    case .writesToYou: return JobsLine("It reads ") + places + ", and only writes to you."
+    case .writesToYou:
+        return JobsLine("It reads ") + places + ", and only writes to you."
+            + jobAgreedTo(job)
     case .usesAccounts:
         guard let sendsTo = jobSendsTo(job) else {
             return JobsLine("It uses ") + places + ", and asks before it sends anything."
+                + jobAgreedTo(job)
         }
         return JobsLine("It uses ") + places + ". It sends to " + sendsTo
             + " by itself, and asks before it sends anything else."
+            + jobAgreedTo(job)
     case .codes(let repo):
         let copy = JobsLine("It works in a copy of ") + JobsLine([.record(RecordText(repo))])
         guard let sendsTo = jobSendsTo(job) else { return copy + ", and asks before it pushes." }
@@ -44,18 +56,28 @@ func jobWillReach(_ job: Job, accounts: [Connector]) -> JobsLine {
     let places = jobReads(job, among: accounts)
     switch jobReach(job) {
     case .readsOnly: return JobsLine("It'll read ") + places + ", and can't change anything."
-    case .writesToYou: return JobsLine("It'll read ") + places + ", and only write to you."
+    case .writesToYou:
+        return JobsLine("It'll read ") + places + ", and only write to you."
+            + jobAgreedTo(job)
     case .usesAccounts:
         guard let sendsTo = jobSendsTo(job) else {
             return JobsLine("It'll use ") + places + ", and ask before it sends anything."
+                + jobAgreedTo(job)
         }
         return JobsLine("It'll use ") + places + ". It'll send to " + sendsTo
             + " by itself, and ask before it sends anything else."
+            + jobAgreedTo(job)
     case .codes(let repo):
         let copy = JobsLine("It'll work in a copy of ") + JobsLine([.record(RecordText(repo))])
         guard let sendsTo = jobSendsTo(job) else { return copy + ", and ask before it pushes." }
         return copy + ". It'll send to " + sendsTo + " by itself, and ask before it pushes."
     }
+}
+
+/// What the card of a draft says the job will reach. Nil for a change to a job, whose
+/// lines say what is different.
+func jobsCardReach(_ draft: JobDraft, accounts: [Connector]) -> JobsLine? {
+    draft.before == nil ? jobWillReach(draft.job, accounts: accounts) : nil
 }
 
 /// The places the owner let it send to with nobody looking first, by their names.

@@ -4623,14 +4623,19 @@ public struct JobGetReturns: Codable, Sendable, Equatable {
     /// For a paused job: what turning it back on would do. Null for a job that is on.
     public let ifResumed: ResumeFacts?
 
+    /// The last change of how it is set up, which `job.put_back` takes back. Null when nothing of
+    /// it was changed since it was made.
+    public let lastChange: JobLastChange?
+
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(job: Job, upcoming: [DueTime], ifResumed: ResumeFacts? = nil, atPos: Pos) {
+    public init(job: Job, upcoming: [DueTime], ifResumed: ResumeFacts? = nil, lastChange: JobLastChange? = nil, atPos: Pos) {
         self.job = job
         self.upcoming = upcoming
         self.ifResumed = ifResumed
+        self.lastChange = lastChange
         self.atPos = atPos
     }
 
@@ -4638,6 +4643,7 @@ public struct JobGetReturns: Codable, Sendable, Equatable {
         case job
         case upcoming
         case ifResumed = "if_resumed"
+        case lastChange = "last_change"
         case atPos = "at_pos"
     }
 }
@@ -5104,6 +5110,88 @@ public struct JobKeepOnParams: Codable, Sendable, Equatable {
 /// Keep a job going after a run said that it is over. The same words are not brought up again. It
 /// gives the job no power, so it is a press.
 public struct JobKeepOnReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Give a job the model its runs answer with, from the next one on. A run going on keeps the one it
+/// has.
+public struct JobUseModelParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// A model of the settings, by its name. An empty text for the main one.
+    public let model: String
+
+    /// The owner's yes to send what the job has read and written so far to a model that isn't on
+    /// this Mac. Left out, a change that needs it is refused as `goes_out`.
+    public let sendOut: Bool?
+
+    /// Makes the record from its fields.
+    public init(job: JobId, model: String, sendOut: Bool? = nil) {
+        self.job = job
+        self.model = model
+        self.sendOut = sendOut
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case model
+        case sendOut = "send_out"
+    }
+}
+
+/// Give a job the model its runs answer with, from the next one on. A run going on keeps the one it
+/// has.
+public struct JobUseModelReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Put a job back as it was before its last change. That is a change too, so doing it again puts
+/// the newer setup back. Whether the job is paused or over stays as it is.
+public struct JobPutBackParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// The job as the owner saw it.
+    public let jobHash: Hash
+
+    /// Makes the record from its fields.
+    public init(job: JobId, jobHash: Hash) {
+        self.job = job
+        self.jobHash = jobHash
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case jobHash = "job_hash"
+    }
+}
+
+/// Put a job back as it was before its last change. That is a change too, so doing it again puts
+/// the newer setup back. Whether the job is paused or over stays as it is.
+public struct JobPutBackReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos

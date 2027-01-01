@@ -94,6 +94,15 @@ def test_a_run_by_hand_is_kept_here_when_it_starts_here(
     made.connection.close()
 
 
+def test_a_run_by_hand_replies_on_the_mac_while_no_phone_is_paired(
+    bench: Bench,
+) -> None:
+    bench.answered("job.run_now", job="notes")
+    (row,) = bench.unsettled()
+    assert job_of(row).channel == "telegram"
+    assert row.deliver_to == "terminal"
+
+
 def test_a_run_by_hand_sent_twice_makes_one_row(bench: Bench) -> None:
     first = bench.answered("job.run_now", job="notes")
     bench.clock.wall = bench.clock.wall.replace(second=40)
