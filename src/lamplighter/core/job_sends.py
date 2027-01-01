@@ -6,7 +6,7 @@ nothing is refused here: the call goes the way of any other, and you are asked.
 """
 
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import cast
 
@@ -24,7 +24,7 @@ from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_runs import job_of
 from lamplighter.core.job_state import job_state
 from lamplighter.core.late_yes import LATE_AFTER
-from lamplighter.core.policy import HELD_SEND, Decision
+from lamplighter.core.policy import HELD_SEND, RUN_FELL_SHORT, Decision
 from lamplighter.core.put_aside import FOLLOW_UP
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
@@ -51,6 +51,10 @@ from lamplighter.ports import (
 _NOT_SENT = "failed"
 # The answers that say you did not let a change be made.
 _NOT_LET = ("declined", "expired")
+# Why a run was no good ground for a send that nobody looks at, for its question.
+_CUT_SHORT = "its run ended without saying how the job went"
+_NOT_FINISHED = "its run said that it could not finish"
+_FAULT = "the check of its run found a fault"
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +101,17 @@ class HeldBefore:
         return Decision("ask", HELD_SEND, "; ".join(self.reasons))
 
 
+@dataclass(frozen=True, slots=True)
+class RunFellShort:
+    """A call that one of the job's lines covers, after a run that didn't go well."""
+
+    reason: str
+
+    def answer(self, _allowed: Decision) -> Decision:
+        """Ask about a call that the line alone would let go, and say why."""
+        return Decision("ask", RUN_FELL_SHORT, self.reason)
+
+
 async def line_of(
     session_id: str, call: OpenCall, entry: ToolEntry, deps: Deps
 ) -> tuple[SendLine, ScheduledJob] | None | Failure:
@@ -139,7 +154,7 @@ async def sending_of(
     events: Sequence[Event],
     messages_waiting: bool,
     deps: Deps,
-) -> Sending | None | Failure:
+) -> Sending | RunFellShort | None | Failure:
     """Give how a line covers a call of a job's follow-up, or None when none does.
 
     A send comes last, so only the follow-up makes one: the job's reply is out by
@@ -147,41 +162,72 @@ async def sending_of(
     """
     if view.trigger != FOLLOW_UP or messages_waiting or entry.sends is None:
         return None
-    ended_at = _went_well_at(events)
-    if ended_at is None or not _only_the_job_spoke(events):
+    if not _only_the_job_spoke(events) or _you_said_no(events, call, entry):
         return None
+    went_well_at = _went_well_at(events)
     # "Training is today" is wrong tomorrow, after a Mac that slept or a long hold.
-    if deps.clock.now() - ended_at >= LATE_AFTER or _you_said_no(events, call, entry):
+    if _is_late(went_well_at, deps) or _was_dropped(events, call, entry):
         return None
     found = await line_of(session_id, call, entry, deps)
     if found is None or isinstance(found, Failure):
         return found
+    if isinstance(went_well_at, str):
+        return RunFellShort(went_well_at)
     line, job = found
-    sent = await deps.ledger.effects_of(session_id)
+    sent = await _sent_there(session_id, call, line, entry.sends, deps)
     if isinstance(sent, Failure):
         return sent
-    place = entry.sends.to
-    already = [
-        effect
-        for effect in sent
-        if effect.action.tool == line.tool
-        and place_in(effect.action.args.get(place)) == line.to
-        and effect.state != _NOT_SENT
-        and not _is_of(effect, call)
-    ]
-    if len(already) >= line.most:
+    if sent >= line.most:
         return None
-    arguments = call.call.arguments or {}
-    read = None
+    text = cast(str, text_in(call.call.arguments or {}, entry.sends.texts))
+    return _with_what_was_read(
+        Sending(line, entry.sends, text, job, None, False, False),
+        call,
+        _reads(events, view.run_id),
+    )
+
+
+def _with_what_was_read(
+    sending: Sending, call: OpenCall, reads: Sequence[SendRead]
+) -> Sending:
+    # This text's own reading, and what earlier ones to the same place found.
+    line, read = sending.line, None
     looked_at = held = False
-    for one in _reads(events, view.run_id):
+    for one in reads:
         if (one.call_id, one.reply_seq) == (call.call.id, call.reply_seq):
             read = one
         elif (one.tool, one.to) == (line.tool, line.to) and one.reasons:
             looked_at = True
             held = held or not one.only_new_words
-    text = cast(str, text_in(arguments, entry.sends.texts))
-    return Sending(line, entry.sends, text, job, read, looked_at, held)
+    return replace(sending, read=read, words_looked_at=looked_at, held_before=held)
+
+
+async def _sent_there(
+    session_id: str, call: OpenCall, line: SendLine, rule: SendRule, deps: Deps
+) -> int | Failure:
+    # How many other calls of the session went to the line's place, or may have.
+    sent = await deps.ledger.effects_of(session_id)
+    if isinstance(sent, Failure):
+        return sent
+    return sum(
+        effect.action.tool == line.tool
+        and place_in(effect.action.args.get(rule.to)) == line.to
+        and effect.state != _NOT_SENT
+        and not _is_of(effect, call)
+        for effect in sent
+    )
+
+
+def _was_dropped(events: Sequence[Event], call: OpenCall, entry: ToolEntry) -> bool:
+    # An earlier follow-up had this text held and ended well without it. Read again,
+    # it could be held and dropped for ever, so this time you are asked.
+    ended_well = {
+        event.run_id
+        for event in events
+        if event.type == RUN_END and event.payload.get("reason") == "done"
+    }
+    then = [event for event in events if event.run_id in ended_well]
+    return held_before(call, entry, then) is not None
 
 
 def held_before(
@@ -223,27 +269,33 @@ def _reads(events: Sequence[Event], run_id: str | None) -> tuple[SendRead, ...]:
     return reads_of_sends(event for event in events if event.run_id == run_id)
 
 
-def _went_well_at(events: Sequence[Event]) -> datetime | None:
+def _is_late(went_well_at: datetime | str, deps: Deps) -> bool:
+    if isinstance(went_well_at, str):
+        return False
+    return deps.clock.now() - went_well_at >= LATE_AFTER
+
+
+def _went_well_at(events: Sequence[Event]) -> datetime | str:
     # When the job's newest attempt ended, if it did all that was asked and its check
-    # found no fault. A fail that isn't counted, since a change waited, may still be
-    # one.
+    # found no fault, and else what was wrong, for its question. A fail that isn't
+    # counted, since a change waited, may still be one.
     starts = [
         event.run_id
         for event in events
         if event.type == RUN_STARTED and event.payload.get("trigger") in JOB_TRIGGERS
     ]
-    if not starts:
-        return None
-    run = [event for event in events if event.run_id == starts[-1]]
+    run = [event for event in events if starts and event.run_id == starts[-1]]
     end = next((event for event in run if event.type == RUN_END), None)
     verdict = next((event for event in run if event.type == CHECK_VERDICT), None)
     if end is None or verdict is None or end.payload.get("reason") != "done":
-        return None
+        return _CUT_SHORT
     said = end.payload.get("job_ending")
-    if not isinstance(said, dict) or said.get("ending") == "could_not_finish":
-        return None
+    if not isinstance(said, dict):
+        return _CUT_SHORT
+    if said.get("ending") == "could_not_finish":
+        return _NOT_FINISHED
     if _found_a_fault(verdict.payload):
-        return None
+        return _FAULT
     return datetime.fromisoformat(end.at)
 
 
