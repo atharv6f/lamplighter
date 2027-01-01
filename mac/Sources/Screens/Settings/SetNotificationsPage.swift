@@ -46,7 +46,7 @@ struct SetNotificationsPage: View {
             }
             if let control = presses.telling {
                 SettingsActAfter(
-                    control: control, zone: context.zone,
+                    control: control,
                     confirm: { await control.pressConfirming() })
             }
             SettingsGroup(SetNotificationsWords.place) {
