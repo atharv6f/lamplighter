@@ -1,10 +1,11 @@
 // What a job's page can do: turn the job off, which takes power away and is a
 // press; turn it back on, which gives it standing power again and always takes
-// the stronger confirmation; and run it once now. It can also end the job, which a press
-// undoes for one that runs again and again. Turning it on carries the
-// mark of the job as the page drew it, so a job that changed since is not
-// turned on unseen. Undoing its last change carries that mark too. The page also tells the service that the owner has seen the
-// result it shows. For the newest that takes "New" from the job's card.
+// the stronger confirmation; and run it once now. It can also end the job, which a
+// press undoes for one that runs again and again. Turning it on carries the mark of
+// the job as the page drew it, so a job that changed since is not turned on unseen.
+// Undoing its last change carries that mark too. The page also tells the service
+// that the owner has seen the result it shows. For the newest that takes "New" from
+// the job's card.
 
 import LinkRecords
 import Observation

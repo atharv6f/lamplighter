@@ -3,6 +3,7 @@
 Code asks it, since a model forgets to, or asks about the same thing each morning.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -46,12 +47,17 @@ def asked_at_the_end(
     """
     new = to_ask(found, before)
     if said is not None:
-        text = said.text.casefold()
-        named = tuple(each.about for each in new if each.row.casefold() in text)
+        named = tuple(each.about for each in new if _names(said.text, each.row))
         return AskedAtTheEnd(said, named)
     if not new:
         return AskedAtTheEnd()
     return AskedAtTheEnd(question_on(new), tuple(each.about for each in new))
+
+
+def _names(text: str, row: str) -> bool:
+    # As a word of its own: a row called "Al" isn't named by "also".
+    name = rf"(?<!\w){re.escape(row.casefold())}(?!\w)"
+    return re.search(name, text.casefold()) is not None
 
 
 def to_ask(

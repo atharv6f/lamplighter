@@ -102,9 +102,11 @@ extension JobLayout {
     public func naming(_ part: JobPart, _ name: String) -> JobLayout {
         let others = names.filter { $0.part != part }
         let typed = String(name.trimmedOfSpaces.prefix(mostPartNameCharacters))
+        let named = typed.isEmpty ? others : others + [JobPartName(part: part, name: typed)]
+        // In the service's order, so the same names again are the same layout.
         return JobLayout(
             top: top, left: left, right: right, off: off,
-            names: typed.isEmpty ? others : others + [JobPartName(part: part, name: typed)])
+            names: named.sorted { $0.part.rawValue < $1.part.rawValue })
     }
 
     private func without(_ part: JobPart) -> JobLayout {

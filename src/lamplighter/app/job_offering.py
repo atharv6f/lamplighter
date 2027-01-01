@@ -75,6 +75,9 @@ class JobOffer:
                 outward=False,
                 outside=False,
                 seen_by_others=False,
+                # What the button says goes out as the person's words, so no text
+                # that only a job's run has read may put one up.
+                only_with_you=True,
             ),
         )
 

@@ -58,6 +58,9 @@ private func sides(_ layout: JobLayout) -> [[String]] {
     let named = start.naming(.comingUp, "  What's next ")
     #expect(named.givenName(of: .comingUp) == "What's next")
     #expect(jobsLineText(named.name(of: .comingUp)) == "What's next")
+    // The same name again changes nothing, in whatever order the two were given.
+    let both = named.naming(.doneLately, "Past news")
+    #expect(both.naming(.comingUp, "What's next") == both)
     let again = named.naming(.comingUp, " ")
     #expect(again.names.isEmpty && jobsLineText(again.name(of: .comingUp)) == "Coming up")
     let long = start.naming(.comingUp, String(repeating: "a", count: 90))

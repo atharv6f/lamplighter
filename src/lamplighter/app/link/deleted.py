@@ -176,9 +176,7 @@ async def _bring_back_job(
     page = thing.kept.get("page")
     if not isinstance(page, str):
         return back
-    store = context.own.get(KeptThings).artifacts.store
-
-    way = back.way
+    store, way = context.own.get(KeptThings).artifacts.store, back.way
     assert isinstance(way, Saved)
 
     async def write() -> Saved | Failure:

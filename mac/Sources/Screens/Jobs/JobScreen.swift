@@ -2,11 +2,11 @@
 // the owner for is first, else what it last came to; beside that is what it did
 // lately, what comes next, and what it reads and asks. Each of these is a part the
 // owner can move, rename or take off, by the handle beside it. What can be done with
-// the job is in the menu at the top, from Change to Delete. Turning a job back on takes the service's stronger confirmation, and
-// undoing its last change a yes to what comes back. The card of either is drawn
-// under the head; a job that changes while one is up takes the prompt back.
-// The page or sheet a job keeps up to date stands over the result, with
-// everything its own page offers.
+// the job is in the menu at the top, from Change to Delete. Turning a job back on
+// takes the service's stronger confirmation, and undoing its last change a yes to
+// what comes back. The card of either is drawn under the head; a job that changes
+// while one is up takes the prompt back. The page or sheet a job keeps up to date
+// stands over the result, with everything its own page offers.
 
 import Core
 import Design
@@ -50,12 +50,15 @@ struct JobScreen: View {
         _controls = State(initialValue: JobControls(job: job, acts: context.acts))
         _model = State(initialValue: JobModelChange(job: job, acts: context.acts))
         let source = context.source, acts = context.acts
-        _chat = State(
-            initialValue: PageChatStart(
-                on: .job(job), acts: acts, navigation: context.navigation,
-                answersHere: { OpenChat(session: $0, source: source, acts: acts) }))
+        let chat = PageChatStart(
+            on: .job(job), acts: acts, navigation: context.navigation,
+            answersHere: { OpenChat(session: $0, source: source, acts: acts) })
+        // Only the pictures' fixtures say this, and the two below.
+        if case .string(let session) = context.local["page.answer"] {
+            chat.show(SessionId(rawValue: session))
+        }
+        _chat = State(initialValue: chat)
         _arranging = State(initialValue: JobArranging(job: job, acts: acts))
-        // Only the pictures' fixtures say these.
         _menuOpen = State(initialValue: context.local["job.menu"] == .bool(true))
         let handled: JobPart? =
             if case .string(let part) = context.local["job.part"] {

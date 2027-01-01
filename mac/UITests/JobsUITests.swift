@@ -2,9 +2,9 @@
 // job's form, each started in the trial app on its screen's fixture; a pick on
 // the form, which opens its list and takes a choice; what New job opens; a job
 // opened from its card, whose menu holds what can be done with it; an earlier
-// result picked on that page; and the menu while a run works, which offers no
-// second run. Each
-// audit judges the page only; the side menu beside it is the shell's, and its
+// result picked on that page; the menu while a run works, which offers no second
+// run; a part of the page moved by its menu and by a drag, and renamed; and how the
+// job works. Each audit judges the page only; the side menu beside it is the shell's, and its
 // audit is the shell's. Contrast is left to the Design tests' contrast check,
 // which reads the colours the blocks draw.
 
@@ -67,9 +67,51 @@ final class JobsUITests: XCTestCase {
         let more = app.buttons["More for this job"]
         XCTAssertTrue(more.waitForExistence(timeout: drawn))
         more.click()
-        for entry in ["Run now", "Pause", "Open the first chat", "Delete"] {
+        for entry in ["Run now", "Pause", "Open the first chat", "How it works", "End", "Delete"] {
             XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: drawn), entry)
         }
+    }
+
+    @MainActor func testAPartMovesFromItsMenuAndCanGoBack() throws {
+        let app = launched(on: "Job.arranged")
+        let right = app.buttons["Move to the right"]
+        XCTAssertTrue(right.waitForExistence(timeout: drawn))
+        right.click()
+        XCTAssertTrue(right.waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(app.showing("Watch for these moved").waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.buttons["Undo"].exists)
+    }
+
+    @MainActor func testAPartIsRenamedWhereItStands() throws {
+        let app = launched(on: "Job.arranged")
+        let rename = app.buttons["Rename"]
+        XCTAssertTrue(rename.waitForExistence(timeout: drawn))
+        rename.click()
+        let field = app.textFields["Name of this part"]
+        XCTAssertTrue(field.waitForExistence(timeout: drawn))
+        // The field has the keys by itself, with the name as it was.
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Dates to watch\r")
+        XCTAssertTrue(app.showing("Dates to watch").waitForExistence(timeout: drawn))
+        XCTAssertFalse(field.exists)
+    }
+
+    @MainActor func testAPartIsDraggedBesideAnother() throws {
+        let app = launched(on: "Job.arranged")
+        let handle = app.buttons["Move or change Watch for these"]
+        XCTAssertTrue(handle.waitForExistence(timeout: drawn))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.buttons["Rename"].waitForNonExistence(timeout: drawn))
+        handle.press(forDuration: 0.3, thenDragTo: app.showing("Done lately"))
+        XCTAssertTrue(app.showing("Watch for these moved").waitForExistence(timeout: drawn))
+    }
+
+    @MainActor func testHowAJobWorksPassesTheAudit() throws {
+        let app = launched(on: "JobHow")
+        let told = app.showing("Count a class I cancel as a rest day.")
+        XCTAssertTrue(told.waitForExistence(timeout: drawn))
+        XCTAssertEqual(app.buttons.matching(identifier: "Remove").count, 2)
+        try auditThePage(holding: told, in: app)
     }
 
     @MainActor func testAnEarlierResultShowsOncePicked() throws {

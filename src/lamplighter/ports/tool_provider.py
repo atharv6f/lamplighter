@@ -58,6 +58,8 @@ class ToolEntry:
     says it is about Lamplighter's own pages, such as its settings. Such a
     change takes the yes its page takes, which its plan gives, and only a chat
     with you may make it. Its call carries the session's id, as `from_chat`.
+    `only_with_you` says that only a chat with you has the tool, since a job's run
+    has nobody there to answer.
     `meanings` says what is so after such a change, for the reading of your words
     that comes before some changes. Its keys are a change's `do`, `what` and `to`
     with a space between, or only the first of them, or `do` and `to`. A text may
@@ -81,6 +83,7 @@ class ToolEntry:
     sends: SendRule | None = None
     sheet_into: str | None = None
     own_pages: bool = False
+    only_with_you: bool = False
     meanings: Mapping[str, str] = MappingProxyType({})
 
 

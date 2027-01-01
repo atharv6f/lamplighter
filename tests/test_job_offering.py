@@ -10,9 +10,14 @@ from lamplighter.app.job_offering import (
     SHOWN,
     JobOffer,
 )
+from lamplighter.core import RunSpec, asking_run_spec
 from lamplighter.ports import PageLink, ToolResult
 from tests.job_tools_kit import JobsBench
+from tests.loop_kit import in_memory, in_order
+from tests.model_by_request import ModelByRequest
+from tests.run_history import SPEC
 from tests.sqlite.helpers import run
+from tests.test_asking import one_run, says
 
 WORDS = "Always leave out adverts"
 
@@ -43,3 +48,15 @@ def test_a_job_that_is_not_there_gets_no_button(tmp_path: Path) -> None:
     found = offered(JobsBench(tmp_path), "no-such", WORDS)
     assert found.is_error and not found.pages
     assert found.text.startswith("No job has the id no-such.")
+
+
+def test_only_a_chat_with_you_has_the_tool(tmp_path: Path) -> None:
+    tools = JobOffer(JobsBench(tmp_path).parts())
+
+    def shown(spec: RunSpec) -> set[str]:
+        model = ModelByRequest(in_order(says("Hello.")))
+        run(one_run(in_memory(model, tools=tools), spec, "Hi."))
+        return {tool.name for tool in model.requests[0].tools}
+
+    assert OFFER_FROM_NOW_ON in shown(asking_run_spec(SPEC))
+    assert OFFER_FROM_NOW_ON not in shown(SPEC)

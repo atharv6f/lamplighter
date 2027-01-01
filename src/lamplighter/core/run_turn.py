@@ -280,18 +280,19 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
         entries = job_artifact_entries if spec.for_job else artifact_entries
         provided = with_artifacts(provided, entries(spec.artifact_types))
     if spec.kind != "chat" or not spec.asks_you:
-        # Only a chat with you changes Lamplighter itself. Anything else may look,
-        # what goes on with a change a job put aside too: no message of yours is there.
-        provided = tuple(
-            entry
-            for entry in provided
-            if not entry.own_pages or entry.action_class == "read"
-        )
+        provided = tuple(filter(_needs_no_chat_with_you, provided))
     if spec.asks_you and not shadow:
         # A rehearsal has no one to answer.
         provided = with_asking(provided)
     listed = described(provided, dict(spec.tool_descriptions))
     return rehearsal_tools(listed) if shadow else listed
+
+
+def _needs_no_chat_with_you(entry: ToolEntry) -> bool:
+    # Only a chat with you changes Lamplighter itself. Anything else may look, what
+    # goes on with a change a job put aside too: no message of yours is there.
+    changes_it = entry.own_pages and entry.action_class != "read"
+    return not changes_it and not entry.only_with_you
 
 
 async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
