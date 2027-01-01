@@ -678,9 +678,9 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed"]))
 
-    /// Change what an account is called, when it is used, or make it the app's main one. The main
-    /// account is one that is used when it fits: when it stops being so, the oldest that is takes
-    /// its place.
+    /// Change what an account is called, how it is marked, when it is used, or make it the app's
+    /// main one. The main account is one that is used when it fits: when it stops being so, the
+    /// oldest that is takes its place.
     public static let connectorChange =
         Call<ConnectorChangeParams, ConnectorChangeReturns>(
         row: CallRow(
@@ -1355,6 +1355,30 @@ public enum Calls {
             safeMode: "works",
             reasons: ["changed_since_shown"]))
 
+    /// Give a job the model its runs answer with, from the next one on. A run going on keeps the
+    /// one it has.
+    public static let jobUseModel =
+        Call<JobUseModelParams, JobUseModelReturns>(
+        row: CallRow(
+            name: "job.use_model",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["no_key", "bad_job", "goes_out", "changed_since_shown"]))
+
+    /// Put a job back as it was before its last change. That is a change too, so doing it again
+    /// puts the newer setup back. Whether the job is paused or over stays as it is.
+    public static let jobPutBack =
+        Call<JobPutBackParams, JobPutBackReturns>(
+        row: CallRow(
+            name: "job.put_back",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "no_such", "goes_out", "no_key", "bad_job"]))
+
     /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
     public static let jobResume =
         Call<JobResumeParams, JobResumeReturns>(
@@ -1888,6 +1912,17 @@ public enum Calls {
             confirm: "service",
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "no_key", "failed_try"]))
+
+    /// The model to suggest for this Mac, by its memory. Nothing leaves this Mac.
+    public static let modelSuggest =
+        Call<ModelSuggestParams, ModelSuggestReturns>(
+        row: CallRow(
+            name: "model.suggest",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
 
     /// Look for models to download on Hugging Face. The words are sent there. Nothing is
     /// downloaded.
@@ -2860,6 +2895,8 @@ public enum Calls {
         jobPause.row,
         jobEnd.row,
         jobKeepOn.row,
+        jobUseModel.row,
+        jobPutBack.row,
         jobResume.row,
         jobRemove.row,
         jobDraft.row,
@@ -2905,6 +2942,7 @@ public enum Calls {
         modelProviders.row,
         modelOtherProviders.row,
         modelAssignFromProvider.row,
+        modelSuggest.row,
         modelSearch.row,
         modelDownloads.row,
         modelDownload.row,

@@ -171,7 +171,11 @@ _SCHEMA: JsonObject = {
         "once": {"type": "string", "description": "YYYY-MM-DD HH:MM, local."},
         "more_times": MORE_TIMES,
         "on_email": ON_EMAIL,
-        "brief": {"type": "string", "description": "What the run is to do."},
+        "brief": {
+            "type": "string",
+            "description": "What the run is to do. Its first sentence says in plain"
+            " words what the job does for the person: their card shows that one.",
+        },
         # Required, so that a model says none rather than forgets: a job
         # without its account runs, and can't do what it is for.
         _ACCOUNTS: {

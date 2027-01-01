@@ -1792,6 +1792,12 @@ public struct Connector: Codable, Sendable, Equatable {
     /// Whether it is the app's main account, used when nothing else decides.
     public let main: Bool
 
+    /// The picture the owner picked for it. Left out for the first letter of its name.
+    public let symbol: AccountSymbol?
+
+    /// The colour the owner picked for it. Left out for the one that goes by its name.
+    public let colour: AccountColour?
+
     /// Whether it can be used.
     public let state: ConnectorState
 
@@ -1811,7 +1817,7 @@ public struct Connector: Codable, Sendable, Equatable {
     public let toolsHash: Hash
 
     /// Makes the record from its fields.
-    public init(server: String, service: String, title: String, name: String, address: String? = nil, use: AccountUse, main: Bool, state: ConnectorState, signedInSince: Time? = nil, signInEnds: Time? = nil, approvedAt: Time? = nil, tools: Int, toolsHash: Hash) {
+    public init(server: String, service: String, title: String, name: String, address: String? = nil, use: AccountUse, main: Bool, symbol: AccountSymbol? = nil, colour: AccountColour? = nil, state: ConnectorState, signedInSince: Time? = nil, signInEnds: Time? = nil, approvedAt: Time? = nil, tools: Int, toolsHash: Hash) {
         self.server = server
         self.service = service
         self.title = title
@@ -1819,6 +1825,8 @@ public struct Connector: Codable, Sendable, Equatable {
         self.address = address
         self.use = use
         self.main = main
+        self.symbol = symbol
+        self.colour = colour
         self.state = state
         self.signedInSince = signedInSince
         self.signInEnds = signInEnds
@@ -1835,6 +1843,8 @@ public struct Connector: Codable, Sendable, Equatable {
         case address
         case use
         case main
+        case symbol
+        case colour
         case state
         case signedInSince = "signed_in_since"
         case signInEnds = "sign_in_ends"
@@ -3801,6 +3811,33 @@ public struct ResumeFacts: Codable, Sendable, Equatable {
     }
 }
 
+/// The last change of how a job is set up. A pause and an end are none: they have their own ways
+/// back.
+public struct JobLastChange: Codable, Sendable, Equatable {
+    /// When it was made.
+    public let at: Time
+
+    /// What it changed, by the job's own names for it: `starts`, `told`, `name`, `model`, `skill`,
+    /// `connector_tools`, `sends`, `check` and so on.
+    public let changed: [String]
+
+    /// The run of the chat that asked for it, when one did.
+    public let run: RunId?
+
+    /// Makes the record from its fields.
+    public init(at: Time, changed: [String], run: RunId? = nil) {
+        self.at = at
+        self.changed = changed
+        self.run = run
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case at
+        case changed
+        case run
+    }
+}
+
 /// What the owner fills in for a new job or a change to one. The fields are the brief's.
 public struct JobForm: Codable, Sendable, Equatable {
     /// The job to change. Left out for a new job.
@@ -3969,7 +4006,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// For a change, the names of the fields that differ.
     public let changed: [String]
 
-    /// For a change a chat asked for, the job as it is now. Null for a draft made on the form.
+    /// For a change, the job as it is now. Null for a new job.
     public let before: Job?
 
     /// The drafted check, whole. Null until it is drafted, and for a change that keeps the job's
@@ -5904,6 +5941,51 @@ public struct ModelOffer: Codable, Sendable, Equatable {
         case label
         case sizeBytes = "size_bytes"
         case unfit
+        case here
+    }
+}
+
+/// The model to suggest for this Mac.
+public struct SuggestedModel: Codable, Sendable, Equatable {
+    /// Its name without its size, such as Qwen4.
+    public let short: String
+
+    /// The name to show.
+    public let label: String
+
+    /// Its repository on Hugging Face, as owner and name.
+    public let repo: String
+
+    /// The path of its first file there.
+    public let file: String
+
+    /// The path its file has on this Mac once it is here.
+    public let name: String
+
+    /// What it takes on the disk.
+    public let sizeBytes: Int
+
+    /// Whether it is on this Mac already, from an earlier download.
+    public let here: Bool
+
+    /// Makes the record from its fields.
+    public init(short: String, label: String, repo: String, file: String, name: String, sizeBytes: Int, here: Bool) {
+        self.short = short
+        self.label = label
+        self.repo = repo
+        self.file = file
+        self.name = name
+        self.sizeBytes = sizeBytes
+        self.here = here
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case short
+        case label
+        case repo
+        case file
+        case name
+        case sizeBytes = "size_bytes"
         case here
     }
 }

@@ -16,9 +16,8 @@ public enum ChatsInOrderRoutes {
     ]
     /// Its part lines.
     public static let parts = [
-        // The side menu is on every page, so these are plugged in whatever
-        // route they name.
-        PartLine(into: .home, kind: .sideChatsHeading, screens: ["FolderNew"], needs: "folders"),
+        // The side menu is on every page, so this is plugged in whatever
+        // route it names.
         PartLine(into: .home, kind: .sideFolders, screens: ["FolderNew"], needs: "folders"),
         chatMenuReplies, chatMenuEntries, chatMenuMove, chatFolderNote, chatPanel, chatPhoneBar,
         safeModeTakeBack,

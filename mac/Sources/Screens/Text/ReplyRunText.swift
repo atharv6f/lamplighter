@@ -148,12 +148,15 @@ private enum ReplyRunLook {
         roles: ReplyRoles
     ) -> NSParagraphStyle {
         let lines = paragraph(of: roleOf(block, roles: roles))
-        lines.paragraphSpacing = spacing(after: block, before: next)
+        lines.paragraphSpacing =
+            roles.onWholeLines
+            ? wholeLines(after: block, before: next, lineHeight: roles.body.lineHeight)
+            : spacing(after: block, before: next)
         switch block {
         case .heading:
             // A heading stands further from what is above it than from what
             // it heads.
-            lines.paragraphSpacingBefore = after ? Space.related : 0
+            lines.paragraphSpacingBefore = after && !roles.onWholeLines ? Space.related : 0
         case .listItem(let level, _, _):
             let indent = CGFloat(level - 1) * Space.cards
             lines.firstLineHeadIndent = indent
@@ -206,6 +209,16 @@ private enum ReplyRunLook {
         guard let next else { return 0 }
         if case .heading = block { return Space.inControl }
         return bothListItems(block, next) ? Space.inControl : Space.blocks
+    }
+
+    /// The space after a block of a text on whole lines: an empty line, or
+    /// none under a heading and between the items of a list.
+    private static func wholeLines(
+        after block: TextBlock, before next: TextBlock?, lineHeight: CGFloat
+    ) -> CGFloat {
+        guard let next else { return 0 }
+        if case .heading = block { return 0 }
+        return bothListItems(block, next) ? 0 : lineHeight
     }
 
     /// Whether two blocks are items of a list, one after the other.

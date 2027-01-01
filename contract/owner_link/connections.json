@@ -43,6 +43,47 @@
     "ask": "After asking the owner each time.",
     "never": "No run is given it."
    }
+  },
+  "AccountSymbol": {
+   "doc": "The picture in an account's round mark.",
+   "values": {
+    "letter": "The first letter of the account's name.",
+    "briefcase": "A briefcase.",
+    "house": "A house.",
+    "buildings": "Office buildings.",
+    "school": "A graduation cap.",
+    "person": "One person.",
+    "people": "Two people.",
+    "heart": "A heart.",
+    "bank": "A bank.",
+    "bag": "A shopping bag.",
+    "plane": "An aeroplane.",
+    "code": "The marks around code.",
+    "flask": "A flask.",
+    "book": "A book.",
+    "palette": "A painter's palette.",
+    "music": "A note of music.",
+    "camera": "A camera.",
+    "wrench": "A wrench.",
+    "leaf": "A leaf.",
+    "star": "A star.",
+    "flag": "A flag.",
+    "shield": "A shield.",
+    "bolt": "A bolt of lightning.",
+    "globe": "A globe.",
+    "lamp": "A desk lamp."
+   }
+  },
+  "AccountColour": {
+   "doc": "The colour of an account's round mark.",
+   "values": {
+    "olive": "Olive green.",
+    "plum": "Plum.",
+    "amber": "Dark amber.",
+    "teal": "Teal.",
+    "blue": "Blue.",
+    "rust": "Rust red."
+   }
   }
  },
  "record": {
@@ -83,6 +124,16 @@
      "main",
      "bool",
      "Whether it is the app's main account, used when nothing else decides."
+    ],
+    [
+     "symbol",
+     "AccountSymbol?",
+     "The picture the owner picked for it. Left out for the first letter of its name."
+    ],
+    [
+     "colour",
+     "AccountColour?",
+     "The colour the owner picked for it. Left out for the one that goes by its name."
     ],
     [
      "state",
@@ -425,7 +476,7 @@
   "connector.change": {
    "kind": "act",
    "needs": "connectors",
-   "doc": "Change what an account is called, when it is used, or make it the app's main one. The main account is one that is used when it fits: when it stops being so, the oldest that is takes its place.",
+   "doc": "Change what an account is called, how it is marked, when it is used, or make it the app's main one. The main account is one that is used when it fits: when it stops being so, the oldest that is takes its place.",
    "params": [
     [
      "server",
@@ -446,6 +497,16 @@
      "main",
      "bool?",
      "True makes it the app's main account."
+    ],
+    [
+     "symbol",
+     "AccountSymbol?",
+     "The picture that marks it."
+    ],
+    [
+     "colour",
+     "AccountColour?",
+     "The colour of its mark."
     ]
    ],
    "confirm": "service",

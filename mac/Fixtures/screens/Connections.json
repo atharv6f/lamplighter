@@ -382,6 +382,8 @@
               "address": "jo@halyard.example",
               "use": "fits",
               "main": false,
+              "symbol": "briefcase",
+              "colour": "teal",
               "state": "ready",
               "tools": 8,
               "tools_hash": "hash-gmail-1",

@@ -155,6 +155,7 @@ def job_draft_record(
         job=job,
         replaces=replaces,
         changed=() if before is None else changed_names(differences),
+        before=before,
         check_text=None if check is None else check.text,
         first_look_script=None if job.first_look is None else job.first_look.script,
         planted=() if check is None else check.planted,

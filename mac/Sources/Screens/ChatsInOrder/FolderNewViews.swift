@@ -1,37 +1,13 @@
-// Making a folder from the side menu: a small folder mark at the right of the
-// "Chats" heading turns naming on, and a field among the folders, where the
+// Making a folder from the side menu: "New folder" in the menu beside its
+// lists turns naming on, and a field among the folders, where the
 // new one will sit, takes its name. Return sends it, and the field closes
-// once the service made the folder; Escape closes it with nothing sent. Nothing else is asked. The two
-// parts share whether naming is on through the window's state.
+// once the service made the folder; Escape closes it with nothing sent. Nothing else is asked.
 
 import Core
 import Design
 import LinkRecords
 import SwiftUI
 import Words
-
-/// The mark beside the side menu's "Chats" heading. Not drawn on the
-/// reader, which takes no act.
-struct FolderNewMark: View {
-    let context: ScreenContext
-
-    /// The part's view line.
-    static let line = PartViewLine(line: ChatsInOrderRoutes.parts[0]) { context in
-        AnyView(FolderNewMark(context: context))
-    }
-
-    var body: some View {
-        if context.acts != nil {
-            IconButton(
-                .folderPlus, ChatsInOrderWords.newFolder, tip: ChatsInOrderWords.newFolderTip,
-                size: .small
-            ) {
-                ChatsInOrderWindow.of(context.navigation, local: context.local)
-                    .namingFolder = true
-            }
-        }
-    }
-}
 
 /// The field among the folders while a new folder is named, with the lines
 /// after its act when the service did not make it.
@@ -41,7 +17,7 @@ struct FolderNewField: View {
 
     /// The part's view line. A new source gets a field of its own, since its
     /// act runner is another.
-    static let line = PartViewLine(line: ChatsInOrderRoutes.parts[1]) { context in
+    static let line = PartViewLine(line: ChatsInOrderRoutes.parts[0]) { context in
         AnyView(FolderNewField(context: context).id(ObjectIdentifier(context.source)))
     }
 

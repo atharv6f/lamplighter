@@ -504,6 +504,73 @@ ACCOUNT_ANSWER_VALUES: tuple[AccountAnswer, ...] = (
     "never",
 )
 
+# The picture in an account's round mark.
+type AccountSymbol = Literal[
+    "letter",
+    "briefcase",
+    "house",
+    "buildings",
+    "school",
+    "person",
+    "people",
+    "heart",
+    "bank",
+    "bag",
+    "plane",
+    "code",
+    "flask",
+    "book",
+    "palette",
+    "music",
+    "camera",
+    "wrench",
+    "leaf",
+    "star",
+    "flag",
+    "shield",
+    "bolt",
+    "globe",
+    "lamp",
+]
+ACCOUNT_SYMBOL_VALUES: tuple[AccountSymbol, ...] = (
+    "letter",
+    "briefcase",
+    "house",
+    "buildings",
+    "school",
+    "person",
+    "people",
+    "heart",
+    "bank",
+    "bag",
+    "plane",
+    "code",
+    "flask",
+    "book",
+    "palette",
+    "music",
+    "camera",
+    "wrench",
+    "leaf",
+    "star",
+    "flag",
+    "shield",
+    "bolt",
+    "globe",
+    "lamp",
+)
+
+# The colour of an account's round mark.
+type AccountColour = Literal["olive", "plum", "amber", "teal", "blue", "rust"]
+ACCOUNT_COLOUR_VALUES: tuple[AccountColour, ...] = (
+    "olive",
+    "plum",
+    "amber",
+    "teal",
+    "blue",
+    "rust",
+)
+
 # What kind of thing was deleted. It names the thing together with its id.
 type DeletedKind = Literal[
     "artifact", "chat", "comment", "fact", "folder", "job", "skill"
@@ -2302,6 +2369,12 @@ class Connector:
     # Whether it is the app's main account, used when nothing else decides.
     main: bool
 
+    # The picture the owner picked for it. Left out for the first letter of its name.
+    symbol: AccountSymbol | None = None
+
+    # The colour the owner picked for it. Left out for the one that goes by its name.
+    colour: AccountColour | None = None
+
     # Whether it can be used.
     state: ConnectorState
 
@@ -3452,6 +3525,22 @@ class ResumeFacts:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobLastChange:
+    """The last change of how a job is set up. A pause and an end are none: they have
+    their own ways back."""
+
+    # When it was made.
+    at: Time
+
+    # What it changed, by the job's own names for it: `starts`, `told`, `name`, `model`,
+    # `skill`, `connector_tools`, `sends`, `check` and so on.
+    changed: tuple[str, ...]
+
+    # The run of the chat that asked for it, when one did.
+    run: RunId | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobForm:
     """What the owner fills in for a new job or a change to one. The fields are the
     brief's."""
@@ -3565,8 +3654,7 @@ class JobDraft:
     # For a change, the names of the fields that differ.
     changed: tuple[str, ...]
 
-    # For a change a chat asked for, the job as it is now. Null for a draft made on the
-    # form.
+    # For a change, the job as it is now. Null for a new job.
     before: Job | None = None
 
     # The drafted check, whole. Null until it is drafted, and for a change that keeps
@@ -4612,6 +4700,32 @@ class ModelOffer:
 
     # Why it cannot be used, when it cannot.
     unfit: UnfitReason | None = None
+
+    # Whether it is on this Mac already, from an earlier download.
+    here: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SuggestedModel:
+    """The model to suggest for this Mac."""
+
+    # Its name without its size, such as Qwen4.
+    short: str
+
+    # The name to show.
+    label: str
+
+    # Its repository on Hugging Face, as owner and name.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
+    # The path its file has on this Mac once it is here.
+    name: str
+
+    # What it takes on the disk.
+    size_bytes: int
 
     # Whether it is on this Mac already, from an earlier download.
     here: bool
@@ -8472,9 +8586,9 @@ class ConnectorSetAnswersReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorChangeParams:
-    """Change what an account is called, when it is used, or make it the app's main
-    one. The main account is one that is used when it fits: when it stops being so,
-    the oldest that is takes its place."""
+    """Change what an account is called, how it is marked, when it is used, or make
+    it the app's main one. The main account is one that is used when it fits: when it
+    stops being so, the oldest that is takes its place."""
 
     # Which account.
     server: str
@@ -8488,6 +8602,12 @@ class ConnectorChangeParams:
     # True makes it the app's main account.
     main: bool | None = None
 
+    # The picture that marks it.
+    symbol: AccountSymbol | None = None
+
+    # The colour of its mark.
+    colour: AccountColour | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -8498,9 +8618,9 @@ class ConnectorChangeParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorChangeReturns:
-    """Change what an account is called, when it is used, or make it the app's main
-    one. The main account is one that is used when it fits: when it stops being so,
-    the oldest that is takes its place."""
+    """Change what an account is called, how it is marked, when it is used, or make
+    it the app's main one. The main account is one that is used when it fits: when it
+    stops being so, the oldest that is takes its place."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -9847,6 +9967,10 @@ class JobGetReturns:
     # For a paused job: what turning it back on would do. Null for a job that is on.
     if_resumed: ResumeFacts | None = None
 
+    # The last change of how it is set up, which `job.put_back` takes back. Null when
+    # nothing of it was changed since it was made.
+    last_change: JobLastChange | None = None
+
     # The place in the event log this answer was read at.
     at_pos: Pos
 
@@ -10176,6 +10300,70 @@ class JobKeepOnParams:
 class JobKeepOnReturns:
     """Keep a job going after a run said that it is over. The same words are not
     brought up again. It gives the job no power, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseModelParams:
+    """Give a job the model its runs answer with, from the next one on. A run going
+    on keeps the one it has."""
+
+    # Which.
+    job: JobId
+
+    # A model of the settings, by its name. An empty text for the main one.
+    model: str
+
+    # The owner's yes to send what the job has read and written so far to a model that
+    # isn't on this Mac. Left out, a change that needs it is refused as `goes_out`.
+    send_out: bool | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseModelReturns:
+    """Give a job the model its runs answer with, from the next one on. A run going
+    on keeps the one it has."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobPutBackParams:
+    """Put a job back as it was before its last change. That is a change too, so
+    doing it again puts the newer setup back. Whether the job is paused or over stays
+    as it is."""
+
+    # Which.
+    job: JobId
+
+    # The job as the owner saw it.
+    job_hash: Hash
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobPutBackReturns:
+    """Put a job back as it was before its last change. That is a change too, so
+    doing it again puts the newer setup back. Whether the job is paused or over stays
+    as it is."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -11506,6 +11694,31 @@ class ModelAssignFromProviderReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSuggestParams:
+    """The model to suggest for this Mac, by its memory. Nothing leaves this Mac."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSuggestReturns:
+    """The model to suggest for this Mac, by its memory. Nothing leaves this Mac."""
+
+    # This Mac's memory.
+    memory_bytes: int
+
+    # The least memory that any model to suggest runs well in.
+    least_memory_bytes: int
+
+    # The model. Null when this Mac has less memory than that, and from a service that
+    # downloads no models.
+    suggested: SuggestedModel | None = None
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -14990,6 +15203,38 @@ CALLS = {
         safe_mode="works",
         reasons=("changed_since_shown",),
     ),
+    "job.use_model": CallRow(
+        name="job.use_model",
+        kind="act",
+        capability="jobs",
+        params=JobUseModelParams,
+        returns=JobUseModelReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "no_key",
+            "bad_job",
+            "goes_out",
+            "changed_since_shown",
+        ),
+    ),
+    "job.put_back": CallRow(
+        name="job.put_back",
+        kind="act",
+        capability="jobs",
+        params=JobPutBackParams,
+        returns=JobPutBackReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "no_such",
+            "goes_out",
+            "no_key",
+            "bad_job",
+        ),
+    ),
     "job.resume": CallRow(
         name="job.resume",
         kind="act",
@@ -15481,6 +15726,16 @@ CALLS = {
             "no_key",
             "failed_try",
         ),
+    ),
+    "model.suggest": CallRow(
+        name="model.suggest",
+        kind="read",
+        capability="models",
+        params=ModelSuggestParams,
+        returns=ModelSuggestReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
     ),
     "model.search": CallRow(
         name="model.search",
@@ -16528,6 +16783,8 @@ CAPABILITIES = {
             "job.pause",
             "job.end",
             "job.keep_on",
+            "job.use_model",
+            "job.put_back",
             "job.resume",
         ),
         ("sessions",),
@@ -16673,6 +16930,7 @@ CAPABILITIES = {
             "model.providers",
             "model.other_providers",
             "model.assign_from_provider",
+            "model.suggest",
             "model.search",
             "model.downloads",
             "model.download",

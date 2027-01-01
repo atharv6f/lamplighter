@@ -68,6 +68,11 @@ struct ConnectorScreen: View {
             AccountChoosePage(page: page, acts: acts, context: context)
         case .connected(let page):
             AccountConnectedPage(page: page, acts: acts, context: context)
+                // The set-up goes on by itself, with the app's lamp lit.
+                .onAppear {
+                    guard context.navigation.isInSetUp else { return }
+                    context.navigation.openTop(.setUp(.connectApps))
+                }
         case .review(let page):
             AccountReviewPage(page: page, acts: acts, context: context)
         }
@@ -109,7 +114,11 @@ struct AccountFrame<Title: View, Action: View, Content: View>: View {
             title
         } back: {
             // To the page it names, also when a new chat opened this one.
-            BackLink(ConnectionsWords.title) { context.navigation.openTop(.connections) }
+            if context.navigation.isInSetUp {
+                BackLink(SetUpWords.back) { context.navigation.openTop(.setUp(.connectApps)) }
+            } else {
+                BackLink(ConnectionsWords.title) { context.navigation.openTop(.connections) }
+            }
         } action: {
             action
         } content: {
@@ -123,17 +132,25 @@ struct AccountFrame<Title: View, Action: View, Content: View>: View {
 
 /// An account as the title of its page: its stamp and name, then its app and
 /// whose it is.
-struct AccountHeading: View {
+struct AccountHeading<Mark: View>: View {
     let head: AccountHead
+    let mark: Mark
 
     var body: some View {
         HStack(spacing: Space.inCard) {
-            AccountStampView(head.stamp, size: .title)
+            mark
             VStack(alignment: .leading, spacing: Space.inControl) {
                 RecordTextView(head.name, role: .pageTitle)
                 if let line = head.line { RecordTextView(line, role: .askWhy) }
             }
         }
+    }
+}
+
+extension AccountHeading where Mark == AccountStampView {
+    /// The title of a page where the mark can't be changed.
+    init(head: AccountHead) {
+        self.init(head: head, mark: AccountStampView(head.stamp, size: .title))
     }
 }
 
