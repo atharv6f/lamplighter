@@ -54,7 +54,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
         case .artifact(let row):
-            "artifact:" + row.id.rawValue + (row.changedIn.map { ":" + $0.rawValue } ?? "")
+            "artifact:" + row.id.rawValue + (row.changedBy.map { ":" + $0.id } ?? "")
         case .work(let row): "work:" + row.id.rawValue
         case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _), .connected(let id, _): "line:" + id.rawValue
@@ -131,9 +131,22 @@ public struct ArtifactRow: Sendable, Equatable {
     /// The title it was made with, when this chat made it. It names one that
     /// is gone.
     public let madeAs: MarkedText?
-    /// The run the card stands under, when that run changed it and did not
-    /// make it. Nil on the card of the run that made it, which has a picture.
-    public let changedIn: RunId?
+    /// What changed it, when the card stands under that and not under the run
+    /// that made it. Nil on the card of that run, which has a picture.
+    public let changedBy: ArtifactChange?
+}
+
+/// What changed an artifact that was there already.
+public enum ArtifactChange: Sendable, Equatable {
+    case run(RunId)
+    case comment(CommentId)
+
+    var id: String {
+        switch self {
+        case .run(let run): run.rawValue
+        case .comment(let comment): comment.rawValue
+        }
+    }
 }
 
 /// A reply, with what the service said of how it was sent, or what the model
@@ -351,8 +364,8 @@ private func artifactRows(of steps: [StepItem], in run: RunId) -> [ChatRow] {
         // What a run makes and then changes was first made.
         return .artifact(
             step.madeAnArtifact
-                ? ArtifactRow(id: artifact, madeAs: step.askedFor, changedIn: nil)
-                : ArtifactRow(id: artifact, madeAs: nil, changedIn: run))
+                ? ArtifactRow(id: artifact, madeAs: step.askedFor, changedBy: nil)
+                : ArtifactRow(id: artifact, madeAs: nil, changedBy: .run(run)))
     }
 }
 

@@ -17,8 +17,8 @@ SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
 # site's sign-in from its pieces, and the git remote writes its token
 # into the pipe its credential helper reads, and the list of your
 # repositories sets the header with it, as the look for new email does with
-# its account's token, and the look for whose an account is does with that
-# account's own. The link compares a key it
+# its account's token, the read of a copy in Google Drive, and the look for whose
+# an account is does with that account's own. The link compares a key it
 # just checked with the one in the Keychain by then. The accounts are read
 # from an item that says where each one is and holds no key. An
 # account added without one is told by the fixed text saved in its place,
@@ -38,6 +38,7 @@ REVEALS = {
     "adapters/fake_key_check.py",
     "adapters/fake_model_list.py",
     "adapters/git_remote/remote.py",
+    "adapters/google_asking.py",
     "adapters/github_repos.py",
     "adapters/github_account.py",
     "adapters/gmail_mailbox.py",

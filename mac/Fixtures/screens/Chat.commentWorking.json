@@ -1411,6 +1411,7 @@
               "id": "c-000000000001",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": false,
               "changed": true,
               "parts": [
                 "p-000000000001"
@@ -1448,6 +1449,7 @@
               "id": "c-000000000002",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": true,
               "changed": true,
               "parts": [
                 "p-000000000001"
@@ -1470,6 +1472,7 @@
                   "at": "2026-12-09T14:09:00Z",
                   "by": "lamplighter",
                   "state": "done",
+                  "landed_in": 3,
                   "text": {
                     "text": "Two of the questions are shorter.",
                     "source": "model",
@@ -1485,6 +1488,7 @@
               "id": "c-000000000003",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": false,
               "changed": false,
               "parts": [],
               "lines": [
@@ -1520,6 +1524,7 @@
               "id": "c-000000000004",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": false,
               "changed": false,
               "parts": [],
               "lines": [
@@ -1552,6 +1557,7 @@
               "id": "c-000000000001",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": false,
               "changed": true,
               "parts": [
                 "p-000000000001"
@@ -1589,6 +1595,7 @@
               "id": "c-000000000002",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": true,
               "changed": true,
               "parts": [
                 "p-000000000001"
@@ -1611,6 +1618,7 @@
                   "at": "2026-12-09T14:09:00Z",
                   "by": "lamplighter",
                   "state": "done",
+                  "landed_in": 3,
                   "text": {
                     "text": "Two of the questions are shorter.",
                     "source": "model",
@@ -1626,6 +1634,7 @@
               "id": "c-000000000003",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": false,
               "changed": false,
               "parts": [],
               "lines": [
@@ -1661,6 +1670,7 @@
               "id": "c-000000000004",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": false,
               "changed": false,
               "parts": [],
               "lines": [
@@ -1684,5 +1694,8 @@
         }
       }
     }
-  ]
+  ],
+  "local": {
+    "artifact.comment_open": "c-000000000004"
+  }
 }

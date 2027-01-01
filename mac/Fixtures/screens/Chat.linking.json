@@ -20,7 +20,9 @@
       "jobs",
       "models",
       "chat_model",
-      "links"
+      "links",
+      "images",
+      "files"
     ],
     "limits": {
       "frame_bytes": 1048576,

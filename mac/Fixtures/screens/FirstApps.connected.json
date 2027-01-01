@@ -1,0 +1,239 @@
+{
+  "screen": "FirstApps",
+  "route": {
+    "setUp": {
+      "page": "connectApps"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations",
+      "connectors",
+      "sites",
+      "coding"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    }
+  },
+  "app": {
+    "width": 1000,
+    "height": 680
+  },
+  "reads": [
+    {
+      "method": "connector.list",
+      "answer": {
+        "result": {
+          "connectors": [
+            {
+              "server": "gmail",
+              "service": "gmail",
+              "title": "Gmail",
+              "name": "Personal",
+              "address": "jo@larkspur.example",
+              "use": "fits",
+              "main": true,
+              "state": "ready",
+              "tools": 8,
+              "tools_hash": "hash-gmail-1",
+              "signed_in_since": "2026-11-02T09:40:00Z",
+              "approved_at": "2026-11-02T10:00:00Z"
+            }
+          ],
+          "offered": [
+            {
+              "service": "gmail",
+              "title": "Gmail",
+              "keys_of": [],
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
+              "service": "calendar",
+              "title": "Google Calendar",
+              "keys_of": [],
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
+              "service": "notion",
+              "title": "Notion",
+              "keys_of": [],
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ]
+            },
+            {
+              "service": "slack",
+              "title": "Slack",
+              "keys_of": [],
+              "needs": "client_id",
+              "steps": [
+                {
+                  "title": "Create a Slack app",
+                  "say": "The form is filled in. Pick your workspace, then click Next and Create.",
+                  "page": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%20%7B%22name%22%3A%20%22Lamplighter%22%7D%2C%20%22oauth_config%22%3A%20%7B%22redirect_urls%22%3A%20%5B%22http%3A%2F%2Flocalhost%3A53118%2Fcallback%22%5D%2C%20%22scopes%22%3A%20%7B%22user%22%3A%20%5B%22search%3Aread.public%22%2C%20%22search%3Aread.private%22%2C%20%22search%3Aread.mpim%22%2C%20%22search%3Aread.im%22%2C%20%22channels%3Ahistory%22%2C%20%22groups%3Ahistory%22%2C%20%22mpim%3Ahistory%22%2C%20%22im%3Ahistory%22%2C%20%22chat%3Awrite%22%5D%7D%2C%20%22pkce_enabled%22%3A%20true%7D%2C%20%22settings%22%3A%20%7B%22is_mcp_enabled%22%3A%20true%7D%7D"
+                },
+                {
+                  "title": "Paste its Client ID here",
+                  "say": "It's under Basic Information, in App Credentials."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Some workspaces need an admin to approve your app first."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in"
+                }
+              ]
+            },
+            {
+              "service": "github",
+              "title": "GitHub",
+              "keys_of": [],
+              "needs": "token",
+              "steps": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ],
+              "again": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ]
+            }
+          ],
+          "rev": "connectors-1",
+          "at_pos": 3
+        }
+      }
+    }
+  ]
+}

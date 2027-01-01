@@ -1,6 +1,6 @@
-// Picking several chats in the side menu, and moving those picked. "Pick" puts
-// a tick box before every chat, whichever folder it is in, and "Move",
-// "Delete" and "Cancel" under them. Each chat picked is moved or deleted by
+// Picking several chats in the side menu, and moving those picked. While it is
+// on there is a tick box before every chat, whichever folder it is in, and
+// "Move", "Delete" and "Cancel" under them. Each chat picked is moved or deleted by
 // the same act as a chat alone, one after another, so the service decides
 // about each.
 
@@ -12,6 +12,8 @@ import Observation
     /// Whether the side menu shows its tick boxes.
     public private(set) var isOn: Bool
     private var ticked: Set<SessionId>
+    /// The chat ticked last, which a Shift-click ticks on from.
+    @ObservationIgnored private var last: SessionId?
 
     /// Not picking, or, in a picture, with these ticked.
     init(ticked: [SessionId]? = nil) {
@@ -19,20 +21,39 @@ import Observation
         self.ticked = Set(ticked ?? [])
     }
 
-    /// "Pick" was pressed: starts with none ticked, or stops.
-    public func pressPick() {
-        if isOn { end() } else { isOn = true }
+    /// Starts picking with these ticked, and no others.
+    public func begin(with chats: [SessionId] = []) {
+        isOn = true
+        ticked = Set(chats)
+        last = chats.last
     }
 
     /// Stops picking, and forgets what was ticked.
     public func end() {
         isOn = false
         ticked = []
+        last = nil
     }
 
     /// Ticks a chat, or takes its tick away.
     public func toggle(_ chat: SessionId) {
         ticked.formSymmetricDifference([chat])
+        last = chat
+    }
+
+    /// Ticks every chat from the one ticked last to this one, as a
+    /// Shift-click does. With none ticked before, only this one.
+    public func tick(through chat: SessionId, in listed: [SideChat]) {
+        let ids = listed.map(\.id)
+        guard let to = ids.firstIndex(of: chat) else { return }
+        let from = last.flatMap(ids.firstIndex) ?? to
+        ticked.formUnion(ids[min(from, to)...max(from, to)])
+        last = chat
+    }
+
+    /// Ticks every chat listed.
+    public func tickAll(_ listed: [SideChat]) {
+        ticked = Set(listed.map(\.id))
     }
 
     /// Takes a chat's tick away, once it is where the owner wanted it.

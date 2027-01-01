@@ -165,6 +165,7 @@ private struct JobsCardTile: View {
         .deletable(
             context.canDelete(by: Calls.jobRemove), at: .topTrailing, inset: Space.blocks
         ) { context.askToDelete(job: tile.id) }
+        .tourSpot(.page, when: tile.id == TourExample.job)
     }
 }
 

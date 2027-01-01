@@ -654,5 +654,8 @@
         }
       }
     }
-  ]
+  ],
+  "local": {
+    "side.list": "needs_you"
+  }
 }

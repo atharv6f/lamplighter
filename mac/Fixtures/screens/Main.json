@@ -15,6 +15,7 @@
       "folders",
       "jobs",
       "models",
+      "manage_sessions",
       "chat_model",
       "audit"
     ],

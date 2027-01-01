@@ -24,12 +24,16 @@ struct ReplyRoles: Sendable {
     let code: TextRole
     /// Quoted lines.
     let quote: TextRole
+    /// Whether running text stands on whole lines, with an empty line where
+    /// blocks part, so a view that shows only some of its lines can end
+    /// between two of them. Its roles must share one line height.
+    var onWholeLines = false
 
     /// The roles on a ground.
     func on(_ ground: Ground) -> ReplyRoles {
         ReplyRoles(
             body: body.on(ground), headings: headings.map { $0.on(ground) },
-            code: code.on(ground), quote: quote.on(ground))
+            code: code.on(ground), quote: quote.on(ground), onWholeLines: onWholeLines)
     }
 }
 
