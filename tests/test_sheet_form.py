@@ -732,6 +732,7 @@ def changed(at: ArtifactAt, change: JsonObject) -> ArtifactAt | None:
     [
         ("replace", "part", "text"),
         ("replace", "part", "new"),
+        ("write", "part", "new"),
         ("add", "after", "text"),
         ("add", "part", "text"),
     ],

@@ -258,8 +258,7 @@ async def _replace(asked: _Asked) -> _Done:
     if old is None and _is_a_whole_text(asked):
         # A new text for one part, and no words to look for, can only mean write.
         # A model that was refused here sent the same again until its run ended.
-        whole = {"text": new, **asked.change}
-        return await _write(replace(asked, change=whole))
+        return await _write(asked)
     if new is None:
         # A model often gives the new words as `text`, as the other changes take them.
         new = asked.said("text")
@@ -385,6 +384,9 @@ def _is_a_whole_text(asked: _Asked) -> bool:
 
 async def _write(asked: _Asked) -> _Done:
     text, part = asked.said("text"), asked.said("part")
+    if text is None:
+        # A model that has just replaced some words gives the whole text as `new` too.
+        text = asked.said("new")
     if text is None:
         return Refused("write needs text.")
     if part is not None and asked.is_row(part):
