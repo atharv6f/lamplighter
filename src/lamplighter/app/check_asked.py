@@ -183,6 +183,12 @@ def plan_asked(
     )
 
 
+def words_given(arguments: JsonObject) -> JsonObject:
+    """Give what a call wrote that you will read."""
+    read = ("name", "tells", "until", "email", "pages")
+    return {key: arguments[key] for key in read if key in arguments}
+
+
 def checked_job(
     job: ScheduledJob, plan: WatchPlan, now: datetime
 ) -> ScheduledJob | str:

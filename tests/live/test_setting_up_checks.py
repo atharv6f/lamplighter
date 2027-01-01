@@ -42,7 +42,7 @@ from lamplighter.adapters.scripted_model import ScriptedModel, ScriptedReply
 from lamplighter.app.check_changing import CHANGE_CHECK
 from lamplighter.app.check_setting_up import SET_UP_CHECK
 from lamplighter.app.model_set import ModelSet
-from lamplighter.core import Turned, TurnEnd, Waiting
+from lamplighter.core import REPLY_READY, Turned, TurnEnd, Waiting
 from lamplighter.core.asking import ASK_YOU, ASKED, asked_of
 from lamplighter.ports import (
     RUN_END,
@@ -55,6 +55,7 @@ from lamplighter.ports import (
 )
 from tests.check_desk import OFFICE, ROSA
 from tests.live import live_chat
+from tests.live.account_worlds import REPOS
 from tests.live.check_worlds import (
     ThatDay,
     connect_with_checks,
@@ -73,6 +74,15 @@ CASES = tomllib.loads((Path(__file__).parent / "check_requests.toml").read_text(
 # Other tools that a wish can be met with where a case says so.
 OTHERS = ("propose_job",)
 MOST_QUESTIONS = 3
+# The repository that one of the wishes is about.
+SITE_TOOLS = {
+    "private": False,
+    "readme": "Site tools build and publish the orchard's web pages.",
+    "branches": ["main", "faster-build"],
+    "pulls": [(31, "Build the pages faster", "lena-ex")],
+    "commits": [("c41d9e2", "Publish the picking days", "release-bot")],
+    "issues": [],
+}
 # What was asked for before a change, and how the chat set it up. A check lives in
 # the chat it was set up in, so a real one always has this above what is said now.
 ASKED_FIRST = (
@@ -86,14 +96,13 @@ THE_LEASE: JsonObject = {
 PERSON = (
     "You play Nina Park in a chat with an assistant. You asked it to watch for"
     " something. This is what you want, and nobody knows it but you:\n{wants}\nIt"
-    " asks you a question with ready answers. If ready answers say what you want,"
-    " write them word for word, with a semicolon between two. If none does, write an"
-    " answer of your own in at most fifteen words, with only what is in your note. Do"
-    " so too in place of a ready answer that only says you will type it, and when the"
-    " ready answers leave out an amount, a name or a time in your note that it asks"
-    " about. A ready answer that says something else than your note is not what you"
-    " want. If the note says nothing about it, write: You choose. Write the answer and"
-    " nothing else."
+    " asks you a question, mostly with ready answers. First look up what your note says"
+    " about it. If ready answers say just that, write them word for word, with a"
+    " semicolon between two. If one only comes near, such as with another amount, or"
+    " leaves out an amount, a name, a place or a time of your note, or only says that"
+    " you will type it, write an answer of your own in at most fifteen words, with only"
+    " what is in your note. If the note says nothing about it, write: You choose. Write"
+    " the answer and nothing else."
 )
 
 type Carried = Callable[[Path, Wish], dict[str, object]]
@@ -235,7 +244,8 @@ def _question(events: Sequence[Event]) -> dict[str, object] | None:
         call = _last(calls_of(events), (ASK_YOU,))
         ready = asked_of(cast(JsonObject, call)).answers
         return {**call, "answers": list(ready)}
-    said = final_text(events).strip()
+    # Of the last reply alone: a question further up has had its answer.
+    said = final_text([each for each in events if each.type == REPLY_READY][-1:])
     return {"question": said, "answers": []} if "?" in said else None
 
 
@@ -270,8 +280,7 @@ def _answer(wish: Wish, question: dict[str, object]) -> str:
             {"role": "system", "content": PERSON.format(wants=wish.wants)},
             {"role": "user", "content": asked},
         ],
-        "chat_template_kwargs": {"enable_thinking": False},
-        "max_tokens": 200,
+        "max_tokens": 4_000,
     }
     request = urllib.request.Request(
         os.environ["LAMPLIGHTER_MEASURE_URL"] + "/v1/chat/completions",
@@ -280,7 +289,9 @@ def _answer(wish: Wish, question: dict[str, object]) -> str:
     )
     with urllib.request.urlopen(request, timeout=300) as answer:
         said = json.load(answer)["choices"][0]["message"]["content"]
-    return " ".join(str(said).split()) or "You choose."
+    # Some servers leave what it thought in front of the answer.
+    answered = str(said).rpartition("</think>")[2]
+    return " ".join(answered.split()) or "You choose."
 
 
 def show(rows: Sequence[dict[str, object]]) -> None:
@@ -298,6 +309,7 @@ def test_a_model_on_this_mac_sets_up_and_changes_a_check(
 ) -> None:
     monkeypatch.setattr(live_chat, "SETTINGS", settings_with(tmp_path))
     monkeypatch.setattr(live_chat, "SystemClock", ThatDay)
+    monkeypatch.setitem(REPOS, "orchard-works/site-tools", SITE_TOOLS)
     until = minutes_from_now(float(os.environ["LAMPLIGHTER_MEASURE_MINUTES"]))
     folder = Path(os.environ["LAMPLIGHTER_MEASURE_OUT"])
     out = folder / f"{os.environ['LAMPLIGHTER_MEASURE_MODEL']}-checks-{group}.jsonl"

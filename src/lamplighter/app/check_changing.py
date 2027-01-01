@@ -15,6 +15,7 @@ from lamplighter.app.check_asked import (
     TELLING_FIELDS,
     checked_job,
     plan_asked,
+    words_given,
 )
 from lamplighter.app.check_setting_up import HAS_ONE, same_source_check
 from lamplighter.app.job_tools_parts import JobToolsParts, refused
@@ -22,6 +23,7 @@ from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.job_change import ended, paused_from, turned_on
 from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words
+from lamplighter.core.strange_letters import STRANGE_LETTERS, strange_letters
 from lamplighter.core.watch_change import only_tells_more
 from lamplighter.core.watch_job import WatchPlan
 from lamplighter.core.watch_words import WatchWords, watch_words
@@ -219,6 +221,12 @@ class CheckChanges:
             before = job_with_id(here, str(named))
         if before is None:
             return self._no_such(every, here, named)
+        events = await self._parts.log.read(chat, 0)
+        if isinstance(events, Failure):
+            return events
+        strange = strange_letters(words_given(arguments), events)
+        if strange is not None:
+            return refused(STRANGE_LETTERS.format(letters=strange))
         after = self._after(before, arguments, now)
         if isinstance(after, str):
             return refused(after)

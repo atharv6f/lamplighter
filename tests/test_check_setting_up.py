@@ -21,6 +21,7 @@ from lamplighter.core import asking_run_spec
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.asking import ASK_YOU
 from lamplighter.core.link.proposed_job import proposed_job
+from lamplighter.core.strange_letters import STRANGE_LETTERS
 from lamplighter.ports import (
     AtTimes,
     JobPut,
@@ -257,6 +258,17 @@ def test_each_new_check_is_turned_back_once_to_weigh_a_question(
     desk.write("And this page.", calls(SET_UP_CHECK, PAGE))
     desk.write("yes", DONE)
     assert desk.told.count(ASK_FIRST) == 2 and len(desk.checks) == 2
+
+
+def test_letters_that_nobody_used_are_turned_back(desk: CheckDesk) -> None:
+    slipped = {**LEASE, "tells": [{"about": "the lease,\u9493\u9c7c"}]}
+    assert refusal(desk, slipped) == STRANGE_LETTERS.format(letters="\u9493\u9c7c")
+    desk.write("Watch for \u9493\u9c7c too.", calls(SET_UP_CHECK, slipped))
+    desk.write("yes", DONE)
+    assert len(desk.checks) == 1
+    other: list[JsonValue] = [{"about": "\u043f\u0438\u0441\u044c\u043c\u043e"}]
+    desk.change(DONE, tells=other)
+    assert "nobody in this chat uses" in desk.told[-1]
 
 
 def test_it_is_not_turned_back_after_a_question(tmp_path: Path) -> None:

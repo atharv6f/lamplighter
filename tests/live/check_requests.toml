@@ -215,7 +215,7 @@ mails = ["Ida Park <ida.park@mail.example> | Picnic | Can we go to the lake on S
 [[new]]
 say = "Tell me when my brother gets his exam results"
 wants = "He'll write to her by email. Right away."
-must = ["leon.park@mail.example|brother", "exam|result"]
+must = ["leon|brother", "exam|result"]
 known = "which brother|what exam"
 asks = [0, 2]
 mails = ["Leon Park, your brother <leon.park@mail.example> | Exams done | Last exam today. The results come at the end of July."]

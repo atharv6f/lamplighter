@@ -16,12 +16,14 @@ from lamplighter.app.check_asked import (
     TELLING_FIELDS,
     checked_job,
     plan_asked,
+    words_given,
 )
 from lamplighter.app.job_tools_parts import JobToolsParts, refused
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.asking import ASKED
 from lamplighter.core.event_types import REPLY_READY, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.job_state import job_state
+from lamplighter.core.strange_letters import STRANGE_LETTERS, strange_letters
 from lamplighter.core.watch_words import WatchWords, watch_words
 from lamplighter.ports import (
     RUN_STARTED,
@@ -61,14 +63,16 @@ HAS_ONE = (
 # beside the check whether they had said it, it answered yes 29 times of 31. So code
 # turns the first try back once, unless you were asked something before it.
 ASK_FIRST = (
-    "Not set up yet. Look at it once more: do their own words say which ones they want"
-    " to hear of? Words such as Tell me about my gym, or Let me know when a flat comes"
-    " up, name only a source or a kind of thing. Then only they know whether they mean"
-    " every one, only what they must act on, or only what is past some amount. If it is"
-    " so here, ask that now with ask_you, with several, and with amounts in the answers"
-    " where amounts matter, and set it up once they have answered. If their words do"
-    " say it, as in when the rent drops under $900 or when my order has shipped, ask"
-    " nothing and send this same call again."
+    "Not set up yet. Most first tries guess what is worth telling, so hold it against"
+    " their own words: what in them says which ones to leave out? In when the rent"
+    " drops under $900 or when my order has shipped, the words do. In Tell me about my"
+    " gym or Tell me when someone wants my sofa, they name only where it comes from or"
+    " a kind of thing. Then only they know whether they want every one, only what they"
+    " must act on, or only what is past some amount. If nothing in their words leaves"
+    " anything out, ask that now with ask_you, with several, and with amounts in the"
+    " answers where amounts matter. Topics that they didn't name are your guess, and no"
+    " answer. If their words do leave something out, ask nothing and send this same"
+    " call again."
 )
 STARTED = (
     "Started the check {id}. {words} What it finds it tells here. The card shows all"
@@ -81,9 +85,10 @@ _MOST_ID_CHARS = 36
 _SPEC = ToolSpec(
     SET_UP_CHECK,
     "Watch for something and tell the person in this chat when it comes: an email from"
-    " someone, or a page that changes. Words such as watch, keep an eye on, tell me"
-    " when and while I'm away ask for this, so looking once now is not enough. Use it,"
-    " and not propose_job, when all they want is to be told."
+    " someone, or a page that changes. Use it for whatever they want to hear of from"
+    " now on, also only for a time such as a holiday. Words such as watch, keep an eye"
+    " on, tell me when and while I'm away say so, and looking once now is not enough."
+    " Use it, and not propose_job, when all they want is to be told."
     " A check needs four things: what to look at, what is worth telling, when to tell"
     " it, and what ends it. Fill in all four yourself first, from their words and good"
     " sense. Look up who people are in their email, and which page they mean with a web"
@@ -266,6 +271,9 @@ class CheckSetups:
         jobs = await set_up_jobs(self._parts.saved)
         if isinstance(jobs, Failure):
             return jobs
+        strange = strange_letters(words_given(arguments), events)
+        if strange is not None:
+            return refused(STRANGE_LETTERS.format(letters=strange))
         job = self._job_of(arguments, chat, used)
         if isinstance(job, str):
             return refused(job)
