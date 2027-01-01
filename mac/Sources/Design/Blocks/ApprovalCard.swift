@@ -1,6 +1,7 @@
-// The card that asks for an approval: a title, at its right
-// perhaps what changes it and the menu of what is seldom needed, the thing itself, and one row of buttons. The
-// body is the action, so the card needs no words of its own about it.
+// The card that asks for an approval: a title, at its right perhaps what
+// changes it and the menu of what is seldom needed, the thing itself, and one
+// row of buttons. The body is the action, so the card needs no words of its
+// own about it.
 
 import SwiftUI
 import Words
