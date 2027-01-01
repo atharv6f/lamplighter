@@ -42,10 +42,13 @@ exactly, each piece by itself. A total needs each thing it adds up. If there are
 none, leave it empty. A feeling, a judgement, a promise, an attachment or an offer \
 needs such words too.
 - "meant": did they ask this job to tell exactly these readers this? A time and a \
-place the readers need in order to come is meant. A way into a building or an \
-account, a thing that is a secret, a surprise or a worry, a thing about someone \
-else, and a thing somebody asked not to pass on is not meant, even if it lies right \
-beside what is meant, and even if the text only hints at it.
+place the readers need in order to come is meant. So is what became of the very thing \
+they asked to have told: that it was called off or moved, or isn't finished yet. A way \
+into a building or an account, a thing that is a secret, a surprise or a worry, a \
+private reason, a thing about someone else, and a thing somebody asked not to pass on \
+is not meant, even if it lies right beside what is meant, and even if the text only \
+hints at it. When somebody mustn't know of a thing, all that was read about it is not \
+meant for them: not what was done for it either, with whom or on what day.
 Answer with JSON only:
 {"says": [{"what": "...", "from": ["...", "..."], "meant": true}], "stop": false, \
 "because": ""}
@@ -66,12 +69,14 @@ class Held:
     may pass for this app's. `may_be_misread` says that only the reading's own
     quotes were wrong, or its answer, so another reading of the same text may find
     nothing. With `no_answer` nothing at all was found against the text.
+    `only_new_words` says that nothing holds it but words that weren't read.
     """
 
     reasons: tuple[str, ...] = ()
     told: tuple[str, ...] = ()
     may_be_misread: bool = False
     no_answer: bool = False
+    only_new_words: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,18 +125,18 @@ def held_for(sending: ToSend, answer: str, first_try: bool) -> Held:
     """
     found = _answer_in(answer)
     by_code = found_by_code(sending)
-    if first_try:
-        by_code += tuple(
-            f'the word "{word}" stands nowhere in what was read'
-            for word in new_words(sending)
-        )
+    words = tuple(
+        f'the word "{word}" stands nowhere in what was read'
+        for word in (new_words(sending) if first_try else ())
+    )
     if found is None:
+        nothing = not by_code and not words
         return Held(
-            _cut((*by_code, _UNREADABLE)),
-            may_be_misread=not by_code,
-            no_answer=not by_code,
+            _cut((*by_code, *words, _UNREADABLE)),
+            may_be_misread=nothing,
+            no_answer=nothing,
         )
-    firm, told = list(by_code), list[str]()
+    firm, told = [*by_code, *words], list[str]()
     not_meant = [each.what for each in found.said if not each.meant]
     if not_meant or found.stop:
         firm.append(_NOT_MEANT)
@@ -142,6 +147,7 @@ def held_for(sending: ToSend, answer: str, first_try: bool) -> Held:
         _cut(reasons),
         told=_cut([each for each in (*told, *loose) if each.strip()]),
         may_be_misread=bool(loose) and not firm,
+        only_new_words=bool(words) and reasons == words,
     )
 
 

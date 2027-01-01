@@ -106,6 +106,13 @@ private func place(_ name: String, _ to: String, most: Int = 1) -> Json {
         "draft_1", job: "book-club", checkDrafted: true, jobFields: sends)
     let lines = card(new)
     #expect(lines.contains("Sends to: \(one)") && lines.contains("Sends to: \(three)"))
+    let mira = "mira@example.com"
+    let email = JobsMadeUp.draft(
+        "draft_1", job: "book-club", checkDrafted: true,
+        jobFields: ["sends": .array([place(mira, mira)])])
+    #expect(
+        shown(jobsCardLines(email, zone: london)).contains(
+            "Sends to: \(mira) with Slack, at most 1 message each time. You won't see it first."))
     let more = JobsMadeUp.draft(
         "draft_2", job: "book-club", checkDrafted: false, jobFields: sends, changed: ["sends"],
         before: [:])

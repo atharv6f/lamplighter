@@ -460,8 +460,14 @@ def send_places_schema(description: str) -> JsonObject:
             "type": "object",
             "properties": {
                 "account": {**text, "description": "One of the job's accounts."},
-                "to": {**text, "description": "The place's id, as looked up."},
-                "name": {**text, "description": "What the account calls that place."},
+                "to": {
+                    **text,
+                    "description": "Its id, as looked up, or the email address.",
+                },
+                "name": {
+                    **text,
+                    "description": "What the account calls it, or the address again.",
+                },
                 "most": {
                     "type": "integer",
                     "description": "The most messages in one run. Left out, 1.",

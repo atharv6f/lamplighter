@@ -192,8 +192,8 @@ _SCHEMA: JsonObject = {
         },
         _SENDS: send_places_schema(
             "Places it may send to by itself, only when the person asked for that and"
-            " named the place. Look each place up first. Left out, they are asked"
-            " about each message."
+            " named the place. Look each place up first, unless it is an email address."
+            " Left out, they are asked about each message."
         ),
         _UNTIL: {
             "type": "string",
