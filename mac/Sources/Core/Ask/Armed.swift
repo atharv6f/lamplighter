@@ -57,6 +57,12 @@ import Ports
         startAgain()
     }
 
+    /// The owner pressed on it before it takes a press, as in a row of quick clicks
+    /// that began elsewhere. The next of them must not land either.
+    public func pressedEarly() {
+        if !isArmed { startAgain() }
+    }
+
     /// The card or row is gone. Nothing counts until it appears again.
     public func gone() {
         stop()

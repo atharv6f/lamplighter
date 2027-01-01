@@ -916,7 +916,7 @@
   },
   "id": "made-up SendId",
   "link": "made-up text",
-  "place": "pages",
+  "place": "slack",
   "session": "made-up SessionId",
   "state": "taken_back",
   "tab": "made-up PartId",
@@ -960,9 +960,10 @@
   "people": [
    "made-up text"
   ],
-  "place": "pages",
+  "place": "slack",
   "tab": "made-up PartId",
-  "version": 7
+  "version": 7,
+  "what": "made-up text"
  },
  "ArtifactSendReturns": {
   "at_pos": 7,
@@ -990,7 +991,7 @@
     },
     "id": "made-up SendId",
     "link": "made-up text",
-    "place": "pages",
+    "place": "slack",
     "session": "made-up SessionId",
     "state": "taken_back",
     "tab": "made-up PartId",
