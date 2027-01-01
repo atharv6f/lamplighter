@@ -7,6 +7,7 @@ from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
+from lamplighter.core.prompt_front import SkillEntry
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.core.screen_settings import ScreenSettings
 from lamplighter.ports import (
@@ -93,8 +94,9 @@ class RunSpec:
     `system_texts` are the system texts of the front, in their order: the
     system prompt, the order of authority, a coding run's text about its
     copy, your standing instructions, the skills index and the facts about
-    Lamplighter. `context` is how each prompt is built and kept inside its
-    model's limit.
+    Lamplighter. `skills` are the entries of that index: a chat that is going
+    keeps the index it began with, and is told what is new. `context` is how
+    each prompt is built and kept inside its model's limit.
 
     `portable_config_id` is the id of the stored config's record, which
     names the same behaviour on any machine, without the wall and the
@@ -147,7 +149,8 @@ class RunSpec:
     A child has none: what it finds goes to the run that asked.
 
     `asks_you` is True for a run you talk with, which has the tools that ask
-    you a question and hand you what only you can finish. A job's run, a
+    you a question and hand you what only you can finish, and the one that changes
+    Lamplighter's own pages. A job's run, a
     helper's and a trial's have no one to answer, so theirs is False.
 
     `go_without` are the apps you told the job to do without, by their names
@@ -216,6 +219,7 @@ class RunSpec:
     routes: tuple[Route, ...]
     private: bool
     system_texts: tuple[str, ...]
+    skills: tuple[SkillEntry, ...]
     context: ContextSettings
     max_steps: int | None
     max_seconds: int | None

@@ -74,14 +74,6 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
         ], store: store)
     let rows = shown.thisWeek + shown.earlier
     #expect(
-        rows.map(\.title)
-            == [
-                "made-up a?", "made-up b?", "made-up c?", "made-up d?", "made-up e?",
-            ].map {
-                QuestionHeading.harness(
-                    MarkedText(text: $0, source: .harness, unseen: [], cut: false))
-            })
-    #expect(
         rows.map(\.name) == [
             .record(RecordText("Morning notes")), .record(RecordText("Tax papers")),
             .words(LookingBackWords.unnamed), .words(LookingBackWords.unnamed),
@@ -90,8 +82,7 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
     #expect(rows.map(\.when) == ["today", "yesterday", "Monday", "last Wednesday", "Nov 25"])
     #expect(
         rows.map(\.ending) == [
-            .words("You said yes."), .words("You said no, and that you did not expect it."),
-            .words("No answer came in time, so it was a no."),
+            .words("Approved"), .words("Declined and reported"), .words("Expired"),
             .notKnown(RecordText("made_up_ending", look: .mono)),
             .words("Waiting for your answer"),
         ])
@@ -107,14 +98,9 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
                 needs: ["watch", "sessions"]))
 }
 
-@MainActor @Test func aRowHasTheQuestionsTitleWithoutItsArgumentLines() {
-    let withArgument =
-        asked("a", at: "2026-12-09T10:00:00Z", ending: "yes")
-        .replacingOccurrences(of: #""made-up a?""#, with: #""made-up a?\n  path: a.txt""#)
-        .replacingOccurrences(
-            of: #""arguments": []"#,
-            with: #""arguments": [{"name": "path", "value": \#(MadeUpWork.harnessText)}]"#)
-    #expect(
-        state([[withArgument]]).thisWeek.map(\.title)
-            == [.harness(MarkedText(text: "made-up a?", source: .harness, unseen: [], cut: false))])
+@MainActor @Test func aRowNamesTheToolOfItsQuestion() {
+    let titles = state([[asked("a", at: "2026-12-09T10:00:00Z", ending: "yes")]])
+        .thisWeek.map(\.title)
+    let tool = MarkedText(text: "Made up", source: .harness, unseen: [], cut: false)
+    #expect(titles == [.asks("Allow this action?", target: tool)])
 }

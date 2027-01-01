@@ -45,7 +45,7 @@ struct QuestionsChatMode: View {
             .overlay(alignment: .bottomLeading) {
                 if let control {
                     QuestionsModeAfter(
-                        control: control, zone: context.zone,
+                        control: control,
                         pressAgain: {
                             if let picked { send(picked, in: chat.session) }
                         }
@@ -72,14 +72,13 @@ struct QuestionsChatMode: View {
 /// challenge, and the lines after the act with the presses they offer.
 private struct QuestionsModeAfter: View {
     let control: ActControl<SessionSetModeParams, SessionSetModeReturns>
-    let zone: DrawingZone
     let pressAgain: @MainActor () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             if let card = control.card {
                 ChallengeCardView(
-                    card: card, state: control.state, zone: zone,
+                    card: card, state: control.state,
                     confirm: { Task { await control.pressConfirming() } },
                     cancel: { control.cancel() })
             }

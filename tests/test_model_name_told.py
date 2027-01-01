@@ -94,7 +94,7 @@ def test_a_model_on_this_mac_is_told_the_name_a_person_knows_it_by() -> None:
 def test_only_the_facts_change_and_your_own_words_are_sent_as_written() -> None:
     texts = texts_for(NAMED.system_texts, NAMED.models[0])
     assert texts[:-1] == NAMED.system_texts[:-1]
-    assert YOURS in texts[-2]
+    assert YOURS in texts[-3]
     assert "{model_in_use}" not in texts[-1]
 
 

@@ -59,7 +59,7 @@ struct ModelSearch: View {
             ownFile(state.file)
             if let control = presses.download {
                 SettingsActAfter(
-                    control: control, zone: context.zone,
+                    control: control,
                     confirm: {
                         await control.pressConfirming()
                         if control.state == .done { started() }

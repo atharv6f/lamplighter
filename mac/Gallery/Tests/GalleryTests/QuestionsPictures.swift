@@ -78,13 +78,3 @@ import Testing
     }
     expectPicture(of: view, width: 640, named: "Push", in: "questions")
 }
-
-@Test @MainActor func questionsTheMarkOnAWaitingCard() {
-    let view = whitePage {
-        FingerMarkView(yes: "Send, with Touch ID", state: .waits) {}
-        FingerMarkView(yes: "Send, with Touch ID", state: .needsClick) {}
-        FingerMarkView(yes: "Send, with Touch ID", state: .notInSight) {}
-        FingerMarkView(yes: "Send, with Touch ID", state: .off) {}
-    }
-    expectPicture(of: view, width: 480, named: "Finger mark", in: "questions")
-}

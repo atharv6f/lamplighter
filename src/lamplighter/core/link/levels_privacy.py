@@ -1,8 +1,8 @@
-"""The level row of `privacy.set_keep_here`: switching off is strong, on a press.
+"""The level row of `privacy.set_keep_here`: off is a press on a challenge.
 
 Switching the hold off lets every held piece of work go on at once, and
-lets work leave this Mac again with nobody watching, so it takes the
-stronger confirmation. Switching it on takes power away, and is a press.
+lets work leave this Mac again, so it is a press on a challenge that lists that
+work. Switching it on is a press too.
 """
 
 from collections.abc import Mapping
@@ -16,9 +16,9 @@ KEEP_HERE = "keep_here"
 
 
 def keep_here_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of the switch: strong when it goes off."""
-    del facts
-    return "press" if difference.after is True else "strong"
+    """Class a change of the switch: a press, either way."""
+    del difference, facts
+    return "press"
 
 
 PRIVACY_LEVELS: Mapping[str, LevelRow] = {

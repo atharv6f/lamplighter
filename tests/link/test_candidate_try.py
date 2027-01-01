@@ -107,12 +107,12 @@ def tries(tmp_path: Path) -> Tries:
     return Tries(tmp_path)
 
 
-def test_a_try_asks_for_presence_showing_the_change_and_the_limits(
+def test_a_try_asks_for_a_press_showing_the_change_and_the_limits(
     tries: Tries,
 ) -> None:
     kit = tries.kit
     params = tries.params()
-    _, lines = asked(tries.link.act("candidate.try", params), "strong")
+    _, lines = asked(tries.link.act("candidate.try", params), "press")
     texts = [text for text, _ in lines]
     assert texts[0] == (
         "Try the change to the skill read-first: the gate on the bench's tasks,"

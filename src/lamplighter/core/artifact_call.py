@@ -17,7 +17,7 @@ from lamplighter.core.artifact_changes import (
     Edited,
     Refused,
     Since,
-    edits_for,
+    edits_that_fit,
     part_ids,
     since,
 )
@@ -490,7 +490,8 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
         refused = _no(replies.refused(edited.why, replies.NOTHING_CHANGED))
         return _Did(replace(refused, clean=not head.outside))
     if not edited.edits:
-        return _not_changed(replies.SAYS_THAT_ALREADY)
+        why = "\n".join(edited.not_made)
+        return _not_changed(why or replies.SAYS_THAT_ALREADY)
     changed = edited_parts(edited.edits)
     saved = await work.artifacts.store.save(
         ArtifactChange(
@@ -508,8 +509,8 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
         return _failed(saved, replies.NOTHING_CHANGED)
     if not (saved.parts or saved.title or saved.look):
         return _not_changed(replies.SAYS_THAT_ALREADY)
-    theirs = sorted(apart.changed)
-    return await _saved(work, form, head.artifact_id, saved, "changed", theirs)
+    aside = replies.Aside(sorted(apart.changed), edited.not_made)
+    return await _saved(work, form, head.artifact_id, saved, "changed", aside)
 
 
 def _not_changed(why: str) -> _Did:
@@ -559,7 +560,7 @@ async def _edited(
         return Refused(replies.look_refused(faults))
     if look != now.look:
         edits.append(SetLook(now.version, look))
-    done = await edits_for(
+    done = await edits_that_fit(
         form,
         with_edits(now, edits),
         apart,
@@ -634,7 +635,7 @@ async def _saved(
     artifact_id: str,
     saved: SavedVersion,
     what: str,
-    theirs: Sequence[str] = (),
+    aside: replies.Aside = replies.NOTHING_ASIDE,
     told: str = "",
 ) -> _Did:
     """Say what was saved, and what code finds wrong in it."""
@@ -649,7 +650,7 @@ async def _saved(
         text = f"Saved {artifact_id} as version {saved.version}. Read it for the ids."
         return _Did(_told(text), fact)
     fact["type"] = at.head.type
-    lines = [replies.saved_text(at, form, saved.parts, theirs), told]
+    lines = [replies.saved_text(at, form, saved.parts, aside), told]
     results = await form.results(at)
     if not isinstance(results, Failure):
         # A sheet that can't be worked out is told of as one not checked.

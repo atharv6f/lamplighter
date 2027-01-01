@@ -10,8 +10,9 @@ its try, so the app sends it again with the same request id, and starts
 over with a new offer, under a new request id, when the service says the
 try is gone: the same id would give the first offer's ended try again. Then it
 opens its watch after the newest place it applied, as the app keeps it
-on disk, and says yes to each strong question it sees, once, signed with
-your key, again with the same request id when a kill cut the answer off.
+on disk, and says yes to each question it sees, once, signed with your key
+when it is a strong one, and again with the same request id when a kill
+cut the answer off.
 
 It reaches the service through the link's own connections in memory, so
 it needs no socket.
@@ -155,7 +156,7 @@ async def _enrolled(connection: OwnerLink, you: Signer) -> bool:
 async def _read_questions(
     watch: Watch, you: Signer, asked: asyncio.Queue[Question]
 ) -> None:
-    # Each strong question you have not said yes to, as the watch shows
+    # Each question you have not said yes to, as the watch shows
     # it, until the connection ends.
     for question in watch.snapshot.questions:
         _seen(you, question, asked)
@@ -172,9 +173,10 @@ async def _read_questions(
 
 def _seen(you: Signer, question: Question, asked: asyncio.Queue[Question]) -> None:
     # An ended question takes no answer, so it lists no proof.
-    if question.level != "strong" or question.ending is not None:
+    if question.ending is not None:
         return
-    if question.accepts != ("signature",) or question.sign is None:
+    signed = question.accepts == ("signature",) and question.sign is not None
+    if question.level == "strong" and not signed:
         you.wrong.append(
             f"with your key anchored, a strong question took {question.accepts}"
         )
@@ -184,23 +186,24 @@ def _seen(you: Signer, question: Question, asked: asyncio.Queue[Question]) -> No
 
 
 async def _said_yes(connection: OwnerLink, you: Signer, question: Question) -> bool:
-    # Say yes, signed. False once the connection has ended with the answer
-    # owed.
+    # Say yes, signed when it takes that. False once the connection has ended
+    # with the answer owed.
     if question.id in you.answered:
         return True
-    assert question.sign is not None
-    proof = {
-        "kind": "signature",
-        "key": key_id(KEY),
-        "signature": made_up_signature(KEY, question.sign),
-    }
     asked: JsonObject = {
         "question": question.id,
         "answer": "yes",
         "shown": question.shown,
-        "proof": proof,
         "request_id": f"yes-{question.id}",
     }
+    if question.level == "strong":
+        assert question.sign is not None
+        proof: JsonObject = {
+            "kind": "signature",
+            "key": key_id(KEY),
+            "signature": made_up_signature(KEY, question.sign),
+        }
+        asked = {**asked, "proof": proof}
     you.answering[question.id] = question
     found = await connection.act("question.answer", asked)
     if isinstance(found, Refusal) and not _answered(found):
@@ -211,7 +214,7 @@ async def _said_yes(connection: OwnerLink, you: Signer, question: Question) -> b
         # A kill closes a question its run left open, so a yes the kill cut
         # off may find it closed. Any other refusal is wrong.
         if found.reason != "not_open":
-            you.wrong.append(f"your signed yes was refused with {found.reason}")
+            you.wrong.append(f"your yes was refused with {found.reason}")
         return True
     done = owner_wire.read_result(QuestionAnswerReturns, found)
     assert isinstance(done, QuestionAnswerReturns), done

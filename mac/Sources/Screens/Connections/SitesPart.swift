@@ -72,7 +72,7 @@ private struct SiteRowView: View {
             }
             if acts.signOuts[row.host] != nil || acts.signIns[row.host] != nil {
                 VStack(alignment: .leading, spacing: Space.related) {
-                    MemoryAfter(control: acts.signOuts[row.host], zone: context.zone)
+                    MemoryAfter(control: acts.signOuts[row.host])
                     if let step = acts.signIns[row.host] {
                         SignInStageView(step: step)
                     }

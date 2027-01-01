@@ -60,4 +60,5 @@ import Testing
 @Test func anArgumentIsNamedInWords() {
     #expect(ToolNames.argument("new_text") == RecordText("New text"))
     #expect(ToolNames.argument("url") == RecordText("URL"))
+    #expect(ToolNames.argument("channel_id") == RecordText("Channel"))
 }

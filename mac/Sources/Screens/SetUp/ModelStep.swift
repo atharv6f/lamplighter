@@ -80,11 +80,11 @@ struct ModelStep: View {
         }
         if let download = choice.download, case .suggested(let model) = suggestion.take {
             SettingsActAfter(
-                control: download, zone: context.zone,
+                control: download,
                 confirm: { await download.pressConfirming() },
                 pressAgain: { await choice.take(model) })
         }
-        ModelUseAfter(presses: choice.uses, zone: context.zone)
+        ModelUseAfter(presses: choice.uses)
     }
 
     /// What he suggests, by this Mac's memory.

@@ -38,7 +38,7 @@ struct CheckStep: View {
             }
             SpeechOnStreet(at: CGPoint(x: 70, y: 50), width: 560, tail: 34) {
                 says(state.stage)
-                ModelUseAfter(presses: choice.uses, zone: context.zone)
+                ModelUseAfter(presses: choice.uses)
             } buttons: {
                 HStack(spacing: StreetSpace.buttons) { buttons(state.stage) }
             }

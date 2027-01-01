@@ -20,6 +20,34 @@ extension Question {
     }
 }
 
+extension Question {
+    /// What the harness says beside the call and its reason, one line for each: a
+    /// tool's own sentence, or what the call's server asks, which the owner's yes is
+    /// bound to. Nil when it says nothing more, and for a call this app has a question
+    /// of its own for, whose card shows the rest, unless its server asks.
+    public var notes: MarkedText? {
+        guard !isAboutSeveral, ownHeading == nil || rule == "server_asks" else { return nil }
+        let text = title
+        guard text.source == .harness else { return text }
+        let lines = text.text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let first = lines.firstIndex(where: { $0.contains(" asks for your yes") })
+        else { return nil }
+        // The card has a row for the account.
+        let account = "In \(account?.app ?? ""): "
+        let isKept = lines.indices.map { $0 > first && !lines[$0].hasPrefix(account) }
+        guard isKept.contains(true) else { return nil }
+        var kept: [Bool] = []
+        var isAfterLine = false
+        for (place, line) in lines.enumerated() {
+            // The line's end before it goes with it, but for the first that is kept.
+            if place > 0 { kept.append(isKept[place] && isAfterLine) }
+            kept += Array(repeating: isKept[place], count: line.unicodeScalars.count)
+            isAfterLine = isAfterLine || isKept[place]
+        }
+        return keeping(kept, of: text)
+    }
+}
+
 /// The text without each line, after the first, that starts with two spaces
 /// and one of these names with a colon and a space: the line and the line's
 /// end before it are taken out.

@@ -136,7 +136,7 @@ private struct AskedAgainPart: View {
     var body: some View {
         if let again = part?.chat.afterNoAnswer.again {
             SettingsActAfter(
-                control: again, zone: context.zone, confirm: { await again.pressConfirming() })
+                control: again, confirm: { await again.pressConfirming() })
         }
     }
 }

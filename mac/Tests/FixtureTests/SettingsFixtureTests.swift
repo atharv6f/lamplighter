@@ -260,6 +260,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         SetPermissionsInputs(
             state: frame.state, rules: loader.state(Calls.ruleList, .init()),
             folders: loader.state(Calls.diskFolderList, .init()),
+            settings: loader.state(Calls.settingsGet, .init()),
             facts: frame.source.store.facts))
     guard case .listed(let listed) = state.rules else {
         Issue.record("SetPermissions drew \(state.rules)")
@@ -267,6 +268,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
     #expect(listed.work.map(\.kind) == PermissionKind.known)
     #expect(listed.allowed.count == 1)
+    #expect(state.authentication?.shown == .words("Sensitive actions"))
     guard case .listed(let folders, _) = state.folders else {
         Issue.record("SetPermissions drew \(state.folders)")
         return

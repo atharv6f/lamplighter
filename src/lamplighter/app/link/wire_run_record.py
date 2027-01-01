@@ -1,4 +1,4 @@
-"""The run record's parts, from the store and the work folder, and its folds of runs."""
+"""The run record's parts, and the sessions the attention list is about."""
 
 import logging
 
@@ -9,8 +9,8 @@ from lamplighter.adapters.openai_chat import GOOGLE
 from lamplighter.adapters.responses import CHATGPT, OPENAI
 from lamplighter.adapters.sqlite import SqliteDiskFolderStore, SqliteEffectLedger
 from lamplighter.app.folder_handles import undoer_on
+from lamplighter.app.link.attention_sessions import AttentionSessions
 from lamplighter.app.link.own_parts import WireSources
-from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.opened_folders import UndoInFolders
 from lamplighter.ports import BlobStore, Undoer
@@ -40,10 +40,10 @@ def wire_run_record(sources: WireSources) -> RunRecordParts:
     )
 
 
-def wire_idle_folds(sources: WireSources) -> IdleFolds:
-    """Give the attention list's folds of runs, in the service and the reader alike."""
+def wire_attention_sessions(sources: WireSources) -> AttentionSessions:
+    """Give the sessions the attention list is about, in service and reader alike."""
     del sources
-    return IdleFolds()
+    return AttentionSessions()
 
 
 def work_folder_undoer(sources: WireSources, blobs: BlobStore) -> Undoer | None:

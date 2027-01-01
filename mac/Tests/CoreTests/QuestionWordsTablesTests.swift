@@ -20,7 +20,8 @@ import Testing
     #expect(
         QuestionWords.why(.disabled(.disabled(.safeMode)))?.text.hasPrefix("Safe mode.") == true)
     #expect(QuestionWords.why(.disabled(.disabled(.catchingUp)))?.text == "Catching up")
-    #expect(QuestionWords.why(.notWhole)?.text == "Read all of it before you say yes.")
+    #expect(QuestionWords.why(.notWhole)?.text == "Scroll to the end first.")
     #expect(QuestionWords.why(.closed) != nil)
+    #expect(QuestionWords.why(.nothingTicked) == nil)
     #expect(QuestionWords.why(.needsThisMacsKey) != QuestionWords.why(.cannotConfirmHere))
 }

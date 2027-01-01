@@ -294,8 +294,8 @@
           "cut": false,
           "unseen": []
         },
-        "tool": "made-up tool",
-        "label": "used_tool",
+        "tool": "push_branch",
+        "label": "pushed_branch",
         "action_class": "read",
         "arguments": [],
         "can_undo": false,
@@ -308,7 +308,13 @@
           "unseen": []
         },
         "shown": "hash_qst_push",
-        "asked_on": "mac"
+        "asked_on": "mac",
+        "target": {
+          "text": "https://github.com/made-up/site-tools.git lamplighter/wsp_made_up_1",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        }
       },
       {
         "kind": "question",
@@ -326,8 +332,8 @@
           "cut": false,
           "unseen": []
         },
-        "tool": "made-up tool",
-        "label": "used_tool",
+        "tool": "web_fetch",
+        "label": "read_web_page",
         "action_class": "read",
         "arguments": [],
         "can_undo": false,
@@ -340,7 +346,13 @@
           "unseen": []
         },
         "shown": "hash_qst_larkspur",
-        "asked_on": "mac"
+        "asked_on": "mac",
+        "target": {
+          "text": "docs.example.org/zones",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        }
       },
       {
         "kind": "question",
@@ -358,8 +370,8 @@
           "cut": false,
           "unseen": []
         },
-        "tool": "made-up tool",
-        "label": "used_tool",
+        "tool": "slack__send_message",
+        "label": "sent_slack_message",
         "action_class": "read",
         "arguments": [],
         "can_undo": false,

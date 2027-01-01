@@ -5,6 +5,7 @@ saved, so a model never tells you of a change that isn't there.
 """
 
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from itertools import pairwise
 
@@ -89,6 +90,7 @@ WRITTEN_UNTOLD = (
 # and a model that was not told it had four changes refused before one was right.
 TOLD_WITH_READING: frozenset[ArtifactType] = frozenset({"sheet"})
 HOW_IT_IS_WRITTEN = "How to write it, and any change of it:"
+NOT_MADE = "All but this was changed. Make only this again:"
 SAYS_THAT_ALREADY = "It already says that."
 BACK_ALONE = "Give back_to alone. Make any other change after it."
 WENT_BACK = (
@@ -143,6 +145,21 @@ _EARLIER = "Earlier versions, for back_to in change_artifact:"
 _MOST_EARLIER = 8
 
 
+@dataclass(frozen=True, slots=True)
+class Aside:
+    """What a model must hear of beside what a change of its saved.
+
+    `theirs` are the parts somebody else changed since it read the artifact,
+    and `not_made` says why of each change that was not made.
+    """
+
+    theirs: Sequence[str] = ()
+    not_made: Sequence[str] = ()
+
+
+NOTHING_ASIDE = Aside()
+
+
 def refused(why: str, nothing: str) -> str:
     """Say that nothing was saved, and why."""
     return f"{nothing} {why}"
@@ -177,15 +194,16 @@ def headed(at: ArtifactAt) -> str:
 
 
 def saved_text(
-    at: ArtifactAt, form: ArtifactForm, changed: Sequence[str], theirs: Sequence[str]
+    at: ArtifactAt, form: ArtifactForm, changed: Sequence[str], aside: Aside
 ) -> str:
-    """Say what was saved, with the ids of the parts that are new or other now.
-
-    `theirs` are the parts somebody else changed since the model read it.
-    """
+    """Say what was saved, with the ids of the parts that are new or other now."""
     lines = [f"Saved. {headed(at)}"]
+    if aside.not_made:
+        lines += [NOT_MADE, *aside.not_made]
     lines += _named(at, form, changed, "Parts written now:")
-    lines += _named(at, form, theirs, "Changed by somebody else since you read it:")
+    lines += _named(
+        at, form, aside.theirs, "Changed by somebody else since you read it:"
+    )
     return "\n".join(lines)
 
 

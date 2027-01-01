@@ -152,7 +152,7 @@ private func story(_ change: SentChange, zone: DrawingZone) -> [SentMoment] {
     var moments: [(at: Time, words: AppWords)] = []
     if let asked = change.askedAt { moments.append((asked, SentWords.asked)) }
     if let yes = change.yesAt {
-        moments.append((yes, SentWords.saidYes(change.yes, changed: change.changed)))
+        moments.append((yes, SentWords.saidYes(changed: change.changed)))
     }
     moments.append((change.at, SentWords.outcome(change)))
     if let undone = change.undoneAt { moments.append((undone, SentWords.undone + ".")) }

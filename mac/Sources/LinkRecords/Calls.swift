@@ -793,9 +793,9 @@ public enum Calls {
             name: "deleted.empty",
             kind: CallKind.act,
             capability: "deleted",
-            confirm: "press",
+            confirm: "strong",
             safeMode: "works",
-            reasons: ["changed_since_shown"]))
+            reasons: ["confirmation_needed", "changed_since_shown"]))
 
     /// Events of the log as saved, in order.
     public static let recordEvents =
@@ -1073,7 +1073,7 @@ public enum Calls {
             name: "candidate.try",
             kind: CallKind.act,
             capability: "improvement",
-            confirm: "strong",
+            confirm: "service",
             safeMode: "refused",
             reasons: ["confirmation_needed", "changed_since_shown", "loop_limit", "another_in_rollout"]))
 
@@ -1085,7 +1085,7 @@ public enum Calls {
             name: "candidate.promote",
             kind: CallKind.act,
             capability: "improvement",
-            confirm: "strong",
+            confirm: "service",
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "stage_not_done"]))
 
@@ -1120,7 +1120,7 @@ public enum Calls {
             name: "improvement.go_back",
             kind: CallKind.act,
             capability: "improvement",
-            confirm: "strong",
+            confirm: "service",
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown"]))
 
@@ -1165,7 +1165,7 @@ public enum Calls {
             name: "config.use_draft",
             kind: CallKind.act,
             capability: "configs",
-            confirm: "strong",
+            confirm: "service",
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_draft"]))
 
@@ -1379,14 +1379,14 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "no_such", "goes_out", "no_key", "bad_job"]))
 
-    /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
+    /// Turn a job that is paused or has ended back on.
     public static let jobResume =
         Call<JobResumeParams, JobResumeReturns>(
         row: CallRow(
             name: "job.resume",
             kind: CallKind.act,
             capability: "jobs",
-            confirm: "strong",
+            confirm: "service",
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown"]))
 
@@ -2385,7 +2385,7 @@ public enum Calls {
             name: "undo.apply",
             kind: CallKind.act,
             capability: "undo",
-            confirm: "press",
+            confirm: "service",
             safeMode: "refused",
             reasons: ["changed_since_shown", "run_open"]))
 

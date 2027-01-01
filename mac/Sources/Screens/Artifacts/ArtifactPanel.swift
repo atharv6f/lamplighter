@@ -113,7 +113,7 @@ struct ArtifactPanel: View {
             // left is drawn behind them.
             head.background(alignment: .leading) { edge }.zIndex(1)
             VStack(spacing: 0) {
-                ArtifactRenameLines(rename: rename, zone: context.zone)
+                ArtifactRenameLines(rename: rename)
                 if let sending, let back, versions.shown == nil, case .shown(let shown) = open.state
                 {
                     SendingStrip(

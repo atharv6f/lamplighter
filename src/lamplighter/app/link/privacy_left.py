@@ -37,11 +37,29 @@ async def privacy_left(
     refused = _refused(params)
     if refused is not None:
         return refused
-    before = None if params.cursor is None else _key_of(params.cursor)
-    limit = PAGE if params.limit is None else min(params.limit, PAGE)
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
+    found = await left_up_to(context, params, at_pos)
+    if isinstance(found, Failure):
+        return found
+    before = None if params.cursor is None else _key_of(params.cursor)
+    limit = PAGE if params.limit is None else min(params.limit, PAGE)
+    later = [left for left in found if before is None or left.key < before]
+    page = later[:limit]
+    more = len(later) > limit
+    return PrivacyLeftReturns(
+        entries=tuple(left.entry for left in page),
+        sums=sums_of(found),
+        next=" ".join(page[-1].key) if more else None,
+        at_pos=at_pos,
+    )
+
+
+async def left_up_to(
+    context: LinkContext, params: PrivacyLeftParams, at_pos: int
+) -> list[Left] | Failure:
+    """Give all that left this Mac in the period, newest first, as of `at_pos`."""
     events = await _log_up_to(context.log, at_pos)
     if isinstance(events, Failure):
         return events
@@ -50,19 +68,11 @@ async def privacy_left(
         return sent
     alive_now = context.own.get(PrivacyParts).alive_now()
     pings = pings_left(events, params.from_, params.to, alive_now)
-    found = _in_period((*outward_left(events), *phone_left(sent), *pings), params)
-    later = [left for left in found if before is None or left.key < before]
-    page = later[:limit]
-    more = len(later) > limit
-    return PrivacyLeftReturns(
-        entries=tuple(left.entry for left in page),
-        sums=_sums(found),
-        next=" ".join(page[-1].key) if more else None,
-        at_pos=at_pos,
-    )
+    return _in_period((*outward_left(events), *phone_left(sent), *pings), params)
 
 
-def _sums(found: Iterable[Left]) -> tuple[OutwardSum, ...]:
+def sums_of(found: Iterable[Left]) -> tuple[OutwardSum, ...]:
+    """Give how many went to each place, by how they left. The most first."""
     counts: Counter[tuple[OutwardKind, str, bool]] = Counter()
     for left in found:
         entry = left.entry

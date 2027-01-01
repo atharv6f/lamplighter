@@ -11,6 +11,7 @@ from lamplighter.core.changed_call import MayChange, form_of, read_may_change
 from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.own_pages import own_change_asked
 from lamplighter.core.link.project_session import place_of_channel
 from lamplighter.core.link.project_step import step_label, step_target, steps_asked
 from lamplighter.core.link.proposed_job import proposed_job
@@ -194,7 +195,7 @@ def _also(
                 arguments=_arguments(call),
                 can_undo=action_class not in CANNOT_UNDO,
                 outward=outward,
-                seen_by_others=_seen_by_others(own),
+                seen_by_others=_said(own, "seen_by_others"),
                 goes_to=_goes_to(own.get("goes_to")),
             )
         )
@@ -283,7 +284,8 @@ def _question(
     # A question for several changes is said yes to by the hash of them all.
     card_hash = payload.get("card_hash")
     shown = card_hash if isinstance(card_hash, str) else action_hash
-    level: records.ConfirmLevel = "press" if reason is None else "strong"
+    # What the code gives it. Your setting is applied as the record is sent.
+    level: records.ConfirmLevel = "strong" if _sensitive(payload) else "press"
     return records.Question(
         id=approval_id,
         session=session.id,
@@ -296,6 +298,7 @@ def _question(
         only_on_mac=payload.get("only_on_mac") is True,
         always=_command(payload.get("always")),
         opens=_opened(payload.get("whole")),
+        own_change=own_change_asked(payload.get("whole")),
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,
@@ -304,10 +307,11 @@ def _question(
         # question saved before has none, and its client shows its summary.
         target=step_target(payload.get("target")),
         action_class=action_class,
+        deletes=_said(payload, "deletes"),
         arguments=_arguments(call),
         can_undo=action_class not in CANNOT_UNDO,
         outward=outward,
-        seen_by_others=_seen_by_others(payload),
+        seen_by_others=_said(payload, "seen_by_others"),
         goes_to=_goes_to(payload.get("goes_to")),
         rule=rule,
         rule_reason=marked(rule_reason, "harness"),
@@ -379,10 +383,17 @@ def _kind_of(
     return action_class, True if outward is None else outward, reason
 
 
-def _seen_by_others(payload: JsonObject) -> bool | None:
-    # None for a question saved before it said so. The card then names nobody.
-    seen = payload.get("seen_by_others")
-    return seen if isinstance(seen, bool) else None
+def _said(payload: JsonObject, fact: str) -> bool | None:
+    # None for a question saved before it said so. The card then says nothing of it.
+    said = payload.get(fact)
+    return said if isinstance(said, bool) else None
+
+
+def _sensitive(payload: JsonObject) -> bool:
+    saved = payload.get("sensitive")
+    if isinstance(saved, bool):
+        return saved
+    return payload.get("code_reason") is not None
 
 
 def _goes_to(saved: JsonValue) -> records.GoesTo | None:

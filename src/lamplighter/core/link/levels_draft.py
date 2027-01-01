@@ -7,9 +7,9 @@ in use yet. So the handler of each gives the differences between the
 version in use and the draft as it would be after the act, one for each
 part that differs, and this one row classes them all.
 
-- A part that lets more through asks for the stronger confirmation: a
-  rule table that may let through what it stopped, or routes that send more
-  work off this Mac.
+- A rule table that may let through what it stopped asks for the stronger
+  confirmation.
+- Routes that send more work off this Mac ask for a press.
 - Your own words, which enforce nothing, are done at once: instructions,
   a skill, a tool's description.
 - When the draft held other changes before the act, every part asks at
@@ -17,7 +17,7 @@ part that differs, and this one row classes them all.
 - A model added to the settings is done at once when it runs on this Mac,
   and when it is exactly as the product's own list has it, or an account
   you added: that a run may then leave this Mac is a change of the routes,
-  classed there. Any other change of the models is strong.
+  classed there. Any other change of the models is a press.
 - Any other part has no rule here and is strong.
 """
 
@@ -73,17 +73,17 @@ def policy_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
 
 
 def routes_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of the routes: strong when it may send more off this Mac."""
+    """Class a change of the routes: a press when it may send more off this Mac."""
     if routes_send_more(difference.before, difference.after, facts):
-        return "strong"
+        return "press"
     return _at_least_a_press("none", facts)
 
 
 def models_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of the models: strong unless it only adds some that are known."""
+    """Class a change of the models: a press unless it only adds some that are known."""
     if adds_only_known(difference.before, difference.after, facts):
         return _at_least_a_press("none", facts)
-    return "strong"
+    return "press"
 
 
 def run_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
@@ -227,9 +227,8 @@ DRAFT_ROW: Mapping[str, FieldRule] = {
 }
 
 # The acts whose level the service decides and that put the draft in use.
-# `config.use_draft` is one more: the contract makes it strong whatever
-# it holds.
 DRAFT_ACTS = (
+    "config.use_draft",
     "permission.set",
     "rule.remove",
     "instructions.save",

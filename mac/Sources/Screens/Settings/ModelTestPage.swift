@@ -46,7 +46,7 @@ struct ModelTestPage: View {
                     await source.loader.tryAgain(Calls.modelCompared, ModelComparedParams())
                 }
             }
-            ModelTestRun(state: state, presses: presses, zone: context.zone)
+            ModelTestRun(state: state, presses: presses)
             Phrase(ModelTestWords.note, .note)
         }
         .holdingRead(Calls.modelCompared, ModelComparedParams(), in: source.loader)
@@ -159,7 +159,6 @@ private struct ModelTestComparisonView: View {
 private struct ModelTestRun: View {
     let state: ModelTestState
     let presses: ModelTestPresses
-    let zone: DrawingZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -183,7 +182,7 @@ private struct ModelTestRun: View {
             }
             if let control = presses.compare {
                 SettingsActAfter(
-                    control: control, zone: zone, confirm: { await control.pressConfirming() })
+                    control: control, confirm: { await control.pressConfirming() })
             }
         }
     }

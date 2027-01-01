@@ -96,12 +96,12 @@
     [
      "level",
      "ConfirmLevel",
-     "`press` or `strong`."
+     "`press` or `strong`, as the owner's setting `authentication` has it now."
     ],
     [
      "why_strong",
      "StrongReason?",
-     "Why it needs the stronger confirmation, when it does."
+     "The gravest thing about the change, for a channel that asks for a typed code. Null when a press is enough there."
     ],
     [
      "only_on_mac",
@@ -122,6 +122,11 @@
      "accepts",
      "[ProofKind]",
      "The proofs the service takes for a yes, when it is strong."
+    ],
+    [
+     "accepts_always",
+     "[ProofKind]?",
+     "The proofs the service takes for a yes with `always`, which gives Lamplighter more power, so it can need one where a plain yes needs none. Empty when it needs none. Null when `always` is null or the question has ended."
     ],
     [
      "summary",
@@ -211,7 +216,7 @@
     [
      "sign_always",
      "string?",
-     "The exact text a `signature` proof signs for a yes with `always`, when `accepts` lists `signature` and `always` is not null. It is another text than `sign`, so a yes can never be made into an \"always\"."
+     "The exact text a `signature` proof signs for a yes with `always`, when `accepts_always` lists `signature`. It is another text than `sign`, so a yes can never be made into an \"always\"."
     ],
     [
      "sign_read_only",
@@ -247,11 +252,6 @@
      "proposes_job",
      "JobDraft?",
      "For a question that sets up a job: the job, its check and its first-look script, whole."
-    ],
-    [
-     "proposes_skill",
-     "MarkedText?",
-     "For a question that saves a skill: the skill's text, whole."
     ],
     [
      "changed_files",
@@ -292,6 +292,16 @@
      "ended_on",
      "Place?",
      "Where the answer came from."
+    ],
+    [
+     "own_change",
+     "OwnChange?",
+     "The change on one of Lamplighter's own pages its yes makes. Null for every other question."
+     ],
+     [
+     "deletes",
+     "bool?",
+     "Whether a yes deletes something for good. Null for a question saved before it said so."
     ]
    ]
   },
@@ -467,6 +477,11 @@
      "account",
      "string?",
      "The id of the account to make it in, when it is another."
+    ],
+    [
+     "leave_out",
+     "bool?",
+     "Leave this one out: the rest are said yes to, and this one no. Only where the question is put for several, never for all of them, and with nothing else changed in it."
     ]
    ]
   },
@@ -556,7 +571,7 @@
     "proof_needed",
     "proof_refused",
     "changed_since_shown",
-     "bad_setting",
+    "bad_setting",
     "changes_do_not_fit"
    ]
   },

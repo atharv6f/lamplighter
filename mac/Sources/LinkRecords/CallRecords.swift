@@ -5184,7 +5184,7 @@ public struct JobPutBackReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
+/// Turn a job that is paused or has ended back on.
 public struct JobResumeParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -5204,7 +5204,7 @@ public struct JobResumeParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
+/// Turn a job that is paused or has ended back on.
 public struct JobResumeReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -9239,11 +9239,26 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     /// Keep the Mac from sleeping on power.
     public let stayAwake: Bool?
 
+    /// Show a notification when a question needs the owner's answer.
+    public let tellQuestions: Bool?
+
+    /// Show a notification when a job can't do its work.
+    public let tellJobTrouble: Bool?
+
+    /// Show a notification when a job has news.
+    public let tellJobNews: Bool?
+
+    /// Show a notification when a long answer is ready.
+    public let tellLongAnswers: Bool?
+
+    /// When a yes takes the stronger confirmation.
+    public let authentication: Authentication?
+
     /// The settings as the owner saw them.
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, defaultThinking: Thinking? = nil, defaultAnswers: AnswerStyle? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
+    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, defaultThinking: Thinking? = nil, defaultAnswers: AnswerStyle? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, tellQuestions: Bool? = nil, tellJobTrouble: Bool? = nil, tellJobNews: Bool? = nil, tellLongAnswers: Bool? = nil, authentication: Authentication? = nil, rev: Rev) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.defaultThinking = defaultThinking
@@ -9252,6 +9267,11 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
         self.tracePort = tracePort
         self.dayFollowsZone = dayFollowsZone
         self.stayAwake = stayAwake
+        self.tellQuestions = tellQuestions
+        self.tellJobTrouble = tellJobTrouble
+        self.tellJobNews = tellJobNews
+        self.tellLongAnswers = tellLongAnswers
+        self.authentication = authentication
         self.rev = rev
     }
 
@@ -9264,6 +9284,11 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
         case tracePort = "trace_port"
         case dayFollowsZone = "day_follows_zone"
         case stayAwake = "stay_awake"
+        case tellQuestions = "tell_questions"
+        case tellJobTrouble = "tell_job_trouble"
+        case tellJobNews = "tell_job_news"
+        case tellLongAnswers = "tell_long_answers"
+        case authentication
         case rev
     }
 }
@@ -9744,6 +9769,9 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     /// For a skill someone else wrote, the sites its texts name. Empty for any other.
     public let websites: [MarkedText]
 
+    /// The ask in a chat that made the text in use, when one did.
+    public let fromChat: SkillFromChat?
+
     /// Its earlier texts, newest first.
     public let versions: [SkillVersion]
 
@@ -9751,11 +9779,12 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(skill: Skill, text: MarkedText, files: [SkillFile], websites: [MarkedText], versions: [SkillVersion], atPos: Pos) {
+    public init(skill: Skill, text: MarkedText, files: [SkillFile], websites: [MarkedText], fromChat: SkillFromChat? = nil, versions: [SkillVersion], atPos: Pos) {
         self.skill = skill
         self.text = text
         self.files = files
         self.websites = websites
+        self.fromChat = fromChat
         self.versions = versions
         self.atPos = atPos
     }
@@ -9765,6 +9794,7 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
         case text
         case files
         case websites
+        case fromChat = "from_chat"
         case versions
         case atPos = "at_pos"
     }

@@ -13,8 +13,9 @@ shown it can sign.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from lamplighter.core.authentication import level_now
 from lamplighter.ports.inbound import SavedProof
-from lamplighter.ports.owner_records import ProofKind
+from lamplighter.ports.owner_records import Authentication, ConfirmLevel, ProofKind
 from lamplighter.ports.proof_check import ProofCheck
 
 # Before a key is anchored, for a question: macOS asked you to show you
@@ -31,12 +32,14 @@ class ProofsNow:
 
     `anchored` says the anchor holds a key. `keys` gives the public key of
     each enrolled key that is anchored, by the key's id. `check` checks a
-    signature; with none, no signature is good.
+    signature; with none, no signature is good. `asked_at` is your setting for
+    when a yes takes a proof at all.
     """
 
     anchored: bool = False
     keys: Mapping[str, str] = field(default_factory=dict[str, str])
     check: ProofCheck | None = None
+    asked_at: Authentication = "sensitive"
 
     @property
     def for_questions(self) -> tuple[ProofKind, ...]:
@@ -47,6 +50,10 @@ class ProofsNow:
     def for_acts(self) -> tuple[ProofKind, ...]:
         """Give the kinds of proof a strong act's challenge takes."""
         return SIGNATURE_ONLY if self.anchored else ACT_PROOFS_WITHOUT_A_KEY
+
+    def level(self, level: ConfirmLevel) -> ConfirmLevel:
+        """Give the level a yes takes under your setting, from the code's own."""
+        return level_now(level, self.asked_at)
 
     def signed(self, key_id: str, signature: str, text: str) -> bool:
         """Say whether an enrolled, anchored key made this signature over `text`."""
