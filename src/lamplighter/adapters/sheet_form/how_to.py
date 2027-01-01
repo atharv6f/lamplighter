@@ -51,7 +51,8 @@ rows added later too. The name says what the color means. The colors are yellow,
 orange, red, green and blue, and the Excel file has them too.
 - To color the new rows of a list that grows, give it a date column with the day \
 each row was added, and a mark for today. Nobody then has to take old colors off.
-- To color one row alone, write "_mark": "yellow" in that row.
+- To color one row alone, write "_mark": "yellow" in that row. "_mark": "none" keeps \
+the color of every mark off it.
 - To show only some rows, give the table a `filter`: [{"column": "What for", \
 "is": ["Meals"]}, {"column": "Amount", "from": 30}]. It hides the others and takes \
 nothing out, and formulas go on counting every row. Amounts and days have `from`, `to` \
