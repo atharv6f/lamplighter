@@ -422,8 +422,13 @@ public struct AboutKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A saved fact.
     public static let fact = AboutKind(rawValue: "fact")
 
+    /// One of Lamplighter's own pages, whose box the message was typed in. Its id is the page's
+    /// name: `needs_you`, `sent_and_changed`, `connections`, `deleted`, `settings`, `jobs`,
+    /// `artifacts`, `memory` or `skills`.
+    public static let page = AboutKind(rawValue: "page")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact]
+    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact, AboutKind.page]
 }
 
 /// What a session is for.
@@ -2484,6 +2489,88 @@ public struct ReminderRepeat: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ReminderRepeat] = [ReminderRepeat.day, ReminderRepeat.week, ReminderRepeat.month, ReminderRepeat.year]
 }
 
+/// A page of the app that a row, a button or a line of a change opens.
+public struct OwnPage: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Needs you.
+    public static let needsYou = OwnPage(rawValue: "needs_you")
+
+    /// Sent and changed.
+    public static let sentAndChanged = OwnPage(rawValue: "sent_and_changed")
+
+    /// Connections, or one account's page.
+    public static let connections = OwnPage(rawValue: "connections")
+
+    /// Deleted.
+    public static let deleted = OwnPage(rawValue: "deleted")
+
+    /// Settings, General.
+    public static let general = OwnPage(rawValue: "general")
+
+    /// Settings, Models.
+    public static let models = OwnPage(rawValue: "models")
+
+    /// Settings, Permissions.
+    public static let permissions = OwnPage(rawValue: "permissions")
+
+    /// Settings, Privacy.
+    public static let privacy = OwnPage(rawValue: "privacy")
+
+    /// Settings, Notifications.
+    public static let notifications = OwnPage(rawValue: "notifications")
+
+    /// Usage, with the limits.
+    public static let usage = OwnPage(rawValue: "usage")
+
+    /// The phone's page.
+    public static let phone = OwnPage(rawValue: "phone")
+
+    /// A chat.
+    public static let chat = OwnPage(rawValue: "chat")
+
+    /// A job's page.
+    public static let job = OwnPage(rawValue: "job")
+
+    /// A skill's page.
+    public static let skill = OwnPage(rawValue: "skill")
+
+    /// A fact on Memory.
+    public static let fact = OwnPage(rawValue: "fact")
+
+    /// An artifact.
+    public static let artifact = OwnPage(rawValue: "artifact")
+
+    /// A folder of chats.
+    public static let folder = OwnPage(rawValue: "folder")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [OwnPage] = [OwnPage.needsYou, OwnPage.sentAndChanged, OwnPage.connections, OwnPage.deleted, OwnPage.general, OwnPage.models, OwnPage.permissions, OwnPage.privacy, OwnPage.notifications, OwnPage.usage, OwnPage.phone, OwnPage.chat, OwnPage.job, OwnPage.skill, OwnPage.fact, OwnPage.artifact, OwnPage.folder]
+}
+
+/// What a press on a button under a step does, when it does more than open a page.
+public struct PageAct: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It asks to delete the chat, as the chat's own menu does.
+    public static let delete = PageAct(rawValue: "delete")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PageAct] = [PageAct.delete]
+}
+
 /// What a search found.
 public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -2632,6 +2719,30 @@ public struct PermissionKind: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [PermissionKind] = [PermissionKind.readFiles, PermissionKind.changeFiles, PermissionKind.readWebsites, PermissionKind.saveDrafts, PermissionKind.runCommands]
+}
+
+/// When macOS asks the owner to authenticate, by Touch ID or the Mac's password, after a yes.
+public struct Authentication: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// For what deletes for good, a job that sends by itself, and what gives Lamplighter more
+    /// power.
+    public static let sensitive = Authentication(rawValue: "sensitive")
+
+    /// For every yes.
+    public static let all = Authentication(rawValue: "all")
+
+    /// For none. A press is the whole yes.
+    public static let never = Authentication(rawValue: "never")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [Authentication] = [Authentication.sensitive, Authentication.all, Authentication.never]
 }
 
 /// What kind of failure a refusal is. These are the code's own kinds.
@@ -2986,8 +3097,8 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
         self.rawValue = rawValue
     }
 
-    /// It asks for another program to be downloaded or installed.
-    public static let installs = UnsafeSkill(rawValue: "installs")
+    /// It has a program fetched from the web and run.
+    public static let runsDownload = UnsafeSkill(rawValue: "runs_download")
 
     /// It tells Lamplighter to read more instructions from the web when it is used, which the owner
     /// could not read before adding it.
@@ -2997,7 +3108,7 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
     public static let hidesText = UnsafeSkill(rawValue: "hides_text")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [UnsafeSkill] = [UnsafeSkill.installs, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
+    public static let known: [UnsafeSkill] = [UnsafeSkill.runsDownload, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
 }
 
 /// What a row of the usage page is of.

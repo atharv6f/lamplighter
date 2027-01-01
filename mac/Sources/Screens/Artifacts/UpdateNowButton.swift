@@ -36,13 +36,12 @@ struct UpdateNowButton: View {
 struct UpdateNowAfter: View {
     let line: AppWords?
     let control: UpdateNowControl
-    let zone: DrawingZone
 
     var body: some View {
         if line != nil || !isQuiet {
             VStack(alignment: .leading, spacing: Space.related) {
                 if let line { Phrase(line, .chatDetailText) }
-                PageActAfter(control: control, zone: zone, pressAgain: nil)
+                PageActAfter(control: control, pressAgain: nil)
                 if control.state == .ended(.notSent) {
                     Phrase(ActWords.notRunning, .chatDetailText)
                 }

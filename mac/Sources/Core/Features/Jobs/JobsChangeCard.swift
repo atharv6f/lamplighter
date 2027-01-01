@@ -10,16 +10,16 @@ import Words
 func jobsChangeHeading(_ draft: JobDraft) -> JobsLine {
     let name = JobsLine([.record(jobsName(draft.before ?? draft.job))])
     guard draft.changed == ["enabled"] else {
-        return JobsLine("Change the job ") + name + "?"
+        return JobsLine("Update the job ") + name + "?"
     }
     return draft.job.enabled
-        ? JobsLine("Turn the job ") + name + " back on?"
+        ? JobsLine("Turn on the job ") + name + "?"
         : JobsLine("Pause the job ") + name + "?"
 }
 
 /// The word on the button that says yes to a change of a job.
 func jobsChangeYes(_ draft: JobDraft) -> AppWords {
-    guard draft.changed == ["enabled"] else { return "Change" }
+    guard draft.changed == ["enabled"] else { return "Update" }
     return draft.job.enabled ? "Turn on" : "Pause"
 }
 

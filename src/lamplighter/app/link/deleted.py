@@ -26,6 +26,8 @@ from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.core import brought_back, sessions_brought_back, status_before
+from lamplighter.core.harness_texts import emptied_for_good
+from lamplighter.core.link import marked
 from lamplighter.core.link.session_named import filed_event
 from lamplighter.ports import (
     ActChange,
@@ -59,7 +61,7 @@ async def deleted_list(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    things = await _listed(context, context.own.get(KeptThings))
+    things = await listed_now(context)
     if isinstance(things, Failure):
         return things
     shown = tuple(map(_shown, things))
@@ -90,7 +92,7 @@ async def deleted_empty(
 ) -> Plan | Failure:
     """Plan to empty everything in the list, as you saw it."""
     kept = context.own.get(KeptThings)
-    things = await _listed(context, kept)
+    things = await listed_now(context)
     if isinstance(things, Failure):
         return things
 
@@ -102,7 +104,13 @@ async def deleted_empty(
         return Saved(change, records.DeletedEmptyReturns(emptied=len(things), at_pos=0))
 
     shown = tuple(map(_shown, things))
-    return Plan(Written(write), state=_mark(shown), shown=params.expect)
+    return Plan(
+        Written(write),
+        state=_mark(shown),
+        shown=params.expect,
+        statement=(marked(emptied_for_good(len(things)), "harness"),),
+        why="cannot_undo",
+    )
 
 
 async def clear_emptied(
@@ -254,9 +262,9 @@ _WAYS: Mapping[str, _Way] = {
 }
 
 
-async def _listed(
-    context: LinkContext, kept: KeptThings
-) -> tuple[DeletedThing, ...] | Failure:
+async def listed_now(context: LinkContext) -> tuple[DeletedThing, ...] | Failure:
+    """Give everything that can be brought back now, the newest first."""
+    kept = context.own.get(KeptThings)
     things = await kept.listed()
     if isinstance(things, Failure):
         return things
@@ -290,10 +298,9 @@ def _mark(things: tuple[records.DeletedThing, ...]) -> records.Rev:
 async def _deleted_rev(context: LinkContext) -> records.Rev | Failure:
     # A link with no such parts, such as a test's that does not build them,
     # has nothing deleted.
-    kept = context.own.find(KeptThings)
-    if kept is None:
+    if context.own.find(KeptThings) is None:
         return _mark(())
-    things = await _listed(context, kept)
+    things = await listed_now(context)
     if isinstance(things, Failure):
         return things
     return _mark(tuple(map(_shown, things)))

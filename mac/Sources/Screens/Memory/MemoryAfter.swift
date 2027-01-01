@@ -12,7 +12,6 @@ import Words
 /// after the act.
 struct MemoryAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let control: ActControl<Params, Returns>?
-    let zone: DrawingZone
     /// The card's confirming press, where the page does more once it is
     /// confirmed; else the control's own.
     var confirm: (@MainActor () async -> Void)? = nil
@@ -23,7 +22,7 @@ struct MemoryAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vie
     var body: some View {
         if let control, let card = control.card {
             ChallengeCardView(
-                card: card, state: control.state, zone: zone,
+                card: card, state: control.state,
                 confirm: {
                     Task {
                         if let confirm { await confirm() } else { await control.pressConfirming() }

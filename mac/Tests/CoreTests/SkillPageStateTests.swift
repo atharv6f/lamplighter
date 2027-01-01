@@ -5,6 +5,7 @@
 
 import Foundation
 import LinkRecords
+import TestKit
 import Testing
 import Words
 
@@ -101,15 +102,42 @@ private func shown(
     #expect(outside.websites == [outsideText("example.com")])
 }
 
-@Test func anEarlierVersionSaysItsTimeAndWhatGoingBackChanges() throws {
+@Test func anEarlierVersionSaysWhatGoingBackChanges() throws {
     let inUse = modelText("Name the file by its date.\nRename a file once at most.")
     let page = try shown(.loaded(answer(inUse)))
     let version = try #require(page.versions.first)
-    #expect(skillVersionTime(version, zone: skillsLondon) == "November 23 at 9:00 AM")
     let lines = skillVersionLines(version, inUse: page.text)
     #expect(lines.map(\.mark) == [.same, .removed, .added])
     #expect(lines[1].text.text == "Rename a file once at most.")
     #expect(lines[2].text.text == "Never rename a file twice.")
+}
+
+@Test func eachVersionSaysWhoWroteItAndWhatAnAskInAChatChanged() throws {
+    let asked = SkillFromChat(
+        session: SessionId(rawValue: "s1"), said: [modelText("Dropped the last rule")])
+    let answer = SkillGetReturns(
+        skill: madeUpSkill("invoice-names"), text: modelText("Name the file by its date."),
+        files: [], websites: [], fromChat: asked,
+        versions: [
+            SkillVersion(
+                skillRev: Rev(rawValue: "rev-earlier"),
+                savedAt: Time(skillsAt("2026-11-23T09:00:00Z")), author: .you, text: earlierText)
+        ],
+        atPos: 7)
+    let page = try shown(.loaded(answer))
+    let chat = MadeUp.session("s1")
+    let rows = skillVersionRows(page, sessions: [chat.id: chat], zone: skillsLondon)
+    #expect(rows.map(\.id.rawValue) == ["rev-invoice-names", "rev-earlier"])
+    #expect(rows[0].earlier == nil, "nothing to go back to: it is the one in use")
+    #expect(rows[0].changed == [modelText("Dropped the last rule")])
+    #expect(rows[0].chat == SkillVersionChat(name: chatName(chat), opens: .chat(chat.id)))
+    #expect(rows[1].earlier == page.versions[0])
+    #expect(rows[1].when == "November 23 at 9:00 AM")
+    #expect(rows[1].author == .you)
+    #expect(rows[1].changed.isEmpty && rows[1].chat == nil)
+    // A chat deleted since is not named.
+    let without = skillVersionRows(page, sessions: [:], zone: skillsLondon)
+    #expect(without[0].chat == nil && without[0].changed == rows[0].changed)
 }
 
 @Test func afterASaveTheChangedLineIsMarkedAndTheEarlierTextCanComeBack() throws {

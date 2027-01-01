@@ -455,7 +455,7 @@
             "unseen": []
           },
           "tool": "propose_job",
-          "label": "used_tool",
+          "label": "proposed_job",
           "action_class": "reversible_write",
           "arguments": [
             {
@@ -583,7 +583,6 @@
             "level": "strong",
             "made_at": "2026-12-09T14:11:00Z"
           },
-          "proposes_skill": null,
           "changed_files": null,
           "change": null,
           "ending": null,
@@ -615,7 +614,7 @@
           "unseen": []
         },
         "tool": "propose_job",
-        "label": "used_tool",
+        "label": "proposed_job",
         "action_class": "reversible_write",
         "arguments": [
           {
@@ -734,7 +733,6 @@
           "level": "strong",
           "made_at": "2026-12-09T14:11:00Z"
         },
-        "proposes_skill": null,
         "changed_files": null,
         "change": null,
         "ending": null,
@@ -774,7 +772,7 @@
               "unseen": []
             },
             "tool": "propose_job",
-            "label": "used_tool",
+            "label": "proposed_job",
             "action_class": "reversible_write",
             "arguments": [
               {
@@ -893,7 +891,6 @@
               "level": "strong",
               "made_at": "2026-12-09T14:11:00Z"
             },
-            "proposes_skill": null,
             "changed_files": null,
             "change": null,
             "ending": "yes",
@@ -935,7 +932,7 @@
                     "unseen": []
                   },
                   "tool": "propose_job",
-                  "label": "used_tool",
+                  "label": "proposed_job",
                   "action_class": "reversible_write",
                   "arguments": [
                     {
@@ -1054,7 +1051,6 @@
                     "level": "strong",
                     "made_at": "2026-12-09T14:11:00Z"
                   },
-                  "proposes_skill": null,
                   "changed_files": null,
                   "change": null,
                   "ending": "yes",

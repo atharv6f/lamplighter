@@ -46,7 +46,9 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolResult,
     Until,
+    job_fields,
     job_from_json,
+    own_change_of,
     told_text,
     utc_text,
 )
@@ -55,7 +57,8 @@ from tests.job_tools_kit import JobsBench
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, of_type, typed
-from tests.run_history import SESSION, SPEC, inbound
+from tests.run_history import SESSION, inbound
+from tests.skill_kit import ASKS_FIRST, WITH_UNDO
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
@@ -470,7 +473,7 @@ def asked_in_a_run(
         said = dataclasses.replace(inbound("m1", "Change it."), outside=outside)
         accepted = await loop.inbox.accept(said)
         assert not isinstance(accepted, Failure), accepted
-        await run_turn(SESSION, SPEC, loop.deps)
+        await run_turn(SESSION, WITH_UNDO, loop.deps)
         return await loop.events(SESSION)
 
     return asyncio.run(body())
@@ -479,12 +482,13 @@ def asked_in_a_run(
 @pytest.mark.parametrize(
     ("outside", "fields", "needs"),
     [
-        (False, {"paused": True}, None),
-        (False, {"every_minutes": 60}, "standing_change"),
+        (False, {"model": "opus"}, None),
+        (False, {"accounts": ["notes"]}, "standing_change"),
         (True, {"paused": True}, "outside_text"),
+        (True, {"every_minutes": 60}, "outside_text"),
     ],
 )
-def test_a_change_always_asks_and_only_a_clean_pause_takes_a_press(
+def test_a_change_of_what_a_job_may_use_or_one_others_led_to_asks(
     tmp_path: Path, outside: bool, fields: JsonObject, needs: str | None
 ) -> None:
     bench = JobsBench(tmp_path)
@@ -493,6 +497,32 @@ def test_a_change_always_asks_and_only_a_clean_pause_takes_a_press(
     (asked,) = of_type(events, "approval_asked")
     assert asked.payload["code_reason"] == needs
     assert bench.jobs() == before
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"paused": True},
+        {"every_minutes": 60},
+        {"name": "Tides"},
+        {"brief": "Say when the tide turns."},
+    ],
+)
+def test_new_words_or_times_go_ahead_with_an_undo(
+    tmp_path: Path, fields: JsonObject
+) -> None:
+    bench = JobsBench(tmp_path)
+    before = bench.job("tide-watch")
+    events = asked_in_a_run(bench, False, **fields)
+    assert of_type(events, "approval_asked") == []
+    after = bench.job("tide-watch")
+    assert after != before
+    (tmp_path / "again").mkdir()
+    again = JobChanges(JobsBench(tmp_path / "again").parts())
+    plan = planned(again, "tide-watch", **fields)
+    assert isinstance(plan, Plan) and plan.undo is not None
+    change = own_change_of(plan.undo)
+    assert change is not None and change.before == job_fields(before)
 
 
 def after_a_yes(
@@ -513,7 +543,7 @@ def after_a_yes(
             now = utc_text(clock.now())
             accepted = await loop.inbox.accept(typed(said, said, now))
             assert not isinstance(accepted, Failure), accepted
-            await run_turn(SESSION, SPEC, loop.deps)
+            await run_turn(SESSION, ASKS_FIRST, loop.deps)
             if said != "yes":
                 await meanwhile()
         return await loop.events(SESSION)

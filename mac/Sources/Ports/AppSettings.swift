@@ -9,14 +9,6 @@ public enum AppSetting: Sendable, CaseIterable {
     case openFromAnyApp
     /// Whether this Mac shows the app's notifications.
     case notifyMe
-    /// Whether one is shown when something waits for the owner's answer.
-    case tellQuestions
-    /// Whether one is shown when a job can't do its work.
-    case tellJobTrouble
-    /// Whether one is shown when a job's run left something to read.
-    case tellJobNews
-    /// Whether one is shown when an answer that took long is ready.
-    case tellLongAnswers
     /// Whether chats show the details a developer reads.
     case showDeveloper
     /// Whether the owner has read that chats use their ChatGPT plan, which is
@@ -38,13 +30,10 @@ public enum AppSetting: Sendable, CaseIterable {
     case skippedModel
 
     /// The value before the owner sets it. Notifications start off, so macOS
-    /// asks its permission only when the owner turns them on; what they are
-    /// about starts on, so that one switch is enough.
+    /// asks its permission only when the owner turns them on.
     public var startingValue: Bool {
         switch self {
-        case .showInMenuBar, .openFromAnyApp, .tellQuestions, .tellJobTrouble, .tellJobNews,
-            .tellLongAnswers:
-            true
+        case .showInMenuBar, .openFromAnyApp: true
         case .notifyMe, .showDeveloper, .sawPlanWelcome, .memoryByDate,
             .settingUp, .setUpPastCheck, .setUpPastModel, .setUpPastApps, .skippedModel:
             false

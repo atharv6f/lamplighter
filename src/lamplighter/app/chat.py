@@ -976,6 +976,7 @@ def run_spec(
         routes=config.routes,
         private=private,
         system_texts=front_texts(run.system, own.instructions, own.index()),
+        skills=own.index(),
         context=config.context,
         max_steps=limits.steps,
         max_seconds=limits.seconds,

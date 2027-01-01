@@ -145,7 +145,6 @@ from lamplighter.app.service import (
 )
 from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     GrantedSet,
@@ -1402,9 +1401,6 @@ def _parts(
         tooling=lambda _, blobs: tooling(blobs),
         job_tools=lambda saved, zone, phone, accounts, skill, page, places: _JobsAsked(
             world, saved, zone, phone, accounts, skill, page, places, clock
-        ),
-        skill_tools=SkillProposals(
-            rollout, configs, clock, world.ids, REVISION, str(world.store)
         ),
         clock=clock,
         ids=world.ids,

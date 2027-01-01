@@ -60,7 +60,7 @@ struct SetInstructionsPage: View {
                 }
                 if let control = presses.saving {
                     SettingsActAfter(
-                        control: control, zone: context.zone,
+                        control: control,
                         confirm: { await control.pressConfirming() })
                 }
             }

@@ -31,8 +31,7 @@ public enum SentWords {
 
     /// Why each was let out: it picks words with the job's name or none.
     public static let yesGiven = WordTable<YesGiven>([
-        .notAsked: "You asked for it", .press: "You said yes",
-        .touch: "You said yes with Touch ID",
+        .notAsked: "You asked for it", .press: "You approved it", .touch: "You approved it",
     ])
 
     /// What a thing that went out is called, with whom or what it was for.
@@ -94,10 +93,8 @@ public enum SentWords {
     }
 
     /// The moment of the yes.
-    static func saidYes(_ yes: YesGiven, changed: Bool) -> AppWords {
-        let how: AppWords = yes == .touch ? "with Touch ID" : ""
-        let what: AppWords = changed ? "You changed it and said yes" : "You said yes"
-        return how.text.isEmpty ? what + "." : what + " " + how + "."
+    static func saidYes(changed: Bool) -> AppWords {
+        changed ? "You edited and approved it." : "You approved it."
     }
 
     /// The moment it went out, or was done where nothing reached anyone.

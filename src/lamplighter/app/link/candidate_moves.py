@@ -44,7 +44,8 @@ from lamplighter.app.link.improvement import LoopNow, loop_now
 from lamplighter.app.link.wire_improvement import ImprovementParts
 from lamplighter.app.loop_promote import UNMEASURED_REASON
 from lamplighter.app.loop_try import SHOWN, candidate_type
-from lamplighter.core.link import marked
+from lamplighter.core.link import Difference, marked
+from lamplighter.core.link.levels_loop import VERSION
 from lamplighter.ports import (
     Approval,
     CandidateRow,
@@ -127,7 +128,7 @@ async def candidate_promote(
         way=Written(_moved(parts, now, row, result)),
         state=record.candidate_rev,
         statement=_promote_lines(state, found, params.not_measured),
-        why="standing_change",
+        differences=(Difference(VERSION, None, found.body.candidate),),
     )
 
 
@@ -204,7 +205,7 @@ async def improvement_go_back(
         way=Written(_moved(parts, now, row, result)),
         state=_hashed([active, back]),
         statement=_go_back_lines(state, back, active),
-        why="standing_change",
+        differences=(Difference(VERSION, active, back),),
     )
 
 

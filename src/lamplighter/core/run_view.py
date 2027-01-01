@@ -4,6 +4,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from types import MappingProxyType
 from typing import Literal
 
 from lamplighter.core.account_picks import SavedPick, pick_of
@@ -34,6 +35,7 @@ from lamplighter.core.event_types import (
     REPLY_SENT_BACK,
     ROUTE_DECIDED,
     SCREEN_RESULT,
+    SECOND_READING,
     SESSION_STARTED,
     SPEND_NOTED,
     TOOL_INTENT,
@@ -66,6 +68,8 @@ from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_files import session_files
 from lamplighter.core.session_images import session_images
 from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
+from lamplighter.core.skill_news import SkillsTold, skills_told
+from lamplighter.core.steered import is_steered
 from lamplighter.core.taint import holds_outside_text, others_skills, skills_of_the_job
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
@@ -239,6 +243,15 @@ class Request:
         if value not in _CODE_REASONS:
             raise ValueError(f"approval_asked has no code reason {value}")
         return value
+
+    @property
+    def sensitive(self) -> bool:
+        """Say whether its yes is a strong one, which your setting may ask a proof for.
+
+        A question saved before this was kept is one when it needed its code.
+        """
+        saved = self.payload.get("sensitive")
+        return saved if isinstance(saved, bool) else self.code_reason is not None
 
     @property
     def always(self) -> tuple[str, ...] | None:
@@ -431,14 +444,20 @@ class RunView:
     `tainted` says a tool result or a message of the session, in any run,
     holds text you did not type, such as a forwarded message, or a run of
     it started in a copy marked tainted, and `tainted_from` is the seq of
-    the first such event, or None. `others_skills` are the skills
+    the first such event, or None. `steered` says that some of it is text
+    you didn't point the session to. `others_skills` are the skills
     someone else wrote that a result gave it, and `jobs_skills` those that its
     job's own briefs name. `workspace_marks` are the marks the
     session's `workspace_marked` events put on its copy. `tests` is the
     newest tests result a tool result of the session holds, in any run.
+    `second_readings` say whether you asked for a change on Lamplighter's own
+    pages, by the seq of the reply that wants it and the call's place in it. None
+    is one the model gave no answer for.
+
     `your_words` are the seq and the text of each of your messages in the
     session, oldest first. `memory_indexes` says for which runs the
     session has saved a memory index: private ones, others, or both.
+    `skills` is what the session was told of the skills there are.
     `memory_count` is how many facts the open run has proposed for memory.
     `stamp` is when the open run's first message was sent and seen, for
     its reply. `open_requests` is the number of the session's questions
@@ -516,6 +535,7 @@ class RunView:
     )
     tainted: bool = False
     tainted_from: int | None = None
+    steered: bool = False
     others_skills: frozenset[str] = frozenset()
     jobs_skills: frozenset[str] = frozenset()
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
@@ -523,6 +543,7 @@ class RunView:
     your_words: tuple[tuple[int, str], ...] = ()
     open_requests: int = 0
     memory_indexes: frozenset[bool] = frozenset()
+    skills: SkillsTold = SkillsTold({})
     session_size: int | None = None
     unscreened: tuple[UnscreenedResult, ...] = ()
     had_run: bool = False
@@ -542,6 +563,7 @@ class RunView:
     first_attempt_config_id: str | None = None
     step: int = 0
     gave_way: int = 0
+    second_readings: Mapping[tuple[int, int], bool | None] = MappingProxyType({})
     used_ms: int = 0
     used_tokens: int = 0
     used_micro_dollars: int = 0
@@ -608,6 +630,9 @@ class _Tally:
     said_before: list[str] = dataclasses.field(default_factory=list[str])
     sent_back: int = 0
     put_aside: list[int] = dataclasses.field(default_factory=list[int])
+    second_readings: dict[tuple[int, int], bool | None] = dataclasses.field(
+        default_factory=dict[tuple[int, int], bool | None]
+    )
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -648,6 +673,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             sent_out=sent_out_things(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
+            steered=is_steered(events),
             others_skills=others_skills(events),
             jobs_skills=skills_of_the_job(events),
             workspace_marks=_workspace_marks(events),
@@ -657,6 +683,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 {each.approval_id for each in requests.values() if not each.closed}
             ),
             memory_indexes=saved_indexes(events),
+            skills=skills_told(live),
             session_size=_session_size(*_outside_repairs(live)),
             had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
@@ -778,6 +805,7 @@ def _run_view(
         sent_out=base.sent_out,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
+        steered=base.steered,
         others_skills=base.others_skills,
         jobs_skills=base.jobs_skills,
         workspace_marks=base.workspace_marks,
@@ -785,6 +813,7 @@ def _run_view(
         your_words=base.your_words,
         open_requests=base.open_requests,
         memory_indexes=base.memory_indexes,
+        skills=base.skills,
         session_size=base.session_size,
         unscreened=base.unscreened,
         had_run=True,
@@ -798,6 +827,7 @@ def _run_view(
         took_yours=any(_is_yours(event) for event in run),
         step=tally.step,
         gave_way=tally.gave_way,
+        second_readings=tally.second_readings,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
         used_micro_dollars=tally.used_micro_dollars,
@@ -1018,10 +1048,7 @@ def _count_child(tally: _Tally, event: Event) -> None:
 
 def _count_mark(tally: _Tally, event: Event) -> None:
     # The events that mark where the run is: its choice, its verdict, its
-    # ending, how many facts it has proposed for memory, its copy's save,
-    # the reply given back to the model, and the time its screening took,
-    # which the first event of each batch carries. So does what a reading of a
-    # text before it is sent cost, which the run's own limit holds too.
+    # ending, and what it noted on its way.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -1052,7 +1079,15 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             footer=_footer(event),
             asked_instead=_asked_instead(event),
         )
-    elif event.type == MEMORY_CANDIDATE:
+    else:
+        _count_note(tally, event)
+
+
+def _count_note(tally: _Tally, event: Event) -> None:
+    # What a run noted on its way: a fact proposed, a screening, a save of its
+    # copy, a reply given back, and your words read again. The first event of
+    # each batch of a screening carries the time it took.
+    if event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1
     elif event.type == SCREEN_RESULT:
         tally.used_ms += event.duration_ms or 0
@@ -1061,6 +1096,10 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         tally.saved_copy = _saved_copy(event)
     elif event.type == REPLY_SENT_BACK:
         _give_back(tally, event)
+    elif event.type == SECOND_READING:
+        place = _whole(event, "reply_seq"), _whole(event, "call_index")
+        asked = event.payload.get("asked")
+        tally.second_readings[place] = asked if isinstance(asked, bool) else None
 
 
 def _give_back(tally: _Tally, event: Event) -> None:

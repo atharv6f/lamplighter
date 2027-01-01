@@ -60,7 +60,7 @@ def level(field: str, before: JsonValue, after: JsonValue, facts: JsonObject) ->
     return level_of(DRAFT_ROW, (Difference(field, before, after),), facts).level
 
 
-def test_the_eight_acts_whose_level_the_service_decides_share_the_row() -> None:
+def test_the_acts_whose_level_the_service_decides_share_the_row() -> None:
     assert set(DRAFT_ACTS) == {
         name for name, row in CALLS.items() if row.name in DRAFT_LEVELS
     }
@@ -69,11 +69,12 @@ def test_the_eight_acts_whose_level_the_service_decides_share_the_row() -> None:
         assert LEVELS[act] is DRAFT_ROW, act
 
 
-def test_putting_the_draft_in_use_by_itself_is_strong_whatever_it_holds() -> None:
-    # "It changes how every later run behaves, and it is the one way a rule
-    # is loosened." The contract fixes it, so it has no row.
-    assert CALLS["config.use_draft"].confirm == "strong"
-    assert "config.use_draft" not in LEVELS
+def test_putting_the_draft_in_use_is_a_press_unless_it_lets_more_through() -> None:
+    # Its handler says nothing of what the draft held, so nothing goes in unread.
+    facts: JsonObject = {}
+    assert level(SKILL, None, "A new skill.", facts) == "press"
+    assert level(POLICY, NO_RULES, rules(DENY_PUSH), facts) == "press"
+    assert level(POLICY, NO_RULES, rules(ALLOW_FETCH), facts) == "strong"
 
 
 # permission.set: "Letting through what asked or was refused adds standing power
@@ -117,28 +118,28 @@ def test_your_own_words_are_done_at_once_in_a_clean_draft(field: str) -> None:
     assert level(field, "A skill.", None, CLEAN) == "none"
 
 
-# model.choose: "A choice that sends more work to the paid model ... adding
-# power. A choice that keeps more on this Mac is a press."
+# model.choose: "A choice that sends more work to the paid model is a press
+# on a challenge. A choice that keeps more on this Mac is done at once."
 
 
 @pytest.mark.parametrize(
     ("before", "after", "found"),
     [
-        (("local",), ("local", "frontier"), "strong"),
-        (("local", "frontier"), ("frontier",), "strong"),
-        (("local",), ("frontier",), "strong"),
+        (("local",), ("local", "frontier"), "press"),
+        (("local", "frontier"), ("frontier",), "press"),
+        (("local",), ("frontier",), "press"),
         (("frontier",), ("local", "frontier"), "none"),
         (("local", "frontier"), ("local",), "none"),
     ],
 )
-def test_routes_toward_the_paid_model_are_strong(
+def test_routes_toward_the_paid_model_are_a_press(
     before: tuple[str, ...], after: tuple[str, ...], found: str
 ) -> None:
     assert level(ROUTES, routes(*before), routes(*after), CLEAN) == found
 
 
 # model.assign: "A main or backup model that sends work off this Mac which
-# stayed on it adds power. Any other change is a press."
+# stayed on it is a press on a challenge. Any other change is done at once."
 
 
 def test_a_backup_on_this_mac_for_a_paid_model_is_done_at_once() -> None:
@@ -152,23 +153,23 @@ def test_the_first_model_on_a_new_mac_is_done_at_once() -> None:
     new_mac: JsonObject = {**CLEAN, NOT_FETCHED: ["local"]}
     assert level(ROUTES, routes("local"), routes("frontier"), new_mac) == "none"
     assert (
-        level(ROUTES, routes("local", "here"), routes("frontier"), new_mac) == "strong"
+        level(ROUTES, routes("local", "here"), routes("frontier"), new_mac) == "press"
     )
     off_this_mac = [
         {"id": "private", "when": "private", "models": ["frontier"]},
         *routes("frontier")[1:],
     ]
-    assert level(ROUTES, routes("local"), off_this_mac, new_mac) == "strong"
+    assert level(ROUTES, routes("local"), off_this_mac, new_mac) == "press"
 
 
 @pytest.mark.parametrize("shared", [[], [["local"], ["local"]], [[]]])
-def test_routes_that_are_not_one_ladder_are_strong(shared: list[JsonValue]) -> None:
+def test_routes_that_are_not_one_ladder_are_a_press(shared: list[JsonValue]) -> None:
     odd: list[JsonValue] = [
         routes("local")[0],
         *({"id": "x", "when": "always", "models": each} for each in shared),
     ]
-    assert level(ROUTES, routes("local"), odd, CLEAN) == "strong"
-    assert level(ROUTES, odd, routes("local"), CLEAN) == "strong"
+    assert level(ROUTES, routes("local"), odd, CLEAN) == "press"
+    assert level(ROUTES, odd, routes("local"), CLEAN) == "press"
 
 
 def test_a_private_route_that_stays_on_this_mac_is_done() -> None:
@@ -177,22 +178,22 @@ def test_a_private_route_that_stays_on_this_mac_is_done() -> None:
     facts: JsonObject = {**CLEAN, ON_THIS_MAC: ["local", "other"]}
     assert level(ROUTES, old, new, facts) == "none"
     # Taken away or added, it is another table than the one you know.
-    assert level(ROUTES, old, new[1:], facts) == "strong"
-    assert level(ROUTES, old[1:], new, facts) == "strong"
+    assert level(ROUTES, old, new[1:], facts) == "press"
+    assert level(ROUTES, old[1:], new, facts) == "press"
 
 
-def test_a_private_route_with_a_model_not_on_this_mac_is_strong() -> None:
+def test_a_private_route_with_a_model_not_on_this_mac_is_a_press() -> None:
     old = routes("frontier")
     new = [
         {"id": "private", "when": "private", "models": ["local", "local-small"]},
         old[1],
     ]
-    assert level(ROUTES, old, new, CLEAN) == "strong"
+    assert level(ROUTES, old, new, CLEAN) == "press"
 
 
-def test_routes_without_knowing_which_models_are_on_this_mac_are_strong() -> None:
+def test_routes_without_knowing_which_models_are_on_this_mac_are_a_press() -> None:
     facts: JsonObject = {HELD_CHANGES: False}
-    assert level(ROUTES, routes("frontier"), routes("local"), facts) == "strong"
+    assert level(ROUTES, routes("frontier"), routes("local"), facts) == "press"
 
 
 # A hand edit of the run table that the draft holds: a raised limit lets a
@@ -257,7 +258,7 @@ def test_a_part_with_no_rule_is_strong() -> None:
 
 
 # The models: only one on this Mac may come in, or change, without a
-# stronger yes.
+# press.
 
 PAID: JsonObject = {"name": "frontier", "model": "made-up"}
 HERE: JsonObject = {"name": "local", "model": "made-up"}
@@ -286,20 +287,20 @@ def test_a_model_on_this_mac_is_added_or_changed_at_once(
         ([HERE], "unreadable"),
     ],
 )
-def test_any_other_change_of_the_models_is_strong(
+def test_any_other_change_of_the_models_is_a_press(
     before: JsonValue, after: JsonValue
 ) -> None:
-    assert level(MODELS, before, after, CLEAN) == "strong"
+    assert level(MODELS, before, after, CLEAN) == "press"
 
 
 def test_a_paid_model_as_the_list_has_it_is_added_at_once_and_not_changed() -> None:
     facts: JsonObject = {**CLEAN, AS_LISTED: ["frontier"]}
     assert level(MODELS, [HERE], [HERE, PAID], facts) == "none"
     assert level(MODELS, [HERE], [HERE, PAID], {**facts, HELD_CHANGES: True}) == "press"
-    assert level(MODELS, [{**PAID, "model": "other"}], [PAID], facts) == "strong"
+    assert level(MODELS, [{**PAID, "model": "other"}], [PAID], facts) == "press"
     other: JsonObject = {**PAID, "name": "other"}
-    assert level(MODELS, [HERE], [HERE, PAID, other], facts) == "strong"
+    assert level(MODELS, [HERE], [HERE, PAID, other], facts) == "press"
 
 
-def test_models_whose_place_is_not_known_are_strong() -> None:
-    assert level(MODELS, [], [HERE], {HELD_CHANGES: False}) == "strong"
+def test_models_whose_place_is_not_known_are_a_press() -> None:
+    assert level(MODELS, [], [HERE], {HELD_CHANGES: False}) == "press"

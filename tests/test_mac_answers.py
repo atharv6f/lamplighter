@@ -10,6 +10,7 @@ from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.next_move import SaveAnswer, SetAside, UseUp, next_move
 from lamplighter.core.signed_texts import always_text, question_text, read_only_text
 from lamplighter.ports import InboxEntry, SavedProof, approval_code
+from lamplighter.ports.json_value import JsonValue
 from tests.run_history import AT, SPEC, TOOLS, History, call, inbound, row
 from tests.test_button_answers import needing_code
 from tests.test_request_moves import JUST_AFTER, UNTIL, asked, view, waiting
@@ -101,6 +102,31 @@ def test_a_yes_to_a_strong_question_is_saved_with_its_proof() -> None:
 def test_a_yes_to_a_strong_question_with_no_proof_is_used_up() -> None:
     history = needing_code()
     found = from_mac("yes")
+    assert lane_move(history, found) == UseUp(found, "ap-1", "no_proof")
+
+
+def test_a_yes_takes_a_proof_as_your_setting_says_when_it_is_taken() -> None:
+    risky, plain = needing_code(), waiting()
+    found = from_mac("yes")
+    never, every = ProofsNow(asked_at="never"), ProofsNow(asked_at="all")
+    assert lane_move(risky, found, proofs=never) == saved(risky, found, None)
+    assert lane_move(plain, found, proofs=every) == UseUp(found, "ap-1", "no_proof")
+    touched = from_mac("yes", TOUCH)
+    assert lane_move(plain, touched, proofs=every) == saved(plain, touched, TOUCH)
+
+
+def asking(**said: JsonValue) -> History:
+    history = History().start()
+    asked(history, history.step_with(call("call_a")).seq, **said)
+    return history
+
+
+def test_what_the_question_says_of_itself_stands_over_what_the_phone_asks() -> None:
+    # An email others see takes its code on the phone, and a press here.
+    history = asking(code_reason="others_see", sensitive=False)
+    found = from_mac("yes")
+    assert lane_move(history, found) == saved(history, found, None)
+    history = asking(code_reason=None, sensitive=True)
     assert lane_move(history, found) == UseUp(found, "ap-1", "no_proof")
 
 

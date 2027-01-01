@@ -47,6 +47,11 @@ def settings_mark(owner: Owner, versions: JsonValue) -> str:
         owner.trace_port,
         owner.day_follows_zone,
         owner.stay_awake,
+        owner.tell_questions,
+        owner.tell_job_trouble,
+        owner.tell_job_news,
+        owner.tell_long_answers,
+        owner.authentication,
         versions,
     ]
     return hashlib.sha256(canonical_json(kept).encode("utf-8")).hexdigest()
@@ -154,6 +159,11 @@ def _changed(trace_setting: str, owner: Owner, params: SettingsSetParams) -> Own
         "trace_port": port,
         "day_follows_zone": params.day_follows_zone,
         "stay_awake": params.stay_awake,
+        "tell_questions": params.tell_questions,
+        "tell_job_trouble": params.tell_job_trouble,
+        "tell_job_news": params.tell_job_news,
+        "tell_long_answers": params.tell_long_answers,
+        "authentication": params.authentication,
     }
     return dataclasses.replace(
         owner, **{name: value for name, value in given.items() if value is not None}
@@ -176,6 +186,11 @@ def _differences(trace_setting: str, was: Owner, now: Owner) -> tuple[Difference
         ),
         ("day_follows_zone", was.day_follows_zone, now.day_follows_zone),
         ("stay_awake", was.stay_awake, now.stay_awake),
+        ("tell_questions", was.tell_questions, now.tell_questions),
+        ("tell_job_trouble", was.tell_job_trouble, now.tell_job_trouble),
+        ("tell_job_news", was.tell_job_news, now.tell_job_news),
+        ("tell_long_answers", was.tell_long_answers, now.tell_long_answers),
+        ("authentication", was.authentication, now.authentication),
     )
     return tuple(
         Difference(name, before, after)
@@ -191,6 +206,8 @@ def _statement(differences: tuple[Difference, ...]) -> tuple[MarkedText, ...]:
 
 def _line(difference: Difference) -> str:
     before, after = difference.before, difference.after
+    if isinstance(after, bool):
+        return _switched_line(difference.field, after)
     match difference.field:
         case "zone":
             assert isinstance(after, str), after
@@ -202,18 +219,27 @@ def _line(difference: Difference) -> str:
             return harness_texts.default_thinking_asked(str(after))
         case "default_answers":
             return harness_texts.default_answers_asked(str(after))
-        case "notices_to_phone":
-            return harness_texts.phone_copies_asked(after is True)
         case "trace_port":
             assert isinstance(after, int), after
             was = before if isinstance(before, int) else None
             return harness_texts.trace_port_change_asked(was, after)
-        case "day_follows_zone":
-            return harness_texts.day_turn_asked(after is True)
-        case "stay_awake":
-            return harness_texts.stay_awake_asked(after is True)
+        case "authentication":
+            assert isinstance(after, str), after
+            return harness_texts.AUTHENTICATION_ASKED[after]
         case _:
             raise AssertionError(f"no line for the setting {difference.field}")
+
+
+def _switched_line(name: str, on: bool) -> str:
+    match name:
+        case "notices_to_phone":
+            return harness_texts.phone_copies_asked(on)
+        case "day_follows_zone":
+            return harness_texts.day_turn_asked(on)
+        case "stay_awake":
+            return harness_texts.stay_awake_asked(on)
+        case _:
+            return harness_texts.telling_asked(name, on)
 
 
 def _text_or_none(value: object) -> str | None:
@@ -234,6 +260,11 @@ def _record(parts: SettingsParts, owner: Owner, viewer_up: bool) -> OwnerSetting
         trace_viewer_up=viewer_up,
         day_follows_zone=owner.day_follows_zone,
         stay_awake=owner.stay_awake,
+        tell_questions=owner.tell_questions,
+        tell_job_trouble=owner.tell_job_trouble,
+        tell_job_news=owner.tell_job_news,
+        tell_long_answers=owner.tell_long_answers,
+        authentication=owner.authentication,
     )
 
 

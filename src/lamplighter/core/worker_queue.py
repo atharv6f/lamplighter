@@ -10,21 +10,24 @@ from lamplighter.ports import Inbound
 # session.
 CHAT_CHANNELS = ("telegram", "terminal", "mac")
 UNDO = 0
-GAVE_WAY = 1
-CHAT = 2
-OTHER = 3
-JOB = 4
-SHADOW = 5
+ANSWERED = 1
+GAVE_WAY = 2
+CHAT = 3
+OTHER = 4
+JOB = 5
+SHADOW = 6
 
 
 @dataclass(frozen=True, slots=True, order=True)
 class Place:
     """Where a ready session stands in the queue: its group, then a time.
 
-    The groups are `UNDO`, `GAVE_WAY`, `CHAT`, `OTHER`, `JOB` and `SHADOW`,
-    in that order. A session whose undo a kill cut off is in `UNDO`, so the folder
-    is put back as you said yes to before any run writes in it. One that
-    stopped half way for a chat is in `GAVE_WAY`, so it goes on first. A shadow
+    The groups are `UNDO`, `ANSWERED`, `GAVE_WAY`, `CHAT`, `OTHER`, `JOB` and
+    `SHADOW`, in that order. A session whose undo a kill cut off is in `UNDO`, so
+    the folder is put back as you said yes to before any run writes in it. One
+    whose question you answered is in `ANSWERED`, so the call you said yes to is
+    made at once. One that stopped half way for another is in `GAVE_WAY`, so it
+    goes on before any that has not begun. A shadow
     session is in `SHADOW`, so a rehearsal is picked after every other
     ready session. The time is in the saved time form, which sorts as text
     in time order.
@@ -41,6 +44,9 @@ def place_of(rows: Sequence[Inbound], due_at: str | None, ready_at: str) -> Plac
     None for any other session. `ready_at` is when the session became
     ready, which places a session with no pending row.
     """
+    answers = [row.received_at for row in rows if row.kind == "approval_answer"]
+    if answers:
+        return Place(ANSWERED, answers[0])
     if rows and rows[0].channel in CHAT_CHANNELS:
         return Place(CHAT, rows[0].received_at)
     if due_at is not None:

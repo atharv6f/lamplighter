@@ -48,6 +48,8 @@ SHADOW_READ = "shadow_read"
 # The two rules the standing step asks with. A standing tool that others
 # can see, in a tainted session, is asked by tainted_outward first.
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
+# A change that would go ahead with an undo, and for which there is none.
+NO_UNDO = "no_undo"
 NO_RULE = "no_rule"
 POLICY_ERROR = "policy_error"
 APPROVAL_MISMATCH = "approval_mismatch"
@@ -73,6 +75,12 @@ SERVER_ASKS = "server_asks"
 # each change the table allows.
 MODE_READ_ONLY = "mode_read_only"
 MODE_ASK = "mode_ask"
+# A change on one of Lamplighter's own pages. It takes the yes that its page takes,
+# whatever the table says of other changes, unless a rule names its tool.
+OWN_PAGE = "own_page"
+# Such a change in a session that has read text you did not type, where your newest
+# message, read again by itself, does not ask for it.
+NOT_ASKED_FOR = "not_asked_for"
 # Said when a change is refused in a read-only session, also one you said
 # yes to before the mode changed.
 READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
@@ -85,6 +93,11 @@ UNKNOWN_ADDRESS = "unknown_address"
 WRONG_MOMENT = "wrong_moment"
 # The tools that write what a job is told.
 _JOB_WORDS = frozenset({"propose_job", "change_job"})
+# The tools that write a skill, whose versions name the chat they were asked for in.
+_SKILL_TOOLS = frozenset({"propose_skill", "change_skill"})
+# The standing tools whose change you can see at once and take back in the chat. So
+# they go ahead as a change of a file does, and not only on your yes.
+_UNDONE_IN_THE_CHAT = _SKILL_TOOLS | {"change_job"}
 # What you said of a tool on its account's page, that a change in an account asks
 # as others see it or nothing puts it back, and that every change asks in an
 # account an organization runs.
@@ -105,6 +118,7 @@ RESERVED_IDS = (
     STANDING_FLAGS,
     TAINTED_STANDING,
     STANDING_CHANGE,
+    NO_UNDO,
     PRIVATE_DETAIL,
     SECRET_DETAIL,
     REPEATED_CHANGE,
@@ -129,6 +143,8 @@ RESERVED_IDS = (
     SERVER_ASKS,
     MODE_READ_ONLY,
     MODE_ASK,
+    OWN_PAGE,
+    NOT_ASKED_FOR,
 )
 _STRICTNESS: dict[Verdict, int] = {"allow": 0, "ask": 1, "deny": 2}
 # The calls that read the web: a fetch of one address, a search, and the
@@ -177,6 +193,13 @@ _STEERED_REASON = (
     " search. A page the job was told of can be opened with web_fetch"
 )
 _SHELL = "shell"
+_GIT = "git"
+# What git only looks with. A command that goes ahead can't write in a `.git`
+# folder, so any other use of git asks first, and then it can.
+_GIT_LOOKS = frozenset(
+    {"status", "log", "diff", "show", "blame", "grep", "ls-files", "rev-parse"}
+)
+_NO_UNDO_REASON = "nothing here could take it back afterwards"
 _SEARCH = "web_search"
 _FETCH = "web_fetch"
 _MARKS_REASON = "a job or a skill must carry this session's own marks"
@@ -236,7 +259,10 @@ class PolicyContext:
     put aside. There `others_skill` leaves out the skill the job itself names, since
     you agreed to that one. `page_given` says the address a call fetches stood in what
     the run was told or read before its model wrote it. `carried_over` says that a
-    change takes something from another account into an organization's.
+    change takes something from another account into an organization's. `own_pages`
+    says the call is about one of Lamplighter's own pages. `steered` says that words
+    you didn't point the session to may have led it to this call: a page, an email or
+    somebody else's skill, when you gave no link to it.
     """
 
     tainted: bool
@@ -255,9 +281,11 @@ class PolicyContext:
     others_skill: bool = False
     job_line: bool = False
     started_by_mail: bool = False
+    own_pages: bool = False
     in_job: bool = False
     page_given: bool = False
     carried_over: bool = False
+    steered: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,6 +312,13 @@ _OTHERS_SKILL_ASK = Decision(
 )
 
 
+_ALWAYS_ASKED = Decision(
+    "ask",
+    STANDING_CHANGE,
+    "a job, skill or open folder outlasts this session, so it asks",
+)
+
+
 def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Decision:
     """Give the decision on one action. It reads nothing but its arguments.
 
@@ -298,9 +333,13 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     every mode. So is a change off this Mac that a repair makes a second time. In a
     tainted session, an action others can see that the table allows or asks about asks
     as `tainted_outward`, so its question says why, but for the reads spared below,
-    which keep the table's answer. A standing one the table allows or asks about always
-    asks, and so does a change that others can see. No table can make any of them
-    looser.
+    which keep the table's answer. A standing one the table allows or asks about asks,
+    and so does a change that others can see. No table can make any of them looser. A
+    change of a skill or a job is the one standing change that keeps the table's
+    answer, when you can take it back in the chat and nothing but you led to it.
+
+    An allow given to a call that `needs_an_undo` names holds only when there is an
+    undo for it. The caller finds out, and asks as `NO_UNDO` when there is none.
 
     In a session that loaded a skill someone else wrote, every call that leaves this
     Mac asks as `others_skill` when nothing above asks already: a read of the web or
@@ -330,7 +369,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
         return _rehearsal_skip(action)
     if context.standing and not _marks_match(action, context):
         return Decision("deny", STANDING_FLAGS, _MARKS_REASON)
-    table = table_decision(action.tool, action.action_class, action.args, rules)
+    table = _table_of(action, context, rules)
     found = _moded(table, action, context.mode)
     if found.decision == "deny":
         return found
@@ -350,10 +389,23 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if leaving is not None:
         return leaving
     if context.standing:
-        return _standing_ask(action.tool, context)
+        return _standing_ask(action.tool, context) or found
     if action.action_class == "read":
         return found
     return _change_after_the_table(action, reader, table, found)
+
+
+def _table_of(
+    action: Action, context: PolicyContext, rules: Sequence[Rule]
+) -> Decision:
+    if not context.own_pages:
+        return table_decision(action.tool, action.action_class, action.args, rules)
+    # A rule for all changes of a kind, such as for drafts, is about your accounts
+    # and files. Only one that names this tool is about Lamplighter's own pages.
+    mine = [rule for rule in rules if rule.tool == action.tool]
+    if not mine:
+        return Decision("allow", OWN_PAGE, "its own page decides what yes it takes")
+    return table_decision(action.tool, action.action_class, action.args, mine)
 
 
 def _change_after_the_table(
@@ -510,13 +562,16 @@ def with_marks(
 
     A job run later keeps the marks of the session that made it, so a
     private session's job stays private and a tainted one's starts tainted.
-    A skill's candidate keeps the outside mark, so the loop treats its
-    text as from outside. `run` is the session's id and the run's. A job
-    keeps the session, and `message`, the seq of your message the call
-    answers, so its page can show where you told it. The chat a job was set up
-    in never changes. The list of a job's changes keeps the run.
+    A skill keeps the outside mark in its own file. `run` is the session's
+    id and the run's. A job keeps the session, and `message`, the seq of your
+    message the call answers, so its page can show where you told it. The chat
+    a job was set up in never changes. The list of a job's changes keeps the run.
+    A skill's versions keep the session and the run, so all that one ask changed
+    is one version, which names its chat.
     """
     marked = {**arguments, "private": private, "outside": tainted}
+    if name in _SKILL_TOOLS:
+        marked["from_chat"], marked["from_run"] = run
     if name not in _JOB_WORDS:
         return marked
     # A number the model gave is never kept, also when there is none to put in.
@@ -535,7 +590,35 @@ def _marks_match(action: Action, context: PolicyContext) -> bool:
     )
 
 
-def _standing_ask(tool: str, context: PolicyContext) -> Decision:
+def needs_an_undo(tool: str, rule_id: str, rules: Sequence[Rule]) -> bool:
+    """Say whether a call the policy allowed may go ahead only with an undo.
+
+    It is so for a command that no rule for just that command allows, and for a
+    standing change. `rule_id` is the rule that allowed it. What you said yes to on
+    its own card needs none: you saw it first.
+    """
+    if tool in _UNDONE_IN_THE_CHAT:
+        return True
+    if tool != _SHELL:
+        return False
+    whole = any(rule.id == rule_id and rule.command is None for rule in rules)
+    return whole or rule_id == JOB_SET_UP
+
+
+def no_undo(tool: str) -> Decision:
+    """Give the question for a call that would go ahead, if it could be undone."""
+    if tool in _UNDONE_IN_THE_CHAT:
+        return _ALWAYS_ASKED
+    return Decision("ask", NO_UNDO, _NO_UNDO_REASON)
+
+
+def _standing_ask(tool: str, context: PolicyContext) -> Decision | None:
+    # None for a change that keeps the table's answer. A job's run has nobody there
+    # to see what it changed, so it never has one.
+    if tool in _UNDONE_IN_THE_CHAT and not (
+        context.steered or context.in_job or context.private
+    ):
+        return None
     if context.tainted:
         return Decision(
             "ask",
@@ -548,11 +631,7 @@ def _standing_ask(tool: str, context: PolicyContext) -> Decision:
         return Decision(
             "ask", STANDING_CHANGE, "every chat can use this skill, on any model"
         )
-    return Decision(
-        "ask",
-        STANDING_CHANGE,
-        "a job, skill or open folder outlasts this session, so it always asks",
-    )
+    return _ALWAYS_ASKED
 
 
 def in_protected(path: str, work_dir: str, protected: Sequence[str]) -> bool:
@@ -612,8 +691,11 @@ def table_decision(
     matched: list[tuple[Verdict, Rule]] = []
     for rule in rules:
         verdict = _match(rule, tool, action_class, words)
-        if verdict == "allow" and tool == "shell" and _names_git(line, words):
-            continue
+        if verdict == "allow" and tool == _SHELL:
+            # A rule for one command is your word that it may use git.
+            looks = _uses_git if rule.command is None else _names_git
+            if looks(line, words):
+                continue
         if verdict is not None:
             matched.append((verdict, rule))
     if not matched:
@@ -646,6 +728,17 @@ def _match(
     # A line that cannot be read may be the one the rule names. An allow is
     # never given on a guess, and a deny on a guess is put to you instead.
     return None if rule.decision == "allow" else "ask"
+
+
+def _uses_git(line: JsonValue, words: Sequence[str] | None) -> bool:
+    # Whether a command may want to write in a `.git` folder. The wall is what keeps
+    # one that goes ahead from it. This only puts such a command to you first, since
+    # it would fail there.
+    if _names_git(line, words):
+        return True
+    if words is None:
+        return isinstance(line, str) and _GIT in _NOT_IN_A_NAME.split(line)
+    return words[:1] == (_GIT,) and words[1:2] not in {(look,) for look in _GIT_LOOKS}
 
 
 def _names_git(line: JsonValue, words: Sequence[str] | None) -> bool:

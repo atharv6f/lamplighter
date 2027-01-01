@@ -161,6 +161,33 @@ def only_pauses(before: ScheduledJob, after: ScheduledJob, now: datetime) -> boo
     )
 
 
+def only_time_or_words(
+    before: ScheduledJob, after: ScheduledJob, now: datetime
+) -> bool:
+    """Say whether a change gives the job new words or times, or a pause, and no more.
+
+    It may then use, send to and be started by just what it could before. One that is
+    paused or over stays so.
+    """
+    same = dataclasses.replace(
+        before,
+        name=after.name,
+        told=after.told,
+        starts=after.starts,
+        # What goes with new words: their marks, and a check that fits them.
+        private=after.private,
+        outside=after.outside,
+        check=after.check,
+    )
+    by_mail = [
+        [start for start in job.starts if isinstance(start, OnEmail)]
+        for job in (before, after)
+    ]
+    if by_mail[0] != by_mail[1]:
+        return False
+    return after == same or after == paused_from(same, now)
+
+
 def never_runs(job: ScheduledJob, now: datetime) -> bool:
     """Say whether no time of the job is to come, and no new email starts it.
 

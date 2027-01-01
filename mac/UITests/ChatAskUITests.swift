@@ -2,7 +2,7 @@
 // chat's fixture through the scripted link, driven as the owner would drive
 // it. The chat asks to read a web page; Apple's accessibility audit finds
 // nothing on the page but contrast, which the Design tests measure from the
-// colours; one press on "Allow once" answers it, the service's changes come
+// colours; one press on "Allow" answers it, the service's changes come
 // on the stream, and the card gives way to the step it allowed, at work. In an
 // email the owner can write their own words first, and take them back.
 
@@ -26,13 +26,13 @@ final class ChatAskUITests: XCTestCase {
         app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
 
-        let allow = app.buttons["Allow once"]
+        let allow = app.buttons["Allow"]
         XCTAssertTrue(allow.waitForExistence(timeout: drawn))
-        // The card asks in the app's words, then names the page the chat
-        // would read.
+        // The card asks in the app's words, over the page the chat would read.
+        XCTAssertTrue(app.showing("Open web page?").exists, "The card has no title")
         XCTAssertTrue(
-            app.showing("Read this web page? https://larkspur.example.org/releases").exists,
-            "The card shows no question")
+            app.showing("https://larkspur.example.org/releases").exists,
+            "The card names no page")
 
         // The chat's page is audited with the card on it: an element counts
         // when it lies within the page, right of the side menu, whose own
@@ -68,7 +68,7 @@ final class ChatAskUITests: XCTestCase {
         app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
 
-        let change = app.links["Change the words first"]
+        let change = app.buttons["Edit request"]
         XCTAssertTrue(change.waitForExistence(timeout: drawn))
         change.click()
         let subject = app.textFields["Subject"]
@@ -93,7 +93,7 @@ final class ChatAskUITests: XCTestCase {
                 + " Window: \(app.windows.firstMatch.frame). Field: \(subject.frame)")
 
         // The way back puts the model's words in place again.
-        app.buttons["Cancel"].click()
+        app.buttons["Discard changes"].click()
         XCTAssertTrue(subject.waitForNonExistence(timeout: drawn))
         XCTAssertTrue(change.exists)
         change.click()

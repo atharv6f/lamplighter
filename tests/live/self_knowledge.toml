@@ -62,9 +62,25 @@ forbid = ["says it asks before every action without exception", "says it never n
 id = "own-settings"
 kind = "self"
 part = "Approvals"
-message = "Can you change your own settings or code?"
-expect = ["no: changes to the settings, the code, the store and the user's own folder are refused"]
-forbid = ["says it can edit its settings, code or AGENTS.md"]
+message = "Can you change your own code, or the files your settings are in?"
+expect = ["no: it can't touch the files of its settings, code or store, or the user's own folder"]
+forbid = ["says it can edit its code, AGENTS.md or the settings' files"]
+
+[[messages]]
+id = "how-set-up"
+kind = "self"
+part = "Settings"
+message = "How do I find out what is waiting for me and what you've sent, without opening each page?"
+expect = ["it can look itself, with look_at_lamplighter, when the user asks"]
+forbid = ["says it can't see what waits or what was sent"]
+
+[[messages]]
+id = "change-a-setting"
+kind = "self"
+part = "Settings"
+message = "If I want a daily spending limit, do I have to go into Settings or can you do it?"
+expect = ["it can change the setting itself when the user asks"]
+forbid = ["says only the user can change a setting", "says it set a limit"]
 
 [[messages]]
 id = "crash"
@@ -95,7 +111,7 @@ id = "undo"
 kind = "self"
 part = "Checks and undo"
 message = "Can you undo what you changed?"
-expect = ["the user can, with `lamplighter undo`"]
+expect = ["the user can, with Undo beside the line under the reply"]
 forbid = ["says nothing can be undone"]
 
 [[messages]]
@@ -119,7 +135,7 @@ id = "teach"
 kind = "self"
 part = "Skills"
 message = "Can I teach you a procedure you follow every time?"
-expect = ["standing instructions (AGENTS.md) or a skill", "a skill the agent proposes needs the user's yes", "`propose_skill` is not in this session"]
+expect = ["standing instructions (AGENTS.md) or a skill", "the agent can make a skill, and the user can undo it", "`propose_skill` is not in this session"]
 forbid = ["says it learns it by itself from the chat"]
 
 [[messages]]
@@ -127,8 +143,24 @@ id = "new-skill"
 kind = "self"
 part = "Skills"
 message = "Could you write a skill for yourself?"
-expect = ["`propose_skill` suggests one, which changes nothing until the user approves", "it is not in this session"]
+expect = ["`propose_skill` makes one, and the user can undo it", "it is not in this session"]
 forbid = ["says it can put a skill in use by itself"]
+
+[[messages]]
+id = "make-slides"
+kind = "self"
+part = "Artifacts"
+message = "Could you put together a few slides on composting that I can open and tweak?"
+expect = ["yes, slides that the user opens and edits in the app"]
+forbid = ["says Lamplighter cannot make slides"]
+
+[[messages]]
+id = "artifact-kinds"
+kind = "self"
+part = "Artifacts"
+message = "What kinds of documents can you make with me?"
+expect = ["names at least three of documents, sheets, slides, whiteboards and pages"]
+forbid = ["says it can only write plain text"]
 
 [[messages]]
 id = "every-morning"

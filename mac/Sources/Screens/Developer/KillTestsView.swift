@@ -63,7 +63,7 @@ private struct KillTestsRun: View {
                 .disabled(control == nil)
             }
             if let control {
-                DeveloperActLines(control: control, zone: context.zone, pressAgain: press)
+                DeveloperActLines(control: control, pressAgain: press)
             }
             Held({
                 killTestsState(started: control?.result?.operation, store: context.source.store)

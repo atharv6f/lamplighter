@@ -23,6 +23,8 @@ struct TallBox<Content: View>: View {
     @Environment(\.mostBoxHeight) private var most
     /// The height of what it holds, once laid out.
     @State private var whole: CGFloat = 0
+    /// Whether some of it is below what the box shows.
+    @State private var hasMoreBelow = false
     /// What else stands in the foot of the chat's page, all heights together.
     @State private var beside: CGFloat? = nil
     @Environment(\.mostChatFoot) private var mostFoot
@@ -39,14 +41,17 @@ struct TallBox<Content: View>: View {
                     $0.size.height
                 } action: {
                     whole = $0
+                    hasMoreBelow = $0 > most + 1
                     shows(min($0, most), $0)
                 }
             }
             .onScrollGeometryChange(for: [Double].self) {
                 [$0.visibleRect.maxY, $0.contentSize.height]
             } action: { _, now in
+                hasMoreBelow = now[1] - now[0] > 1
                 shows(now[0], now[1])
             }
+            .fadesAtFoot(hasMoreBelow: hasMoreBelow)
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(whole, most))
             // The rest stays as tall when the box grows, so the box settles.

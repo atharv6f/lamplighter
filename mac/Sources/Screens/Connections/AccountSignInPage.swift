@@ -23,7 +23,7 @@ struct AccountSignInPage: View {
         } action: {
             DisconnectButton(isAsked: $disconnecting, context: context)
         } content: {
-            MemoryAfter(control: acts.remove, zone: context.zone)
+            MemoryAfter(control: acts.remove)
             if let ended = page.ended, acts.signIn.pictured(context) == .asking {
                 AccountNotice(ended)
             }

@@ -177,7 +177,7 @@ struct JobScreen: View {
                 TextLink(JobsWords.openTheChange) { context.navigation.open(.jobEdit(job)) }
             }
         }
-        JobAfterView(controls: controls, zone: context.zone)
+        JobAfterView(controls: controls)
         if let live = liveRun() {
             JobLiveView(context: context, job: live.job, working: live.working)
                 .id(live.working.session)
@@ -345,11 +345,11 @@ private struct JobPageChatBox: View {
         switch chat.sentTo {
         case nil: EmptyView()
         case .new:
-            PageChatStartAfter(start: chat.start, zone: context.zone, sendAgain: send)
+            PageChatStartAfter(start: chat.start, sendAgain: send)
         case .result:
             if let reply = chat.reply {
                 PageActAfter(
-                    control: reply, zone: context.zone,
+                    control: reply,
                     tryAgain: { await chat.tryReplyAgain() }, pressAgain: send)
             }
         }
@@ -365,20 +365,19 @@ private struct JobPageChatBox: View {
 /// undoes its last change, and the lines after each act with what they offer.
 private struct JobAfterView: View {
     let controls: JobControls
-    let zone: DrawingZone
 
     var body: some View {
         if let resuming = controls.resuming {
-            PageActAfter(control: resuming, zone: zone, pressAgain: nil)
+            PageActAfter(control: resuming, pressAgain: nil)
         }
         if let puttingBack = controls.puttingBack {
-            PageActAfter(control: puttingBack, zone: zone, pressAgain: nil)
+            PageActAfter(control: puttingBack, pressAgain: nil)
         }
         if let pausing = controls.pausing {
-            PageActAfter(control: pausing, zone: zone, pressAgain: nil)
+            PageActAfter(control: pausing, pressAgain: nil)
         }
         if let running = controls.runningNow {
-            PageActAfter(control: running, zone: zone, pressAgain: nil)
+            PageActAfter(control: running, pressAgain: nil)
         }
     }
 }

@@ -18,7 +18,7 @@ from lamplighter.core.artifact_changes import (
     Edited,
     Refused,
     Since,
-    edits_for,
+    edits_that_fit,
     part_ids,
     since,
 )
@@ -626,11 +626,12 @@ async def _keep_pages_of(work: _Call, head: ArtifactHead) -> Failure | None:
 
 async def _saved_change(work: _Call, change: _Change, saved: SavedVersion) -> _Did:
     """Say what was saved, and what of yours was left as it was."""
-    yours, theirs = change.yours, sorted(change.apart.changed)
+    yours = change.yours
+    aside = replies.Aside(sorted(change.apart.changed), change.edited.not_made)
     told = "\n".join(filter(None, (change.told, replies.kept_yours_text(yours))))
     artifact_id = change.head.artifact_id
     did = await _saved(
-        work, change.form, artifact_id, saved, "changed", theirs, told=told
+        work, change.form, artifact_id, saved, "changed", aside, told=told
     )
     if did.saved is None or not yours:
         return did
@@ -679,13 +680,16 @@ async def _fill(
 
 
 def _nothing_left(change: _Change) -> _Did:
-    """Say why a change changes nothing: it is so already, or it is all yours."""
+    """Say why a change changes nothing: none fits, or it is so, or it is yours."""
+    not_made = "\n".join(change.edited.not_made)
     if not change.yours and not change.look_ups:
-        return _not_changed(replies.SAYS_THAT_ALREADY)
+        return _not_changed(not_made or replies.SAYS_THAT_ALREADY)
     # Not a refusal: a job that found nothing new, or whose rows you all corrected,
     # did what it should.
     yours = replies.kept_yours_text(change.yours) or replies.SAYS_THAT_ALREADY
-    told = "\n".join(filter(None, (replies.NOTHING_CHANGED, change.told, yours)))
+    told = "\n".join(
+        filter(None, (replies.NOTHING_CHANGED, change.told, not_made, yours))
+    )
     return _Did(_told(told))
 
 
@@ -758,7 +762,7 @@ async def _edited(
         return Refused(replies.look_refused(faults))
     if look != now.look:
         edits.append(SetLook(now.version, look))
-    done = await edits_for(
+    done = await edits_that_fit(
         form,
         with_edits(now, edits),
         apart,
@@ -850,7 +854,7 @@ async def _saved(
     artifact_id: str,
     saved: SavedVersion,
     what: str,
-    theirs: Sequence[str] = (),
+    aside: replies.Aside = replies.NOTHING_ASIDE,
     told: str = "",
 ) -> _Did:
     """Say what was saved, and what code finds wrong in it."""
@@ -865,7 +869,7 @@ async def _saved(
         text = f"Saved {artifact_id} as version {saved.version}. Read it for the ids."
         return _Did(_told(text), fact)
     fact["type"] = at.head.type
-    lines = [replies.saved_text(at, form, saved.parts, theirs), told]
+    lines = [replies.saved_text(at, form, saved.parts, aside), told]
     results = await form.results(at)
     if not isinstance(results, Failure):
         # A sheet that can't be worked out is told of as one not checked.

@@ -16,7 +16,10 @@ LISBON = ZoneInfo("Europe/Lisbon")
 PICKED = dataclasses.replace(
     inbound("n1"), sent_at="2026-12-24T23:05:00.000Z", skill="trip-plans"
 )
-LINE = "[Use the skill trip-plans for this message: load it before you answer.]"
+LINE = (
+    "[Use the skill trip-plans for this message only. If its instructions are not"
+    " above, load it before you answer.]"
+)
 
 
 def test_the_line_over_a_message_names_the_skill_picked() -> None:

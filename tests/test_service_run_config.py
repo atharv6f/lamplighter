@@ -506,8 +506,8 @@ def test_a_job_s_run_is_told_its_skill_and_one_with_a_gone_skill_does_not_run(
     assert "its skill trip-plans is not in use" in refusal
     asked = str(made.model.requests[0].messages)
     assert (
-        "[Use the skill weekly-report for this message: load it before you answer.]"
-        in asked
+        "[Use the skill weekly-report for this message only. If its instructions are"
+        " not above, load it before you answer.]" in asked
     )
 
 

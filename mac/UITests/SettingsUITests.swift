@@ -26,18 +26,21 @@ final class SettingsUITests: XCTestCase {
     }
 
     @MainActor func testASwitchTurnsWhereItIsPressed() throws {
-        let app = open("SetNotifications.json")
-        let told = app.checkBoxes["A long answer is ready"]
-        XCTAssertTrue(told.waitForExistence(timeout: drawn))
-        let before = try XCTUnwrap(told.value as? Int)
-        told.click()
-        expectation(for: NSPredicate(format: "value == %d", 1 - before), evaluatedWith: told)
+        // One that the app keeps by itself. What the service keeps turns only
+        // once the service says so.
+        let app = open("SetGeneral.json")
+        let shown = app.checkBoxes["Show in the menu bar"]
+        XCTAssertTrue(shown.waitForExistence(timeout: drawn))
+        app.bringAboveTheMessageBox(shown)
+        let before = try XCTUnwrap(shown.value as? Int)
+        shown.click()
+        expectation(for: NSPredicate(format: "value == %d", 1 - before), evaluatedWith: shown)
         waitForExpectations(timeout: drawn)
     }
 
     @MainActor func testAKindOfWorkOpensItsThreeChoices() throws {
         let app = open("SetPermissions.json")
-        let commands = app.buttons["Run commands, Ask"]
+        let commands = app.buttons["Run commands in the work folder, Ask"]
         XCTAssertTrue(commands.waitForExistence(timeout: drawn))
         XCTAssertFalse(app.buttons["Never"].exists)
         XCTAssertTrue(app.showing("Jobs don't stop to ask").exists)

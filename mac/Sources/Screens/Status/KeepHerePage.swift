@@ -96,7 +96,7 @@ private struct KeepHereContent: View {
                 })
         }
         if let control = keepSwitch.control {
-            KeepHereAfter(keepSwitch: keepSwitch, control: control, zone: context.zone)
+            KeepHereAfter(keepSwitch: keepSwitch, control: control)
         }
         RowGroup(KeepHereWords.whileOn) {
             ForEach(KeepHereWords.holds.indices, id: \.self) { index in
@@ -136,14 +136,13 @@ private struct KeepHereContent: View {
 struct KeepHereAfter: View {
     let keepSwitch: KeepHereSwitch
     let control: ActControl<PrivacySetKeepHereParams, PrivacySetKeepHereReturns>
-    let zone: DrawingZone
 
     var body: some View {
         if let card = control.card {
             // The switch is drawn near the foot of the status page, so its
             // card could open below the window's edge.
             ChallengeCardView(
-                card: card, state: control.state, zone: zone,
+                card: card, state: control.state,
                 confirm: { Task { await keepSwitch.confirm() } }, cancel: { control.cancel() }
             )
             .comesIntoViewAsItOpens()

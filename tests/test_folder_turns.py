@@ -28,6 +28,7 @@ from tests.loop_kit import Loop, in_memory, stop_now
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.run_history import SPEC, inbound
 from tests.test_effect_step import DONE, Hooked, asks, put
+from tests.test_pause_all_work import never
 from tests.waiting_clock import JumpingClock, settle
 
 CHAT, JOB = "sess-chat", "sess-job"
@@ -179,7 +180,7 @@ def waits(made: Folder, meanwhile: Callable[[], Awaitable[None]], job: Deps) -> 
             await made.loop.inbox.accept(
                 inbound(f"m-{session_id}", text, session=session_id)
             )
-        chats = replace(job, way=GoesFirst(made.way))
+        chats = replace(job, way=GoesFirst(made.way, never))
         doing = asyncio.ensure_future(half_way())
         await asyncio.gather(run_turn(CHAT, SPEC, chats), run_turn(JOB, SPEC, job))
         await doing

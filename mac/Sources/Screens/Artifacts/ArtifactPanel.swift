@@ -125,9 +125,9 @@ struct ArtifactPanel: View {
             // left is drawn behind them.
             head.background(alignment: .leading) { edge }.zIndex(1)
             VStack(spacing: 0) {
-                ArtifactRenameLines(rename: rename, zone: context.zone)
+                ArtifactRenameLines(rename: rename)
                 if versions.shown == nil, let control = updating.control {
-                    UpdateNowAfter(line: updating.line, control: control, zone: context.zone)
+                    UpdateNowAfter(line: updating.line, control: control)
                 }
                 if let sending, let back, versions.shown == nil, case .shown(let shown) = open.state
                 {

@@ -31,7 +31,11 @@ public enum ToolNames {
 
     /// What a call was given, by its name as words: "new_text" is "New text".
     public static func argument(_ name: String) -> RecordText {
-        RecordText(name == "url" ? "URL" : readable(name))
+        switch name {
+        case "url": RecordText("URL")
+        case "channel_id": RecordText("Channel")
+        default: RecordText(readable(name))
+        }
     }
 
     /// A name from the code as words: its marks read as spaces, the first
@@ -83,7 +87,9 @@ public enum ToolNames {
         ("look_at_use", "Look at your usage"),
         ("change_job", "Change a job"),
         ("run_job", "Run a job now"),
-        ("propose_skill", "Suggest a new skill"),
+        ("look_at_lamplighter", "Look at Lamplighter's own pages"),
+        ("change_lamplighter", "Change something in Lamplighter"),
+        ("propose_skill", "Make a new skill"),
         ("change_skill", "Change a skill"),
         ("open_folder", "Open a folder"),
         ("browser_open", "Open a page"),

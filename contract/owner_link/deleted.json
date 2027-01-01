@@ -108,11 +108,13 @@
      "How many things were emptied."
     ]
    ],
-   "confirm": "press",
+   "confirm": "strong",
    "safe_mode": "works",
    "reasons": [
+    "confirmation_needed",
     "changed_since_shown"
-   ]
+   ],
+   "why": "Nothing brings back what is emptied."
   }
  },
  "collection": {

@@ -8,7 +8,7 @@ from dataclasses import replace
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.kept_here import Reach
-from lamplighter.core import Thing, Things
+from lamplighter.core import Thing, Things, harness_texts
 from lamplighter.ports import AboutThing, Failure, thing_name
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import OpenThing
@@ -33,6 +33,11 @@ async def opened(
     """
     if about is None:
         return None
+    if about.about_kind == "page":
+        # A page's name is all the app gives, so an unknown one is its mistake.
+        if about.id not in harness_texts.BOX_PAGES:
+            return refusal("bad_request", "about: no page has that name.")
+        return AboutThing("page", about.id)
     name = thing_name(about.about_kind, about.id)
     found = None if name is None else await context.own.get(Things).look(name, "you")
     if isinstance(found, Failure):

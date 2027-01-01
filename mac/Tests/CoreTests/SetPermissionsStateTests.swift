@@ -40,13 +40,29 @@ private func folders(_ paths: [String]) -> ReadState<DiskFolderListReturns> {
             rev: Rev(rawValue: "made-up-rev"), atPos: 3))
 }
 
+private func ownerSettings(_ authentication: Authentication?) -> OwnerSettings {
+    OwnerSettings(
+        zone: "Europe/Lisbon", defaultMode: .auto, defaultThinking: .normal,
+        defaultAnswers: .normal, noticesToPhone: true, traceViewerUp: false,
+        dayFollowsZone: false, authentication: authentication)
+}
+
+private func settings(_ authentication: Authentication?) -> ReadState<SettingsGetReturns> {
+    .loaded(
+        SettingsGetReturns(
+            settings: ownerSettings(authentication), rev: Rev(rawValue: "made-up-settings"),
+            atPos: 3))
+}
+
 private func page(
     _ read: ReadState<RuleListReturns> = rules,
     folders opened: ReadState<DiskFolderListReturns> = folders(["/made-up/House papers"]),
+    settings: ReadState<SettingsGetReturns> = settings(.sensitive),
     state: WatcherState = .serving
 ) -> SetPermissionsState {
     setPermissionsState(
-        SetPermissionsInputs(state: state, rules: read, folders: opened, facts: facts))
+        SetPermissionsInputs(
+            state: state, rules: read, folders: opened, settings: settings, facts: facts))
 }
 
 private func listed(_ state: SetPermissionsState) -> SetPermissionsListed? {
@@ -152,4 +168,34 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     await farEnd.write(resultLine(callNumber(sent), DiskFolderCloseReturns(atPos: 4)))
     await closed
     #expect(presses.closing?.state == .done)
+}
+
+@Test func whichApprovalsNeedAuthenticationIsShownAsTheServiceHasIt() {
+    let shown = page().authentication
+    #expect(shown?.chosen == .sensitive && shown?.shown == .words("Sensitive actions"))
+    #expect(shown?.set == .yes)
+    #expect(page(settings: settings(.all)).authentication?.shown == .words("All approvals"))
+    #expect(page(settings: settings(.never)).authentication?.shown == .words("Never"))
+    #expect(page(state: .reconnecting).authentication?.set == .disabled(.reconnecting))
+    // Not read yet, or a service that knows no such setting: no row.
+    #expect(page(settings: .loading).authentication == nil)
+    #expect(page(settings: settings(nil)).authentication == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theAuthenticationPickedIsSentAlone() async {
+    let rig = ActRig(capabilities: ["link", "settings"])
+    let farEnd = await rig.link.connect()
+    let presses = SetPermissionsPresses(acts: rig.runner)
+    async let set: Void = presses.require(
+        .all, shownRev: Rev(rawValue: "made-up-settings"), stillAsShown: { true })
+    let sent = await sentCall(farEnd)
+    #expect(sent["method"] == .string("settings.set"))
+    #expect(params(sent)["authentication"] == .string("all"))
+    #expect(params(sent)["rev"] == .string("made-up-settings"))
+    #expect(params(sent)["zone"] == nil && params(sent)["default_mode"] == nil)
+    await farEnd.write(
+        resultLine(
+            callNumber(sent), SettingsSetReturns(settings: ownerSettings(.all), atPos: 4)))
+    await set
+    #expect(presses.authentication?.state == .done)
 }

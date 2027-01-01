@@ -90,7 +90,7 @@ async def _answered(
         sent = {**params, "request_id": act.request_id}
         found = await connection.act(act.call, sent)
         if isinstance(found, Refusal) and found.reason == "confirmation_needed":
-            found = await connection.act(act.call, {**sent, "confirm": _yes(found)})
+            found = await connection.act(act.call, {**sent, "confirm": yes_to(found)})
         if not isinstance(found, Refusal):
             return found
         # A kill between the challenge and your yes took the challenge.
@@ -98,9 +98,12 @@ async def _answered(
             return _ended(you, act, found)
 
 
-def _yes(asked: Refusal) -> JsonObject:
-    # Your yes to the challenge: a press is the answer itself, and a strong
-    # one takes your presence, which macOS confirmed.
+def yes_to(asked: Refusal) -> JsonObject:
+    """Give your yes to the challenge.
+
+    A press is the answer itself, and a strong one takes your presence, which macOS
+    confirmed.
+    """
     challenge = asked.challenge
     assert challenge is not None, asked
     proof = PresenceProof(by="touch_id") if challenge.level == "strong" else None

@@ -1,5 +1,6 @@
-"""The `change_job` tool: changes, pauses or turns back on one job, after your yes.
+"""The `change_job` tool: changes, pauses or turns back on one job.
 
+A new time or new words need no yes, and the chat can undo them. Anything else asks.
 It saves the job as a press on the Jobs page does, and never when the job
 has moved since the plan. The question shows the job as it is and as it would be.
 """
@@ -24,6 +25,7 @@ from lamplighter.core.job_change import (
     only_another_model,
     only_pauses,
     only_sends_less,
+    only_time_or_words,
 )
 from lamplighter.core.job_kept import needs_your_yes, sends_out, sent_out
 from lamplighter.core.job_state import job_state
@@ -39,11 +41,13 @@ from lamplighter.ports import (
     JsonObject,
     JsonValue,
     OnEmail,
+    OwnChange,
     Plan,
     ScheduledJob,
     ToolEntry,
     ToolResult,
     ToolSpec,
+    job_fields,
     job_hash,
     job_json,
     job_with_id,
@@ -52,6 +56,7 @@ from lamplighter.ports import (
     send_places_schema,
     to_plain,
     told_text,
+    undo_of,
     utc_text,
 )
 
@@ -85,8 +90,9 @@ _SPEC = ToolSpec(
     CHANGE_JOB,
     "Change one of the person's jobs from now on, pause it, or turn it back on."
     " Give its id and only what changes. If their words fit two jobs, ask which"
-    " one first. For a new brief, look at the job's setup first. The person is"
-    " asked for a yes. It can't remove a job: they do that on the Jobs page.",
+    " one first. For a new brief, look at the job's setup first. A new name, brief"
+    " or time is changed at once, and the person can undo it. Anything else asks"
+    " them for a yes. It can't remove a job: they do that on the Jobs page.",
     {
         "type": "object",
         "properties": {
@@ -169,11 +175,11 @@ class JobChanges:
         self._parts = parts
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
-        """Give the tool's entry: a change with no undo, which stands."""
+        """Give the tool's entry: a change that stands."""
         return (
             ToolEntry(
                 _SPEC,
-                "irreversible",
+                "compensable",
                 _OUTPUT_CAP,
                 taints=False,
                 outward=False,
@@ -231,7 +237,7 @@ class JobChanges:
                 "after": job_hash(after),
                 "at": utc_text(now),
             },
-            undo=None,
+            undo=_undo(change, now),
             whole={
                 "job": job_json(shown),
                 "pauses": pauses,
@@ -441,6 +447,15 @@ def _starts_words(
         f"It runs {schedule_words(before, connected)} now, and"
         f" {schedule_words(after, connected)} after your yes."
     )
+
+
+def _undo(change: _Change, now: datetime) -> JsonObject | None:
+    # None for a change that gives the job more to use, or takes away what you agreed
+    # to, which is only made on your yes.
+    if not only_time_or_words(change.before, change.after, now):
+        return None
+    before, after = change.before, job_hash(job_json(change.after))
+    return undo_of(OwnChange("job", before.id, job_fields(before), after))
 
 
 def _senders(job: ScheduledJob) -> set[str]:
