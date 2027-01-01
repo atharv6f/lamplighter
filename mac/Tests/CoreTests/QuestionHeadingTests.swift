@@ -123,3 +123,12 @@ private func question(
         label: "proposed_skill", target: "skill:trip-plan", arguments: [("name", "trip-plan")])
     #expect(rig.card(skill).heading == skill.heading)
 }
+
+@Test func aPushNamesTheRepositoryItGoesTo() {
+    let heading = { (target: String) in question(label: "pushed_branch", target: target).heading }
+    let named = QuestionHeading.setsUp(
+        JobsLine("Push changes to ") + JobsLine([.record(RecordText("site-tools"))]) + "?")
+    #expect(heading("https://github.com/made-up/site-tools.git lamplighter/ws1") == named)
+    #expect(heading("git@github.com:made-up/site-tools lamplighter/ws1") == named)
+    #expect(heading("somewhere") == .asks("Push changes?", target: nil))
+}

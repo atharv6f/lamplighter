@@ -77,6 +77,10 @@ extension Question {
             let name = JobsLine([.record(jobsName(draft.job))])
             return .setsUp(JobsLine("Create the job ") + name + "?")
         }
+        if label == pushedLabel, let target, let repository = repositoryPushed(target) {
+            return .setsUp(
+                JobsLine("Push changes to ") + JobsLine([.record(RecordText(repository))]) + "?")
+        }
         // A name with characters that can't be seen stands in the box, which marks them.
         let does: AppWords? =
             switch label {
@@ -144,7 +148,7 @@ private let anyAction: AppWords = "Allow this action?"
 
 /// The labels whose target is a code or a whole address, which tells a person nothing.
 private let unnamedLabels: Set<String> = [
-    "pushed_branch", "sent_slack_message", "saved_slack_draft", "added_notion_page",
+    pushedLabel, "sent_slack_message", "saved_slack_draft", "added_notion_page",
 ]
 
 /// The argument that names what the call is about, for a label whose target
@@ -160,6 +164,20 @@ let newSkillLabel = "proposed_skill"
 
 /// The label of a change to a skill.
 let changedSkillLabel = "changed_skill"
+
+/// The label of a push to a repository.
+private let pushedLabel = "pushed_branch"
+
+/// The repository's name in a push's target, which is its address and the branch.
+/// Nil for a target of another form, or one with a character that can't be seen.
+private func repositoryPushed(_ target: MarkedText) -> String? {
+    let parts = target.text.split(separator: " ")
+    guard parts.count == 2, target.unseen.isEmpty, !target.cut,
+        let last = parts[0].split(whereSeparator: { $0 == "/" || $0 == ":" }).last
+    else { return nil }
+    let name = last.hasSuffix(".git") ? last.dropLast(4) : last
+    return name.isEmpty ? nil : String(name)
+}
 
 /// The label of an email to send.
 let sentEmailLabel = "sent_email"
@@ -193,7 +211,7 @@ extension QuestionWords {
         case "saved_email_draft": "Save draft?"
         case "added_event": "Add event?"
         case folderAskedLabel: "Allow access to folder?"
-        case "pushed_branch": "Push changes?"
+        case pushedLabel: "Push changes?"
         case "sent_slack_message": "Post message?"
         case "saved_slack_draft": "Save draft?"
         case "added_notion_page": "Create page?"

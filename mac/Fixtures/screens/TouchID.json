@@ -521,7 +521,13 @@
           "answered_with": null,
           "answered_key": null,
           "ended_at": null,
-          "ended_on": null
+          "ended_on": null,
+          "target": {
+            "text": "https://github.com/made-up/site-tools.git lamplighter/wsp_made_up_1",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          }
         }
       ]
     },
@@ -615,7 +621,13 @@
         "answered_with": null,
         "answered_key": null,
         "ended_at": null,
-        "ended_on": null
+        "ended_on": null,
+        "target": {
+          "text": "https://github.com/made-up/site-tools.git lamplighter/wsp_made_up_1",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        }
       }
     ]
   },

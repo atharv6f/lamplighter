@@ -308,7 +308,13 @@
           "unseen": []
         },
         "shown": "hash_qst_push",
-        "asked_on": "mac"
+        "asked_on": "mac",
+        "target": {
+          "text": "https://github.com/made-up/site-tools.git lamplighter/wsp_made_up_1",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        }
       },
       {
         "kind": "question",
