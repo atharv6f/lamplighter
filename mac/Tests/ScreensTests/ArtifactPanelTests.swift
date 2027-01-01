@@ -250,7 +250,7 @@ private func isGreen(_ color: NSColor?) -> Bool {
         defer { window.close() }
         #expect(
             try await comesTrue(in: window) { greenPlace(in: window) != nil },
-            "the picture was taken: \(PagePictures.shared.has(pictured))")
+            "the picture was taken: \(PagePictures.shared.has(pictured, .inChat(.document)))")
         // The card has a picture. No page runs in the chat.
         #expect(page(in: window.contentView) == nil)
         try click(#require(greenPlace(in: window)), in: window)
@@ -264,9 +264,9 @@ private func isGreen(_ color: NSColor?) -> Bool {
         let picture = try #require(
             await PagePictures().picture(
                 of: "<body style='margin:0'><p style='margin:0;height:390px;background:#00aa55'>"
-                    + "<p style='margin:0;height:900px;background:#fff'>"))
-        #expect(picture.size.width == PagePictures.size.width)
-        #expect(abs(picture.size.height - PagePictures.size.height) < 1)
+                    + "<p style='margin:0;height:900px;background:#fff'>", .inChat(.document)))
+        #expect(picture.size.width == PictureSize.inChat(.document).width)
+        #expect(abs(picture.size.height - PictureSize.inChat(.document).height) < 1)
         let data = try #require(picture.tiffRepresentation)
         let drawn = try #require(NSBitmapImageRep(data: data))
         #expect(isGreen(drawn.colorAt(x: 4, y: 4)))
@@ -279,7 +279,7 @@ private func isGreen(_ color: NSColor?) -> Bool {
                 of: "<body style='margin:0'><div style='width:1900px;height:900px'></div>"
                     + "<div style='position:absolute;left:1800px;top:0;width:120px;height:900px;"
                     + "background:#00aa55'></div>",
-                pageWidth: PagePictures.pageWidth(of: .slides)))
+                .inChat(.slides)))
         let data = try #require(picture.tiffRepresentation)
         let drawn = try #require(NSBitmapImageRep(data: data))
         #expect(isGreen(drawn.colorAt(x: drawn.pixelsWide - 4, y: 4)))
@@ -289,19 +289,20 @@ private func isGreen(_ color: NSColor?) -> Bool {
     @Test(.timeLimit(.minutes(1))) func aPageRunsNoCodeForItsPicture() async throws {
         let picture = try #require(
             await PagePictures().picture(
-                of: "<body bgcolor=#00aa55><script>document.body.bgColor = 'white'</script>"))
+                of: "<body bgcolor=#00aa55><script>document.body.bgColor = 'white'</script>",
+                .inChat(.page)))
         let data = try #require(picture.tiffRepresentation)
         #expect(isGreen(try #require(NSBitmapImageRep(data: data)).colorAt(x: 4, y: 4)))
     }
 
     @Test(.timeLimit(.minutes(1))) func aPageThatTakesTooLongHasNoPicture() async {
         let pictures = PagePictures(timeLimits: [.zero, .zero])
-        #expect(await pictures.picture(of: "<p>Rent or buy") == nil)
+        #expect(await pictures.picture(of: "<p>Rent or buy", .inChat(.document)) == nil)
     }
 
     @Test(.timeLimit(.minutes(1))) func aPageThatRanOutOfTimeIsTriedOnceMore() async {
         let pictures = PagePictures(timeLimits: [.zero, .seconds(30)])
-        #expect(await pictures.picture(of: "<p>Rent or buy") != nil)
+        #expect(await pictures.picture(of: "<p>Rent or buy", .inChat(.document)) != nil)
     }
 
     /// A bar the page gives a look of its own is there on every Mac, also on
@@ -310,8 +311,8 @@ private func isGreen(_ color: NSColor?) -> Bool {
         let picture = try #require(
             await PagePictures().picture(
                 of: "<style>::-webkit-scrollbar{width:60px;background:#fff}</style>"
-                    + "<body style='margin:0'><p style='margin:0;height:900px;background:#00aa55'>"
-            ))
+                    + "<body style='margin:0'><p style='margin:0;height:900px;background:#00aa55'>",
+                .inChat(.document)))
         let data = try #require(picture.tiffRepresentation)
         let drawn = try #require(NSBitmapImageRep(data: data))
         #expect(isGreen(drawn.colorAt(x: drawn.pixelsWide - 4, y: 4)))
@@ -319,12 +320,12 @@ private func isGreen(_ color: NSColor?) -> Bool {
 
     @Test(.timeLimit(.minutes(1))) func aCardThatIsGoneHasNoPictureTaken() async {
         let pictures = PagePictures()
-        let gone = Task { _ = await pictures.picture(of: "<p>Rent or buy") }
+        let gone = Task { _ = await pictures.picture(of: "<p>Rent or buy", .inChat(.document)) }
         gone.cancel()
         await gone.value
-        #expect(!pictures.has("<p>Rent or buy"))
-        #expect(await pictures.picture(of: "<p>Rent or buy") != nil)
-        #expect(pictures.has("<p>Rent or buy"))
+        #expect(!pictures.has("<p>Rent or buy", .inChat(.document)))
+        #expect(await pictures.picture(of: "<p>Rent or buy", .inChat(.document)) != nil)
+        #expect(pictures.has("<p>Rent or buy", .inChat(.document)))
     }
 
     @Test(.timeLimit(.minutes(2)))

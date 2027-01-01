@@ -68,6 +68,13 @@ private func came(_ results: [(Occurrence, Run)]) -> ReadState<JobNewestReturns>
     #expect(shown?.finished.isEmpty == true)
 }
 
+@MainActor @Test func theCardOfAJobThatKeepsAPageHasIt() {
+    let shown = page([
+        JobsMadeUp.job("log", ["keeps": .string("a-00000000000a")]), JobsMadeUp.job("news"),
+    ])
+    #expect(shown?.cards.map(\.keeps?.rawValue) == ["a-00000000000a", nil])
+}
+
 @MainActor @Test func aJobThatAnAccountHoldsUpNeedsYouAndSaysWhatItWaitsFor() {
     let store = Store()
     store.attention = [

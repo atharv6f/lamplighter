@@ -24,6 +24,7 @@ private let inPrivacy: AppWords = "Settings, Privacy"
 /// Every page and setting search can go to.
 let searchPages: [SearchPage] = [
     SearchPage(name: "Jobs", place: nil, route: .jobs),
+    SearchPage(name: "Artifacts", place: nil, route: .artifacts),
     SearchPage(name: "Memory", place: nil, route: .memory),
     SearchPage(name: "Skills", place: nil, route: .skills),
     SearchPage(name: "Connections", place: nil, route: .connections),

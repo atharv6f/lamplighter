@@ -18,6 +18,7 @@ from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.artifact_tools import (
     ARTIFACT_KINDS,
+    artifact_entries,
     artifact_run_spec,
     with_artifacts,
 )
@@ -150,6 +151,7 @@ from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
 from lamplighter.core.job_state import job_state
 from lamplighter.core.jobs_report import jobs_lines
+from lamplighter.core.look_up_again import ReadsInUse
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
     HeldOutUses,
@@ -519,6 +521,8 @@ __all__ = [
     "CommentDesk",
     "CommentParts",
     "ARTIFACT_KINDS",
+    "artifact_entries",
+    "ReadsInUse",
     "artifact_run_spec",
     "with_artifacts",
     "described_for_accounts",

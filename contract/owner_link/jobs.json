@@ -535,6 +535,11 @@
      "The chat that set it up. It may be deleted since. Absent for a job set up on the form."
     ],
     [
+     "keeps",
+     "ArtifactId?",
+     "The page or sheet its runs keep up to date, which is its own page. The owner may have deleted it since."
+    ],
+    [
      "next_due",
      "Time?",
      "When it is next due. New email comes at no known time, so a job that only email starts has none, and so has one that is paused or over."
@@ -813,6 +818,11 @@
      "before",
      "Job?",
      "For a change, the job as it is now. Null for a new job."
+    ],
+    [
+     "page",
+     "string?",
+     "For a question of a chat, the title of the page or sheet the job would keep up to date from then on. Null when that stays as it is, and for a draft made on the form."
     ],
     [
      "check_text",
@@ -1153,6 +1163,11 @@
      "if_resumed",
      "ResumeFacts?",
      "For a paused job: what turning it back on would do. Null for a job that is on."
+    ],
+    [
+     "kept",
+     "ListedArtifact?",
+     "The page or sheet it keeps up to date. Null for a job that keeps none, and once that is deleted."
     ],
     [
      "last_change",

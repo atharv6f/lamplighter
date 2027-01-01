@@ -1400,8 +1400,8 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill, places: _JobsAsked(
-            world, saved, zone, phone, accounts, skill, places, clock
+        job_tools=lambda saved, zone, phone, accounts, skill, page, places: _JobsAsked(
+            world, saved, zone, phone, accounts, skill, page, places, clock
         ),
         clock=clock,
         ids=world.ids,

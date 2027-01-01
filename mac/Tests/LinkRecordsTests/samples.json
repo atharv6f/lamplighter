@@ -438,6 +438,46 @@
   "type": "whiteboard",
   "version": 7
  },
+ "ArtifactAllParams": {
+  "cursor": "made-up Cursor",
+  "limit": 7,
+  "type": "whiteboard",
+  "words": "made-up text"
+ },
+ "ArtifactAllReturns": {
+  "artifacts": [
+   {
+    "artifact": {
+     "id": "made-up ArtifactId",
+     "outside": true,
+     "private": true,
+     "title": "made-up text",
+     "type": "whiteboard",
+     "version": 7
+    },
+    "changed_at": "2026-12-09T22:15:04Z",
+    "job": {
+     "id": "made-up JobId",
+     "keeps": true,
+     "name": "made-up text"
+    },
+    "line": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "session": "made-up SessionId"
+   }
+  ],
+  "at_pos": 7,
+  "next": "made-up Cursor",
+  "rev": "made-up Rev"
+ },
  "ArtifactCameBackParams": {
   "file": "made-up text",
   "send": "made-up SendId"
@@ -805,6 +845,11 @@
   "at_pos": 7,
   "version": 7
  },
+ "ArtifactJob": {
+  "id": "made-up JobId",
+  "keeps": true,
+  "name": "made-up text"
+ },
  "ArtifactLink": {
   "artifact_type": "whiteboard",
   "at": "2026-12-09T22:15:04Z",
@@ -872,6 +917,13 @@
  "ArtifactLookReturns": {
   "at_pos": 7,
   "version": 7
+ },
+ "ArtifactLookUpParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactLookUpReturns": {
+  "at_pos": 7,
+  "looked_at": "2026-12-09T22:15:04Z"
  },
  "ArtifactOfChatParams": {
   "session": "made-up SessionId"
@@ -1045,6 +1097,15 @@
   "name": "made-up text",
   "type": "whiteboard"
  },
+ "ArtifactUpdateNowParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactUpdateNowReturns": {
+  "at_pos": 7,
+  "changed": true,
+  "looked_at": "2026-12-09T22:15:04Z",
+  "version": 7
+ },
  "ArtifactVersion": {
   "at": "2026-12-09T22:15:04Z",
   "by": "lamplighter",
@@ -1073,6 +1134,7 @@
  },
  "ArtifactVersionsReturns": {
   "at_pos": 7,
+  "rows_stay": true,
   "versions": [
    {
     "at": "2026-12-09T22:15:04Z",
@@ -4528,6 +4590,7 @@
   "from_chat": "made-up SessionId",
   "id": "made-up JobId",
   "job_hash": "made-up Hash",
+  "keeps": "made-up ArtifactId",
   "limits": {
    "cost": 7,
    "seconds": 7,
@@ -4728,6 +4791,7 @@
    "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
+   "keeps": "made-up ArtifactId",
    "limits": {
     "cost": 7,
     "seconds": 7,
@@ -4902,6 +4966,7 @@
    "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
+   "keeps": "made-up ArtifactId",
    "limits": {
     "cost": 7,
     "seconds": 7,
@@ -4993,6 +5058,7 @@
   },
   "level": "strong",
   "made_at": "2026-12-09T22:15:04Z",
+  "page": "made-up text",
   "planted": [
    {
     "caught": true,
@@ -5278,6 +5344,7 @@
    "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
+   "keeps": "made-up ArtifactId",
    "limits": {
     "cost": 7,
     "seconds": 7,
@@ -5367,6 +5434,39 @@
    "wait_hours": 7,
    "zone": "made-up text"
   },
+  "kept": {
+   "artifact": {
+    "id": "made-up ArtifactId",
+    "outside": true,
+    "private": true,
+    "title": "made-up text",
+    "type": "whiteboard",
+    "version": 7
+   },
+   "changed_at": "2026-12-09T22:15:04Z",
+   "job": {
+    "id": "made-up JobId",
+    "keeps": true,
+    "name": "made-up text"
+   },
+   "line": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "session": "made-up SessionId"
+  },
   "last_change": {
    "at": "2026-12-09T22:15:04Z",
    "changed": [
@@ -5438,6 +5538,7 @@
      "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
+     "keeps": "made-up ArtifactId",
      "limits": {},
      "mode": "auto",
      "model": "made-up text",
@@ -5518,6 +5619,7 @@
      "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
+     "keeps": "made-up ArtifactId",
      "limits": {},
      "mode": "auto",
      "model": "made-up text",
@@ -5553,6 +5655,7 @@
     },
     "level": "strong",
     "made_at": "2026-12-09T22:15:04Z",
+    "page": "made-up text",
     "planted": [
      {
       "caught": true,
@@ -5601,6 +5704,7 @@
     "from_chat": "made-up SessionId",
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
+    "keeps": "made-up ArtifactId",
     "limits": {
      "cost": 7,
      "seconds": 7,
@@ -6156,6 +6260,7 @@
    "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
+   "keeps": "made-up ArtifactId",
    "limits": {
     "cost": 7,
     "seconds": 7,
@@ -6620,6 +6725,39 @@
   "started_at": "2026-12-09T22:15:04Z",
   "started_by": "made-up text",
   "state": "cancelled"
+ },
+ "ListedArtifact": {
+  "artifact": {
+   "id": "made-up ArtifactId",
+   "outside": true,
+   "private": true,
+   "title": "made-up text",
+   "type": "whiteboard",
+   "version": 7
+  },
+  "changed_at": "2026-12-09T22:15:04Z",
+  "job": {
+   "id": "made-up JobId",
+   "keeps": true,
+   "name": "made-up text"
+  },
+  "line": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "session": "made-up SessionId"
  },
  "LocalModelTest": {
   "app": "lamplighter",
@@ -8943,6 +9081,7 @@
     "from_chat": "made-up SessionId",
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
+    "keeps": "made-up ArtifactId",
     "limits": {
      "cost": 7,
      "seconds": 7,
@@ -9086,6 +9225,7 @@
     "from_chat": "made-up SessionId",
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
+    "keeps": "made-up ArtifactId",
     "limits": {
      "cost": 7,
      "seconds": 7,
@@ -9158,6 +9298,7 @@
    },
    "level": "strong",
    "made_at": "2026-12-09T22:15:04Z",
+   "page": "made-up text",
    "planted": [
     {
      "caught": true,
@@ -9426,6 +9567,7 @@
      "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
+     "keeps": "made-up ArtifactId",
      "limits": {},
      "mode": "auto",
      "model": "made-up text",
@@ -9506,6 +9648,7 @@
      "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
+     "keeps": "made-up ArtifactId",
      "limits": {},
      "mode": "auto",
      "model": "made-up text",
@@ -9541,6 +9684,7 @@
     },
     "level": "strong",
     "made_at": "2026-12-09T22:15:04Z",
+    "page": "made-up text",
     "planted": [
      {
       "caught": true,
@@ -9802,6 +9946,7 @@
      },
      "level": "strong",
      "made_at": "2026-12-09T22:15:04Z",
+     "page": "made-up text",
      "planted": [],
      "replaces": "made-up Hash",
      "sends_out": true,
@@ -17455,6 +17600,7 @@
      },
      "level": "strong",
      "made_at": "2026-12-09T22:15:04Z",
+     "page": "made-up text",
      "planted": [],
      "replaces": "made-up Hash",
      "sends_out": true,

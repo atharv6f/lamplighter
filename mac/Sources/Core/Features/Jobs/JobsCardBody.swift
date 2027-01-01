@@ -86,7 +86,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
             "id", "name", "brief", "times", "days", "every_minutes", "once", "more_times",
             "on_email",
             "catch_up_hours",
-            "channel", "private", "outside", "accounts", "sends", "skill",
+            "channel", "private", "outside", "accounts", "sends", "skill", "page",
             "until", "check", "wake_test", "wake_on_change",
         ]
     }
@@ -127,7 +127,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
 private let jobsChangeArguments: Set<String> = [
     "job", "name", "brief", "skill", "model", "times", "days", "every_minutes", "once",
     "more_times", "on_email",
-    "accounts", "sends", "paused", "private", "outside",
+    "accounts", "sends", "page", "paused", "private", "outside",
 ]
 
 /// One of the draft's texts as it came.

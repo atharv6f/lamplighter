@@ -28,6 +28,7 @@ from lamplighter.ports import (
     ArtifactType,
     JsonObject,
     ShapePart,
+    TakeOutPart,
 )
 from tests.artifact_forms import ids_from, made
 from tests.artifact_kit import open_world
@@ -239,6 +240,13 @@ def test_a_tab_is_not_left_empty() -> None:
     at = changed(plan(), {"do": "add_tab", "type": "document", "text": "Only this."})
     why = refused(at, {"do": "remove", "part": part_with(at, "Only")})
     assert '"Tab 2"' in why
+
+
+def test_a_tab_that_you_emptied_stops_no_change_in_another() -> None:
+    at = changed(plan(), {"do": "add_tab", "type": "document", "text": "Only this."})
+    at = with_edits(at, [TakeOutPart(part_with(at, "Only"), at.version)])
+    part = part_with(at, "Friday")
+    changed(at, {"do": "write", "part": part, "text": "Another word."})
 
 
 @pytest.mark.parametrize(

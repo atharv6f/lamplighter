@@ -230,6 +230,12 @@ def calendar(now: datetime) -> World:
             key = "primary"
         if key not in held:
             return refused("Requested entity was not found.")
+        if name == "create_event":
+            # Kept, or a run that looks at what it did would think it had failed.
+            start = datetime.fromisoformat(str(sent["startTime"]))
+            start = start if start.tzinfo else start.replace(tzinfo=now.tzinfo)
+            held[key][1].append((str(sent.get("summary", "")), start))
+            return as_data({"id": f"{key[:4]}{len(held[key][1]) - 1}"})
         words = str(sent.get("fullText", "")).casefold().split()
         events = [
             {

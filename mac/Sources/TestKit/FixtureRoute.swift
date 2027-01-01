@@ -76,6 +76,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
                 ArtifactId(rawValue: try field["artifact"]))
         case .artifactAlone:
             return .artifactAlone(ArtifactId(rawValue: try field["artifact"]))
+        case .artifacts: return .artifacts
         case .folder: return .folder(FolderId(rawValue: try field["folder"]))
         case .leaveSafeMode: return .leaveSafeMode
         case .questionHistory: return .questionHistory

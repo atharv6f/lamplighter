@@ -1528,11 +1528,14 @@ public struct ArtifactLinkKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The sheet that a page keeps its rows in.
     public static let rowsIn = ArtifactLinkKind(rawValue: "rows_in")
 
+    /// The job whose runs keep it up to date.
+    public static let keptBy = ArtifactLinkKind(rawValue: "kept_by")
+
     /// What uses it: a chat whose message links it, or a page that keeps its rows in it.
     public static let usedIn = ArtifactLinkKind(rawValue: "used_in")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactLinkKind] = [ArtifactLinkKind.madeIn, ArtifactLinkKind.rowsIn, ArtifactLinkKind.usedIn]
+    public static let known: [ArtifactLinkKind] = [ArtifactLinkKind.madeIn, ArtifactLinkKind.rowsIn, ArtifactLinkKind.keptBy, ArtifactLinkKind.usedIn]
 }
 
 /// What a fact is about.

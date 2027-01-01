@@ -10,6 +10,7 @@ from datetime import datetime
 
 from lamplighter.core.job_state import day_over
 from lamplighter.ports import (
+    ByLamplighter,
     JsonObject,
     ScheduledJob,
     ThingChange,
@@ -45,8 +46,11 @@ def last_change(changes: Sequence[ThingChange], zone: str) -> ThingChange | None
 def what_changed(change: ThingChange, zone: str) -> tuple[str, ...]:
     """Give the names of the parts of the setup that the change moved, sorted.
 
-    None for one that made the job, deleted it or brought it back.
+    None for one that made the job, deleted it or brought it back, nor for one that
+    Lamplighter made by itself, such as keeping the first page a run made.
     """
+    if isinstance(change.by, ByLamplighter):
+        return ()
     if change.what != "changed" or change.before is None or change.after is None:
         return ()
     moved = (change.before.keys() | change.after.keys()) - _NOT_SET_UP

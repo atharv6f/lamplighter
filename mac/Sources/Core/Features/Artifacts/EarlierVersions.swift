@@ -79,6 +79,12 @@ public typealias GoBackControl = ActControl<ArtifactGoBackParams, ArtifactGoBack
         return .reading
     }
 
+    /// What the button that puts the earlier version back says.
+    public var use: AppWords {
+        let answer = loader.newestAnswer(Calls.artifactVersions, read)
+        return answer?.rowsStay == true ? VersionWords.useLayout : VersionWords.use
+    }
+
     /// The owner pressed "Try again" in the menu.
     public func tryAgain() async {
         await loader.tryAgain(Calls.artifactVersions, read)

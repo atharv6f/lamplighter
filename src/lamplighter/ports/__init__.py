@@ -53,7 +53,10 @@ from lamplighter.ports.artifact_library import (
     ArtifactPart,
     ArtifactVersion,
     FoundArtifact,
+    TakenOutRow,
+    YourHand,
 )
+from lamplighter.ports.artifact_look_up import MOST_LOOK_UPS, FilledColumn, SavedLookUp
 from lamplighter.ports.artifact_sends import (
     ArtifactSend,
     ArtifactSends,
@@ -924,6 +927,7 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "MOST_LOOK_UPS",
     "SendPlace",
     "send_id_for",
     "CLOSED_PATHS",
@@ -991,6 +995,10 @@ __all__ = [
     "ArtifactAt",
     "ArtifactHead",
     "ArtifactLibrary",
+    "TakenOutRow",
+    "FilledColumn",
+    "SavedLookUp",
+    "YourHand",
     "ArtifactPart",
     "ArtifactVersion",
     "FoundArtifact",

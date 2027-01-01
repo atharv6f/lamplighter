@@ -49,7 +49,7 @@ private func version(
     }
 
     func answered(_ versions: [ArtifactVersion]) -> ArtifactVersionsReturns {
-        ArtifactVersionsReturns(versions: versions, atPos: 1)
+        ArtifactVersionsReturns(versions: versions, rowsStay: false, atPos: 1)
     }
 
     /// Answers the next call, which must be of this method, and gives its
@@ -170,13 +170,15 @@ private func version(
     await farEnd.write(refusalLine(callNumber(first), kind: "internal", reason: "made_up"))
     await read
     #expect(versions.list(now: now, in: zone) == .couldNotRead)
+    #expect(versions.use == "Use this version")
     async let again: Void = versions.tryAgain()
     let second = await sentCall(farEnd)
     await farEnd.write(
         resultLine(
             callNumber(second),
-            ArtifactVersionsReturns(versions: [version(1, .made)], atPos: 1)))
+            ArtifactVersionsReturns(versions: [version(1, .made)], rowsStay: true, atPos: 1)))
     await again
+    #expect(versions.use == "Use this layout")
     guard case .listed(let rows) = versions.list(now: now, in: zone) else {
         Issue.record("the list is not there")
         return

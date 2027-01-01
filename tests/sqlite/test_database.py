@@ -584,7 +584,12 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
     connection = opened(path)
     for index in ("events_named", "events_privacy", "events_sent_out"):
         connection.execute(f"DROP INDEX {index}")
-    for table in ("files_kept_here", "commands_kept_here", "artifact_sends"):
+    for table in (
+        "files_kept_here",
+        "commands_kept_here",
+        "artifact_sends",
+        "artifact_look_ups",
+    ):
         connection.execute(f"DROP TABLE {table}")
     connection.execute("ALTER TABLE artifact_comments DROP COLUMN written_in_chat")
     connection.execute("PRAGMA user_version = 17")
@@ -616,6 +621,7 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
 def test_a_version_20_store_s_comments_were_written_in_the_chat(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     connection = opened(path)
+    connection.execute("DROP TABLE artifact_look_ups")
     connection.execute("ALTER TABLE artifact_comments DROP COLUMN written_in_chat")
     # Every later step is taken again too.
     connection.execute("ALTER TABLE artifact_sends DROP COLUMN tab")
@@ -628,6 +634,18 @@ def test_a_version_20_store_s_comments_were_written_in_the_chat(tmp_path: Path) 
     connection.close()
     saved = opened(path).execute("SELECT written_in_chat FROM artifact_comments")
     assert saved.fetchall() == [(1,)]
+
+
+def test_a_version_22_store_gains_the_look_ups_of_sheets(tmp_path: Path) -> None:
+    path = tmp_path / "state.db"
+    connection = opened(path)
+    connection.execute("DROP TABLE artifact_look_ups")
+    connection.execute("PRAGMA user_version = 22")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    assert moved.execute("SELECT * FROM artifact_look_ups").fetchall() == []
 
 
 def test_a_version_8_store_s_ledger_rows_are_not_kept_on_this_mac(

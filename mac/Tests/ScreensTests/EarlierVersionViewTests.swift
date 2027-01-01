@@ -46,7 +46,8 @@ private func version(_ number: Int, _ work: String) -> Json {
 /// The reads of the document and its versions, each with its answer.
 private func answers() -> [HeldAnswer] {
     let versions: Json = .object([
-        "versions": .array([version(2, "changed"), version(1, "made")]), "at_pos": .int(1),
+        "versions": .array([version(2, "changed"), version(1, "made")]),
+        "rows_stay": .bool(false), "at_pos": .int(1),
     ])
     return [
         HeldAnswer(

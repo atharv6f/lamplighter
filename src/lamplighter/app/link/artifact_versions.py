@@ -11,7 +11,9 @@ from lamplighter.app.link.artifacts import (
     unseen,
 )
 from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.core.artifact_history import history
+from lamplighter.core.going_back import go_back, layouts_only, rows_stay
 from lamplighter.core.link import marked_up_to_limit
 from lamplighter.ports import (
     ArtifactChange,
@@ -19,6 +21,9 @@ from lamplighter.ports import (
     ByYou,
     Failure,
     GoBack,
+    GoBackLayout,
+    SavedVersion,
+    ScheduledJob,
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -46,13 +51,29 @@ async def artifact_versions(
     if head is None:
         # It was emptied between the two reads.
         return refusal("no_such", NONE_THERE)
+    jobs = await _jobs(context)
+    stays = jobs if isinstance(jobs, Failure) else await rows_stay(library, jobs, head)
+    if isinstance(stays, Failure):
+        return stays
+    told = history(layouts_only(versions) if stays else versions)
     return records.ArtifactVersionsReturns(
-        versions=_shown_all(versions, head.outside), at_pos=at_pos
+        versions=_shown_all(versions, told, head.outside),
+        rows_stay=stays,
+        at_pos=at_pos,
     )
 
 
+async def _jobs(context: LinkContext) -> tuple[ScheduledJob, ...] | Failure:
+    every = await context.own.get(JobsParts).saved.all()
+    if isinstance(every, Failure):
+        return every
+    return tuple(each.job for each in every)
+
+
 def _shown_all(
-    versions: Sequence[ArtifactVersion], outside: bool
+    versions: Sequence[ArtifactVersion],
+    told: Sequence[ArtifactVersion],
+    outside: bool,
 ) -> tuple[records.ArtifactVersion, ...]:
     saved_at = {each.version: each.at for each in versions}
     return tuple(
@@ -64,7 +85,7 @@ def _shown_all(
             line=_line(each, outside),
             went_back_to=None if each.back_to is None else saved_at[each.back_to],
         )
-        for each in history(versions)
+        for each in told
     )
 
 
@@ -101,19 +122,34 @@ async def artifact_go_back(
         there = await artifact_at(context, params.artifact, params.to)
         if isinstance(there, Refusal | Failure):
             return there
-        saved = await context.own.get(ChangeParts).artifacts.store.save(
+        jobs = await _jobs(context)
+        if isinstance(jobs, Failure):
+            return jobs
+        went = await go_back(
+            context.own.get(ArtifactParts).library,
+            jobs,
+            there.head,
+            params.to,
+            params.version,
+            put_back,
+        )
+        if isinstance(went, Failure):
+            return not_saved(went)
+        return records.ArtifactGoBackReturns(version=went.saved.version, at_pos=0)
+
+    async def put_back(
+        artifact_id: str, edit: GoBack | GoBackLayout
+    ) -> SavedVersion | Failure:
+        return await context.own.get(ChangeParts).artifacts.store.save(
             ArtifactChange(
-                artifact_id=params.artifact,
+                artifact_id=artifact_id,
                 change_id=params.request_id,
-                edits=(GoBack(params.to, params.version),),
+                edits=(edit,),
                 by=ByYou(client),
                 asker="you",
                 outside=False,
             )
         )
-        if isinstance(saved, Failure):
-            return not_saved(saved)
-        return records.ArtifactGoBackReturns(version=saved.version, at_pos=0)
 
     return Plan(way=Written(write), state="")
 

@@ -36,12 +36,23 @@ public struct JobFacts: Sendable, Equatable {
     public let reaches: JobsLine
     /// The chat it was set up in, when a chat did and is still there.
     public let setUpIn: Route?
+    /// The page or sheet it keeps up to date.
+    public let keeps: JobKeeps?
     /// Whether how it is set up was ever changed, so that the last change can be
     /// undone.
     public let canUndo: Bool
     /// The job as shown, sent with a press that turns it back on or undoes its
     /// last change.
     public let jobHash: Hash
+}
+
+/// What a job keeps up to date.
+public enum JobKeeps: Sendable, Equatable {
+    /// It was deleted, and the job still has its name.
+    case gone
+    /// It stands on the job's page. A press on "Open" opens it whole: beside its
+    /// chat, or on a page of its own once that chat is deleted.
+    case there(ArtifactId, opens: Route)
 }
 
 /// Whether a job goes on.
@@ -111,8 +122,13 @@ func jobFacts(
         going: going, goesOnBy: jobGoesOnBy(job, going),
         coming: going == .on ? jobComing(job, now: now, zone: zone) : [],
         reaches: jobReaches(job, accounts: accounts),
-        setUpIn: jobSetUpIn(job, sessions: sessions), canUndo: answer.lastChange != nil,
-        jobHash: job.jobHash)
+        setUpIn: jobSetUpIn(job, sessions: sessions), keeps: jobKeeps(job, answer.kept),
+        canUndo: answer.lastChange != nil, jobHash: job.jobHash)
+}
+
+private func jobKeeps(_ job: Job, _ kept: ListedArtifact?) -> JobKeeps? {
+    guard job.keeps != nil else { return nil }
+    return kept.map { .there($0.artifact.id, opens: $0.opens) } ?? .gone
 }
 
 private func jobGoesOnBy(_ job: Job, _ going: JobGoing) -> AppWords? {

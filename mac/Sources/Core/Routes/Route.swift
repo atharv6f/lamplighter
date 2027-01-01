@@ -30,6 +30,8 @@ public enum Route: Sendable, Hashable {
     case artifact(SessionId, ArtifactId)
     /// An artifact whose chat is deleted, on a page of its own.
     case artifactAlone(ArtifactId)
+    /// Everything Lamplighter made.
+    case artifacts
     case folder(FolderId)
     case leaveSafeMode
     // What is past.
@@ -143,7 +145,7 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp, tour
     case search, chat, chatAround, chatDetails, runStep, runChanges, runDetails, undoPlan, artifact,
-        artifactAlone
+        artifactAlone, artifacts
     case folder, leaveSafeMode
     case questionHistory, audit
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
@@ -210,6 +212,7 @@ extension Route {
         case .undoPlan: .undoPlan
         case .artifact: .artifact
         case .artifactAlone: .artifactAlone
+        case .artifacts: .artifacts
         case .folder: .folder
         case .leaveSafeMode: .leaveSafeMode
         case .questionHistory: .questionHistory

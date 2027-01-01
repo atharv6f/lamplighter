@@ -19,9 +19,17 @@ def cells_of(contents: Contents | None) -> JsonObject:
 
     Raises ValueError for a saved body that is damaged.
     """
-    if contents is None:
+    return cells_in(None if contents is None else contents.body)
+
+
+def cells_in(body: str | None) -> JsonObject:
+    """Give the cells of a row's saved body, or none for no body.
+
+    Raises ValueError for one that is damaged.
+    """
+    if body is None:
         return {}
-    cells = json.loads(contents.body)
+    cells = json.loads(body)
     if not isinstance(cells, dict):
         raise ValueError("a row's body holds no cells")
     return cast(JsonObject, cells)

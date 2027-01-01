@@ -42,6 +42,19 @@ def sheet_named(parts: Sequence[ArtifactPart]) -> str | None:
     return None
 
 
+def rows_in(at: ArtifactAt) -> str | None:
+    """Give the id of the artifact with the rows of this one, or None without any.
+
+    A sheet has them itself, and a page in the sheet it names. Any other has them
+    when one of its tabs is a sheet.
+    """
+    named = sheet_named(at.parts)
+    has_own = "sheet" in types_in(at, None)
+    if has_own and (at.head.type == "sheet" or named is None):
+        return at.head.artifact_id
+    return named
+
+
 def may_hold_rows(page: ArtifactHead, sheet: ArtifactAt | None) -> bool:
     """Say whether the rows of the page can be in this artifact.
 

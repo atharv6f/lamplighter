@@ -43,6 +43,8 @@ from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
+    JobLedger,
+    JobStore,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -138,6 +140,10 @@ class LiveChat:
         self.check: Check | None = None
         # What a run whose spec offers artifacts makes them with.
         self.artifacts: ArtifactParts | None = None
+        # The chat's id, and for the run of a saved job, the saved jobs.
+        self.session = SESSION
+        self.jobs: JobLedger | None = None
+        self.saved_jobs: JobStore | None = None
 
     def write(self, name: str, text: str) -> None:
         path = Path(self.config.tools.work_dir) / "notes" / name
@@ -159,7 +165,7 @@ class LiveChat:
             Inbound(
                 channel="terminal",
                 native_id=native_id,
-                conversation=SESSION,
+                conversation=self.session,
                 sender=Sender(id="local", verified=True),
                 kind="message",
                 text=text,
@@ -185,7 +191,7 @@ class LiveChat:
             Inbound(
                 channel=JOBS_CHANNEL,
                 native_id=key,
-                conversation=SESSION,
+                conversation=self.session,
                 sender=JOB_SENDER,
                 kind="message",
                 text=text,
@@ -224,11 +230,13 @@ class LiveChat:
             sign_in_state=self.sign_in_state,
             check=self.check,
             artifacts=self.artifacts,
+            jobs=self.jobs,
+            saved_jobs=self.saved_jobs,
         )
-        return await run_turn(SESSION, self.spec, deps)
+        return await run_turn(self.session, self.spec, deps)
 
     async def events(self) -> tuple[Event, ...]:
-        read = await self.stores.log.read(SESSION, 0)
+        read = await self.stores.log.read(self.session, 0)
         assert not isinstance(read, Failure), read
         return read
 

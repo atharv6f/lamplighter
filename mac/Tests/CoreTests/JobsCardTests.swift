@@ -70,6 +70,25 @@ private func plain(_ line: JobsLine) -> String {
         ])
 }
 
+@Test func theCardNamesThePageAJobIsToKeepUpToDate() {
+    let new = JobsMadeUp.draft("draft_1", job: "log", checkDrafted: false, page: "Training log")
+    #expect(shown(jobsCardLines(new, zone: london)).contains("Keeps up to date: Training log"))
+    let given = JobsMadeUp.draft(
+        "draft_2", job: "log", checkDrafted: false, changed: ["keeps"], before: [:],
+        page: "Training log")
+    #expect(card(given) == ["Keeps up to date: Training log"])
+    let keeps: [String: Json] = ["keeps": .string("a-00000000000a")]
+    let taken = JobsMadeUp.draft(
+        "draft_3", job: "log", checkDrafted: false, changed: ["keeps"], before: keeps)
+    #expect(card(taken) == ["Keeps up to date: Nothing"])
+    // Another change of a job that keeps one says nothing of it.
+    let paused = JobsMadeUp.draft(
+        "draft_4", job: "log", checkDrafted: false,
+        jobFields: keeps.merging(["repo": .string("made-up/shed")]) { $1 }, changed: ["repo"],
+        before: keeps)
+    #expect(!card(paused).contains { $0.hasPrefix("Keeps") })
+}
+
 private func place(_ name: String, _ to: String, most: Int = 1) -> Json {
     .object([
         "tool": .string("slack__send_message"), "to": .string(to), "name": .string(name),

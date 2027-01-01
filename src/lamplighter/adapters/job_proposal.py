@@ -33,6 +33,7 @@ from lamplighter.adapters.drive import flush_folder, write_flushed
 from lamplighter.ports import (
     MOST_SCRIPT_BYTES,
     START_FIELDS,
+    ArtifactHead,
     Clock,
     Failure,
     JobPut,
@@ -85,6 +86,7 @@ _ACCOUNTS = "accounts"
 _SKILL = "skill"
 _SENDS = "sends"
 _UNTIL = "until"
+_PAGE = "page"
 _PROBE_KIND = "job_saved"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
@@ -204,6 +206,12 @@ _SCHEMA: JsonObject = {
             " when the job is that skill's work or the person names it. Left"
             " out for none.",
         },
+        _PAGE: {
+            "type": "string",
+            "description": "The id of the page or sheet you made for this job, a-"
+            " and 12 letters or digits, that each run keeps up to date. Left out"
+            " when the job has none.",
+        },
         "channel": {
             "type": "string",
             "enum": ["telegram"],
@@ -269,6 +277,8 @@ class JobProposals:
     names of the tools of each account connected now, by what a private chat,
     or any other, calls the account.
     `skill_problem` says why no job can work by a skill, or None when one can.
+    `page_to_keep(id, private)` gives the artifact that a job is to keep up to
+    date, or says why it can't.
     `places(asked, accounts)` looks up the places a job may send to by itself, each in
     one of those accounts, and gives a line for each or why one can't be made.
     """
@@ -281,6 +291,7 @@ class JobProposals:
         phone_paired: Callable[[], bool],
         account_tools: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        page_to_keep: Callable[[str, bool], Awaitable[ArtifactHead | str | Failure]],
         places: Callable[
             [JsonValue, Mapping[str, Sequence[str]]],
             Awaitable[tuple[SendLine, ...] | str | Failure],
@@ -295,6 +306,7 @@ class JobProposals:
         self._phone_paired = phone_paired
         self._account_tools = account_tools
         self._skill_problem = skill_problem
+        self._page_to_keep = page_to_keep
         self._places = places
         self._clock = clock
         # The ids whose apply has started and not ended, which `check`
@@ -351,6 +363,11 @@ class JobProposals:
         job = await self._job_of(arguments)
         if not isinstance(job, ScheduledJob):
             return job
+        page = None
+        if job.keeps is not None:
+            page = await self._page_to_keep(job.keeps, job.private)
+            if not isinstance(page, ArtifactHead):
+                return _refused(page) if isinstance(page, str) else page
         return Plan(
             target=self.target(name, arguments),
             probe={"kind": _PROBE_KIND, "store": str(self._store), "id": job.id},
@@ -361,6 +378,7 @@ class JobProposals:
                 "job": job_json(job),
                 "check": _script_text(arguments, "check"),
                 "first_look": _script_text(arguments, "wake_test"),
+                "page": None if page is None else page.title,
             },
             said=_mail_words(job, self._account_tools(job.private)),
         )
@@ -447,6 +465,8 @@ class JobProposals:
         fields.update(name=named, zone=zone, starts=starts, told=[_line(arguments)])
         if arguments.get(_SKILL):
             fields[_SKILL] = arguments[_SKILL]
+        if arguments.get(_PAGE):
+            fields["keeps"] = arguments[_PAGE]
         if arguments.get(_UNTIL):
             fields[_UNTIL] = {"words": arguments[_UNTIL]}
         if "max_dollars" in arguments:

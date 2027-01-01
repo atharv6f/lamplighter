@@ -31,6 +31,7 @@ public enum Icon: CaseIterable, Sendable {
     case save
     case more
     case copy
+    case stacked
     case passed
     case failed
     case warning
@@ -124,6 +125,7 @@ extension Icon {
         case .save: "square.and.arrow.down"
         case .more: "ellipsis"
         case .copy: "doc.on.doc"
+        case .stacked: "square.on.square"
         case .passed: "checkmark.circle"
         case .failed: "xmark.circle"
         case .warning: "exclamationmark.triangle"

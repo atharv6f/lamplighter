@@ -76,6 +76,7 @@ public enum ToolNames {
         ("make_artifact", "Make something to keep, such as a document"),
         ("read_artifact", "Read something made earlier"),
         ("change_artifact", "Change something made earlier"),
+        ("fill_sheet", "Put what it looked up in a sheet"),
         ("find_artifacts", "Find something made earlier"),
         ("forget", "Forget a fact"),
         ("end_job", "Say how the job went"),

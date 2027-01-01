@@ -20,6 +20,8 @@ public enum PageWidth: CGFloat, Sendable {
     case reading = 760
     /// A wider column, for a page that sets a table side by side.
     case wide = 820
+    /// The column of a page of pictures, three to a row.
+    case pictures = 960
     /// The widest column, for a board that sets its columns side by side.
     case board = 1120
 

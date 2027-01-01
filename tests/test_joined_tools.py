@@ -9,6 +9,7 @@ from lamplighter.adapters import JobProposals
 from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.ports import JsonObject, Plan, ToolResult
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
 from tests.no_places import no_places
@@ -35,6 +36,7 @@ def jobs(store: Path) -> JobProposals:
         lambda: True,
         lambda private: {},
         any_skill,
+        any_page,
         no_places,
         FakeClock(),
     )

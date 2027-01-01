@@ -35,6 +35,7 @@ from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     CLAIMS,
     START_FIELDS,
+    ArtifactHead,
     Failure,
     JobPut,
     JsonObject,
@@ -76,9 +77,14 @@ _ACCOUNTS = "accounts"
 _SENDS = "sends"
 _MODEL = "model"
 # What a call may change, beside the accounts, which a job holds as tools.
-_FIELDS = (*START_FIELDS, "name", "brief", "skill", _MODEL, "paused")
+_FIELDS = (*START_FIELDS, "name", "brief", "skill", _MODEL, "page", "paused")
 # Where a new brief came from, as the harness puts it in the call.
 _CAME_FROM = ("from_chat", "message")
+_PAGE: JsonObject = {
+    "type": "string",
+    "description": "The id of the page or sheet each run keeps up to date from now"
+    " on. An empty text for none.",
+}
 _OUTPUT_CAP = 2_000
 _SPEC = ToolSpec(
     CHANGE_JOB,
@@ -142,6 +148,7 @@ _SPEC = ToolSpec(
                 "description": "The model its runs use from the next one on, as the"
                 " person calls it, such as Opus. An empty text for the main one.",
             },
+            "page": _PAGE,
             "paused": {
                 "type": "boolean",
                 "description": "true pauses it, false turns it back on.",
@@ -210,6 +217,9 @@ class JobChanges:
         change = await self._change(arguments, now)
         if not isinstance(change, _Change):
             return change
+        page = await self._new_page(change)
+        if isinstance(page, str | Failure):
+            return refused(page) if isinstance(page, str) else page
         before, after = job_json(change.before), job_json(change.after)
         shown = change.after
         states = [job_state(job, now) for job in (change.before, change.after)]
@@ -233,6 +243,7 @@ class JobChanges:
                 "pauses": pauses,
                 "check": None,
                 "first_look": None,
+                "page": None if page is None else page.title,
                 "replaces": before,
                 "sends_out": sends_out(change.before, change.after),
             },
@@ -290,6 +301,12 @@ class JobChanges:
         if now == probe.get("after"):
             return True
         return False if now == probe.get("before") else None
+
+    async def _new_page(self, change: _Change) -> ArtifactHead | str | Failure | None:
+        after = change.after
+        if after.keeps is None or after.keeps == change.before.keeps:
+            return None
+        return await self._parts.page_to_keep(after.keeps, after.private)
 
     async def _change(
         self, arguments: JsonObject, now: datetime

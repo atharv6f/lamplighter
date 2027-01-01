@@ -318,10 +318,10 @@ struct ChatView: View {
                         make: {
                             showMessageBox(state)
                             await chat.make($0, from: $1)
-                        })
-                ) {
-                    context.navigation.closeChatPanel(of: state.session)
-                }
+                        }),
+                    end: .close { context.navigation.closeChatPanel(of: state.session) }
+                )
+                .needs(width: ArtifactPanel.leastWidth)
                 // Another artifact starts afresh.
                 .id(artifact)
             } else if let panel {

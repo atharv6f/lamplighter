@@ -1,8 +1,9 @@
 """What code sees is wrong with a question to you, or with what it hands you. Pure.
 
 A model told to ask only when it must still asks for leave now and then, or
-asks what you just said. Code can see both. It turns a question back once, so
-a check that is wrong costs one step and never the question.
+asks what you just said. Code can see both. It turns a question back once for
+each thing it sees, and twice for what only you can finish. After a few times the
+question is put as it is, so a check that is wrong never costs you the question.
 """
 
 import re
@@ -28,6 +29,24 @@ _ONLY_YOU = re.compile(
     r"\W*(?:(?:please|can you|could you)[\s,]+)*(?:buy|order|pay|purchase|sign)\b",
     re.IGNORECASE,
 )
+# A message that starts so asks for something of your own to read, and you can change
+# all of it: "Write a packing list for the trip". What is made has to follow the verb
+# at once, so "Create an event about the plan" is none of these, nor is "a note to Sam".
+_YOURS_TO_MAKE = re.compile(
+    r"\W*(?:(?:please|can you|could you)[\s,]+)*(?:write|make|draft|create)\s+"
+    r"(?:me\s+|us\s+)?(?:an?|the|my|our)\s+"
+    r"(?:(?!(?:about|at|by|for|from|in|of|on|to|with)\b)[\w'-]+\s+){0,3}"
+    r"(?:list|plan|outline|page|notes?|file|document|table|sheet)\b"
+    r"(?!\s+to\b)",
+    re.IGNORECASE,
+)
+# Words of a message whose work reaches others, or can't be taken back. A guess about
+# those always matters.
+_REACHES_OTHERS = re.compile(
+    r"\b(?:send|e-?mail|mail|message|reply|post|publish|shared?|invite|tell|slack"
+    r"|everyone|team|delete|remove|cancel)\b",
+    re.IGNORECASE,
+)
 # Shorter words, such as "the" or "at", stand in most messages by chance.
 _LEAST_LETTERS = 4
 # The search site takes these for "go straight to the first result" and "send me
@@ -40,6 +59,16 @@ ASKS_LEAVE = (
 THEY_FINISH_IT = (
     "If only the user can finish this, call hand_over with what you know, and leave"
     " out what you don't. If you can do it once you have the answer, ask again."
+)
+# For the second time. Told it once, a model asked the same again three times of four.
+# Whose it is may be guessed from one word, so this too leaves a way to ask.
+STILL_THEIRS = (
+    "If this is about what only the user can finish, they choose it there: call"
+    " hand_over now with the words you have. If it's about something else, ask again."
+)
+FIRST_VERSION = (
+    "The user can change all of it later. Make a first version with what you know,"
+    " and say what you assumed. If it would be no use without the answer, ask again."
 )
 NO_ADDRESS = "Give an address, or words for a search."
 NOT_A_GIVEN_ADDRESS = (
@@ -71,18 +100,30 @@ class Heard:
 
 
 def why_not_asked(asked: Asked, heard: Heard) -> tuple[str, ...]:
-    """Give each thing that is wrong with the question, for the model."""
+    """Give each thing that is wrong with the question, for the model, in order."""
     found: list[str] = []
-    theirs = asked.after_the_answer == "user_pays_signs_or_signs_in"
-    if theirs or _ONLY_YOU.match(heard.newest):
+    pays = asked.after_the_answer == "user_pays_signs_or_signs_in"
+    theirs = pays or _ONLY_YOU.match(heard.newest) is not None
+    if theirs:
         found.append(THEY_FINISH_IT)
+    elif _is_yours_to_change(heard.newest):
+        found.append(FIRST_VERSION)
     if _ASKS_LEAVE.search(asked.question) and not _ASKS_MORE.search(asked.question):
         found.append(ASKS_LEAVE)
     said = _said_already(asked.answers, heard.newest)
     if said is not None:
         found.append(f'The user said it already: "{said}". Go on with that.')
     days = wrong_days("\n".join((asked.question, *asked.answers)), heard)
-    return (*found, days) if days is not None else tuple(found)
+    if days is not None:
+        found.append(days)
+    return (*found, STILL_THEIRS) if theirs else tuple(found)
+
+
+def _is_yours_to_change(newest: str) -> bool:
+    return (
+        _YOURS_TO_MAKE.match(newest) is not None
+        and _REACHES_OTHERS.search(newest) is None
+    )
 
 
 def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | None:

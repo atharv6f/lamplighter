@@ -24,6 +24,8 @@ public enum LinksWords {
     static let madeIn: AppWords = "Made in"
     /// Over the sheet that a page keeps its rows in.
     static let rowsIn: AppWords = "Rows kept in"
+    /// Over the job whose runs keep a page or a sheet up to date.
+    static let keptBy: AppWords = "Kept up to date by"
     /// Starts a new chat with an artifact linked in it.
     public static let useInAChat: AppWords = "Use it in a chat"
     /// Starts a new chat that sets up a job which changes the artifact.
@@ -101,6 +103,7 @@ public enum LinksWords {
     /// "Sheet, 214 rows" or "Page".
     static func detail(of link: ArtifactLink, now: Date, in zone: DrawingZone) -> AppWords {
         switch link.artifactType {
+        case nil where link.thingKind == .job: "Job"
         case nil: "Chat, " + skillsDay(link.at.date, now: now, in: zone)
         case .document?: "Document"
         case .slides?: "Slides"

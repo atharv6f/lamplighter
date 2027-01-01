@@ -1,5 +1,6 @@
 // What an artifact is linked with, as the menu at its head lists it: the chat
-// it was made in, the sheet a page keeps its rows in, and what uses it.
+// it was made in, the sheet a page keeps its rows in, the job that keeps it up
+// to date, and what uses it.
 
 import Foundation
 import LinkRecords
@@ -11,7 +12,7 @@ public struct ArtifactLinkEntry: Sendable, Equatable {
     public let title: RecordText
     /// What it is: "Chat, today" or "Sheet, 214 rows".
     public let detail: AppWords
-    /// What an artifact is. Nil for a chat.
+    /// What an artifact is. Nil for a chat and a job.
     public let type: ArtifactType?
     /// Its page.
     public let page: Route
@@ -31,7 +32,8 @@ public func artifactLinkGroups(
     _ links: ArtifactLinksReturns?, beside session: SessionId, now: Date, in zone: DrawingZone
 ) -> [ArtifactLinkGroup] {
     let headings: [(ArtifactLinkKind, AppWords)] = [
-        (.madeIn, LinksWords.madeIn), (.rowsIn, LinksWords.rowsIn), (.usedIn, LinksWords.usedIn),
+        (.madeIn, LinksWords.madeIn), (.rowsIn, LinksWords.rowsIn),
+        (.keptBy, LinksWords.keptBy), (.usedIn, LinksWords.usedIn),
     ]
     return headings.compactMap { how, heading in
         let entries = (links?.links ?? []).filter { $0.how == how }.compactMap { link in

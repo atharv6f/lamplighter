@@ -12,6 +12,7 @@ from datetime import datetime
 from lamplighter.app.chosen_routes import on_this_mac
 from lamplighter.app.draft_in_use import version_now
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Unchanged
+from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.deleted_skill import skills_in_use
@@ -25,6 +26,7 @@ from lamplighter.core.job_kept import needs_your_yes, sent_out
 from lamplighter.core.job_put_back import as_it_was, last_change
 from lamplighter.core.job_settings import model_problem, repo_problem
 from lamplighter.core.job_state import job_state
+from lamplighter.core.kept_artifact import kept_for_job
 from lamplighter.core.link import job_differences, save_lines
 from lamplighter.ports import (
     ActChange,
@@ -48,6 +50,10 @@ from lamplighter.ports.owner_records import (
 CHANGED = "The job changed since you saw it. Look again."
 NEVER_CHANGED = "Nothing about this job was changed, so there is nothing to undo."
 NO_KEY = "There is no API key for that model. Add one first."
+NO_PAGE = (
+    "The page or sheet it kept up to date can't be kept any more. If you deleted it,"
+    " bring that back first."
+)
 NO_SKILL = "No skill named {} is in use."
 TIME_PASSED = "It was to run at a time that has passed, so it would never run."
 DAY_PASSED = "Its last day then has passed, so it would be over at once."
@@ -161,6 +167,13 @@ async def _gone(
             return skills
         if after.skill not in skills:
             return refusal("bad_job", NO_SKILL.format(after.skill))
+    if after.keeps is not None and after.keeps != before.keeps:
+        library = context.own.get(ArtifactParts).library
+        kept = await kept_for_job(library, after, context.log)
+        if isinstance(kept, Failure):
+            return kept
+        if isinstance(kept, str):
+            return refusal("bad_job", NO_PAGE)
     if after.model != before.model:
         return await _model_refused(context, after)
     return None

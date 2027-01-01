@@ -20,14 +20,20 @@ from lamplighter.core.asking import (
 )
 from lamplighter.core.asking_checks import (
     ASKS_LEAVE,
+    FIRST_VERSION,
     JUMPING_SEARCH,
     NO_ADDRESS,
     NOT_A_GIVEN_ADDRESS,
     PRIVATE_SEARCH,
+    STILL_THEIRS,
     THEY_FINISH_IT,
     why_not_handed,
 )
-from lamplighter.core.asking_tools import ASKED_NOTED, HANDED_NOTED
+from lamplighter.core.asking_tools import (
+    ASKED_NOTED,
+    HANDED_NOTED,
+    MOST_TURNED_BACK,
+)
 from lamplighter.core.connect_app import CONNECT_APP
 from lamplighter.core.harness_texts import ASKING_RULE, after_question, superseded
 from lamplighter.ports import (
@@ -150,7 +156,7 @@ def test_a_message_that_waits_is_read_before_you_are_asked() -> None:
     assert payloads(events, "run_end")[0]["detail"] == ""
 
 
-# A question code can see is needless goes back once.
+# A question code can see is needless goes back, and is put in the end.
 
 
 @pytest.mark.parametrize(
@@ -165,6 +171,8 @@ def test_a_message_that_waits_is_read_before_you_are_asked() -> None:
         ),
         (question("Which city?", ["Bath", "Leeds"]), "Buy tickets.", THEY_FINISH_IT),
         (question(), "Could you please, please sign it?", THEY_FINISH_IT),
+        (question(), "Write a packing list for the trip in a file.", FIRST_VERSION),
+        (question(), "Please make me a Notion page with a plan.", FIRST_VERSION),
         (question(), "Write to Sam Ortiz.", '"Sam Ortiz"'),
         (
             question("Which day?", ["Thursday 16 July 2027", "Later"]),
@@ -200,6 +208,45 @@ def test_a_question_told_of_one_fault_is_still_held_for_the_next() -> None:
     assert "Thursday 16 July 2027 is a Friday" in str(results(events)[1])
 
 
+@pytest.mark.parametrize(
+    ("said", "after"),
+    [
+        ("Buy two tickets for the zoo.", "you_do_it"),
+        # Paying comes before a list that you could change.
+        ("Write a list.", "user_pays_signs_or_signs_in"),
+    ],
+)
+def test_a_question_about_what_you_finish_goes_back_twice_and_is_then_put(
+    said: str, after: str
+) -> None:
+    three = tuple(
+        calls(question(call_id=f"q{turn}", after_the_answer=after)) for turn in range(3)
+    )
+    first, second, third = results(ran(*three, said=said))
+    assert THEY_FINISH_IT in str(first) and STILL_THEIRS in str(second)
+    assert third == ASKED_NOTED
+
+
+def test_a_question_with_every_fault_is_put_before_the_model_is_told_to_stop() -> None:
+    wrong = question("Shall I get them for Monday?", ["Two adults", "No"])
+    four = tuple(calls(replace(wrong, id=f"q{turn}")) for turn in range(4))
+    events = ran(*four, said="Buy tickets for two adults.")
+    *back, last = results(events)
+    assert len(set(back)) == len(back) == MOST_TURNED_BACK
+    assert last == ASKED_NOTED
+    assert payloads(events, "run_end")[0]["detail"] == ASKED
+
+
+def test_a_question_after_a_hand_over_is_about_something_else() -> None:
+    said = f"Pay {PAY} and then tell Sam."
+    first = calls(question("How many?"))
+    after = calls(question("Which Sam should I tell?", call_id="q2"))
+    events = ran(first, calls(handed(address=PAY)), after, said=said)
+    told, *rest = results(events)
+    assert THEY_FINISH_IT in str(told)
+    assert rest == [HANDED_NOTED, ASKED_NOTED]
+
+
 def test_the_same_question_sent_again_is_put() -> None:
     leave = question("Should I send it?", ["Yes", "No"])
     events = ran(calls(leave), calls(replace(leave, id="q2")))
@@ -223,6 +270,15 @@ def test_the_same_question_sent_again_is_put() -> None:
         (question("Say what?", ["Hello", "(your own message)"]), "Send a message."),
         (question(), "Tell Sam what we pay."),
         (question(), "Signal Sam."),
+        (question(), "Write to Sam. The list is in the file."),
+        # A first version of these would reach others, or can't be taken back.
+        (question(), "Write a note to Sam."),
+        (question(), "Draft a plan and email it to the team."),
+        (question(), "Make a page on the shared wiki."),
+        (question(), "Create a calendar event with Sam about the plan."),
+        (question(), "Make the changes in the document Sam gave me."),
+        (question(), "Make a payment for the page."),
+        (question(), "Start deleting every old file in Downloads."),
     ],
 )
 def test_a_question_only_you_can_answer_is_put(asked: ToolCallPart, said: str) -> None:

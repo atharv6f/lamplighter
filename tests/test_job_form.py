@@ -92,6 +92,13 @@ def test_a_change_keeps_the_chat_the_job_was_set_up_in() -> None:
     assert formed(FORM).from_chat is None
 
 
+def test_the_form_leaves_the_page_the_job_keeps() -> None:
+    before = job_of(
+        'id = "notes"\ntimes = ["07:30"]\nbrief = "B"\nkeeps = "a-00000000000a"'
+    )
+    assert formed(FORM, before).keeps == "a-00000000000a"
+
+
 def test_a_change_keeps_takes_away_or_replaces_the_skill() -> None:
     before = job_of(
         'id = "notes"\ntimes = ["07:30"]\nbrief = "B"\nskill = "weekly-report"'

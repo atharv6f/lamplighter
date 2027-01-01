@@ -67,7 +67,8 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("artifact.list", ["sessions", "folders"], anyRun: true),
     .marks("artifact.of_chat", ["artifacts", "sessions"], anyRun: true),
     .marks("activity.board", ["attention", "jobs", "job_runs"], statusSignal: true, anyRun: true),
-    .marks("job.get", ["jobs", "job_runs"]),
+    // It names what it keeps up to date, which can be deleted or renamed.
+    .marks("job.get", ["jobs", "job_runs", "artifacts"]),
     ReadFeedRow(read: "job.newest") { arrival, _, _ in
         // Besides the jobs and their times, whether the owner has seen a job's
         // run, which is a change of the run.
@@ -99,6 +100,10 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("model.on_apps", ["models", "downloads"]),
     .marks("session.comments", ["comments"]),
     .marks("artifact.versions", ["artifacts"]),
+    // A run can find the rows that were there, which is no new version.
+    .marks("artifact.look_up", ["artifacts"], anyRun: true),
+    // A chat it was made in can be deleted, and a job can keep another one.
+    .marks("artifact.all", ["artifacts", "sessions", "jobs"]),
     // How far a copy is, is where its session's run is.
     .marks("artifact.sends", [], anyRun: true),
     .marks("rule.list", ["settings"]),

@@ -36,6 +36,7 @@ from lamplighter.ports.scheduled_job import (
     Until,
 )
 from lamplighter.ports.value_rules import (
+    is_artifact_id,
     is_branch_name,
     is_id,
     is_job_id,
@@ -121,6 +122,7 @@ def job_fields(job: ScheduledJob) -> JsonObject:
             base=job.base,
             skill=job.skill,
             from_chat=job.from_chat,
+            keeps=job.keeps,
             model=job.model,
             paused_at=job.paused_at,
             paused_until=job.paused_until,
@@ -276,6 +278,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         telling=values.get("telling", "always"),
         skill=values.get("skill"),
         from_chat=values.get("from_chat"),
+        keeps=values.get("keeps"),
         model=values.get("model"),
         until=None if until is None else Until(until.get("date"), until.get("words")),
         paused_at=values.get("paused_at"),
@@ -616,6 +619,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
             _text(is_id), "from_chat must be the id of the chat that set the job up"
         ),
     ),
+    ("keeps", _where(_text(is_artifact_id), "keeps must be the id of an artifact")),
     ("model", _where(_text(bool), "model must be the name of a model in the settings")),
     (
         "until",

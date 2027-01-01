@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 22
+LAYOUT_VERSION = 23
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -536,6 +536,17 @@ COMMENT_PLACE_LAYOUT = (
 # What layout version 22 added to version 21: the tab that a copy is of.
 SENT_TAB_LAYOUT = ("ALTER TABLE artifact_sends ADD COLUMN tab TEXT",)
 
+# What layout version 23 added to version 22: the look-ups that filled a sheet,
+# so the app can run them again without a model.
+LOOK_UPS_LAYOUT = (
+    """CREATE TABLE artifact_look_ups (
+  artifact_id  TEXT    NOT NULL,
+  number       INTEGER NOT NULL,
+  look_up      TEXT    NOT NULL,
+  PRIMARY KEY (artifact_id, number)
+) STRICT""",
+)
+
 # Each setting, the value it is set to, and what reading it back must give.
 # Only journal_mode is kept in the file. The others belong to the connection,
 # so they are set on every open, here and nowhere else.
@@ -794,6 +805,7 @@ _STEPS = (
     SENDS_LAYOUT,
     COMMENT_PLACE_LAYOUT,
     SENT_TAB_LAYOUT,
+    LOOK_UPS_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

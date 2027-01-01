@@ -166,7 +166,7 @@ private func at(_ minute: Int) -> Json {
 }
 
 @MainActor @Test func thePlacesAreListedInTheirOrder() {
-    #expect(state(Store()).places == [.jobs, .memory, .skills, .connections])
+    #expect(state(Store()).places == [.jobs, .artifacts, .memory, .skills, .connections])
 }
 
 @MainActor @Test func eachPageLightsItsRow() {
@@ -213,7 +213,7 @@ private func encoded(_ text: MarkedText) -> Json {
     let menu = state(Store()) { [.home, .jobs].contains($0) }
     #expect(
         menu.closed == [
-            .brand, .search, .settings, .place(.memory),
+            .brand, .search, .settings, .place(.artifacts), .place(.memory),
             .place(.skills), .place(.connections),
         ])
 }

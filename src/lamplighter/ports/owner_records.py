@@ -808,10 +808,11 @@ LINKED_STATE_VALUES: tuple[LinkedState, ...] = (
 )
 
 # How an artifact is linked with another thing.
-type ArtifactLinkKind = Literal["made_in", "rows_in", "used_in"]
+type ArtifactLinkKind = Literal["made_in", "rows_in", "kept_by", "used_in"]
 ARTIFACT_LINK_KIND_VALUES: tuple[ArtifactLinkKind, ...] = (
     "made_in",
     "rows_in",
+    "kept_by",
     "used_in",
 )
 
@@ -1715,6 +1716,40 @@ class ArtifactVersion:
 
     # For `went_back`: when the version it put back was saved.
     went_back_to: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactJob:
+    """The job an artifact is of."""
+
+    # Which job.
+    id: JobId
+
+    # Its name.
+    name: str
+
+    # True when it keeps the artifact up to date. Otherwise one of its runs made it.
+    keeps: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ListedArtifact:
+    """An artifact in the list of everything made."""
+
+    # What it is.
+    artifact: Artifact
+
+    # When its newest version was saved.
+    changed_at: Time
+
+    # The chat or the job's run it was made in. Null once that is deleted.
+    session: SessionId | None = None
+
+    # Its job, while there is one.
+    job: ArtifactJob | None = None
+
+    # For a search, the words in their surroundings. Null when they are in the title.
+    line: MarkedText | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3551,6 +3586,10 @@ class Job:
     # form.
     from_chat: SessionId | None = None
 
+    # The page or sheet its runs keep up to date, which is its own page. The owner may
+    # have deleted it since.
+    keeps: ArtifactId | None = None
+
     # When it is next due. New email comes at no known time, so a job that only email
     # starts has none, and so has one that is paused or over.
     next_due: Time | None = None
@@ -3756,6 +3795,11 @@ class JobDraft:
 
     # For a change, the job as it is now. Null for a new job.
     before: Job | None = None
+
+    # For a question of a chat, the title of the page or sheet the job would keep up to
+    # date from then on. Null when that stays as it is, and for a draft made on the
+    # form.
+    page: str | None = None
 
     # The drafted check, whole. Null until it is drafted, and for a change that keeps
     # the job's check.
@@ -4508,7 +4552,8 @@ class ArtifactLink:
     # How many rows a sheet has. Null for anything else.
     rows: int | None = None
 
-    # When a chat was made or last linked it, or when an artifact last changed.
+    # When a chat was made or last linked it, when a job began to keep it, or when an
+    # artifact last changed.
     at: Time
 
 
@@ -7166,6 +7211,67 @@ class ArtifactLookReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookUpParams:
+    """When the rows of a sheet, or of the sheet a page shows, were last looked up in
+    the owner's accounts by a job's run or by `artifact.update_now`."""
+
+    # Which sheet or page.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookUpReturns:
+    """When the rows of a sheet, or of the sheet a page shows, were last looked up in
+    the owner's accounts by a job's run or by `artifact.update_now`."""
+
+    # When. The oldest, when several look-ups fill it. Null when no run filled it with a
+    # look-up, so there is nothing to look up again.
+    looked_at: Time | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactUpdateNowParams:
+    """Make the last look-ups that filled a sheet, or the sheet a page shows, once
+    more, and write what they find now. Each is the very read a job's run made. No
+    model is asked, and what the owner typed by hand stays. All of it is written, or
+    nothing is."""
+
+    # Which sheet or page.
+    artifact: ArtifactId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactUpdateNowReturns:
+    """Make the last look-ups that filled a sheet, or the sheet a page shows, once
+    more, and write what they find now. Each is the very read a job's run made. No
+    model is asked, and what the owner typed by hand stays. All of it is written, or
+    nothing is."""
+
+    # The sheet's version that holds it. The one before, when nothing was new.
+    version: int
+
+    # Whether a row changed.
+    changed: bool
+
+    # When it was looked up.
+    looked_at: Time
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactCommentsParams:
     """The comments on an artifact. When they are too many for one answer, the oldest
     that were kept or undone are left out first. A deleted artifact is `no_such`."""
@@ -7399,6 +7505,42 @@ class ArtifactCommentDeleteReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactAllParams:
+    """Everything Lamplighter made that is not deleted, the newest change first. With
+    words it gives what `search.find` finds, those with the words in the title first."""
+
+    # Only these. Left out, all.
+    type: ArtifactType | None = None
+
+    # What to look for, at most 256 characters. Left out, everything.
+    words: str | None = None
+
+    # From the last page's `next`. Left out for the first page.
+    cursor: Cursor | None = None
+
+    # How many. Left out, 200, the most.
+    limit: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactAllReturns:
+    """Everything Lamplighter made that is not deleted, the newest change first. With
+    words it gives what `search.find` finds, those with the words in the title first."""
+
+    # A page of the list.
+    artifacts: tuple[ListedArtifact, ...]
+
+    # Where the next page starts. Null at the end.
+    next: Cursor | None = None
+
+    # The mark of the `artifacts` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactListParams:
     """The artifacts made in the chats filed in a folder, the newest change first."""
 
@@ -7457,6 +7599,11 @@ class ArtifactVersionsReturns:
     # The versions. `artifact.get` gives any of them whole.
     versions: tuple[ArtifactVersion, ...]
 
+    # Whether going back leaves the rows as they are now: so it is with a page, and with
+    # a sheet a job keeps up to date. Of such a sheet the versions that changed only
+    # rows are left out, but for the newest.
+    rows_stay: bool
+
     # The place in the event log this answer was read at.
     at_pos: Pos
 
@@ -7464,7 +7611,8 @@ class ArtifactVersionsReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactGoBackParams:
     """Put an earlier version back exactly, look included, as the artifact's next
-    version. Every version in between is kept, and the title stays."""
+    version. Every version in between is kept, and the title stays. When
+    `artifact.versions` said `rows_stay`, only the layout goes back."""
 
     # Which.
     artifact: ArtifactId
@@ -7487,7 +7635,8 @@ class ArtifactGoBackParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactGoBackReturns:
     """Put an earlier version back exactly, look included, as the artifact's next
-    version. Every version in between is kept, and the title stays."""
+    version. Every version in between is kept, and the title stays. When
+    `artifact.versions` said `rows_stay`, only the layout goes back."""
 
     # The version that says it again. The one before, when it said that already.
     version: int
@@ -10232,6 +10381,10 @@ class JobGetReturns:
     # For a paused job: what turning it back on would do. Null for a job that is on.
     if_resumed: ResumeFacts | None = None
 
+    # The page or sheet it keeps up to date. Null for a job that keeps none, and once
+    # that is deleted.
+    kept: ListedArtifact | None = None
+
     # The last change of how it is set up, which `job.put_back` takes back. Null when
     # nothing of it was changed since it was made.
     last_change: JobLastChange | None = None
@@ -11361,10 +11514,10 @@ class LinkListReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactLinksParams:
-    """What an artifact was made in, where a page's rows are, and what uses it. A
-    deleted thing is left out and not counted. A page's sheet is left out too when it
-    is kept on this Mac and the page is not, since the page then has no rows of it.
-    `no_such` when no artifact has the id."""
+    """What an artifact was made in, where a page's rows are, the job that keeps it
+    up to date, and what uses it. A deleted thing is left out and not counted. A
+    page's sheet is left out too when it is kept on this Mac and the page is not,
+    since the page then has no rows of it. `no_such` when no artifact has the id."""
 
     # Which.
     artifact: ArtifactId
@@ -11372,13 +11525,13 @@ class ArtifactLinksParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactLinksReturns:
-    """What an artifact was made in, where a page's rows are, and what uses it. A
-    deleted thing is left out and not counted. A page's sheet is left out too when it
-    is kept on this Mac and the page is not, since the page then has no rows of it.
-    `no_such` when no artifact has the id."""
+    """What an artifact was made in, where a page's rows are, the job that keeps it
+    up to date, and what uses it. A deleted thing is left out and not counted. A
+    page's sheet is left out too when it is kept on this Mac and the page is not,
+    since the page then has no rows of it. `no_such` when no artifact has the id."""
 
-    # Those it was made in first, then where its rows are, then what uses it, the newest
-    # first.
+    # Those it was made in first, then where its rows are, then the job that keeps it,
+    # then what uses it, the newest first.
     links: tuple[ArtifactLink, ...]
 
     # The place in the event log this answer was read at.
@@ -14392,6 +14545,29 @@ CALLS = {
             "changed_since_shown",
         ),
     ),
+    "artifact.look_up": CallRow(
+        name="artifact.look_up",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactLookUpParams,
+        returns=ArtifactLookUpReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.update_now": CallRow(
+        name="artifact.update_now",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactUpdateNowParams,
+        returns=ArtifactUpdateNowReturns,
+        confirm="press",
+        safe_mode="refused",
+        reasons=(
+            "look_up_failed",
+            "changed_since_shown",
+        ),
+    ),
     "artifact.comments": CallRow(
         name="artifact.comments",
         kind="read",
@@ -14460,6 +14636,16 @@ CALLS = {
         returns=ArtifactCommentDeleteReturns,
         confirm="press",
         safe_mode="works",
+        reasons=(),
+    ),
+    "artifact.all": CallRow(
+        name="artifact.all",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactAllParams,
+        returns=ArtifactAllReturns,
+        confirm=None,
+        safe_mode=None,
         reasons=(),
     ),
     "artifact.list": CallRow(
@@ -16908,6 +17094,8 @@ CAPABILITIES = {
             "artifact.get",
             "artifact.change",
             "artifact.look",
+            "artifact.look_up",
+            "artifact.update_now",
             "artifact.comments",
             "session.comments",
             "artifact.comment",
@@ -16915,6 +17103,7 @@ CAPABILITIES = {
             "artifact.comment_keep",
             "artifact.comment_undo",
             "artifact.comment_delete",
+            "artifact.all",
             "artifact.list",
             "artifact.of_chat",
             "artifact.versions",
@@ -17452,6 +17641,7 @@ CAPABILITIES = {
 # Every reason a call is refused, by name.
 REASONS = {
     "bad_change": ReasonRow("bad_change", "invalid_input", False),
+    "look_up_failed": ReasonRow("look_up_failed", "unavailable", False),
     "bad_image": ReasonRow("bad_image", "invalid_input", False),
     "bad_file": ReasonRow("bad_file", "invalid_input", False),
     "not_settled": ReasonRow("not_settled", "conflict", False),

@@ -28,6 +28,8 @@ public struct JobsTile: Sendable, Equatable, Identifiable {
     public let line: JobsLine?
     /// Why the card comes before the others. None for one that can wait.
     public let mark: JobsTileMark?
+    /// The page or sheet it keeps up to date, of which its card has a picture.
+    public let keeps: ArtifactId?
 }
 
 /// What stands at the top of a card.
@@ -179,7 +181,8 @@ private func jobsTile(_ job: Job, _ facts: JobsTileFacts) -> JobsTile {
         ? .needsYou : newest?.isNews == true ? .new : nil
     return JobsTile(
         id: job.id, name: jobsName(job), headline: stands.headline,
-        line: jobsTileLine(job, stands: stands, facts), mark: mark)
+        line: jobsTileLine(job, stands: stands, facts), mark: mark,
+        keeps: job.keeps)
 }
 
 /// The line under the headline: what is so now comes before what the job said

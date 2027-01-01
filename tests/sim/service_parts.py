@@ -251,15 +251,18 @@ def service_parts(
     parts = ServiceParts(
         models=lambda each: _models(outside, model, each, counter),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill, places: JobProposals(
-            outside.store,
-            saved,
-            zone,
-            phone,
-            accounts,
-            skill,
-            places,
-            clock,
+        job_tools=lambda saved, zone, phone, accounts, skill, page, places: (
+            JobProposals(
+                outside.store,
+                saved,
+                zone,
+                phone,
+                accounts,
+                skill,
+                page,
+                places,
+                clock,
+            )
         ),
         clock=clock,
         ids=outside.ids,

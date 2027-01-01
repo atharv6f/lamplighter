@@ -16,7 +16,11 @@ from lamplighter.core.approval_step import (
     make_way,
     save_answer,
 )
-from lamplighter.core.artifact_tools import with_artifacts
+from lamplighter.core.artifact_tools import (
+    artifact_entries,
+    job_artifact_entries,
+    with_artifacts,
+)
 from lamplighter.core.asking import ASKING_TOOLS, HAND_OVER, with_asking
 from lamplighter.core.asking_checks import Heard
 from lamplighter.core.asking_tools import AskingRead, WithAsking
@@ -273,7 +277,8 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     if spec.for_job and not shadow:
         provided = with_connect_app(provided)
     if spec.artifact_types:
-        provided = with_artifacts(provided, spec.artifact_types)
+        entries = job_artifact_entries if spec.for_job else artifact_entries
+        provided = with_artifacts(provided, entries(spec.artifact_types))
     if spec.kind != "chat" or not spec.asks_you:
         # Only a chat with you changes Lamplighter itself. Anything else may look,
         # what goes on with a change a job put aside too: no message of yours is there.

@@ -65,7 +65,7 @@ struct EarlierVersionView: View {
                 .buttonStyle(.canvas(.line, height: .small))
             if let goingBack = earlier.goingBack {
                 ActButton(
-                    VersionWords.use, kind: .ink, height: .small,
+                    versions.use, kind: .ink, height: .small,
                     state: goingBack.state == .sending || versions.isComingBack ? .sending : .ready
                 ) {
                     Task { await versions.useShown() }

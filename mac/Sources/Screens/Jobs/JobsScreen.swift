@@ -4,9 +4,9 @@
 // drafts not saved. A card opens its job, whose page holds every control, and has
 // a menu with "Delete". New job opens the home page's box, which asks what the job
 // should look after; the box at this page's foot asks the same.
+// A job that keeps a page or a sheet up to date has a picture of it on its card.
 //
-// What a job makes, such as a table it keeps, will stand on its card under its
-// line, and the list of checks under the cards.
+// The list of checks will stand under the cards.
 
 import Core
 import Design
@@ -149,7 +149,7 @@ private struct JobsCardTile: View {
     let context: ScreenContext
 
     var body: some View {
-        // Three lines, and no room under them until something a job makes is there.
+        // Three lines, and under them what the job keeps up to date.
         TileButton(isOpen: context.opens(.job(tile.id)), minHeight: 72) {
             context.navigation.open(.job(tile.id))
         } words: {
@@ -161,6 +161,11 @@ private struct JobsCardTile: View {
             }
             JobsLineView(tile.headline, role: .jobsStands)
             if let line = tile.line { JobsLineView(line, role: .itemDetail) }
+            if let kept = tile.keeps {
+                // Another artifact is another picture.
+                ArtifactPicture(of: kept, height: 132, context: context).id(kept)
+                    .padding(.top, Space.related)
+            }
         }
         .deletable(
             context.canDelete(by: Calls.jobRemove), at: .topTrailing, inset: Space.blocks

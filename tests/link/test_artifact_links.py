@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.sqlite import SqliteArtifactLibrary, SqliteArtifactStore
+from lamplighter.adapters.sqlite import (
+    SqliteArtifactLibrary,
+    SqliteArtifactStore,
+    SqliteJobStore,
+)
 from lamplighter.app.link.artifact_links import artifact_links
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.chat_links import ChatLinkParts
@@ -20,8 +24,11 @@ from lamplighter.ports import (
     Asker,
     ByRun,
     Failure,
+    JobPut,
     SentLink,
     TakeOutPart,
+    job_hash,
+    job_json,
 )
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
@@ -30,8 +37,9 @@ from lamplighter.ports.owner_records import (
     ArtifactLinksReturns,
 )
 from tests.artifact_kit import ARTIFACT, YOU, new, text
+from tests.job_life_kit import VENUE
 from tests.link.chat_kit import ChatBench, chat_bench, run
-from tests.link.linked_kit import answered, go_on, link_bench
+from tests.link.linked_kit import answered, go_on, link_bench, set_up
 from tests.page_kit import LOG, PAGE_PART, SHEET_ID, make_page, make_sheet
 from tests.run_history import inbound
 
@@ -141,3 +149,19 @@ def test_an_id_that_was_never_made_is_refused(bench: ChatBench) -> None:
 
 def test_the_app_can_ask_for_them() -> None:
     assert READS["artifact.links"] is artifact_links
+
+
+def test_a_kept_page_names_the_job_until_the_job_lets_go(bench: ChatBench) -> None:
+    made(bench)
+    keeping = dataclasses.replace(VENUE, keeps=ARTIFACT)
+    set_up(bench, keeping, "2026-12-01T09:00:00.000Z")
+    assert told(links(bench)) == [
+        ("rows_in", SHEET_ID, "Training", "sheet", 2),
+        ("kept_by", "venue", "Venue", None, None),
+    ]
+    let_go = JobPut(VENUE, job_hash(job_json(keeping)), YOU)
+    assert (
+        run(SqliteJobStore(bench.connection).put(let_go, "2026-12-02T09:00:00.000Z"))
+        is None
+    )
+    assert [each.how for each in links(bench)] == ["rows_in"]

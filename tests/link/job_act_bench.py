@@ -11,6 +11,7 @@ from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
+    SqliteArtifactLibrary,
     SqliteChangeStore,
     SqliteEventLog,
     SqliteJobLedger,
@@ -25,6 +26,7 @@ from lamplighter.app.link import (
     RunnerParts,
     SignalHub,
 )
+from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.models import ModelsParts
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import Failure, OccurrenceRow, RolloutLedger, ScheduledJob
@@ -149,7 +151,9 @@ def job_act_bench(
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([parts, version, models]),
+        own=OwnParts(
+            [parts, version, models, ArtifactParts(SqliteArtifactLibrary(connection))]
+        ),
     )
     acts = SqliteActStore(connection, clock, LIMIT)
     runner_parts = RunnerParts(

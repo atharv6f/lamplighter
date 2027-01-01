@@ -170,7 +170,7 @@ private func pageParams(_ cursor: String?, _ limit: Int) -> Json {
     let withNext = records.matches(
         of: /public struct (\w+Returns): [^{]*\{[^}]*?public let next: Cursor\?/
     ).map { String($0.1) }
-    #expect(withCursor.count == 9)
+    #expect(withCursor.count == 10)
     #expect(
         Set(withCursor)
             == Set(paged.matches(of: /extension (\w+Params): PagedParams/).map { String($0.1) }))

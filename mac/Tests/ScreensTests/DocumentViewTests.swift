@@ -112,7 +112,7 @@ private func shownDocument() throws -> ShownArtifact {
                 artifact: shown.artifact.id, comments: comments, context: context,
                 chat: ChatBeside(
                     ask: { _ in }, begin: { _ in }, write: { _, _ in }, make: { _, _ in }),
-                close: {}))
+                end: .close {}))
         defer { window.close() }
         let press = SaidPress(
             part: "p-000000000002", label: "Bring a rope.", words: "", before: "", after: "")

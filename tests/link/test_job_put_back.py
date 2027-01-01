@@ -9,7 +9,11 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.sqlite import SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteArtifactLibrary,
+    SqliteArtifactStore,
+    SqliteJobStore,
+)
 from lamplighter.app.link.job_put_back import (
     BACK_GOES_OUT,
     CHANGED,
@@ -17,12 +21,14 @@ from lamplighter.app.link.job_put_back import (
     GOES_OUT,
     NEVER_CHANGED,
     NO_KEY,
+    NO_PAGE,
     NO_SKILL,
     NOT_SO,
     TIME_PASSED,
 )
 from lamplighter.app.link.saved_job import NO_SUCH_JOB
 from lamplighter.core.job_put_back import what_changed
+from lamplighter.core.kept_artifact import keep_from_now
 from lamplighter.ports import (
     AtTimes,
     ByRun,
@@ -42,7 +48,9 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_records import Confirm, PresenceProof
 from scripts.made_up_jobs import jobs_in
+from tests.artifact_kit import ARTIFACT, YOU
 from tests.link.job_act_bench import JobActBench, job_act_bench
+from tests.page_kit import make_page, make_sheet
 from tests.settings_text import with_paid_first
 
 (NOTES,) = jobs_in("""
@@ -71,8 +79,8 @@ class Bench(JobActBench):
         """Give the job's hash as its page shows it."""
         return job_hash(job_json(self.job(job_id)))
 
-    def back(self, request_id: str = "req-1") -> None:
-        """Put the job back, with a press on the card that says what comes back."""
+    def back(self, request_id: str = "req-1") -> list[str]:
+        """Put the job back with a press on its card, and give what the card said."""
         shown = self.hash_of("notes")
         asked = self.refused("job.put_back", request_id, job="notes", job_hash=shown)
         assert asked.challenge is not None and asked.challenge.level == "press", asked
@@ -80,6 +88,7 @@ class Bench(JobActBench):
         self.answered(
             "job.put_back", request_id, job="notes", job_hash=shown, confirm=yes
         )
+        return [line.text for line in asked.challenge.statement]
 
 
 @pytest.fixture
@@ -112,6 +121,44 @@ def test_a_job_paused_since_stays_paused(bench: Bench) -> None:
     paused = bench.job("notes")
     assert paused.paused_at is not None
     assert dataclasses.replace(paused, paused_at=None) == NOTES
+
+
+def test_a_job_keeps_the_page_it_had_again(bench: Bench) -> None:
+    _make_page(bench)
+    keeping = dataclasses.replace(NOTES, keeps=ARTIFACT)
+    bench.change(keeping)
+    gone = bench.back()
+    assert gone[1:] == ["It keeps no page or sheet up to date any more."]
+    assert bench.job("notes") == NOTES
+    again = bench.back("req-2")
+    assert again[1:] == ["It keeps the page or sheet it had up to date again."]
+    assert bench.job("notes") == keeping
+
+
+def test_a_page_that_is_gone_is_not_kept_again(bench: Bench) -> None:
+    _make_page(bench)
+    bench.change(dataclasses.replace(NOTES, keeps=ARTIFACT))
+    bench.change(NOTES)
+    store = SqliteArtifactStore(bench.connection, bench.clock, 20_000)
+    assert asyncio.run(store.delete(ARTIFACT, YOU, "you")) is None
+    shown = bench.hash_of("notes")
+    refused = bench.refused("job.put_back", job="notes", job_hash=shown)
+    assert (refused.reason, refused.message.text) == ("bad_job", NO_PAGE)
+
+
+def test_a_page_a_run_gave_the_job_is_no_change_to_undo(bench: Bench) -> None:
+    bench.change(LATER)
+    at = utc_text(bench.clock.now())
+    saved = SqliteJobStore(bench.connection)
+    assert asyncio.run(keep_from_now(saved, LATER, ARTIFACT, at)) is True
+    bench.back()
+    assert bench.job("notes") == dataclasses.replace(NOTES, keeps=ARTIFACT)
+
+
+def _make_page(bench: Bench) -> None:
+    store = SqliteArtifactStore(bench.connection, bench.clock, 20_000)
+    make_sheet(store)
+    make_page(store, SqliteArtifactLibrary(bench.connection))
 
 
 @pytest.mark.parametrize(
