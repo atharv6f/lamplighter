@@ -4,7 +4,7 @@ from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.sqlite import SqliteEffectLedger
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.shown_plans import ShownPlans
-from lamplighter.app.link.undo_parts import UndoParts
+from lamplighter.app.link.undo_parts import UndoParts, nothing_put_back
 from lamplighter.app.link.wire_run_record import work_folder_undoer
 from lamplighter.core import UndoDeps
 
@@ -29,4 +29,5 @@ def wire_undo(sources: WireSources) -> UndoParts:
         service=(lambda: None) if service is None else service.undo,
         own=own,
         shown=ShownPlans(sources.clock),
+        own_page_takes=nothing_put_back if service is None else service.own_page_takes,
     )

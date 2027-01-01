@@ -20,9 +20,11 @@ from typing import TextIO
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
 from lamplighter.app.folder_handles import undoer_on
+from lamplighter.app.link.chat_acts import ChatActs
 from lamplighter.app.link.undo_lines import plan_record
 from lamplighter.app.link_undo import NOTHING_UNDONE, YES, UndoTalk, undo_over_link
 from lamplighter.app.opened_folders import UndoInFolders
+from lamplighter.app.own_pages import OwnPagesUndo, UndoWithOwnPages
 from lamplighter.app.own_undo import OwnUndo
 from lamplighter.app.single_instance import lock_store
 from lamplighter.core import (
@@ -117,7 +119,9 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
                     stores.blobs,
                     parts.clock,
                     UndoInFolders(undoer, stores.disk_folders, undoer_on(stores.blobs)),
-                    OwnUndo(None, connectors.compensator),
+                    UndoWithOwnPages(
+                        OwnPagesUndo(_not_here), OwnUndo(None, connectors.compensator)
+                    ),
                 )
                 undo = _undo(args.session, scope, most, deps, parts)
                 return asyncio.run(_closing(undo, connectors))
@@ -136,6 +140,11 @@ def scope_of(run: int | None, and_later: bool, effect: int | None) -> UndoScope 
     if run is None:
         return "Name the run to undo, as the footer of its reply does."
     return UndoScope(run=run, and_later=and_later, effect_id=None)
+
+
+def _not_here() -> ChatActs | None:
+    # Lamplighter's own pages are reached only through the running service.
+    return None
 
 
 async def _closing(undo: Awaitable[int], connectors: Connectors) -> int:

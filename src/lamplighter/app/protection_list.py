@@ -69,6 +69,14 @@ HELD_MEMORY = Guard(
     "A fact proposed after the chat read text you did not type is held until"
     " you approve it.",
 )
+OWN_PAGES = Guard(
+    "own_pages",
+    True,
+    "Lamplighter changes one of its own settings only in a chat with you, from a"
+    " fixed list. A change that lets it do more requires authentication, unless you"
+    " set that to Never. It can't answer its own questions, sign in for you, or"
+    " change its code or saved state.",
+)
 DETECTOR = Guard(
     "detector",
     False,
@@ -106,6 +114,7 @@ WALLS = (
     OTHERS_SKILL,
     YOUR_YES,
     HELD_MEMORY,
+    OWN_PAGES,
 )
 # The detector is listed only while the screen is on, so it stands apart.
 NETS = (SCAN, RULES, PRIVATE_DETAILS)
@@ -153,6 +162,11 @@ NOT_STOPPED = (
     "A reminder that others see. It goes in your usual list in Reminders, and"
     " macOS doesn't tell an app whether you share that list. If you do, the people"
     " you share it with see the reminder too, and nothing asks you first.",
+    "A setting changed that you didn't mean. A chat can misread what you ask, and a"
+    " change that gives it no more power is made at once. The line under the reply"
+    " says what is so now, with Undo beside it. In a chat that has read text from"
+    " outside, your newest message is read again by itself before any change, and"
+    " a setting or an account then waits for your yes.",
     "A bug in the sandbox. Apple does not document the profile language, and"
     " the sandbox's tests run on a Mac to check what it does.",
     "A hard link in the work folder that was made before the run. The sandbox"

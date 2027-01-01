@@ -369,6 +369,7 @@ private struct ChangeView: View {
             VStack(alignment: .leading, spacing: Space.inControl) {
                 // The app has no question of its own for it, so its title names nothing.
                 if case .harness = change.heading { tool }
+                if let was = change.was { now(was) }
                 ForEach(layout.people) { row($0) }
                 AskedAccountChoice(card: card, change: change, stamps: stamps)
                 ForEach(layout.short) { row($0) }
@@ -383,6 +384,16 @@ private struct ChangeView: View {
         switch ToolNames.name(change.tool) {
         case .words(let words): Phrase(words, .pairName)
         case .named(let name): RecordTextView(name, role: .pairName)
+        }
+    }
+
+    /// What a setting or a page of Lamplighter's says before the change asked for.
+    private func now(_ was: String) -> some View {
+        HStack(alignment: .top, spacing: Space.blocks) {
+            Phrase(QuestionWords.now, .pairName)
+                .frame(minWidth: nameWidth, alignment: .leading)
+            RecordTextView(RecordText(was), role: .pairValue)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

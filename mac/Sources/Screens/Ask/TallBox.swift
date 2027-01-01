@@ -32,8 +32,6 @@ struct TallBox<Content: View>: View {
     private let mostWithRoom: CGFloat = 360
     /// A few lines, so that what is asked can still be read and scrolled.
     private let least: CGFloat = 96
-    /// A line and a half of text.
-    private let fade: CGFloat = 28
 
     var body: some View {
         if let usual = most {
@@ -53,17 +51,7 @@ struct TallBox<Content: View>: View {
                 hasMoreBelow = now[1] - now[0] > 1
                 shows(now[0], now[1])
             }
-            // A line the box ends inside of fades out, so it reads as going on.
-            .mask {
-                VStack(spacing: 0) {
-                    Rectangle()
-                    LinearGradient(
-                        colors: [.black, .black.opacity(hasMoreBelow ? 0 : 1)],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                    .frame(height: fade)
-                }
-            }
+            .fadesAtFoot(hasMoreBelow: hasMoreBelow)
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(whole, most))
             // The rest stays as tall when the box grows, so the box settles.

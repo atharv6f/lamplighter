@@ -111,7 +111,9 @@ private func changeLine(_ change: ActionRow, step: StepItem?) -> ChatChangeLine 
         let name = StepWords.done(label: "", tool: change.tool)
         return ChatChangeLine(
             line: StepLine(
-                lead: name, target: change.command ?? touched(change.target, by: change.tool)),
+                lead: name,
+                target: change.ownChange?.line ?? change.command
+                    ?? touched(change.target, by: change.tool)),
             kind: kind,
             step: change.step)
     }

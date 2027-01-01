@@ -86,6 +86,8 @@ public enum ToolNames {
         ("look_at_use", "Look at your usage"),
         ("change_job", "Change a job"),
         ("run_job", "Run a job now"),
+        ("look_at_lamplighter", "Look at Lamplighter's own pages"),
+        ("change_lamplighter", "Change something in Lamplighter"),
         ("propose_skill", "Make a new skill"),
         ("change_skill", "Change a skill"),
         ("open_folder", "Open a folder"),

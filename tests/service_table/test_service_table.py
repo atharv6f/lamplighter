@@ -914,6 +914,10 @@ NOT_YET: dict[str, str] = {
         "no scenario's service has a connector: tests/test_job_sends_killed.py kills"
         " a job's own send at each of its writes"
     ),
+    "log.append:second_reading": (
+        "no scenario changes an own page after outside text:"
+        " tests/test_second_reading_killed.py kills it at each write"
+    ),
     "compensator.compensate": "no scenario's service has a connector",
     "reminders.add": "no scenario's service has Reminders",
     "reminders.remove": "no scenario's service has Reminders",

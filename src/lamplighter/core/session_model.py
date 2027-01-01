@@ -5,10 +5,11 @@ from collections.abc import Mapping, Sequence
 
 from lamplighter.core.event_types import CHAT_MODEL_SET
 from lamplighter.core.model_choice import allowed, route_for
+from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.route_step import profiles
 from lamplighter.core.route_table import Route
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.ports import EventLog, Failure, ModelProfile, side_log_id
+from lamplighter.ports import Event, EventLog, Failure, ModelProfile, side_log_id
 from lamplighter.ports.json_value import JsonObject
 
 
@@ -29,10 +30,35 @@ def chat_model(payload: JsonObject, session_id: str) -> ChatModel | None:
 
 async def model_now(session_id: str, log: EventLog) -> str | None | Failure:
     """Give the model you set for the session last, or None for your main model."""
+    return await _set_before(None, session_id, log)
+
+
+async def model_of_turn(
+    session_id: str, events: Sequence[Event], log: EventLog
+) -> str | None | Failure:
+    """Give the model the session's next turn goes on with, or None for your main one.
+
+    `events` are the session's own. A run that is open goes on with the model it
+    began with, also when a restart cut it off after its chat's model was changed.
+    """
+    run_id = open_run_id(events)
+    began = None if run_id is None else _began_at(run_id, events)
+    return await _set_before(began, session_id, log)
+
+
+def _began_at(run_id: str, events: Sequence[Event]) -> int:
+    return next(event.pos for event in events if event.run_id == run_id)
+
+
+async def _set_before(
+    place: int | None, session_id: str, log: EventLog
+) -> str | None | Failure:
     side = await log.read(side_log_id(session_id), 0)
     if isinstance(side, Failure):
         return side
     for event in reversed(side):
+        if place is not None and event.pos > place:
+            continue
         if event.type == CHAT_MODEL_SET:
             found = chat_model(event.payload, session_id)
             if found is not None:

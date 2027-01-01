@@ -911,7 +911,7 @@ public struct OpenThing: Codable, Sendable, Equatable {
     /// What it is.
     public let aboutKind: AboutKind
 
-    /// The job's or the fact's id.
+    /// The job's or the fact's id, or the page's name.
     public let id: String
 
     /// Makes the record from its fields.
@@ -6660,11 +6660,14 @@ public struct Question: Codable, Sendable, Equatable {
     /// Where the answer came from.
     public let endedOn: Place?
 
+    /// The change on one of Lamplighter's own pages its yes makes. Null for every other question.
+    public let ownChange: OwnChange?
+
     /// Whether a yes deletes something for good. Null for a question saved before it said so.
     public let deletes: Bool?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], acceptsAlways: [ProofKind]? = nil, summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil, deletes: Bool? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], acceptsAlways: [ProofKind]? = nil, summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil, ownChange: OwnChange? = nil, deletes: Bool? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -6711,6 +6714,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.changed = changed
         self.endedAt = endedAt
         self.endedOn = endedOn
+        self.ownChange = ownChange
         self.deletes = deletes
     }
 
@@ -6762,6 +6766,7 @@ public struct Question: Codable, Sendable, Equatable {
         case changed
         case endedAt = "ended_at"
         case endedOn = "ended_on"
+        case ownChange = "own_change"
         case deletes
     }
 
@@ -6814,6 +6819,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.changed = try container.decodeIfPresent(Bool.self, forKey: .changed)
         self.endedAt = try container.decodeIfPresent(Time.self, forKey: .endedAt)
         self.endedOn = try container.decodeIfPresent(Place.self, forKey: .endedOn)
+        self.ownChange = try container.decodeIfPresent(OwnChange.self, forKey: .ownChange)
         self.deletes = try container.decodeIfPresent(Bool.self, forKey: .deletes)
     }
 
@@ -6867,6 +6873,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(changed, forKey: .changed)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
         try container.encodeIfPresent(endedOn, forKey: .endedOn)
+        try container.encodeIfPresent(ownChange, forKey: .ownChange)
         try container.encodeIfPresent(deletes, forKey: .deletes)
     }
 }
@@ -7544,8 +7551,12 @@ public struct ActionRow: Codable, Sendable, Equatable {
     /// How many paths it changed in the work folder.
     public let paths: Int
 
+    /// What is so now on one of Lamplighter's own pages, when it changed one. Null for any other
+    /// action.
+    public let ownChange: OwnChange?
+
     /// Makes the record from its fields.
-    public init(effect: EffectId, step: ItemId, tool: String, actionClass: ActionClass, target: MarkedText, command: MarkedText? = nil, state: EffectState, outward: Bool, seenByOthers: Bool, paths: Int) {
+    public init(effect: EffectId, step: ItemId, tool: String, actionClass: ActionClass, target: MarkedText, command: MarkedText? = nil, state: EffectState, outward: Bool, seenByOthers: Bool, paths: Int, ownChange: OwnChange? = nil) {
         self.effect = effect
         self.step = step
         self.tool = tool
@@ -7556,6 +7567,7 @@ public struct ActionRow: Codable, Sendable, Equatable {
         self.outward = outward
         self.seenByOthers = seenByOthers
         self.paths = paths
+        self.ownChange = ownChange
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7569,6 +7581,7 @@ public struct ActionRow: Codable, Sendable, Equatable {
         case outward
         case seenByOthers = "seen_by_others"
         case paths
+        case ownChange = "own_change"
     }
 }
 
@@ -7700,11 +7713,15 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// What the call passed over. Shown to the owner alone. Null when it passed over nothing.
     public let leftOut: [LeftOutThing]?
 
+    /// Rows and buttons that open pages, from a look at one or a change only the owner can make.
+    /// Null when there are none.
+    public let pages: [PageLink]?
+
     /// The artifact it made or changed. Null when it saved none.
     public let artifact: ArtifactId?
 
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, changed: Bool? = nil, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil, leftOut: [LeftOutThing]? = nil, artifact: ArtifactId? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, changed: Bool? = nil, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil, leftOut: [LeftOutThing]? = nil, pages: [PageLink]? = nil, artifact: ArtifactId? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -7727,6 +7744,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.helper = helper
         self.said = said
         self.leftOut = leftOut
+        self.pages = pages
         self.artifact = artifact
     }
 
@@ -7754,6 +7772,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case helper
         case said
         case leftOut = "left_out"
+        case pages
         case artifact
     }
 
@@ -7782,6 +7801,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.helper = try container.decodeIfPresent(SessionId.self, forKey: .helper)
         self.said = try container.decodeIfPresent(MarkedText.self, forKey: .said)
         self.leftOut = try container.decodeIfPresent([LeftOutThing].self, forKey: .leftOut)
+        self.pages = try container.decodeIfPresent([PageLink].self, forKey: .pages)
         self.artifact = try container.decodeIfPresent(ArtifactId.self, forKey: .artifact)
     }
 
@@ -7811,6 +7831,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encodeIfPresent(helper, forKey: .helper)
         try container.encodeIfPresent(said, forKey: .said)
         try container.encodeIfPresent(leftOut, forKey: .leftOut)
+        try container.encodeIfPresent(pages, forKey: .pages)
         try container.encodeIfPresent(artifact, forKey: .artifact)
     }
 }
@@ -7943,8 +7964,12 @@ public struct UndoLine: Codable, Sendable, Equatable {
     /// false for `makes_up`: the reminder is gone after it, as if it was never set.
     public let reminder: ReminderSet?
 
+    /// The change on one of Lamplighter's own pages, when it was one. Such a line has false for
+    /// `makes_up`. An undo that gives Lamplighter more power again takes the stronger confirmation.
+    public let ownChange: OwnChange?
+
     /// Makes the record from its fields.
-    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool, reminder: ReminderSet? = nil) {
+    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool, reminder: ReminderSet? = nil, ownChange: OwnChange? = nil) {
         self.effect = effect
         self.tool = tool
         self.target = target
@@ -7957,6 +7982,7 @@ public struct UndoLine: Codable, Sendable, Equatable {
         self.makesUpNote = makesUpNote
         self.unsure = unsure
         self.reminder = reminder
+        self.ownChange = ownChange
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7972,6 +7998,7 @@ public struct UndoLine: Codable, Sendable, Equatable {
         case makesUpNote = "makes_up_note"
         case unsure
         case reminder
+        case ownChange = "own_change"
     }
 }
 
@@ -8126,6 +8153,74 @@ public struct SentChange: Codable, Sendable, Equatable {
         case state
         case canUndo = "can_undo"
         case undoneAt = "undone_at"
+    }
+}
+
+/// A row or a button under a step that opens a page of Lamplighter's own. The harness writes it
+/// from what is saved.
+public struct PageLink: Codable, Sendable, Equatable {
+    /// The page.
+    public let page: OwnPage
+
+    /// The one thing on it to open: a chat, a job, an account, a step to answer. Null opens the
+    /// page.
+    public let id: String?
+
+    /// What the row says first, such as a job's name or a button's words.
+    public let title: MarkedText
+
+    /// One thing more about it, such as what a waiting question asks.
+    public let note: MarkedText?
+
+    /// What a press does in place of only opening it.
+    public let act: PageAct?
+
+    /// Makes the record from its fields.
+    public init(page: OwnPage, id: String? = nil, title: MarkedText, note: MarkedText? = nil, act: PageAct? = nil) {
+        self.page = page
+        self.id = id
+        self.title = title
+        self.note = note
+        self.act = act
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case page
+        case id
+        case title
+        case note
+        case act
+    }
+}
+
+/// A change a chat made, or asks to make, on one of Lamplighter's own pages. The harness writes the
+/// line from what is saved, never from the model's words.
+public struct OwnChange: Codable, Sendable, Equatable {
+    /// What is so after it, in one sentence.
+    public let line: MarkedText
+
+    /// What it was before, in the page's words. Null when that says nothing.
+    public let was: String?
+
+    /// The page it is on.
+    public let page: OwnPage
+
+    /// The one thing on the page it is about.
+    public let id: String?
+
+    /// Makes the record from its fields.
+    public init(line: MarkedText, was: String? = nil, page: OwnPage, id: String? = nil) {
+        self.line = line
+        self.was = was
+        self.page = page
+        self.id = id
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case line
+        case was
+        case page
+        case id
     }
 }
 
@@ -8407,11 +8502,27 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     /// sleep. Null from a service older than this field.
     public let stayAwake: Bool?
 
+    /// Whether the app shows a notification when a question needs the owner's answer. True unless
+    /// set. Null from a service older than this field.
+    public let tellQuestions: Bool?
+
+    /// Whether the app shows a notification when a job can't do its work. True unless set. Null
+    /// from a service older than this field.
+    public let tellJobTrouble: Bool?
+
+    /// Whether the app shows a notification when a job has news. True unless set. Null from a
+    /// service older than this field.
+    public let tellJobNews: Bool?
+
+    /// Whether the app shows a notification when a long answer is ready. True unless set. Null from
+    /// a service older than this field.
+    public let tellLongAnswers: Bool?
+
     /// When a yes takes the stronger confirmation. Null from a service older than this field.
     public let authentication: Authentication?
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode, defaultThinking: Thinking, defaultAnswers: AnswerStyle, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil, authentication: Authentication? = nil) {
+    public init(zone: String? = nil, defaultMode: PermissionMode, defaultThinking: Thinking, defaultAnswers: AnswerStyle, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil, tellQuestions: Bool? = nil, tellJobTrouble: Bool? = nil, tellJobNews: Bool? = nil, tellLongAnswers: Bool? = nil, authentication: Authentication? = nil) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.defaultThinking = defaultThinking
@@ -8421,6 +8532,10 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
         self.traceViewerUp = traceViewerUp
         self.dayFollowsZone = dayFollowsZone
         self.stayAwake = stayAwake
+        self.tellQuestions = tellQuestions
+        self.tellJobTrouble = tellJobTrouble
+        self.tellJobNews = tellJobNews
+        self.tellLongAnswers = tellLongAnswers
         self.authentication = authentication
     }
 
@@ -8434,6 +8549,10 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
         case traceViewerUp = "trace_viewer_up"
         case dayFollowsZone = "day_follows_zone"
         case stayAwake = "stay_awake"
+        case tellQuestions = "tell_questions"
+        case tellJobTrouble = "tell_job_trouble"
+        case tellJobNews = "tell_job_news"
+        case tellLongAnswers = "tell_long_answers"
         case authentication
     }
 }

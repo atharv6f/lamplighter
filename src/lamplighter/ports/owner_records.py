@@ -321,10 +321,11 @@ ANSWER_STYLE_VALUES: tuple[AnswerStyle, ...] = (
 )
 
 # What a message can be about.
-type AboutKind = Literal["job", "fact"]
+type AboutKind = Literal["job", "fact", "page"]
 ABOUT_KIND_VALUES: tuple[AboutKind, ...] = (
     "job",
     "fact",
+    "page",
 )
 
 # What a session is for.
@@ -1170,6 +1171,50 @@ REMINDER_REPEAT_VALUES: tuple[ReminderRepeat, ...] = (
     "year",
 )
 
+# A page of the app that a row, a button or a line of a change opens.
+type OwnPage = Literal[
+    "needs_you",
+    "sent_and_changed",
+    "connections",
+    "deleted",
+    "general",
+    "models",
+    "permissions",
+    "privacy",
+    "notifications",
+    "usage",
+    "phone",
+    "chat",
+    "job",
+    "skill",
+    "fact",
+    "artifact",
+    "folder",
+]
+OWN_PAGE_VALUES: tuple[OwnPage, ...] = (
+    "needs_you",
+    "sent_and_changed",
+    "connections",
+    "deleted",
+    "general",
+    "models",
+    "permissions",
+    "privacy",
+    "notifications",
+    "usage",
+    "phone",
+    "chat",
+    "job",
+    "skill",
+    "fact",
+    "artifact",
+    "folder",
+)
+
+# What a press on a button under a step does, when it does more than open a page.
+type PageAct = Literal["delete"]
+PAGE_ACT_VALUES: tuple[PageAct, ...] = ("delete",)
+
 # What a search found.
 type FoundKind = Literal["chat", "artifact", "fact", "job", "skill"]
 FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
@@ -1942,7 +1987,7 @@ class OpenThing:
     # What it is.
     about_kind: AboutKind
 
-    # The job's or the fact's id.
+    # The job's or the fact's id, or the page's name.
     id: str
 
 
@@ -5220,6 +5265,10 @@ class Question:
     # Where the answer came from.
     ended_on: Place | None = None
 
+    # The change on one of Lamplighter's own pages its yes makes. Null for every other
+    # question.
+    own_change: OwnChange | None = None
+
     # Whether a yes deletes something for good. Null for a question saved before it said
     # so.
     deletes: bool | None = None
@@ -5644,6 +5693,10 @@ class ActionRow:
     # How many paths it changed in the work folder.
     paths: int
 
+    # What is so now on one of Lamplighter's own pages, when it changed one. Null for
+    # any other action.
+    own_change: OwnChange | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PathState:
@@ -5758,6 +5811,10 @@ class StepItem:
     # nothing.
     left_out: tuple[LeftOutThing, ...] | None = None
 
+    # Rows and buttons that open pages, from a look at one or a change only the owner
+    # can make. Null when there are none.
+    pages: tuple[PageLink, ...] | None = None
+
     # The artifact it made or changed. Null when it saved none.
     artifact: ArtifactId | None = None
 
@@ -5845,6 +5902,11 @@ class UndoLine:
     # line has false for `makes_up`: the reminder is gone after it, as if it was never
     # set.
     reminder: ReminderSet | None = None
+
+    # The change on one of Lamplighter's own pages, when it was one. Such a line has
+    # false for `makes_up`. An undo that gives Lamplighter more power again takes the
+    # stronger confirmation.
+    own_change: OwnChange | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5938,6 +6000,46 @@ class SentChange:
 
     # When it was put back, when it was.
     undone_at: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageLink:
+    """A row or a button under a step that opens a page of Lamplighter's own. The
+    harness writes it from what is saved."""
+
+    # The page.
+    page: OwnPage
+
+    # The one thing on it to open: a chat, a job, an account, a step to answer. Null
+    # opens the page.
+    id: str | None = None
+
+    # What the row says first, such as a job's name or a button's words.
+    title: MarkedText
+
+    # One thing more about it, such as what a waiting question asks.
+    note: MarkedText | None = None
+
+    # What a press does in place of only opening it.
+    act: PageAct | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OwnChange:
+    """A change a chat made, or asks to make, on one of Lamplighter's own pages. The
+    harness writes the line from what is saved, never from the model's words."""
+
+    # What is so after it, in one sentence.
+    line: MarkedText
+
+    # What it was before, in the page's words. Null when that says nothing.
+    was: str | None = None
+
+    # The page it is on.
+    page: OwnPage
+
+    # The one thing on the page it is about.
+    id: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6122,6 +6224,22 @@ class OwnerSettings:
     # Whether the Mac is kept from sleeping on power, so jobs run on time. Its display
     # may still sleep. Null from a service older than this field.
     stay_awake: bool | None = None
+
+    # Whether the app shows a notification when a question needs the owner's answer.
+    # True unless set. Null from a service older than this field.
+    tell_questions: bool | None = None
+
+    # Whether the app shows a notification when a job can't do its work. True unless
+    # set. Null from a service older than this field.
+    tell_job_trouble: bool | None = None
+
+    # Whether the app shows a notification when a job has news. True unless set. Null
+    # from a service older than this field.
+    tell_job_news: bool | None = None
+
+    # Whether the app shows a notification when a long answer is ready. True unless set.
+    # Null from a service older than this field.
+    tell_long_answers: bool | None = None
 
     # When a yes takes the stronger confirmation. Null from a service older than this
     # field.
@@ -13316,6 +13434,18 @@ class SettingsSetParams:
     # Keep the Mac from sleeping on power.
     stay_awake: bool | None = None
 
+    # Show a notification when a question needs the owner's answer.
+    tell_questions: bool | None = None
+
+    # Show a notification when a job can't do its work.
+    tell_job_trouble: bool | None = None
+
+    # Show a notification when a job has news.
+    tell_job_news: bool | None = None
+
+    # Show a notification when a long answer is ready.
+    tell_long_answers: bool | None = None
+
     # When a yes takes the stronger confirmation.
     authentication: Authentication | None = None
 
@@ -16229,7 +16359,7 @@ CALLS = {
         capability="undo",
         params=UndoApplyParams,
         returns=UndoApplyReturns,
-        confirm="press",
+        confirm="service",
         safe_mode="refused",
         reasons=(
             "changed_since_shown",

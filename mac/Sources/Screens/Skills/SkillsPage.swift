@@ -41,7 +41,8 @@ struct SkillsPage: View {
             },
             foot: {
                 ListPageChatBox(
-                    SkillsWords.sayASkill, beginning: SkillsWords.newSkillIs, context: context)
+                    SkillsWords.sayASkill, page: .skills, beginning: SkillsWords.newSkillIs,
+                    context: context)
             }
         ) {
             SkillsShown(read: state.skills, tryAgain: tryAgain) { shelf in

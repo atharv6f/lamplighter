@@ -428,7 +428,8 @@
             "cut": false,
             "unseen": []
           }
-        }
+        },
+        "answers": "normal"
       }
     ]
   },
@@ -723,7 +724,8 @@
                   "cut": false,
                   "unseen": []
                 }
-              }
+              },
+              "answers": "normal"
             },
             {
               "id": "run_release_8",
@@ -766,7 +768,8 @@
                   "cut": false,
                   "unseen": []
                 }
-              }
+              },
+              "answers": "normal"
             },
             {
               "id": "run_release_7",
@@ -809,7 +812,8 @@
                   "cut": false,
                   "unseen": []
                 }
-              }
+              },
+              "answers": "normal"
             }
           ],
           "rev": "made-up-runs",

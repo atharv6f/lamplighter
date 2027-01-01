@@ -147,7 +147,11 @@ public struct BuiltWith: Sendable, Equatable {
     /// The main source's notifications. A click brings the window forward
     /// at the place it points to.
     public private(set) lazy var alerting = Alerting(
-        store: main.store, notifier: ports.notifier, switches: switches, ids: ports.ids,
+        store: main.store, notifier: ports.notifier, switches: switches,
+        settings: { [loader = main.loader] in
+            loader.state(Calls.settingsGet, SettingsGetParams())
+        },
+        ids: ports.ids,
         open: { [weak self] route in
             self?.navigation.openTop(route)
             self?.bringWindowForward()
