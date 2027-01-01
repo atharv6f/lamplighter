@@ -24,6 +24,7 @@ from collections.abc import (
     Awaitable,
     Callable,
     Generator,
+    Iterable,
     Mapping,
     Sequence,
     Set,
@@ -68,6 +69,12 @@ from lamplighter.adapters import (
     WordDocuments,
     XlsxWorkbooks,
     local_address,
+)
+from lamplighter.adapters.account_person import (
+    calendar_person,
+    gmail_person,
+    notion_person,
+    slack_person,
 )
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.anthropic import AnthropicKeyCheck, AnthropicModel
@@ -116,6 +123,8 @@ from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
 from lamplighter.adapters.gmail_mailbox import GmailMailbox
+from lamplighter.adapters.google_drive import GoogleDrive
+from lamplighter.adapters.google_files import DriveTools
 from lamplighter.adapters.google_tools import (
     CalendarTools,
     GmailTools,
@@ -212,6 +221,7 @@ from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteArtifactComments,
     SqliteArtifactLibrary,
+    SqliteArtifactSends,
     SqliteArtifactStore,
     SqliteChangesMade,
     SqliteConversations,
@@ -241,6 +251,7 @@ from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.adapters.web_search import KeenableSearch, ParallelSearch
 from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.app.account_models import HostedClients
+from lamplighter.app.account_naming import AskWhose, NamingParts, name_accounts
 from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
 from lamplighter.app.app_build import built_app
@@ -345,7 +356,7 @@ from lamplighter.app.connector_commands import (
     sign_in_command,
     sign_out_command,
 )
-from lamplighter.app.connector_file import server_names
+from lamplighter.app.connector_file import MappingFile, server_names
 from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
 from lamplighter.app.connector_offers import REACHES
@@ -381,6 +392,7 @@ from lamplighter.app.launchd import (
     run_program,
     unit,
 )
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.link import (
     LinkStores,
     LinkWiring,
@@ -619,6 +631,7 @@ from lamplighter.ports import (
     Secret,
     SecretStore,
     ServerTransport,
+    SignedInAs,
     SignIn,
     StdioServer,
     TestRules,
@@ -947,7 +960,7 @@ def _names_coming(hub: ModelHub | None) -> frozenset[str]:
     return frozenset(file_called(model.name) for model in coming)
 
 
-def _app_models(hub: ModelHub | None) -> AppModelsParts:
+def _app_models(hub: ModelHub | None, said: LevelsSaid) -> AppModelsParts:
     linked = functools.partial(linked_models, Path.home())
     own = Path(os.path.expanduser(MODELS_FOLDER))
     servers = LocalServers(own, INSTALLED, listener_on, linked)
@@ -958,6 +971,7 @@ def _app_models(hub: ModelHub | None) -> AppModelsParts:
         of_lm_studio=tuple(home / folder for folder in LM_STUDIO_FOLDERS),
         memory_bytes=physical_memory(),
         coming=none_downloaded if hub is None else hub.downloads.coming,
+        said=said,
     )
 
 
@@ -1438,6 +1452,51 @@ async def token_owner(
     return await github_token_owner(token)
 
 
+def whose_account(connectors: ConnectorSources) -> AskWhose:
+    """Give what asks an account's own app whose it is, with its saved sign-in.
+
+    A sign-in is sent only to the company that gave it. A file of yours that
+    names another address, or signs in elsewhere, is never asked for.
+    """
+
+    async def ask(mapping: MappingFile, token: Secret) -> SignedInAs | Failure | None:
+        at = mapping.transport
+        if not isinstance(at, HttpServer):
+            return None
+        sign_in = mapping.sign_in
+        issuer = sign_in.issuer if isinstance(sign_in, OAuthSignIn) else ""
+        if (at.url, issuer) == (NOTION_SERVER, NOTION_SIGN_IN):
+            return await _notion_says(connectors.link_for, mapping, token)
+        person = _PERSON_AT.get((at.url, issuer))
+        if person is not None:
+            async with httpx.AsyncClient(trust_env=False) as http:
+                return await person(http, token)
+        owner = await token_owner(at, token)
+        return owner.who if isinstance(owner, TokenOwner) else owner
+
+    return ask
+
+
+async def _notion_says(
+    link_for: LinkFor, mapping: MappingFile, token: Secret
+) -> SignedInAs | Failure:
+    # With no approved tool to compare, the session opens whatever is listed.
+    link = link_for(mapping.server, mapping.transport, mapping.sign_in, {}, None)
+    seconds = mapping.timeout_seconds
+    try:
+        async with asyncio.timeout(seconds):
+            session = await link.ready(token, seconds)
+            if isinstance(session, Failure):
+                return session
+            if isinstance(session, SessionFailure):
+                return Failure("unavailable", "none", session.message, "notion")
+            return await notion_person(session)
+    except TimeoutError:
+        return Failure("timeout", "none", "Notion did not answer in time.", "notion")
+    finally:
+        await link.close()
+
+
 def connector_broker(
     config: Config,
     http: httpx.AsyncClient,
@@ -1502,6 +1561,7 @@ def connector_link_for(
     changed since its review.
     """
     version = importlib.metadata.version("lamplighter")
+    blobs = _kept_blobs(config.store, SystemClock())
 
     def link_for(
         server: str,
@@ -1516,7 +1576,7 @@ def connector_link_for(
             token: Secret | None,
         ) -> HttpTransport | StdioTransport | SessionFailure | Failure:
             if isinstance(transport, HttpServer):
-                extra = EXTRA_TOOLS.get(transport.url)
+                extra = extra_tools(transport.url, blobs)
                 opened = HttpTransport(transport.url, extra=extra)
                 opened.use_token(token)
                 return opened
@@ -2069,7 +2129,7 @@ def link_wired(
             sheet_source(config),
             _word_source(parts.page_layouts),
             _link_reader(),
-            _app_models(hub),
+            _app_models(hub, parts.levels_said),
             *(() if hub is None else (hub,)),
             FreeMemory(free_memory_percent),
             ModelTestParts(
@@ -2102,6 +2162,17 @@ def link_wired(
         coming=functools.partial(_names_coming, hub),
         not_fetched=lambda: not_fetched(servers_now(settings), Path.home()),
         file_sweep=files,
+        name_accounts=functools.partial(
+            name_accounts,
+            NamingParts(
+                own_dir=config.context.own_dir,
+                store_dir=config.store.dir,
+                limits=connectors.limits,
+                brokers=connectors.brokers,
+                ask=whose_account(connectors),
+                clock=clock,
+            ),
+        ),
     )
 
 
@@ -3165,15 +3236,35 @@ def copy_tooling(
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 # What Gmail's shipped file gives: Google's own address, and who signs you in.
 GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
+DRIVE_SERVER = "https://drivemcp.googleapis.com/mcp/v1self"
 GOOGLE_SIGN_IN = "https://accounts.google.com"
+CALENDAR_SERVER = "https://calendarmcp.googleapis.com/mcp/v1self"
+SLACK_SERVER = "https://mcp.slack.com/mcp"
+NOTION_SERVER = "https://mcp.notion.com/mcp"
+NOTION_SIGN_IN = "https://mcp.notion.com"
+# What asks each company whose sign-in it is, by the server and who signs you in.
+_PERSON_AT = {
+    (GMAIL_SERVER, GOOGLE_SIGN_IN): gmail_person,
+    (CALENDAR_SERVER, GOOGLE_SIGN_IN): calendar_person,
+    (SLACK_SERVER, "https://mcp.slack.com"): slack_person,
+}
+
+
 # Google's and Slack's own addresses, and no other: the tools beside each use
 # its sign-in on that company's web API, so no other server's token may ever
 # get there.
-EXTRA_TOOLS: Mapping[str, ExtraTools] = {
-    GMAIL_SERVER: GmailTools(),
-    "https://calendarmcp.googleapis.com/mcp/v1self": CalendarTools(),
-    "https://mcp.slack.com/mcp": SlackTools(),
-}
+def extra_tools(url: str, blobs: BlobStore) -> ExtraTools | None:
+    """Give the tools beside those of the server at this address, if it has any.
+
+    `blobs` holds the files that a call may send.
+    """
+    known: Mapping[str, ExtraTools] = {
+        GMAIL_SERVER: GmailTools(blobs),
+        CALENDAR_SERVER: CalendarTools(),
+        DRIVE_SERVER: DriveTools(blobs),
+        SLACK_SERVER: SlackTools(),
+    }
+    return known.get(url)
 
 
 class ProcessConnectors:
@@ -3384,16 +3475,22 @@ async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
     return await connectors.broker.token(server)
 
 
-def is_gmail(server: ConnectorServer) -> bool:
-    """Say whether a server is Google's own Gmail, so its sign-in may be sent there.
+def is_google_s(server: ConnectorServer, address: str) -> bool:
+    """Say whether a server is Google's own at this address, which may see its sign-in.
 
     A file of yours that signs in elsewhere is not, whatever its name.
     """
     return (
-        server.transport == HttpServer("http", GMAIL_SERVER)
+        server.transport == HttpServer("http", address)
         and isinstance(server.sign_in, OAuthSignIn)
         and server.sign_in.issuer == GOOGLE_SIGN_IN
     )
+
+
+def _google_accounts(
+    servers: Iterable[ConnectorServer], address: str
+) -> frozenset[str]:
+    return frozenset(each.name for each in servers if is_google_s(each, address))
 
 
 def _connectors_of(
@@ -3442,8 +3539,9 @@ def _connectors_of(
         for link in links.values():
             link.kill_now()
 
+    granted = granted_sets(ready.servers, ready.accounts, REACHES, ready.answers)
     connectors = Connectors(
-        granted_sets(ready.servers, ready.accounts, REACHES, ready.answers),
+        tuple(each for each in granted if not each.by_hand),
         ready.left_out,
         close,
         held_back,
@@ -3453,7 +3551,10 @@ def _connectors_of(
         compensator=McpCompensator(ready.servers, links, broker, clock),
         place_names=McpPlaceNames(ready.servers, links, broker, clock),
         mailbox=GmailMailbox(broker.token, broker.renew, clock),
-        mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
+        sent_documents=GoogleDrive(broker.token, broker.renew),
+        document_accounts=_google_accounts(ready.servers, DRIVE_SERVER),
+        mail_accounts=_google_accounts(ready.servers, GMAIL_SERVER),
+        by_hand=tuple(each for each in granted if each.by_hand),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
     # The list is asked of GitHub itself, so an account that signs in elsewhere
@@ -3864,6 +3965,7 @@ def artifact_stores_on(
         store=RedactingArtifactStore(bare.store, redaction),
         library=bare.library,
         comments=RedactingArtifactComments(bare.comments, redaction),
+        sends=bare.sends,
     )
 
 
@@ -3875,6 +3977,7 @@ def bare_artifact_stores(
         store=SqliteArtifactStore(connection, clock, max_record_bytes),
         library=SqliteArtifactLibrary(connection),
         comments=SqliteArtifactComments(connection, clock, max_record_bytes),
+        sends=SqliteArtifactSends(connection),
     )
 
 

@@ -69,8 +69,7 @@ struct AddButton: View {
         } else {
             // The Mac's own menu, as a row's is.
             Menu {
-                Button(LinksWords.addFiles.text) { choosing = true }
-                Button(LinksWords.addLink.text, action: openLinks)
+                entries
             } label: {
                 IconView(.plus, size: .size16)
                     .foregroundStyle(Palette.ink3)
@@ -81,9 +80,14 @@ struct AddButton: View {
             .buttonStyle(.press(.mark(radius: Radius.small)))
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel(Text(verbatim: LinksWords.add.text))
             .help(Text(verbatim: LinksWords.add.text))
+            .menuForVoiceOver(LinksWords.add) { entries }
         }
+    }
+
+    @ViewBuilder private var entries: some View {
+        Button(LinksWords.addFiles.text) { choosing = true }
+        Button(LinksWords.addLink.text, action: openLinks)
     }
 
     private func openLinks() {

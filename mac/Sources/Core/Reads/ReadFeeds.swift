@@ -65,6 +65,7 @@ public struct ReadFeedRow: Sendable {
 public let readFeedRows: [ReadFeedRow] = [
     // A chat filed elsewhere or deleted, and a run that may have made one.
     .marks("artifact.list", ["sessions", "folders"], anyRun: true),
+    .marks("artifact.of_chat", ["artifacts", "sessions"], anyRun: true),
     .marks("activity.board", ["attention", "jobs", "job_runs"], statusSignal: true, anyRun: true),
     .marks("job.get", ["jobs", "job_runs"]),
     ReadFeedRow(read: "job.newest") { arrival, _, _ in
@@ -98,6 +99,8 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("model.on_apps", ["models", "downloads"]),
     .marks("session.comments", ["comments"]),
     .marks("artifact.versions", ["artifacts"]),
+    // How far a copy is, is where its session's run is.
+    .marks("artifact.sends", [], anyRun: true),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.limits", ["settings"]),

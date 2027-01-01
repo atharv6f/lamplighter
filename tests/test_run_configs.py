@@ -69,9 +69,14 @@ class Built:
                 spec(private), portable_config_id=f"{config_id} rehearsing {row.key}"
             )
 
+        def handed_spec(private: bool) -> RunSpec:
+            return dataclasses.replace(
+                spec(private), portable_config_id=f"{config_id} for a handed call"
+            )
+
         copies = self.copies.setdefault(config_id, CopyParts(no_copy, no_copy))
         return ConfigRunParts(
-            self._deps, PRIVATE_DEPS, spec, job_spec, shadow_spec, copies
+            self._deps, PRIVATE_DEPS, spec, job_spec, shadow_spec, handed_spec, copies
         )
 
 

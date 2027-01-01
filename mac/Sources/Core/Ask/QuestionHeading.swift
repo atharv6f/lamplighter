@@ -95,7 +95,7 @@ private func namedBy(_ target: MarkedText?, tool: String) -> QuestionHeading {
 private let questionsNamingArgument = [
     questionsPressLabel: "element", "ran_job": "job", "proposed_skill": "name",
     changedSkillLabel: "skill", "sent_email": "subject", "saved_email_draft": "subject",
-    "added_event": "summary",
+    "added_event": "summary", "saved_drive_copy": "title",
 ]
 
 /// The label of a change to a line of a skill.
@@ -134,6 +134,7 @@ extension QuestionWords {
         case "sent_email": "Send this email?"
         case "saved_email_draft": "Save this draft?"
         case "added_event": "Add this event?"
+        case "saved_drive_copy": "Put a copy in Google Drive?"
         case folderAskedLabel: "Open this folder to Lamplighter?"
         default: nil
         }

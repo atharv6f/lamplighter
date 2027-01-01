@@ -39,7 +39,7 @@ public func askWords(for question: Question, now: Date, in zone: DrawingZone) ->
 /// What a question asks to do, as far as its words go. A field a part is
 /// plugged in for wins over the class of the act.
 private enum AskKind {
-    case push, job, skill, skillChange, email, post, draft, event, read, several, other
+    case push, job, skill, skillChange, email, post, draft, event, copy, read, several, other
     /// A folder of the Mac, and what was asked for in it.
     case folder(FolderAccess)
     /// A check, new or changed, with the words of its yes.
@@ -68,6 +68,8 @@ private enum AskKind {
             self = .draft
         } else if question.label == "added_event" {
             self = .event
+        } else if question.label == "saved_drive_copy" {
+            self = .copy
         } else if question.actionClass == .externalMessage {
             self = .post
         } else if question.actionClass == .read {
@@ -89,6 +91,7 @@ private enum AskKind {
         case .post: ("Post", "Don't post")
         case .draft: ("Save draft", "Don't save")
         case .event: ("Add", "Don't add")
+        case .copy: ("Make a copy", "Don't")
         case .folder(.change): ("Read and change", "Not now")
         case .folder: ("Read only", "Not now")
         case .several: ("Do them all", "Do none")

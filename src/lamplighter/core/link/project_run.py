@@ -21,7 +21,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.next_move import CALLS_REFUSED, REPEATED_CALL
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import said_beside_calls, tool_calls
+from lamplighter.core.reply_shape import final_text, said_beside_calls, tool_calls
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_summary import run_summary, sub_runs_cost
 from lamplighter.ports import CheckVerdict, Event, TestsOnTree, from_stored
@@ -93,6 +93,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         differs=False,
         private=private,
         mode=session_mode(fold),
+        answers="normal",
         config=config,
         code_revision=code_revision,
         changes=0,
@@ -122,6 +123,19 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     return Folded(started, changes, True)
 
 
+def model_request(fold: SessionFold, event: Event) -> Folded | None:
+    """Say how much the run's model thinks, as its newest call was told."""
+    run = _own_run(fold, event)
+    thinking = event.payload.get("thinking")
+    if run is None or (
+        thinking is not None and thinking not in records.THINKING_VALUES
+    ):
+        return None
+    if thinking == run.thinking:
+        return Folded(fold, (), True)
+    return _with_run(fold, replace(run, thinking=thinking))
+
+
 def model_response(fold: SessionFold, event: Event) -> Folded | None:
     """Keep the reply's calls and the words beside them, for the steps they make.
 
@@ -133,8 +147,12 @@ def model_response(fold: SessionFold, event: Event) -> Folded | None:
         reply = from_stored(Reply, event.payload)
     except ValueError:
         return None
+    calls = tool_calls(reply)
     newest = NewestReply(
-        seq=event.seq, calls=tool_calls(reply), said=said_beside_calls(reply)
+        seq=event.seq,
+        calls=calls,
+        said=said_beside_calls(reply),
+        last_words="" if calls else final_text(reply),
     )
     return totals_moved(replace(fold, reply=newest, steps={}), event)
 

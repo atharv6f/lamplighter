@@ -60,6 +60,9 @@ APPROVAL_MISMATCH = "approval_mismatch"
 TOO_LONG_TO_SHOW = "too_long_to_show"
 # A change that a job's run put aside for your yes, called again by its follow-up.
 PUT_ASIDE = "put_aside"
+# A call the app handed over, which always asks: no rule of yours, and nothing
+# you let run by itself, was said about a press.
+HANDED_CALL = "handed_call"
 # A send that a line of the job covers, as you agreed with one touch at set-up, and
 # one whose text was held when it was read first.
 JOB_LINE = "job_line"
@@ -125,6 +128,7 @@ RESERVED_IDS = (
     APPROVAL_MISMATCH,
     TOO_LONG_TO_SHOW,
     PUT_ASIDE,
+    HANDED_CALL,
     JOB_LINE,
     HELD_SEND,
     JOB_SET_UP,

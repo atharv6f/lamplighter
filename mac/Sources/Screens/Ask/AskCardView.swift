@@ -24,6 +24,8 @@ struct AskFacts {
     let zone: DrawingZone
     /// The source the card is drawn from, for the line the Mac's prompt shows.
     let source: LinkRole
+    /// The marks of the owner's accounts, by their ids.
+    var stamps: [String: AccountStamp] = [:]
 }
 
 /// A question, in its card, or in one line once it ended.
@@ -205,7 +207,7 @@ struct AskCardView: View {
             case .words(let words): Phrase(words, .exactName)
             case .named(let name): RecordTextView(name, role: .exactName)
             }
-            AskedAccountChoice(card: card, change: change)
+            AskedAccountChoice(card: card, change: change, stamps: facts.stamps)
             let fields = card.edits.isOpen ? card.fields(of: change) : []
             ForEach(card.named(in: change), id: \.index) { index, argument in
                 RecordTextView(ToolNames.argument(argument.name), role: .exactName)
@@ -445,13 +447,14 @@ private func drawsAnswers(_ control: AnswerControl) -> Bool {
 private struct AskedAccountChoice: View {
     let card: QuestionCard
     let change: AskedChange
+    let stamps: [String: AccountStamp]
     @State private var isOpen = false
 
     var body: some View {
         if let asked = change.account {
             let others = card.otherAccounts(for: change)
             let picked = card.edits.account(of: change.step)
-            let line = AskedAccountLine(head: AskedAccountHead(picked ?? asked))
+            let line = AskedAccountLine(head: AskedAccountHead(picked ?? asked, stamps: stamps))
             if others.isEmpty || !card.isOpen || card.answer == nil {
                 line
             } else {

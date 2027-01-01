@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 19
+LAYOUT_VERSION = 22
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -508,7 +508,32 @@ FILES_KEPT_HERE_LAYOUT = (
     "CREATE INDEX events_sent_out ON events (session_id) WHERE type = 'chat_sent_out'",
 )
 
-# What layout version 20 added to version 19: what the looks of your checks found,
+# What layout version 20 added to version 19: the copies of your artifacts that
+# you sent to another app, each with the file that was made for it.
+SENDS_LAYOUT = (
+    """CREATE TABLE artifact_sends (
+  send_no      INTEGER PRIMARY KEY AUTOINCREMENT,
+  send_id      TEXT    NOT NULL UNIQUE,
+  artifact_id  TEXT    NOT NULL,
+  version      INTEGER NOT NULL CHECK (version >= 1),
+  place        TEXT    NOT NULL,
+  made_at      TEXT    NOT NULL,
+  session_id   TEXT,
+  file         TEXT,
+  settled      TEXT,
+  v            INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    "CREATE INDEX artifact_sends_of ON artifact_sends (artifact_id)",
+)
+
+# What layout version 21 added to version 20: whether you wrote a comment in the
+# chat or at the part itself. Its answer is read in the same place.
+COMMENT_PLACE_LAYOUT = (
+    """ALTER TABLE artifact_comments ADD COLUMN
+  written_in_chat INTEGER NOT NULL DEFAULT 1 CHECK (written_in_chat IN (0, 1))""",
+)
+
+# What layout version 22 added to version 21: what the looks of your checks found,
 # and how far each came on its way to you.
 FINDINGS_LAYOUT = (
     """CREATE TABLE findings (
@@ -782,6 +807,8 @@ _STEPS = (
     DISK_FOLDERS_LAYOUT,
     SEARCH_LAYOUT,
     FILES_KEPT_HERE_LAYOUT,
+    SENDS_LAYOUT,
+    COMMENT_PLACE_LAYOUT,
     FINDINGS_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))

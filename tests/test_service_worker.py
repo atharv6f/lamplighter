@@ -28,6 +28,7 @@ from lamplighter.core.event_types import (
     USER_MESSAGE,
 )
 from lamplighter.core.from_step import FromStep, from_step_inbound, from_step_key
+from lamplighter.core.handed_call import handed_spec
 from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_runs import job_inbound, job_of
 from lamplighter.core.job_sessions import JobSessions
@@ -189,6 +190,7 @@ class Service:
                 WorkerParts(
                     deps=self.deps,
                     run_parts=self.run_parts,
+                    handed_parts=self.handed_parts,
                     rehearsal_parts=self.rehearsal_parts,
                     rehearsal_row=self.rehearsal_row,
                     jobs=jobs,
@@ -227,6 +229,13 @@ class Service:
         spec = self.spec_for(private) if job is None else self.job_spec(job, private)
         deps = self.private_deps if private else self.deps
         return TurnParts(spec, deps, self.copies)
+
+    async def handed_parts(
+        self, events: Sequence[Event], private: bool
+    ) -> TurnParts | Failure:
+        turn = await self.run_parts(events, None, private)
+        assert not isinstance(turn, Failure)
+        return dataclasses.replace(turn, spec=handed_spec(turn.spec, ()))
 
     async def rehearsal_parts(
         self, events: Sequence[Event], row: OccurrenceRow

@@ -149,6 +149,50 @@ private struct FixtureNotAChat: Error {}
     #expect(since.staying.map(\.why) == ["Stays as it is:", "Can't be undone:"])
 }
 
+/// "Try again" open under the newest answer of a fixture's chat.
+@MainActor private func tryingAgain(_ screen: String) throws -> OpenChat {
+    let file = screensFolder.appendingPathComponent(screen + ".json")
+    let frame = try Fixture(contentsOf: file).pictureFrame()
+    guard case .chat(let session) = frame.navigation.current else { throw FixtureNotAChat() }
+    let open = OpenChat(session: session, source: frame.source, acts: frame.acts)
+    #expect(frame.source.answersInOtherWays)
+    guard case .shown(let state) = open.page, case .runLine(let line)? = state.rows.last else {
+        throw FixtureNotAChat()
+    }
+    open.openAgain(line)
+    return open
+}
+
+@MainActor @Test func theMenuOfTryAgainHoldsItsWaysAndWhatItUndoes() throws {
+    let again = try #require(try tryingAgain("Chat.tryingAgain").again)
+    #expect(again.ways == [.longer(.deep), .shorter, .explained])
+    #expect(again.since?.changes?.words == "2 files, 1 event added")
+    #expect(again.models != nil)
+}
+
+@MainActor @Test func tryAgainMarksTheModelThatAnswered() throws {
+    let models = try #require(try tryingAgain("Chat.tryingAgainModels").again?.models)
+    #expect(!models.isLong)
+    let rows = models.groups.flatMap(\.rows)
+    #expect(rows.count == 4)
+    #expect(rows.filter(\.isChosen).map(\.name) == [RecordText("Qwen4 35B")])
+}
+
+@MainActor @Test func tryAgainAsksBeforeAChatOnThisMacIsSent() throws {
+    let open = try tryingAgain("ChatOnThisMac.tryingAgain")
+    #expect(open.asksFirst(.by("claude-opus-5-6")))
+    #expect(open.again?.asked?.sends.isWholeChat == true)
+    #expect(!open.asksFirst(.by("local")) && !open.asksFirst(.shorter))
+}
+
+@MainActor @Test func aChangedArtifactHasItsLowCardUnderTheAnswerThatChangedIt() throws {
+    let cards = try chat("Chat.madeAndChanged").rows.compactMap { row in
+        if case .artifact(let card) = row { card } else { nil }
+    }
+    #expect(cards.map(\.id.rawValue) == ["a-00000000000a", "a-00000000000a"])
+    #expect(cards.map(\.changedBy) == [nil, .run(RunId(rawValue: "run_made_up_2"))])
+}
+
 @MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {
     let state = try chat("ChatWorking.held")
     #expect(state.note == nil)
@@ -501,15 +545,15 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func aChatWithAModelOfItsOwnShowsItInItsMenu() throws {
     let (source, session) = try chatSource("Chat.ownModel")
-    let menu = try #require(source.chatModelMenu(of: session))
-    #expect(menu.standard == RecordText("Claude Opus 5.6"))
-    #expect(menu.own == RecordText("Qwen4 35B") && menu.canChange)
-    let list = try #require(source.chatModels(of: session, typed: ""))
-    #expect(list.groups.flatMap(\.rows).filter(\.isChosen).map(\.pick) == [.named("local")])
+    let menu = try #require(source.answerMenu(of: session, picked: HowPicked(), typed: ""))
+    #expect(menu.model == RecordText("Qwen4 35B") && menu.canPick)
+    let groups = try #require(menu.list?.groups)
+    #expect(groups.flatMap(\.rows).filter(\.isChosen).map(\.pick) == [.named("local")])
     // A chat on this Mac may be given a paid one too, and names whose it is.
     let (here, chat) = try chatSource("ChatOnThisMac")
-    #expect(here.chatModelMenu(of: chat)?.own == RecordText("Qwen4 35B"))
-    #expect((here.chatModels(of: chat, typed: "")?.groups.count ?? 0) > 1)
+    let kept = try #require(here.answerMenu(of: chat, picked: HowPicked(), typed: "claude"))
+    #expect(kept.model == RecordText("Qwen4 35B"))
+    #expect(kept.list?.groups.isEmpty == false)
     let failed = try #require(try offers("ChatFailed.ownModel"))
     #expect(failed.other?.model == RecordText("Claude Opus 5.6") && failed.changeModel == nil)
 }
@@ -576,4 +620,14 @@ private struct FixtureNotAChat: Error {}
     #expect(rows.count == 4)
     #expect(rows.filter { $0.answer == nil }.count == 1)
     #expect(rows.first?.label == RecordText("What to ask"))
+}
+
+@MainActor @Test func aThoughtStandsUnderTheStepsItFollows() throws {
+    let rows = try chat("ChatWorking.thinking").rows
+    guard case .working(let working) = rows.last, case .work = rows.dropLast().last else {
+        Issue.record("no line at work under the steps")
+        return
+    }
+    #expect(working.showsThinking)
+    #expect(!working.showsText)
 }

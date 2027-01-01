@@ -94,9 +94,12 @@ from tests.link.version_kit import (
 from tests.loop_kit import Loop
 from tests.owner_link.no_artifacts import (
     artifact_parts,
+    came_back_parts,
     change_parts,
     file_makers,
+    handed_call_parts,
     no_things,
+    send_parts,
     sheet_parts,
     typing_parts,
 )
@@ -377,6 +380,9 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     file_makers,
     change_parts,
     typing_parts,
+    send_parts,
+    handed_call_parts,
+    came_back_parts,
     manage_sessions_parts,
     _memory,
     _memory_test,

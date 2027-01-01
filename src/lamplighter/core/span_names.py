@@ -22,6 +22,7 @@ RUN_SPANS = {
     "sub_run": "sub-run",
     "shadow": "rehearsal",
     "comment": "comment",
+    "handed": "call from the app",
 }
 RUN_SPAN = "run"
 STEP_SPAN = "step"

@@ -26,6 +26,7 @@ from lamplighter.core.button_answers import (
 from lamplighter.core.changed_call import changed_hash
 from lamplighter.core.connect_app import CONNECT_APP, AppAsk, app_asked_in
 from lamplighter.core.day_tally import CapsReached
+from lamplighter.core.handed_call import HANDED
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
     CONFIG_REVERTED_NOTICE,
@@ -54,6 +55,7 @@ from lamplighter.core.harness_texts import (
     reply_cut_notice,
 )
 from lamplighter.core.job_ending import JobQuestion, job_ending
+from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     MOST_CALLS_OF_A_REPLY,
@@ -78,6 +80,7 @@ from lamplighter.core.reply_shape import (
     is_refused,
     is_stopped,
     is_whole,
+    may_be_cut,
     tool_calls,
 )
 from lamplighter.core.route_signals import ending_signal
@@ -100,6 +103,7 @@ from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.sign_in_wait import SignInState
 from lamplighter.core.signed_texts import always_text, question_text, read_only_text
+from lamplighter.core.told_again import without_what_comes_again
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -110,7 +114,6 @@ from lamplighter.ports import (
     Inbound,
     InboxEntry,
     SavedProof,
-    StopEvent,
     ToolEntry,
     inbound_event_id,
 )
@@ -888,7 +891,7 @@ def _in_open_run(
     if first is not None and first.intents:
         return _for_started_call(view, first, spec, entries, stop_pending, out_of_use)
     if first is None:
-        ending = _after_the_context_step(view, spec)
+        ending = _after_the_context_step(view, spec) or _after_a_handed_call(view)
         if ending is None:
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
@@ -982,8 +985,10 @@ def _may_send_back(
     # Once in a run: a second reply is sent whatever it says, so no model
     # is asked for ever. Whatever would end the run before its next model
     # call comes first, or a whole reply would be lost to a notice.
+    # A handed call's reply is code's, and no model is there to take it back.
     return (
         not view.sent_back
+        and view.trigger != HANDED
         and (_spent_end(spec, caps) is None or next_call_is_free(view, spec, private))
         and _config_end(view, spec, out_of_use) is None
         and first_limit_reached(view, spec) is None
@@ -1458,6 +1463,14 @@ def _asked_of_you(view: RunView, spec: RunSpec) -> JobQuestion | None:
     return None if said is None else said.question
 
 
+def _after_a_handed_call(view: RunView) -> EndRun | None:
+    # No model is asked what to do with the result. Whatever it is, the run is
+    # over, and where you pressed shows how the call itself went.
+    if view.trigger != HANDED or not view.calls:
+        return None
+    return EndRun("done", "", "notice", view.calls[-1].result or "")
+
+
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     last = view.last_reply
     if last is None:
@@ -1534,14 +1547,19 @@ def _said(view: RunView, reply: Reply) -> str:
     # What the model wrote beside its calls on the way is part of what it
     # tells you: a reply may answer a question, then call a tool, and say
     # only what the tool did at the end.
-    return "\n\n".join(text for text in (*view.said_before, _shown(reply)) if text)
+    said, shown = view.said_before, _shown(reply)
+    if view.trigger in JOB_TRIGGERS and not may_be_cut(reply):
+        # A job's model is asked for its whole reply after it said how the job went,
+        # and often had written it already. One that may be cut replaces nothing.
+        said = without_what_comes_again(said, shown)
+    return "\n\n".join(text for text in (*said, shown) if text)
 
 
 def _shown(reply: Reply) -> str:
     # A reply that stopped for a reason the server did not name may be
     # whole or not, so it is sent with a line saying it may be cut.
     text = final_text(reply)
-    if isinstance(reply.end, StopEvent) and reply.end.reason == "other":
+    if may_be_cut(reply):
         return f"{text}\n\n{CUT_REPLY_LINE}"
     return text
 

@@ -30,6 +30,7 @@ from lamplighter.core.conversation_routing import OpenQuestion
 from lamplighter.core.link import status_record
 from lamplighter.ports import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     Clock,
     Event,
     EventLog,
@@ -199,9 +200,10 @@ async def facts_of(parts: StatusParts, safe_mode: bool) -> StatusFacts | Failure
         unused_copies=parts.unused_copies,
         paused_since=parts.paused_since,
         # A message you took back is no longer kept: the lanes use it up. What
-        # a comment's helper gets is no message of yours.
+        # a comment's helper gets is no message of yours, nor is a handed call.
         kept_messages=sum(
-            not row.taken_back and row.inbound.channel != COMMENT_CHANNEL
+            not row.taken_back
+            and row.inbound.channel not in (COMMENT_CHANNEL, HANDED_CHANNEL)
             for row in kept
         ),
     )

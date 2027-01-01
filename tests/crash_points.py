@@ -243,6 +243,9 @@ READS: Mapping[str, frozenset[str]] = {
         }
     ),
     "ArtifactComments": frozenset({"on", "get", "waiting", "in_chat", "mark"}),
+    # A copy is added and settled in the service's own transactions.
+    "ArtifactSends": frozenset({"of", "get"}),
+    "SentDocuments": frozenset({"read"}),
     "FolderStore": frozenset({"all", "filed"}),
     "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
     # A folder is opened and closed in the service's own transactions.
@@ -357,6 +360,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "privacy_changed",
         "chat_sent_out",
         "chat_model_set",
+        "chat_answering_set",
         "run_seen",
         "message_taken_back",
         "answer_saved",
@@ -384,6 +388,7 @@ SAVED_BY_ACTS: frozenset[str] = frozenset(
         "privacy_changed",
         "chat_sent_out",
         "chat_model_set",
+        "chat_answering_set",
         "run_seen",
         "message_taken_back",
         "answer_saved",

@@ -73,6 +73,7 @@ _HELD = (
     "DELETE FROM artifact_comment_lines WHERE comment_id IN"
     " (SELECT comment_id FROM artifact_comments WHERE artifact_id = ?)",
     "DELETE FROM artifact_comments WHERE artifact_id = ?",
+    "DELETE FROM artifact_sends WHERE artifact_id = ?",
     "DELETE FROM artifact_layouts WHERE artifact_id = ?",
     "DELETE FROM artifact_contents WHERE artifact_id = ?",
     "DELETE FROM artifact_looks WHERE artifact_id = ?",

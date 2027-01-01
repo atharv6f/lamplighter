@@ -175,6 +175,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// The artifacts made in a chat, the newest change first. A chat that made none has an empty
+    /// list, and so has one that is deleted.
+    public static let artifactOfChat =
+        Call<ArtifactOfChatParams, ArtifactOfChatReturns>(
+        row: CallRow(
+            name: "artifact.of_chat",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The versions of an artifact, the newest first. What the owner changed by hand within ten
     /// minutes is given once, as it was at the end. Of a very long list the newest 200 are given,
     /// and the first version. A deleted artifact is `no_such`.
@@ -213,7 +225,7 @@ public enum Calls {
             reasons: ["bad_change", "changed_since_shown"]))
 
     /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
-    /// `deleted.bring_back` puts it back.
+    /// `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.
     public static let artifactDelete =
         Call<ArtifactDeleteParams, ArtifactDeleteReturns>(
         row: CallRow(
@@ -222,7 +234,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: "press",
             safeMode: "works",
-            reasons: []))
+            reasons: ["run_open"]))
 
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
@@ -408,8 +420,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Take back a message that has not started a run yet, such as one kept in safe mode. The
-    /// session's record keeps that it was sent and taken back, and it will not run.
+    /// Take back a message that no run has read yet, such as one kept in safe mode, or one sent
+    /// while a run is open, which the run reads before its next model call. The session's record
+    /// keeps that it was sent and taken back, and it will not run.
     public static let sessionTakeBack =
         Call<SessionTakeBackParams, SessionTakeBackReturns>(
         row: CallRow(
@@ -454,6 +467,18 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: ["run_open", "no_key", "goes_out"]))
+
+    /// Set how much the model of a chat thinks, or how long its answers are, from its next message
+    /// on. It may be set while a run is open, which goes on as it began.
+    public static let sessionSetAnswering =
+        Call<SessionSetAnsweringParams, SessionSetAnsweringReturns>(
+        row: CallRow(
+            name: "session.set_answering",
+            kind: CallKind.act,
+            capability: "chat_model",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
 
     /// Give a session a name, or take its name away.
     public static let sessionRename =
@@ -653,9 +678,9 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed"]))
 
-    /// Change what an account is called, when it is used, or make it the app's main one. The main
-    /// account is one that is used when it fits: when it stops being so, the oldest that is takes
-    /// its place.
+    /// Change what an account is called, how it is marked, when it is used, or make it the app's
+    /// main one. The main account is one that is used when it fits: when it stops being so, the
+    /// oldest that is takes its place.
     public static let connectorChange =
         Call<ConnectorChangeParams, ConnectorChangeReturns>(
         row: CallRow(
@@ -1876,6 +1901,17 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "no_key", "failed_try"]))
 
+    /// The model to suggest for this Mac, by its memory. Nothing leaves this Mac.
+    public static let modelSuggest =
+        Call<ModelSuggestParams, ModelSuggestReturns>(
+        row: CallRow(
+            name: "model.suggest",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Look for models to download on Hugging Face. The words are sent there. Nothing is
     /// downloaded.
     public static let modelSearch =
@@ -2389,6 +2425,69 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// Send a copy of an artifact out. It makes the file and hands the call over, and no model
+    /// takes part. Nothing leaves this Mac before the owner says yes to the question that its
+    /// session then asks. For an app on this Mac it only makes the file, which the client then
+    /// opens there, and asks nobody. `no_such` when an artifact of this type can't go there.
+    public static let artifactSend =
+        Call<ArtifactSendParams, ArtifactSendReturns>(
+        row: CallRow(
+            name: "artifact.send",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: ["no_account", "all_kept_here", "not_worked_out"]))
+
+    /// The copies of an artifact that the owner pressed to send out, newest first, with how far
+    /// each is.
+    public static let artifactSends =
+        Call<ArtifactSendsParams, ArtifactSendsReturns>(
+        row: CallRow(
+            name: "artifact.sends",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What was changed in a copy of a document since it was last settled. It looks into Google
+    /// Drive for a copy there. For one on this Mac the client adds the file with `file.add` first.
+    /// Nothing is changed.
+    public static let artifactCameBack =
+        Call<ArtifactCameBackParams, ArtifactCameBackReturns>(
+        row: CallRow(
+            name: "artifact.came_back",
+            kind: CallKind.read,
+            capability: "files",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_brought_back", "no_account"]))
+
+    /// The file of a copy, in pieces small enough for one line each. Ask again with `next_offset`,
+    /// and join the bytes.
+    public static let artifactSentFile =
+        Call<ArtifactSentFileParams, ArtifactSentFileReturns>(
+        row: CallRow(
+            name: "artifact.sent_file",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Take changes that were made to a copy into the artifact, as one new version, and let the
+    /// others go. A change let go is not told of again. The copy itself is never touched.
+    public static let artifactSettle =
+        Call<ArtifactSettleParams, ArtifactSettleReturns>(
+        row: CallRow(
+            name: "artifact.settle",
+            kind: CallKind.act,
+            capability: "files",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown", "bad_change", "not_brought_back"]))
+
     /// The owner's settings.
     public static let settingsGet =
         Call<SettingsGetParams, SettingsGetReturns>(
@@ -2684,6 +2783,7 @@ public enum Calls {
         artifactCommentUndo.row,
         artifactCommentDelete.row,
         artifactList.row,
+        artifactOfChat.row,
         artifactVersions.row,
         artifactGoBack.row,
         artifactRename.row,
@@ -2707,6 +2807,7 @@ public enum Calls {
         sessionSetMode.row,
         sessionMove.row,
         sessionSetModel.row,
+        sessionSetAnswering.row,
         sessionRename.row,
         sessionFile.row,
         sessionExport.row,
@@ -2828,6 +2929,7 @@ public enum Calls {
         modelProviders.row,
         modelOtherProviders.row,
         modelAssignFromProvider.row,
+        modelSuggest.row,
         modelSearch.row,
         modelDownloads.row,
         modelDownload.row,
@@ -2870,6 +2972,11 @@ public enum Calls {
         sentList.row,
         sentGet.row,
         searchFind.row,
+        artifactSend.row,
+        artifactSends.row,
+        artifactCameBack.row,
+        artifactSentFile.row,
+        artifactSettle.row,
         settingsGet.row,
         settingsSet.row,
         ruleList.row,

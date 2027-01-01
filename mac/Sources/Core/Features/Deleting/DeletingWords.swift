@@ -16,6 +16,18 @@ public enum DeletingWords {
     static let comesBack: AppWords = "You can bring it back for 30 days."
     /// The same for several things.
     static let theyComeBack: AppWords = "You can bring them back for 30 days."
+    /// The same for every chat, and what doesn't go with them.
+    static let restStays: AppWords =
+        "Your jobs, artifacts and memory stay. You can bring chats back for 30 days."
+    /// In the question about several chats, for those that can't go now: one
+    /// at work, one that waits for the owner, or one with nothing saved yet.
+    static func unfinished(_ staying: Int) -> AppWords {
+        switch staying {
+        case 0: ""
+        case 1: "1 chat that isn't finished stays. "
+        default: "\(staying) chats that aren't finished stay. "
+        }
+    }
     /// After a yes that could not be sent, as while the service restarts. No
     /// other line would say that nothing happened.
     public static let notSent: AppWords =
@@ -27,8 +39,11 @@ extension Deletable {
     public var question: AppWords {
         switch self {
         case .chat: "Delete this chat?"
-        case .chats(1): "Delete 1 chat?"
-        case .chats(let count): "Delete \(count) chats?"
+        case .chats(1, .inFolder, staying: 0): "Delete the chat in this folder?"
+        case .chats(let count, .inFolder, staying: 0): "Delete the \(count) chats in this folder?"
+        case .chats(1, _, staying: _): "Delete 1 chat?"
+        case .chats(let count, .all, staying: 0): "Delete all \(count) chats?"
+        case .chats(let count, _, staying: _): "Delete \(count) chats?"
         case .job: "Delete this job?"
         case .check: "Delete this check?"
         case .jobDraft(_, isChange: false): "Delete this unsaved job?"
@@ -44,14 +59,22 @@ extension Deletable {
 
     /// The words of the button that deletes.
     public var yes: AppWords {
-        self == .everythingDeleted ? DeletedWords.empty : DeletingWords.delete
+        switch self {
+        case .everythingDeleted: DeletedWords.empty
+        case .chats(let count, _, staying: _) where count > 1: "Delete \(count) chats"
+        default: DeletingWords.delete
+        }
     }
 
     /// What happens with it, and whether it can come back.
     public var consequence: AppWords {
         switch self {
         case .chat, .artifact: DeletingWords.comesBack
-        case .chats: DeletingWords.theyComeBack
+        case .chats(let count, let group, let staying):
+            DeletingWords.unfinished(staying)
+                + (group == .all
+                    ? DeletingWords.restStays
+                    : count == 1 ? DeletingWords.comesBack : DeletingWords.theyComeBack)
         case .job:
             "It stops running, and the chats of its past runs stay. " + DeletingWords.comesBack
         case .check:

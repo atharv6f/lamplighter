@@ -59,6 +59,7 @@ private func read(_ text: String) throws -> Fixture {
         (#"{"addAccount": {}}"#, .addAccount(service: nil)),
         (#"{"settings": {"page": "signedConfirmation"}}"#, .settings(.signedConfirmation)),
         (#"{"setUp": {"page": "welcome"}}"#, .setUp(.welcome)),
+        (#"{"tour": {"page": "jobs"}}"#, .tour(.jobs)),
     ]
     for (text, route) in routes {
         #expect(try read(fixtureText(route: text)).route.route == route, "\(text)")

@@ -1,7 +1,7 @@
 // The Mac's notifications, through macOS's notification centre. A
-// notification carries the kind of thing that needs the owner as its title
-// and the caller's token as its id, and nothing else, since it stays in the
-// Mac's list until it is taken back. A click gives the token back, once.
+// notification carries the caller's text and, as its id, the caller's token,
+// and nothing else, since it stays in the Mac's list until it is taken back.
+// A click gives the token back, once.
 
 import Foundation
 import Ports
@@ -19,13 +19,30 @@ public final class UserNotifier: Notifier {
     /// The notifier. In an app it becomes the centre's delegate at once, so
     /// a click that opened the app is heard too; the app keeps it for its
     /// whole run, since the centre holds its delegate weakly.
-    public init() {
+    ///
+    /// `whenHidden` lists every text that may stand in for a notification's
+    /// own while the Mac hides those. macOS takes them ahead of time, as
+    /// categories. Seen in a macOS virtual machine on 2026-12-31: it keeps
+    /// them, yet a locked screen shows only the app's name and
+    /// "Notification". The owner's words are hidden either way. Ours are
+    /// still given, since Apple documents them as what is shown there.
+    public init(whenHidden: [String]) {
         guard Bundle.main.bundleURL.pathExtension == "app" else {
             listener = nil
             return
         }
         let listener = ClickListener()
-        UNUserNotificationCenter.current().delegate = listener
+        let center = UNUserNotificationCenter.current()
+        center.delegate = listener
+        // Neither option that keeps a title in sight is given, so a chat's
+        // name is hidden with the rest.
+        center.setNotificationCategories(
+            Set(
+                whenHidden.map {
+                    UNNotificationCategory(
+                        identifier: $0, actions: [], intentIdentifiers: [],
+                        hiddenPreviewsBodyPlaceholder: $0, options: [])
+                }))
         self.listener = listener
     }
 
@@ -43,16 +60,18 @@ public final class UserNotifier: Notifier {
         }
     }
 
-    /// Shows the title, with the token as the notification's id, when the
+    /// Shows the text, with the token as the notification's id, when the
     /// owner allows notifications now; the setting is read at each one,
     /// since the owner can change it in System Settings at any time.
-    public func show(title: String, token: String) async -> NotificationShowing {
+    public func show(_ text: NotificationText, token: String) async -> NotificationShowing {
         guard listener != nil else { return .notAllowed }
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return .notAllowed }
         let content = UNMutableNotificationContent()
-        content.title = title
+        content.title = text.title
+        content.body = text.body ?? ""
+        content.categoryIdentifier = text.whenHidden
         content.sound = .default
         do {
             try await center.add(

@@ -29,6 +29,7 @@ from lamplighter.ports import (
     AboutThing,
     Event,
     Failure,
+    HowToAnswer,
     Inbound,
     OccurrenceRow,
     ScheduledJob,
@@ -168,6 +169,13 @@ def test_answers_you_marked_are_sent_again_apart_from_your_words(
     assert isinstance(_again(made), dict)
     (row,) = _waiting(made)
     assert row.picked == ("A lower rent", "An open day") and row.text == "Two rooms."
+
+
+def test_it_is_answered_as_the_chat_is_set_now(bench: ChatBench) -> None:
+    set_now = Log().answering("deep", "short")
+    bench.save(set_now.session_id, set_now.type, set_now.payload)
+    _again(bench)
+    assert [row.how for row in _waiting(bench)] == [HowToAnswer("deep", "short")]
 
 
 def test_a_repeat_saves_one_row(bench: ChatBench) -> None:

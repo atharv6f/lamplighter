@@ -61,6 +61,8 @@ def connectors_mark(connectors: Sequence[Connector]) -> Rev:
             each.address,
             each.use,
             each.main,
+            each.symbol,
+            each.colour,
             each.state,
             each.signed_in_since,
             each.sign_in_ends,

@@ -3,6 +3,7 @@
 // ledger's count and never by the model's words, and the reply that "Copy"
 // copies.
 
+import Foundation
 import LinkRecords
 import Words
 
@@ -30,6 +31,12 @@ public struct RunLine: Sendable, Equatable {
     /// The run's last reply, which "Copy" copies, or nil when the run gave
     /// none.
     public let reply: ReplyRow?
+    /// The message to send again for another answer, or nil when it can't be.
+    public internal(set) var tryAgain: ItemId?
+
+    /// How long the answer took: "42s", "2m 05s". Nil when the service didn't
+    /// say when the run ended.
+    public let took: AppWords?
 
     /// Why the result reads as it does, said only when something failed or
     /// needs a look.
@@ -92,7 +99,7 @@ func afterRun(
         guard !input.waitsForModel else { return }
         let working = workingNow(
             run, session: input.session, steps: steps, replied: items.replied.contains(run.id),
-            writing: input.writing)
+            writing: input.writing, thinking: input.thinking)
         if let working { rows.append(.working(working)) }
         return
     }
@@ -172,7 +179,12 @@ private func runLine(
         changed: offersUndo ? changesOf(run, steps: steps) : nil,
         tookOver: run.totals?.tookOver, skills: run.totals?.skills ?? [],
         listsUndo: offersUndo && run.changes <= RunUndo.mostLines && session.run == run.id,
-        reply: reply)
+        reply: reply,
+        took: run.endedAt.map {
+            // Never "0s": something was done, however quick.
+            WorkingWords.elapsed(
+                seconds: max(1, Int($0.date.timeIntervalSince(run.workSince.date))))
+        })
 }
 
 /// Whether an undo of the run is offered: the ledger holds a change of it

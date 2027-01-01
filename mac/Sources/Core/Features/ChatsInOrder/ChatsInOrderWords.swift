@@ -83,8 +83,26 @@ public enum ChatsInOrderWords {
     /// The entry of the folder's menu that deletes it, not its chats.
     public static let deleteFolder: AppWords = "Delete folder"
 
-    /// Beside the side menu's "Chats": puts a tick box before every chat.
-    public static let pick: AppWords = "Pick"
+    /// What VoiceOver calls the switch between the side menu's two lists.
+    public static let lists: AppWords = "Lists"
+    /// The tooltip of the menu beside the side menu's lists.
+    public static let moreAboutChats: AppWords = "More for chats"
+    /// In that menu: puts a tick box before every chat.
+    public static let selectChats: AppWords = "Select chats"
+    /// In a chat's menu: the same, with this one ticked.
+    public static let select: AppWords = "Select"
+    /// In a folder's menu: the same, with its chats ticked.
+    public static let selectItsChats: AppWords = "Select its chats"
+    /// Over the chats, how many are ticked.
+    public static func selected(_ count: Int) -> AppWords { "\(count) selected" }
+    /// Beside that: ticks them all.
+    public static let selectAll: AppWords = "Select all"
+    /// In the menu beside the lists. It asks first.
+    public static let deleteAllChats: AppWords = "Delete all chats"
+    /// In a folder's menu. It asks first.
+    public static func deleteItsChats(_ count: Int) -> AppWords {
+        count == 1 ? "Delete its chat" : "Delete its \(count) chats"
+    }
     /// Moves the chats picked to a folder.
     public static let movePicked: AppWords = "Move"
     /// Deletes the chats picked, after one question.
@@ -92,11 +110,9 @@ public enum ChatsInOrderWords {
     /// Stops picking.
     public static let stopPicking: AppWords = "Cancel"
 
-    /// What VoiceOver calls the mark beside the side menu's "Chats" that
-    /// makes a folder.
+    /// Makes a folder: in the menu beside the side menu's lists, and in a
+    /// chat's.
     public static let newFolder: AppWords = "New folder"
-    /// The tooltip of the side menu's new folder mark.
-    public static let newFolderTip: AppWords = "Make a folder to group chats in"
     /// What VoiceOver calls the field a new folder is named in.
     public static let newFolderName: AppWords = "Name of the new folder"
     /// Under the field a new folder is named in.

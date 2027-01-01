@@ -65,10 +65,12 @@ async def session_take_back(
 ) -> Plan | Refusal | Failure:
     """Plan the mark of one waiting message, and its `message_taken_back`.
 
-    A run going on in the session may read the row at any moment, so the
-    act is refused then. A lane that routed the row between this read and
-    the save, or a run that saved the message, makes the save refuse the
-    same way.
+    A run that is going on reads the messages before its next model call, and
+    until then each can be taken back. Two can't, as the run acts on them before
+    it saves them: one that asks for a copy of a repository, and one that
+    stands in for another, which ends the run. A lane that routed the row
+    between this read and the save, or a run that saved the message, makes
+    the save refuse the same way.
     """
     del client
     waiting = await _waiting(context)
@@ -85,7 +87,8 @@ async def session_take_back(
     )
     if row is None:
         return refusal("no_such", "No message of that session waits.")
-    if context.own.get(SafeModeParts).running(params.session):
+    acted_on = row.inbound.workspace is not None or row.inbound.replaces is not None
+    if acted_on and context.own.get(SafeModeParts).running(params.session):
         return refusal("already_running", _RUNNING)
     change = _taken_back(context, (row,))
     return Plan(
@@ -97,6 +100,15 @@ async def session_take_back(
         state="",
         session_id=params.session,
     )
+
+
+async def after_take_back(
+    context: LinkContext, params: SessionTakeBackParams, answer: JsonObject
+) -> JsonObject:
+    """Tell the watches that one message fewer waits."""
+    del params
+    context.signals.waiting_changed()
+    return answer
 
 
 async def service_resume(
@@ -225,7 +237,7 @@ def _taken_back(context: LinkContext, rows: Sequence[InboxEntry]) -> ActChange:
 
 
 ACTS: Mapping[str, ActRow] = {
-    "session.take_back": ActRow(handler=session_take_back),
+    "session.take_back": ActRow(handler=session_take_back, after_save=after_take_back),
     "service.resume": ActRow(
         handler=service_resume,
         after_save=leave_safe_mode,

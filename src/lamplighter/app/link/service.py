@@ -124,6 +124,8 @@ class LinkService:
             running=context.operations.running,
             operation=lambda operation_id: operation_now(context, operation_id),
             writing=context.writing,
+            thinking=context.thinking,
+            comments=context.comments,
         )
         # A gathering that failed in a past run had cleared what it was
         # to tell, so every kind is gathered again. A listener is told only

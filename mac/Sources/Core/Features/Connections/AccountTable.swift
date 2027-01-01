@@ -116,7 +116,7 @@ public func clientRemovedWith(account server: String, in accounts: ReadState<Con
     }
 }
 
-private let accountTable = [gmail, calendar, notion, slack, github]
+private let accountTable = [gmail, calendar, drive, notion, slack, github]
 
 private let gmail = AccountEntry(
     service: "gmail", name: "Gmail", icon: .mail, company: "Google",
@@ -141,6 +141,14 @@ private let gmail = AccountEntry(
             tools: [
                 KnownTool(name: "send_email", actionClass: .externalMessage, seenByOthers: true)
             ]),
+        // Apart from "Send email", since no chat or job is given it. A job's card
+        // says a group only when the job has every tool in it.
+        ToolGroup(
+            title: "Email a file you send from here", detail: "Only when you press for it",
+            icon: .send,
+            tools: [
+                KnownTool(name: "send_file", actionClass: .externalMessage, seenByOthers: true)
+            ]),
         ToolGroup(
             title: "Star messages", detail: nil,
             icon: .star, tools: [KnownTool(name: "star", actionClass: .compensable, canUndo: true)]),
@@ -163,6 +171,18 @@ private let calendar = AccountEntry(
             title: "Add private events", detail: nil,
             icon: .add,
             tools: [KnownTool(name: "add_event", actionClass: .compensable, canUndo: true)]),
+    ])
+
+private let drive = AccountEntry(
+    service: "drive", name: "Google Drive", icon: .page, company: "Google",
+    example: "Open a document and press Send or save",
+    limit: "Can't see the files you didn't send from here",
+    kept: "The copies you made there stay.", typedClient: .idAndSecret,
+    groups: [
+        ToolGroup(
+            title: "Put copies there", detail: "Only when you press for one",
+            icon: .add,
+            tools: [KnownTool(name: "save_copy", actionClass: .compensable, canUndo: true)])
     ])
 
 private let notion = AccountEntry(

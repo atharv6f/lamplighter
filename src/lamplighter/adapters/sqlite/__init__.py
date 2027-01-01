@@ -7,6 +7,7 @@ delete a session from every table in one transaction.
 from lamplighter.adapters.sqlite.act_store import SqliteActStore
 from lamplighter.adapters.sqlite.artifact_comments import SqliteArtifactComments
 from lamplighter.adapters.sqlite.artifact_library import SqliteArtifactLibrary
+from lamplighter.adapters.sqlite.artifact_sends import SqliteArtifactSends
 from lamplighter.adapters.sqlite.artifact_store import SqliteArtifactStore
 from lamplighter.adapters.sqlite.change_store import SqliteChangeStore
 from lamplighter.adapters.sqlite.changes_made import SqliteChangesMade
@@ -46,6 +47,7 @@ from lamplighter.adapters.sqlite.session_search import SqliteSessionSearch
 __all__ = [
     "SqliteChangesMade",
     "SqliteArtifactComments",
+    "SqliteArtifactSends",
     "SqliteArtifactLibrary",
     "SqliteArtifactStore",
     "SqliteActStore",

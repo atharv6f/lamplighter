@@ -115,9 +115,9 @@ import Ports
 
     private func take(_ step: AlertStep) async {
         switch step {
-        case .show(let title, let token):
+        case .show(let text, let token):
             guard switches.value(of: .notifyMe) else { return }
-            _ = await notifier.show(title: title.text, token: token)
+            _ = await notifier.show(text, token: token)
         case .takeBack(let token):
             await notifier.takeBack(token: token)
         }

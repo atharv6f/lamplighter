@@ -222,8 +222,9 @@ async def close_run(
     A sub-run's child enqueues nothing: its reply is its parent's report.
     A rehearsal's reply goes to no outbox: it is in its log, as every
     reply is, and nobody is sent it. Nor does a look's, or a comment's, which is
-    put under the comment. A held reply is not enqueued either:
-    it stays in the log, and the repair that follows it answers instead.
+    put under the comment. The end of a handed call is shown where you pressed. A
+    held reply is not enqueued either: it stays in the log, and the repair that
+    follows it answers instead.
     `run_end` holds why a run that passed is worth a second look, and how a
     job's own run said the job went, or None when it never said. Before it,
     where the job stands is written, when that run ended well, and the row that
@@ -297,11 +298,15 @@ async def _second_look(
     return _Looked(looks=second_look(events, view, spec, job), job=job)
 
 
+# The runs whose reply goes to no outbox: each is read somewhere else.
+_NOT_SENT = ("shadow", "comment", "handed")
+
+
 def _is_sent(view: RunView, spec: RunSpec) -> bool:
     # A child's reply is its parent's report, so it goes to no outbox. A look's is
     # read by nobody: what it found is told by its findings.
     child = view.parent_session is not None
-    return not child and spec.kind not in ("shadow", "comment") and spec.look is None
+    return not child and spec.kind not in _NOT_SENT and spec.look is None
 
 
 def _what_it_found(view: RunView, spec: RunSpec) -> JsonObject:

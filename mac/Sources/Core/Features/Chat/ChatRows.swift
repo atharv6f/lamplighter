@@ -55,7 +55,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
-        case .artifact(let row): "artifact:" + row.id.rawValue
+        case .artifact(let row):
+            "artifact:" + row.id.rawValue + (row.changedBy.map { ":" + $0.id } ?? "")
         case .work(let row): "work:" + row.id.rawValue
         case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _), .connected(let id, _): "line:" + id.rawValue
@@ -133,6 +134,22 @@ public struct ArtifactRow: Sendable, Equatable {
     /// The title it was made with, when this chat made it. It names one that
     /// is gone.
     public let madeAs: MarkedText?
+    /// What changed it, when the card stands under that and not under the run
+    /// that made it. Nil on the card of that run, which has a picture.
+    public let changedBy: ArtifactChange?
+}
+
+/// What changed an artifact that was there already.
+public enum ArtifactChange: Sendable, Equatable {
+    case run(RunId)
+    case comment(CommentId)
+
+    var id: String {
+        switch self {
+        case .run(let run): run.rawValue
+        case .comment(let comment): comment.rawValue
+        }
+    }
 }
 
 /// A reply, with what the service said of how it was sent, or what the model
@@ -247,6 +264,8 @@ struct ChatRowsInput: Sendable {
     let holdsStart: Bool
     /// The call the session's model is writing in, as last told.
     var writing: WritingCall? = nil
+    /// The call the session's model thinks in, as last told.
+    var thinking: WritingCall? = nil
     /// Whether the chat waits for its model to download. Then nothing works,
     /// and no line says that something does.
     var waitsForModel = false
@@ -279,8 +298,6 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var firstRowOfRun: [RunId: Int] = [:]
     var steps: [StepItem] = []
     var said: Set<ItemId> = []
-    /// The artifacts whose card stands already.
-    var carded: Set<ArtifactId> = []
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
@@ -317,21 +334,12 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             } else if index == 0, opensReview {
                 rows.append(.handedOn(item))
             } else {
-                rows += itemRows(item, ahead: input.ahead, needed: needed, asked: asked)
+                rows += itemRows(item, input: input, needed: needed, asked: asked)
             }
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             endSteps(atWork: run.state != .ended)
-            // An artifact has one card in a chat, under the first run that
-            // saved it. The card shows it as it is now, so a second one under
-            // each later change would show the same.
-            for step in ofRuns.steps[id] ?? [] {
-                guard let artifact = step.artifact, carded.insert(artifact).inserted else {
-                    continue
-                }
-                rows.append(
-                    .artifact(ArtifactRow(id: artifact, madeAs: step.askedFor)))
-            }
+            rows += artifactRows(of: ofRuns.steps[id] ?? [], in: id)
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
             if run.state == .ended { rows += kept[id] ?? [] }
@@ -340,9 +348,29 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     endSteps()
     let drawn = Set(input.items.compactMap(\.idText))
     for message in input.waiting where !drawn.contains(message.id.rawValue) {
-        rows.append(messageRow(message, ahead: input.ahead, needed: needed, asked: asked))
+        rows.append(messageRow(message, input: input, needed: needed, asked: asked))
     }
     return rows + input.sends.map { .message($0) } + keepGoingRow(input)
+}
+
+extension StepItem {
+    /// Whether the step made its artifact, rather than changed one.
+    fileprivate var madeAnArtifact: Bool { label.hasPrefix("made_") }
+}
+
+/// The cards of what a run made or changed, one for each artifact. One that
+/// the run only changed has a low card without a picture: a card shows its
+/// artifact as it is now, so a second picture would show the same as the first.
+private func artifactRows(of steps: [StepItem], in run: RunId) -> [ChatRow] {
+    var carded: Set<ArtifactId> = []
+    return steps.compactMap { step in
+        guard let artifact = step.artifact, carded.insert(artifact).inserted else { return nil }
+        // What a run makes and then changes was first made.
+        return .artifact(
+            step.madeAnArtifact
+                ? ArtifactRow(id: artifact, madeAs: step.askedFor, changedBy: nil)
+                : ArtifactRow(id: artifact, madeAs: nil, changedBy: .run(run)))
+    }
 }
 
 /// Adds a run's reply under what is drawn of the run: only what the model
@@ -421,11 +449,13 @@ private func opensWithReview(_ input: ChatRowsInput) -> Bool {
 /// The rows an item gives by itself. A reply here is the service's notice: the
 /// model's is added by `add`, which looks at the rows above it.
 private func itemRows(
-    _ item: Item, ahead: WorkAhead?, needed: [ItemId: AppNeeded], asked: AskedByAnswer
+    _ item: Item, input: ChatRowsInput, needed: [ItemId: AppNeeded], asked: AskedByAnswer
 ) -> [ChatRow] {
     switch item {
     case .message(let message):
-        return [messageRow(message, ahead: ahead, needed: needed, asked: asked)]
+        // One the owner took back is gone from the chat. The record keeps it.
+        return message.takenBack
+            ? [] : [messageRow(message, input: input, needed: needed, asked: asked)]
     case .reply(let reply):
         return [
             .notice(
@@ -493,14 +523,20 @@ private func askedByAnswer(_ items: [Item]) -> AskedByAnswer {
     return asked
 }
 
+/// The run that is open in the chat, which reads what the owner sends now.
+private func openRun(of session: Session) -> RunId? {
+    session.state == .working || session.state == .asking ? session.run : nil
+}
+
 /// The row of a message. The one the service sends once an app is connected is
 /// in its own words, so it is a line and never the owner's.
 private func messageRow(
-    _ message: MessageItem, ahead: WorkAhead?, needed: [ItemId: AppNeeded],
+    _ message: MessageItem, input: ChatRowsInput, needed: [ItemId: AppNeeded],
     asked: AskedByAnswer
 ) -> ChatRow {
     guard message.text.source == .harness else {
-        var row = MessageRow(saved: message, ahead: ahead)
+        var row = MessageRow(
+            saved: message, ahead: input.ahead, openRun: openRun(of: input.session))
         // One still in the inbox may be taken back, and the question stands in the
         // talk until it is read.
         row.asked = message.answers.flatMap {

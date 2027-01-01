@@ -10,6 +10,7 @@ from dataclasses import replace
 from lamplighter.core.asking import ASKED, Asked, asked_text
 from lamplighter.core.connect_app import app_ask_text, says_connected
 from lamplighter.core.job_question import question_in, question_text
+from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import after_message, job_asked
@@ -23,15 +24,19 @@ from lamplighter.core.link.project_session import (
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.core.reply_footer import above_footer
+from lamplighter.core.session_answering import how_of
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
 from lamplighter.core.session_links import links_of
+from lamplighter.core.told_again import without_what_comes_again
 from lamplighter.core.user_message import about_of, picked_in
 from lamplighter.ports import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     AboutThing,
     AttachedFile,
     Event,
+    HowToAnswer,
     ImagePart,
     Inbound,
     InboxEntry,
@@ -65,15 +70,16 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     if skill is not None and not isinstance(skill, str):
         return None
     replaces, answers = event.payload.get("replaces"), event.payload.get("answers")
-    if replaces is not None and not isinstance(replaces, str):
-        return None
-    if answers is not None and not isinstance(answers, str):
+    if not (replaces is None or isinstance(replaces, str)) or not (
+        answers is None or isinstance(answers, str)
+    ):
         return None
     try:
         images = own_images(event.payload)
         files = files_of(event.payload)
         links = links_of(event.payload)
         about = about_of(event.payload)
+        how = how_of(event.payload)
     except ValueError:
         return None
     if event.payload.get("job_id") is not None:
@@ -99,14 +105,26 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
     ]
+    run = _run_answering(fold.run, event, how)
+    if run is not None and run is not fold.run:
+        changes.append(records.RunChange(run=run))
     if session.first_words is None:
         received = event.payload.get("received_at")
         began = received if isinstance(received, str) else session.started_at
         words = first_words(text, outside, images, names_added(files, links))
         session = replace(session, first_words=words, started_at=began)
         changes.append(records.SessionChange(session=session))
-    moved = Folded(replace(fold, session=session), tuple(changes), True)
+    moved = Folded(replace(fold, session=session, run=run), tuple(changes), True)
     return without_offer(after_message(moved, event))
+
+
+def _run_answering(
+    run: records.Run | None, event: Event, how: HowToAnswer | None
+) -> records.Run | None:
+    """Give the open run, with how the message it began on is to be answered."""
+    if how is None or run is None or run.id != event.run_id:
+        return run
+    return replace(run, answers=how.answers)
 
 
 def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
@@ -126,8 +144,9 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if kind not in records.REPLY_KIND_VALUES:
         return None
-    # A rehearsal's reply is sent to nobody, and a comment's is put under it.
-    kept = run is not None and run.trigger in ("shadow", "comment")
+    # A rehearsal's reply is sent to nobody, a comment's is put under it, and a
+    # handed call's end is shown where you pressed.
+    kept = run is not None and run.trigger in ("shadow", "comment", "handed")
     unsent = held or session.parent is not None or kept
     # The footer is the harness's lines, built from the saved verdict and
     # changes, so it never passes as the model's words.
@@ -152,7 +171,7 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         held=held,
         out_id=None if unsent else out_id_for(session.id, event.seq),
         maybe_repeat=False,
-        answer=_after_steps(words, fold.said) if kind == "reply" else None,
+        answer=_answer_alone(words, fold) if kind == "reply" else None,
     )
     changes: list[records.Change] = [records.ItemChange(session=session.id, item=reply)]
     if differs and run is not None:
@@ -195,6 +214,18 @@ def _above_question(words: str, choice: records.ChoiceItem) -> str:
         "you_do_it",
     )
     return words.removesuffix(asked_text(asked)).rstrip()
+
+
+def _answer_alone(words: str, fold: SessionFold) -> records.MarkedText | None:
+    said = fold.said
+    last = "" if fold.reply is None else fold.reply.last_words
+    all_of_it = "\n\n".join(text for text in (*said, last) if text)
+    of_a_job = fold.run is not None and fold.run.trigger in JOB_TRIGGERS
+    if of_a_job and not words.startswith(all_of_it):
+        # A job's reply left out what a later text of its run told again. One of a
+        # run you stopped, or that may be cut, or an older one, left nothing out.
+        said = without_what_comes_again(said, last)
+    return _after_steps(words, said)
 
 
 def _after_steps(text: str, said: Sequence[str]) -> records.MarkedText | None:
@@ -273,13 +304,14 @@ def is_waiting(entry: InboxEntry) -> bool:
     A row taken back waits for nothing, and a command or a typed answer
     is not a message: an answer leaves its session asking. What starts a
     follow-up is a line of the harness for its model, so it is none either. A
-    comment waits itself, and is shown so, and not the message its helper gets.
-    A check's look is shown nowhere, so what starts one isn't either.
+    comment waits itself, and is shown so, and not the message its helper gets. A
+    call the app hands over is a press. A check's look is shown nowhere, so what
+    starts one isn't either.
     """
     inbound = entry.inbound
     is_message = inbound.kind == "message" and inbound.follow_up is None
-    shown = inbound.channel != COMMENT_CHANNEL and not inbound.look
-    return is_message and not entry.taken_back and shown
+    typed = inbound.channel not in (COMMENT_CHANNEL, HANDED_CHANNEL)
+    return is_message and not entry.taken_back and typed and not inbound.look
 
 
 def waiting_message(

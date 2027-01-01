@@ -23,10 +23,16 @@ import Words
         ask(ChatDelete(of: shown, in: source.store, acts: acts), acts)
     }
 
-    /// Asks once whether to delete all the chats picked.
-    func askToDelete(chats: [SessionId]) {
+    /// Asks once whether to delete these chats: those picked, every one, or
+    /// those in `folder`.
+    func askToDelete(
+        chats: [SessionId], _ group: ChatGroup = .picked, folder: FolderId? = nil
+    ) {
         let shown = chats.compactMap { source.store.sessions[$0] }
-        guard let acts, let picked = PickedDelete(of: shown, in: source.store, acts: acts)
+        guard let acts,
+            let picked = PickedDelete(
+                of: shown, group, folder: folder.flatMap { source.store.folders[$0] },
+                in: source.store, acts: acts)
         else { return }
         ask(picked, acts)
     }
@@ -163,6 +169,9 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             ActButton(
                 DeletingWords.cancel, kind: .line, state: .ready, action: context.cancelDelete
             )
+            // Escape reaches it wherever Tab took the keyboard. The question
+            // itself hears the key only while it holds the keyboard.
+            .keyboardShortcut(.cancelAction)
             // Sent, so there is nothing left to cancel.
             .disabled(isSending)
             ActButton(

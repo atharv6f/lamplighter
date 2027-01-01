@@ -75,6 +75,18 @@ def on_words(words: str) -> str:
     return f'They marked these words in it: "{words}"'
 
 
+def on_thing(at: str, words: str) -> str:
+    """Say which one thing in a page the person pressed.
+
+    `at` is where it stands, as a CSS selector, and `words` what it says.
+    """
+    says = f'It says: "{words}"' if words else "It has no words."
+    return (
+        f"They mean one thing in it, the one at `{at}`. {says}\n"
+        "A change is still the whole page written anew, and not this thing alone."
+    )
+
+
 COMMENT_NEXT = "Their comment:"
 REPLY_NEXT = "Their reply to you:"
 AGAIN_NEXT = (

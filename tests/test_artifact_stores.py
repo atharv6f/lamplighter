@@ -27,6 +27,7 @@ def test_a_key_in_use_is_scrubbed_from_what_the_service_saves(tmp_path: Path) ->
         at_version=1,
         marked=None,
         session_id=None,
+        written_in_chat=True,
         text=MADE_UP_KEY,
         by=YOU,
         asker="you",

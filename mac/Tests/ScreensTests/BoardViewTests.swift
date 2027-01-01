@@ -217,7 +217,8 @@ private let field = "return document.querySelector('textarea:not([readonly])')?.
         // A mark shows on the lines of a box and of an arrow, also in a new
         // drawing, and never on the wide line nobody sees.
         let marks = PageMarks(
-            pressed: "p-000000000002", working: [], changed: ["p-000000000004"], follow: nil
+            pressed: PageMark(key: PageMark.pressed, part: "p-000000000002", marked: nil),
+            changed: ["p-000000000004"]
         ).text
         _ = try await page.call("mark", of: CommentScript.name, with: marks)
         let lines = """

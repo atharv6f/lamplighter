@@ -20,6 +20,7 @@ from lamplighter.ports import (
     CommentedText,
     Failure,
     FollowUp,
+    HowToAnswer,
     Inbound,
     Inbox,
     InboxEntry,
@@ -272,6 +273,9 @@ BROKEN = {
         inbound(), kind="command", text="", command="stop",
         newer=(NewerTurns("sess-b", count=1, first=3, at=9),),
     ),
+    "a command that says how it is answered": dataclasses.replace(
+        inbound(), kind="command", text="", command="stop", how=HowToAnswer()
+    ),
     "a follow-up that comes from a chat": dataclasses.replace(
         inbound(), follow_up=FollowUp((7,))
     ),
@@ -364,6 +368,13 @@ def test_what_is_shown_with_a_message_is_scrubbed_of_secrets() -> None:
     assert hits == ["inbox"]
 
 
+def test_a_message_keeps_how_it_is_answered(inbox: Inbox) -> None:
+    how = HowToAnswer(thinking="deep", answers="short", model="made-up")
+    accepted(run(inbox.accept(dataclasses.replace(inbound("deep"), how=how))))
+    (entry,) = pending(inbox)
+    assert entry.inbound.how == how
+
+
 def test_a_yes_whose_changes_hold_a_secret_is_not_saved() -> None:
     value = "made-up-inbox-secret-2b8d60f1c7a94e35"
     redaction = Redaction((Secret("anthropic", value),), lambda _store, _name: None)
@@ -416,3 +427,10 @@ def test_an_unexpected_no_a_skill_and_this_mac_are_kept(inbox: Inbox) -> None:
 def test_a_message_is_pending_as_not_taken_back(inbox: Inbox) -> None:
     run(inbox.accept(inbound()))
     assert [e.taken_back for e in pending(inbox)] == [False]
+
+
+def test_what_is_pending_is_said_before_any_other_work_goes_on(inbox: Inbox) -> None:
+    asking = inbox.pending()
+    with pytest.raises(StopIteration) as answered:
+        asking.send(None)
+    assert answered.value.value == ()

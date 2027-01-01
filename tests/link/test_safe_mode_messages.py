@@ -38,6 +38,8 @@ from lamplighter.ports import (
     Inbound,
     InboxEntry,
     NewEvent,
+    WorkspaceAsk,
+    WorkspaceRequest,
     inbound_event_id,
     side_log_id,
 )
@@ -315,10 +317,34 @@ def test_a_message_taken_back_already_or_a_stop_is_no_such(bench: Bench) -> None
     assert len(bench.side_events(CHAT)) == 1
 
 
-def test_a_session_whose_run_is_going_on_is_refused(bench: Bench) -> None:
+def test_a_message_sent_while_a_run_works_is_taken_back(bench: Bench) -> None:
     bench.keep(FIRST)
     bench.service.running.add(CHAT)
-    _refused(bench.take_back(CHAT, item_of(FIRST)), "already_running")
+    bench.take_back(CHAT, item_of(FIRST))
+    assert bench.taken_back() == ["n1"] and len(bench.side_events(CHAT)) == 1
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        dataclasses.replace(FIRST, replaces="mac:n0"),
+        dataclasses.replace(
+            FIRST,
+            workspace=WorkspaceAsk(
+                "ws-1",
+                WorkspaceRequest(
+                    "notes-app", None, None, "code", None, False, True, None
+                ),
+            ),
+        ),
+    ],
+)
+def test_one_that_the_run_acts_on_before_it_saves_it_is_refused(
+    bench: Bench, message: Inbound
+) -> None:
+    bench.keep(message)
+    bench.service.running.add(CHAT)
+    _refused(bench.take_back(CHAT, item_of(message)), "already_running")
     assert bench.taken_back() == [] and bench.side_events(CHAT) == []
 
 

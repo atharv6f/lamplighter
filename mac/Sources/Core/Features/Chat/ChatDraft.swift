@@ -10,6 +10,8 @@ import Observation
 @MainActor @Observable final class ChatDraft {
     /// Its words.
     var text: String
+    /// What they typed in the field at a part of an artifact.
+    var comment = ""
     /// The skill the owner picked for it.
     var skill: SkillName?
     /// The images and files added to it. Nil where no act can go.
@@ -25,6 +27,6 @@ import Observation
     /// Whether the owner wrote, added or linked anything.
     var isWritten: Bool {
         attachments?.all.isEmpty == false || !links.all.isEmpty
-            || text.contains { !$0.isWhitespace }
+            || (text + comment).contains { !$0.isWhitespace }
     }
 }

@@ -1,4 +1,6 @@
-// Deleting the chats picked, after one question for all of them. Each goes by
+// Deleting several chats, after one question for all of them: those picked,
+// those of a folder, or every one. A chat that isn't finished can't be
+// deleted, so it stays, and the question says how many do. Each goes by
 // the deletion of a chat alone, one after another. At the first that does not
 // go it stops, and the question names that chat: those before it are deleted,
 // and the same press again goes on from it.
@@ -13,15 +15,33 @@ import Words
     private var left: [ChatDelete]
     /// How many the owner said yes to, while that yes is being carried out.
     private var going: Int?
+    /// Which chats the owner asked for.
+    private let group: ChatGroup
+    /// How many of those stay, since they aren't finished.
+    private let staying: Int
+    /// The folder's name, when they are a folder's chats.
+    private let folder: DeletableName?
 
-    /// The deletion of these chats of a store, or nil for none.
-    public init?(of chats: [Session], in store: Store, acts: ActRunner) {
+    /// The deletion of these chats of a store, or nil for none. When none of
+    /// them is finished they are all asked about, so that the service says why
+    /// the first can't go.
+    public init?(
+        of chats: [Session], _ group: ChatGroup = .picked, folder: Folder? = nil,
+        in store: Store, acts: ActRunner
+    ) {
         guard !chats.isEmpty else { return nil }
-        left = chats.map { ChatDelete(of: $0, in: store, acts: acts) }
+        let finished = chats.filter(isFinished)
+        let asked = finished.isEmpty ? chats : finished
+        self.group = group
+        self.folder = folder.map { .record(RecordText($0.name)) }
+        staying = chats.count - asked.count
+        left = asked.map { ChatDelete(of: $0, in: store, acts: acts) }
     }
 
     /// The chats, by how many.
-    public var thing: Deletable { .chats(going ?? max(1, left.count(where: waits))) }
+    public var thing: Deletable {
+        .chats(going ?? max(1, left.count(where: waits)), group, staying: staying)
+    }
 
     /// The chats that wait to go.
     public var chats: [SessionId] {
@@ -30,11 +50,14 @@ import Words
         }
     }
 
-    /// The chat that can't go, or that did not, or the only one there is. Nil
-    /// for several, since the question is about them all.
+    /// The chat that can't go, or that did not, or else the folder, or the
+    /// only chat there is. Nil for several, since the question is about them
+    /// all.
     public var name: DeletableName? {
         if let stoppedAt { return stoppedAt.name }
-        return thing == .chats(1) ? (left.first(where: waits) ?? left[0]).name : nil
+        if let folder { return folder }
+        guard case .chats(1, _, staying: _) = thing else { return nil }
+        return (left.first(where: waits) ?? left[0]).name
     }
 
     /// The act of the chat it is at.
@@ -86,4 +109,10 @@ import Words
         default: return left[0]
         }
     }
+}
+
+/// Whether nothing goes on in a chat, or waits in it, and it has something
+/// saved to delete.
+private func isFinished(_ chat: Session) -> Bool {
+    chat.state == .idle && chat.newestPos != nil
 }
