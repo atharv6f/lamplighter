@@ -53,6 +53,7 @@ from tests.live.live_chat import LiveChat
 from tests.live.test_account_questions import SEED, called, final_text
 from tests.live.test_job_endings import GivesWay
 from tests.page_kit import page_form
+from tests.sheet_kit import NO_EXCEL
 
 RUNS = 3
 BOARD = json.dumps(
@@ -142,6 +143,7 @@ async def one_chat(folder: Path, said: Said) -> dict[str, object]:
         known,
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     spec = artifact_run_spec(chat.spec, known)
     models = chat.recorded()[0]

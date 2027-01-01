@@ -65,6 +65,7 @@ from tests.live.test_account_jobs import connect
 from tests.live.test_account_questions import SEED, final_text, settings_with
 from tests.live.test_job_endings import GivesWay, calls_of
 from tests.live.test_repair_repeats import shown_calls, that_keeps
+from tests.sheet_kit import NO_EXCEL
 from tests.test_job_runs import row_of
 
 type Does = Callable[["Made"], bool]
@@ -293,6 +294,7 @@ async def one_job(folder: Path, model: str, job: WholeJob) -> dict[str, object]:
         {"sheet": form},
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     spec = job_run_spec(artifact_run_spec(chat.spec, chat.artifacts.forms))
     chat.spec = dataclasses.replace(spec, started_by_mail=bool(job.mail))

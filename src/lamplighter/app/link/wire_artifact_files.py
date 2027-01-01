@@ -11,6 +11,7 @@ from lamplighter.app.page_files import PageFiles
 from lamplighter.app.sheet_files import SheetFiles
 from lamplighter.app.slides_files import SlidesFiles
 from lamplighter.core.artifact_tabs import held_as
+from lamplighter.core.sheet_excel import ExcelMaker
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactType,
@@ -52,7 +53,7 @@ def wire_artifact_files(sources: WireSources) -> FileMakers | None:
     if (documents := sources.built.find(WordSource)) is not None:
         makers[("document", "word")] = documents.word
     if (built := sources.built.find(SheetSource)) is not None:
-        sheets = SheetFiles(built.calculator, built.writer)
+        sheets = SheetFiles(ExcelMaker(built.calculator, built.writer))
         makers[("sheet", "excel")] = sheets.excel
         makers[("sheet", "csv")] = sheets.csv
         library = wire_library(sources)

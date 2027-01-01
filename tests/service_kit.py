@@ -108,7 +108,7 @@ from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.rollout_kit import override
 from tests.settings_text import GOOD, with_profile
-from tests.sheet_kit import NO_SHEETS
+from tests.sheet_kit import NO_EXCEL, NO_SHEETS
 from tests.stub_tools import StubTools
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import undoing_tooling_for, with_tool_folders
@@ -327,6 +327,7 @@ def served(
                 PageLayouts(CountingIds()),
                 FakeWorkbookReader(),
                 FakeWordReader(),
+                NO_EXCEL,
             ),
         )
 

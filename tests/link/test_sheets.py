@@ -40,6 +40,7 @@ from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.owner import Owner
 from lamplighter.app.readers import ArtifactReader
 from lamplighter.app.sheet_files import SheetFiles
+from lamplighter.core.sheet_excel import ExcelMaker
 from lamplighter.core.sheet_view import MOST_ROWS_IN_VIEW
 from lamplighter.ports import (
     Failure,
@@ -119,7 +120,7 @@ def make(world: World, sheet: object, title: str = "Receipts") -> None:
 
 
 def context(world: World, calculator: SheetCalculator = CALCULATOR) -> LinkContext:
-    files = SheetFiles(calculator, XlsxWorkbooks())
+    files = SheetFiles(ExcelMaker(calculator, XlsxWorkbooks()))
     makers = FileMakers({("sheet", "excel"): files.excel, ("sheet", "csv"): files.csv})
     things = things_with({"artifact": ArtifactReader(world.library)})
     return dataclasses.replace(

@@ -101,6 +101,7 @@ from tests.link.made_events import Log
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_quiet_lanes import Lane
+from tests.sheet_kit import NO_EXCEL
 from tests.sqlite.helpers import finished_at_once, opened
 from tests.store_samples import action
 from tests.things_kit import things_with
@@ -334,6 +335,7 @@ def chats_bench(tmp_path: Path) -> Bench:
             forms,
             FakeWorkbookReader(),
             FakeWordReader(),
+            NO_EXCEL,
         ),
         lambda: None,
     )

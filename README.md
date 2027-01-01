@@ -109,6 +109,8 @@ Each file is read once, before the message is saved. PDFium opens a PDF in a sma
 
 openpyxl opens an Excel file in the same way, in a small program of its own behind the wall. The model is shown each tab's cells, its formulas and the answers they had when the file was last saved. With `make_artifact` it can turn an Excel or CSV file into a sheet. Code copies the rows, so the model never types them again. Formulas come along where column names can say them, and what can't come along is told. The file itself is never changed.
 
+A sheet goes the other way onto a draft in Gmail: the model names one of the chat's sheets, and code makes the Excel file and attaches it. The draft is saved without a question, and Undo deletes it. Nothing is sent.
+
 A Word file is opened with lxml, also in a small program of its own behind the wall. Its headings, lists, tables, notes and the marks on its words become the Markdown a document is written as, and that is what the model is shown. With `make_artifact` the same text becomes a document, so the model never types it again. Pictures, footnotes, comments and the like don't come along, and both the model and you are told which. The file itself is never changed.
 
 The files of one message show the model 30,000 characters together: small ones whole, and the rest each cut to an even part of what they leave. The whole text is kept, and a note beside a cut file says how to read on, or look for words, with `read_output` and where some of the pages start. With a model that sees images, `look_at_page` shows any page, for a chart or a table. After a long chat is summed up, the note stays and the text goes, so the model can read the file again.
