@@ -442,6 +442,8 @@ async def _write_row(asked: _Asked, row: str, text: str) -> _Done:
 async def _add(asked: _Asked) -> _Done:
     text = asked.said("text")
     if text is None:
+        text = asked.said("new")
+    if text is None:
         return Refused("add needs text.")
     place = _place(asked, moved=())
     if isinstance(place, Refused):
