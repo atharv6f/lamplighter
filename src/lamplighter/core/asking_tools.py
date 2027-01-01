@@ -6,16 +6,19 @@ from dataclasses import dataclass
 from lamplighter.core.asking import (
     ASK_YOU,
     ASKING_TOOLS,
+    HAND_OVER,
     asked_of,
     handed_of,
     with_asking,
 )
 from lamplighter.core.asking_checks import (
     PRIVATE_SEARCH,
+    STILL_THEIRS,
     Heard,
     why_not_asked,
     why_not_handed,
 )
+from lamplighter.core.refusal_rule import REFUSALS_IN_A_ROW
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
     Failure,
@@ -34,6 +37,9 @@ HANDED_NOTED = (
 )
 NOT_ASKED = "Not asked."
 _NOT_HANDED = "Not handed over."
+# One fewer than the refusals in a row after which a model is told to stop, so a
+# question you are needed for always reaches you: refusal_rule.py.
+MOST_TURNED_BACK = REFUSALS_IN_A_ROW - 1
 # What a policy reads as the thing the call touches.
 _TARGET = "you"
 
@@ -55,9 +61,9 @@ class AskingRead:
 class WithAsking:
     """A provider's tools, with the two answered here. A ToolProvider.
 
-    A question is turned back once in a run at most for the same thing. An
-    address that nobody gave is turned back each time: a wrong page is worse
-    than none.
+    A question is turned back once in a run at most for the same thing, and
+    `MOST_TURNED_BACK` times in all. Then it is put to you. An address that
+    nobody gave is turned back each time: a wrong page is worse than none.
     """
 
     def __init__(self, tools: ToolProvider, read: AskingRead) -> None:
@@ -84,8 +90,13 @@ class WithAsking:
         return self._hand_over(arguments)
 
     def _ask(self, arguments: JsonObject) -> ToolResult:
+        calls = self._read.calls
+        if _turned_back(calls) >= MOST_TURNED_BACK:
+            return _said(ASKED_NOTED)
         for wrong in why_not_asked(asked_of(arguments), self._read.heard):
-            if not _was_told(self._read.calls, wrong):
+            # Once handed over, that is done, and a question is about the rest.
+            done = wrong == STILL_THEIRS and _was_handed_over(calls)
+            if not done and not _was_told(calls, wrong):
                 return _refused(f"{NOT_ASKED} {wrong}")
         return _said(ASKED_NOTED)
 
@@ -112,6 +123,16 @@ class WithAsking:
     async def check(self, probe: JsonObject) -> bool | None:
         """Check the provider's probe."""
         return await self._tools.check(probe)
+
+
+def _turned_back(calls: Sequence[CallRecord]) -> int:
+    return sum(call.key[0] == ASK_YOU and call.refused for call in calls)
+
+
+def _was_handed_over(calls: Sequence[CallRecord]) -> bool:
+    return any(
+        call.key[0] == HAND_OVER and call.result == HANDED_NOTED for call in calls
+    )
 
 
 def _was_told(calls: Sequence[CallRecord], wrong: str) -> bool:
