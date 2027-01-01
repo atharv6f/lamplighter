@@ -267,8 +267,13 @@ async def _replace(asked: _Asked) -> _Done:
     scope = asked.form.scope(asked.at, asked.said("part"))
     text = asked.form.written(asked.at, scope)
     count = text.count(old)
+    if count == 0 and _in_braces(old) and _in_braces(new):
+        # A table's filter stands among its other fields, with no braces of its own.
+        # A model puts them around it, as around every other text it writes.
+        old, new = old.strip()[1:-1], new.strip()[1:-1]
+        count = text.count(old)
     if count == 0:
-        return _WordsNotFound(_not_in_it(asked, old))
+        return _WordsNotFound(_not_in_it(asked, asked.said("old") or ""))
     if count > 1 and _is_its_name(asked, text, old):
         # Its formulas follow a new name by themselves.
         renamed = json.dumps({"name": new}, ensure_ascii=False)
@@ -283,6 +288,11 @@ async def _replace(asked: _Asked) -> _Done:
     return await asked.form.rewrite(
         asked.at, scope, text.replace(old, new), asked.new_id
     )
+
+
+def _in_braces(text: str) -> bool:
+    bare = text.strip()
+    return bare.startswith("{") and bare.endswith("}")
 
 
 def _not_in_it(asked: _Asked, old: str) -> str:
@@ -336,20 +346,28 @@ def _says_around(text: str, old: str, new: str) -> bool:
     )
 
 
+# What a table's text may say without a word of its columns or its rows.
+_ABOUT_THE_TABLE = frozenset({"name", "note", "filter", "sort"})
+
+
 def _names_one_part(asked: _Asked) -> bool:
-    """Say whether a change gives a new text for a part with nothing under it.
+    """Say whether a change gives a new text that leaves all other parts alone.
 
     A heading stands for its whole section. A model that gives only the new
-    heading would lose the rest, so it is told of write instead. Only a sheet's
+    heading would lose the rest, so it is told of write instead. A table is the
+    same, but for a text that says only how it is looked at or what it is called:
+    there, what is left out stays. Only a sheet's
     parts are written this way: "$750" for a sentence with a price in it would
     take the sentence out.
     """
-    part = asked.said("part")
-    if part is None or asked.said("text") is None:
+    part, text = asked.said("part"), asked.said("text")
+    if part is None or text is None:
         return False
     if view_on(asked.at, part)[0].head.type != "sheet":
         return False
-    return len(asked.form.scope(asked.at, part)) == 1
+    said = _object_in(text).keys()
+    about_the_table = len(said) > 0 and said <= _ABOUT_THE_TABLE
+    return about_the_table or len(asked.form.scope(asked.at, part)) == 1
 
 
 async def _write(asked: _Asked) -> _Done:

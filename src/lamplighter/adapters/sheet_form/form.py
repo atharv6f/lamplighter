@@ -31,6 +31,7 @@ from lamplighter.adapters.sheet_form.showing import (
     table_shown,
     tables_written,
 )
+from lamplighter.adapters.sheet_form.view import is_view, with_view
 from lamplighter.core.sheet import (
     MARK,
     NUMBER,
@@ -425,8 +426,14 @@ def _inside(tables: Sequence[SheetTable], after: str) -> Place:
 
 
 def _with_more(reader: TableReader, after: str, value: JsonValue) -> SheetTable:
-    """Read parts to add to a table: lists of them by name, or rows alone."""
+    """Read parts to add to a table: lists of them by name, or rows alone.
+
+    A model asked to show only some rows often adds a filter, as it would add a
+    row. It means the table's own filter, which is then written anew.
+    """
     table = reader.known
+    if isinstance(value, Mapping) and is_view(table, value):
+        return with_view(table, value, reader.problems)
     pieces: Mapping[str, JsonValue] = {"rows": value}
     if isinstance(value, Mapping):
         named = any(isinstance(value.get(name), list) for name in _PIECES)

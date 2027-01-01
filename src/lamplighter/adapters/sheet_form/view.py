@@ -47,16 +47,35 @@ def with_view(table: SheetTable, given: JsonObject, problems: Problems) -> Sheet
     return replace(table, filters=filters, sort=sort)
 
 
+def is_view(table: SheetTable, given: JsonObject) -> bool:
+    """Say whether a text says only which rows show and in what order.
+
+    A table may have a column named so, and then it is a row.
+    """
+    columns = {plain_name(column.name) for column in table.columns}
+    return bool(given) and given.keys() <= {"filter", "sort"} - columns
+
+
 def view_written(table: SheetTable) -> dict[str, JsonValue]:
     """Give the filter and the sort as a model writes them."""
     names, said = table.names(), dict[str, JsonValue]()
     if table.filters:
         said["filter"] = [
-            filter_said(each, names[each.column]) for each in table.filters
+            {
+                key: _as_typed(value)
+                for key, value in filter_said(each, names[each.column]).items()
+            }
+            for each in table.filters
         ]
     if table.sort is not None:
         said["sort"] = sort_said(table.sort, names[table.sort.column])
     return said
+
+
+def _as_typed(value: JsonValue) -> JsonValue:
+    """Give 40.0 as 40, which is how it was written and how it is looked for again."""
+    whole = isinstance(value, float) and value.is_integer()
+    return int(value) if whole else value
 
 
 def _filters(

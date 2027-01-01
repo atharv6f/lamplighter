@@ -108,6 +108,8 @@ def row_label(table: SheetTable, row: SheetRow, this_year: int) -> str:
 def table_written(table: SheetTable) -> str:
     """Give a table as a model writes it, with each row on a line of its own."""
     names = table.names_in_formulas()
+    # On one line, as a read shows it, so that a change finds the words it copied.
+    looked_at = view_written(table)
     pieces = [
         f'"name": {_json(table.name)}',
         *([f'"note": {_json(table.note)}'] if table.note else []),
@@ -126,7 +128,7 @@ def table_written(table: SheetTable) -> str:
             if table.marks
             else []
         ),
-        *(f"{_json(key)}: {_json(said)}" for key, said in view_written(table).items()),
+        *([_json(looked_at)[1:-1]] if looked_at else []),
         _listed("rows", [row_written(each, table.columns) for each in table.rows]),
     ]
     return "{" + ",\n".join(pieces) + "}"

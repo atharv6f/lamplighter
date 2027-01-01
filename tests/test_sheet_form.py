@@ -718,6 +718,58 @@ def test_a_replace_with_only_a_part_and_its_new_text_writes_it() -> None:
     assert cells(done.at)[1][1:3] == ["City Taxi", 5]
 
 
+FILTER = '{"filter": [{"column": "Amount", "from": 40}]}'
+
+
+def changed(at: ArtifactAt, change: JsonObject) -> ArtifactAt | None:
+    """Give the sheet after one change of a model, or None when it is refused."""
+    done = run(edits_for({"sheet": FORM}, at, since(at, at), [change], ids_from(500)))
+    return done.at if isinstance(done, Edited) else None
+
+
+@pytest.mark.parametrize(
+    ("do", "place"), [("replace", "part"), ("add", "after"), ("add", "part")]
+)
+def test_a_filter_is_taken_however_a_model_gives_it(do: str, place: str) -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0]
+    now = changed(at, {"do": do, place: table.part_id, "text": FILTER})
+    assert now is not None
+    (kept,) = tables(now)[0].filters
+    assert (kept.column, kept.low) == (table.ids()["Amount"], 40)
+    assert cells(now) == cells(at)
+
+
+def test_a_filter_copied_as_it_was_read_is_found() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    both = FILTER[:-1] + ', "sort": {"column": "Amount"}}'
+    looked_at = changed(at, {"do": "write", "part": table, "text": both})
+    assert looked_at is not None
+    shown = run(FORM.shown(looked_at, None))
+    assert isinstance(shown, str)
+    line = next(each for each in shown.splitlines() if "looked at" in each)
+    for old in (line.partition(": ")[2], FILTER):
+        none: JsonObject = {"do": "replace", "part": table, "old": old}
+        now = changed(looked_at, {**none, "new": '{"filter": []}'})
+        assert now is not None
+        assert tables(now)[0].filters == () and cells(now) == cells(at)
+
+
+def test_a_replace_with_a_table_s_rows_is_still_told_of_write() -> None:
+    at = made(RECEIPTS)
+    some = '{"filter": [], "rows": [{"Where": "Bar"}]}'
+    asked: JsonObject = {"do": "replace", "part": tables(at)[0].part_id, "text": some}
+    assert changed(at, asked) is None
+
+
+def test_a_row_of_a_table_with_a_column_named_filter_is_a_row() -> None:
+    at = made('{"name": "Coffee", "columns": [{"name": "Filter"}], "rows": []}')
+    table = tables(at)[0].part_id
+    now = changed(at, {"do": "add", "after": table, "text": '{"filter": "V60"}'})
+    assert now is not None and len(tables(now)[0].rows) == 1
+
+
 def replaced(at: ArtifactAt, part: str, old: str, new: str) -> Edited | Refused:
     changes: list[JsonObject] = [
         {"do": "replace", "part": part, "old": old, "new": new}
