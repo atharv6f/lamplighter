@@ -807,6 +807,7 @@
             "spacing": "normal",
             "corners": 6
           },
+          "tabs": [],
           "parts": "[{\"id\": \"p-000000000001\", \"kind\": \"page\", \"parent\": null, \"name\": \"\", \"settings\": {}, \"body\": {\"html\": \"<style>body{margin:48px 300px 48px 48px} h1{font-size:28px} h2{font-size:18px} p,li{font-size:15px;line-height:1.6}</style>\\n<h1>Studio visit</h1><p>Thursday at 14:00, with the owner of the building.</p>\\n<div data-part=\\\"p-000000000001\\\"><h2>What to ask</h2><ul><li>Who pays for heating</li><li>When the lift is repaired</li><li>Whether the walls may be painted</li></ul></div>\\n<h2>What to bring</h2><p>The floor plan, a tape measure and last year's bills.</p>\"}}]",
           "next_offset": null,
           "rev": "made-up-1",

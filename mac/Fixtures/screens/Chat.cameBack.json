@@ -1352,6 +1352,7 @@
             "spacing": "normal",
             "corners": 6
           },
+          "tabs": [],
           "parts": "[{\"id\": \"p-000000000001\", \"kind\": \"heading\", \"parent\": null, \"name\": \"\", \"settings\": {\"level\": 1}, \"body\": {\"runs\": [{\"text\": \"Studio visit\"}]}}, {\"id\": \"p-000000000002\", \"kind\": \"paragraph\", \"parent\": null, \"name\": \"\", \"settings\": {}, \"body\": {\"runs\": [{\"text\": \"Thursday at 14:00, with the owner of the building. The front door is on the side street.\"}]}}, {\"id\": \"p-000000000003\", \"kind\": \"heading\", \"parent\": null, \"name\": \"\", \"settings\": {\"level\": 2}, \"body\": {\"runs\": [{\"text\": \"What to ask\"}]}}, {\"id\": \"p-000000000004\", \"kind\": \"paragraph\", \"parent\": null, \"name\": \"\", \"settings\": {}, \"body\": {\"runs\": [{\"text\": \"How many hours a week the kiln can run, and who pays for the power.\"}]}}, {\"id\": \"p-000000000005\", \"kind\": \"paragraph\", \"parent\": null, \"name\": \"\", \"settings\": {}, \"body\": {\"runs\": [{\"text\": \"Whether the lift takes a pallet of clay.\"}]}}]",
           "next_offset": null,
           "rev": "made-up-1",
