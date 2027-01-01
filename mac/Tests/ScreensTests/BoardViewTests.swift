@@ -288,14 +288,18 @@ private let nowhere = NSPoint(x: 860, y: 20)
         defer { board.window.close() }
         func place() -> Double? {
             comments.texts.compactMap {
-                if case .place(let top) = SaidByPage($0) { top } else { nil }
+                if case .places(let now) = SaidByPage($0) {
+                    now[PageMark.pressed]?.top
+                } else {
+                    nil
+                }
             }.last
         }
         // A mark shows on the lines of a box and of an arrow, also in a new
         // drawing, and never on the wide line nobody sees.
         let marks = PageMarks(
-            pressed: "p-000000000002", working: [], changed: ["p-000000000004"],
-            follow: "p-000000000002"
+            pressed: PageMark(key: PageMark.pressed, part: "p-000000000002", marked: nil),
+            changed: ["p-000000000004"]
         ).text
         _ = try await board.page.call("mark", of: CommentScript.name, with: marks)
         let widths = """
@@ -314,7 +318,8 @@ private let nowhere = NSPoint(x: 860, y: 20)
         #expect(try await comesTrue { place() != before })
         // A comment on a part out of sight brings it into view.
         for _ in 0..<4 { try await press("[data-zoom=in]", in: board.view) }
-        _ = try await board.page.call("show", of: CommentScript.name, with: "p-000000000003")
+        let second = PageMark(key: PageMark.pressed, part: "p-000000000003", marked: nil)
+        _ = try await board.page.call("show", of: CommentScript.name, with: second.text)
         #expect(
             try await comesTrue {
                 let at = try await board.middle(secondBox)

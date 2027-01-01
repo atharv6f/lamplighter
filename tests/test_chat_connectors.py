@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import hashlib
 import io
 import os
 import signal
@@ -111,6 +112,19 @@ def test_a_reviewed_server_s_rows_and_sets_join_the_tools(tmp_path: Path) -> Non
     assert only.tools == ("notes__add_note", "notes__list_notes")
     assert tooling.connectors.left_out == ()
     # Nothing is open before a call, and the end closes the client too.
+    asyncio.run(closed(tooling))
+
+
+def test_a_set_only_a_press_may_use_is_kept_from_a_chat(tmp_path: Path) -> None:
+    about = 'about = "Read your notes, and add ones that nobody else sees."'
+    text = HTTP_FILE.replace(about, about + "\nby_hand = true")
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    config = with_folders(tmp_path, copy_text(file_text=text, file_sha256=digest))
+    mapping_path(str(tmp_path / "own"), "notes").write_text(text)
+    tooling = built(config)
+    assert tooling.connectors.sets == ()
+    [only] = tooling.connectors.by_hand
+    assert only.tools == ("notes__add_note", "notes__list_notes")
     asyncio.run(closed(tooling))
 
 

@@ -1998,8 +1998,11 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// A comment of the owner's on an artifact.
     public static let comment = RunTrigger(rawValue: "comment")
 
+    /// One call the app handed over, with no model asked.
+    public static let handed = RunTrigger(rawValue: "handed")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment]
+    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment, RunTrigger.handed]
 }
 
 /// Where a run stands.
@@ -2395,6 +2398,96 @@ public struct FoundKind: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [FoundKind] = [FoundKind.chat, FoundKind.artifact, FoundKind.fact, FoundKind.job, FoundKind.skill]
+}
+
+/// Where a copy of an artifact can go.
+public struct SendPlace: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Google Drive, as a Google document, sheet or slides.
+    public static let googleDrive = SendPlace(rawValue: "google_drive")
+
+    /// Notion, as a page.
+    public static let notion = SendPlace(rawValue: "notion")
+
+    /// An email from Gmail, with the artifact as a file.
+    public static let gmail = SendPlace(rawValue: "gmail")
+
+    /// Word on this Mac, as a file it opens. Nobody is asked, since nothing is sent.
+    public static let word = SendPlace(rawValue: "word")
+
+    /// Pages on this Mac, in the same way.
+    public static let pages = SendPlace(rawValue: "pages")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [SendPlace] = [SendPlace.googleDrive, SendPlace.notion, SendPlace.gmail, SendPlace.word, SendPlace.pages]
+}
+
+/// How far a copy is.
+public struct SendState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It is about to be asked about.
+    public static let starting = SendState(rawValue: "starting")
+
+    /// Its question waits for the owner.
+    public static let asking = SendState(rawValue: "asking")
+
+    /// The owner said yes, and it is on its way.
+    public static let sending = SendState(rawValue: "sending")
+
+    /// It is there.
+    public static let sent = SendState(rawValue: "sent")
+
+    /// It did not go out: the owner said no, the question closed, or the app refused it.
+    public static let notSent = SendState(rawValue: "not_sent")
+
+    /// Nobody can say whether it went out.
+    public static let unknown = SendState(rawValue: "unknown")
+
+    /// It was there, and an undo took it away.
+    public static let takenBack = SendState(rawValue: "taken_back")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [SendState] = [SendState.starting, SendState.asking, SendState.sending, SendState.sent, SendState.notSent, SendState.unknown, SendState.takenBack]
+}
+
+/// What was done to a part of the text in another app.
+public struct CameBackSort: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Its words, or how they are written.
+    public static let changed = CameBackSort(rawValue: "changed")
+
+    /// It is new.
+    public static let added = CameBackSort(rawValue: "added")
+
+    /// It was taken out.
+    public static let removed = CameBackSort(rawValue: "removed")
+
+    /// It stands somewhere else, and says the same.
+    public static let moved = CameBackSort(rawValue: "moved")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CameBackSort] = [CameBackSort.changed, CameBackSort.added, CameBackSort.removed, CameBackSort.moved]
 }
 
 /// A kind of work the owner sets to Allow, Ask or Never in Settings.

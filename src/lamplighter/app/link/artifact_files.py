@@ -27,8 +27,16 @@ _ENDINGS: Mapping[ArtifactFile, str] = {
     "powerpoint": ".pptx",
     "web_page": ".html",
 }
+# What each file is, as the web and the apps that read it name it.
+_OFFICE = "application/vnd.openxmlformats-officedocument."
+MEDIA_TYPES: Mapping[ArtifactFile, str] = {
+    "word": _OFFICE + "wordprocessingml.document",
+    "excel": _OFFICE + "spreadsheetml.sheet",
+    "csv": "text/csv",
+    "powerpoint": _OFFICE + "presentationml.presentation",
+    "web_page": "text/html",
+}
 
-_NO_TAB = "The artifact has no such tab."
 _NO_FILE = "An artifact of this type can't be made into such a file."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the file."
 
@@ -72,12 +80,11 @@ async def artifact_file(
     at = await artifact_at(context, params.artifact, params.version)
     if isinstance(at, Refusal | Failure):
         return at
-    title = at.head.title
+    title = title_with_tab(at, params.tab)
     if params.tab is not None:
-        named, at = tab_holding(at, params.tab), tab_in(at, params.tab)
-        if isinstance(at, Refusal) or named is None:
-            return refusal("no_such", _NO_TAB)
-        title = f"{title} - {named.name}"
+        at = tab_in(at, params.tab)
+        if isinstance(at, Refusal):
+            return at
     make = _maker(context, at, params.as_)
     if make is None:
         return refusal("no_such", _NO_FILE)
@@ -109,6 +116,17 @@ def _maker(
     """Give what makes the file of all in it that such a file can hold."""
     by_type, held = context.own.get(FileMakers).by_type, types_in(at, None)
     return next((by_type[t, wanted] for t in held if (t, wanted) in by_type), None)
+
+
+def title_with_tab(at: ArtifactAt, tab: str | None) -> str:
+    """Give what a file of the artifact, or of one tab of it, is called."""
+    named = tab_holding(at, tab)
+    return at.head.title if named is None else f"{at.head.title} - {named.name}"
+
+
+def file_named(title: str, kind: ArtifactFile) -> str:
+    """Give the name of the file of one kind made from an artifact with this title."""
+    return file_name(title, _ENDINGS[kind])
 
 
 def file_name(title: str, ending: str) -> str:

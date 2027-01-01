@@ -63,6 +63,15 @@ import Words
     /// The tabs in their order. None when the artifact has none.
     public var tabs: [ArtifactTab] { newest?.tabs ?? [] }
 
+    /// Whether it has this tab now.
+    func has(_ tab: PartId) -> Bool { tabs.contains { $0.id == tab } }
+
+    /// Whether a copy that was sent is of the tab shown. One from before there were
+    /// tabs belongs with the first, which holds what the artifact held then.
+    public func isShown(_ copy: ArtifactSend) -> Bool {
+        copy.tab == nil ? chosen == tabs.first?.id : copy.tab == chosen
+    }
+
     /// The tab that is shown, or is being read.
     public var chosen: PartId? {
         if case .shown(let now) = open.state { return now.tab }

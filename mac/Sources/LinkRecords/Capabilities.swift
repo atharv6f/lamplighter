@@ -16,11 +16,11 @@ public struct CapabilityRow: Sendable, Equatable {
 
 /// Every capability, in the contract's order.
 public let capabilityRows: [CapabilityRow] = [
-    CapabilityRow(name: "artifacts", calls: ["artifact.get", "artifact.change", "artifact.look", "artifact.comments", "session.comments", "artifact.comment", "artifact.comment_reply", "artifact.comment_keep", "artifact.comment_undo", "artifact.comment_delete", "artifact.list", "artifact.of_chat", "artifact.versions", "artifact.go_back", "artifact.rename", "artifact.delete", "document.type", "page.rows", "page.save", "page.broke", "page.behind", "sheet.values", "sheet.behind", "sheet.choices", "artifact.file"], after: ["sessions"]),
+    CapabilityRow(name: "artifacts", calls: ["artifact.get", "artifact.change", "artifact.look", "artifact.comments", "session.comments", "artifact.comment", "artifact.comment_reply", "artifact.comment_keep", "artifact.comment_undo", "artifact.comment_delete", "artifact.list", "artifact.of_chat", "artifact.versions", "artifact.go_back", "artifact.rename", "artifact.delete", "document.type", "page.rows", "page.save", "page.broke", "page.behind", "artifact.send", "artifact.sends", "artifact.sent_file", "sheet.values", "sheet.behind", "sheet.choices", "artifact.file"], after: ["sessions"]),
     CapabilityRow(name: "notices", calls: ["notice.list"], after: ["watch"]),
     CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.decline_offer", "session.stop", "session.waiting", "question.answer", "question.with_changes", "question.history", "run.get", "run.mark_seen", "run.again"], after: ["watch"]),
     CapabilityRow(name: "images", calls: ["image.add"], after: ["sessions", "run_record"]),
-    CapabilityRow(name: "files", calls: ["file.add"], after: ["sessions", "run_record"]),
+    CapabilityRow(name: "files", calls: ["file.add", "artifact.came_back", "artifact.settle"], after: ["sessions", "run_record"]),
     CapabilityRow(name: "reply_place", calls: ["session.move"], after: ["sessions"]),
     CapabilityRow(name: "manage_sessions", calls: ["session.rename", "session.file", "session.export", "session.delete", "search.find"], after: ["sessions"]),
     CapabilityRow(name: "modes", calls: ["session.set_mode"], after: ["sessions"]),

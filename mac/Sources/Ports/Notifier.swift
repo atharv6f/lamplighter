@@ -7,8 +7,10 @@
 /// What a caller can rely on:
 /// - `show` shows the text only when the owner allowed notifications, and
 ///   says so otherwise. Where the Mac is set to hide what notifications say,
-///   as on its locked screen, `whenHidden` stands in place of the text. The token comes back when the notification is clicked,
-///   and is the only thing a click carries.
+///   as on its locked screen, neither the title nor the body shows. The Mac
+///   is given `whenHidden` to show there, and may show only the app's name
+///   and a word of its own. The token comes back when the notification is
+///   clicked, and is the only thing a click carries.
 /// - `takeBack` removes the notification of that token, if it is still there.
 /// - `nextClick` gives each clicked token once, in order. If its task is
 ///   cancelled it gives nil.
@@ -48,8 +50,8 @@ public struct NotificationText: Sendable, Equatable {
     public let title: String
     /// What stands under the title, or nil when the title says it all.
     public let body: String?
-    /// What stands in the body's place while the Mac hides what notifications
-    /// say. It names nothing of the owner's.
+    /// What the Mac may show in the body's place while it hides what
+    /// notifications say. It names nothing of the owner's.
     public let whenHidden: String
 
     /// Makes the text from its parts.

@@ -14,6 +14,7 @@ from lamplighter.adapters.sqlite import SqliteArtifactLibrary
 from lamplighter.core.page_rows import sheet_named
 from lamplighter.ports import (
     ArtifactAt,
+    ArtifactEdit,
     ArtifactPart,
     ByYou,
     Failure,
@@ -114,6 +115,46 @@ def test_another_sheet_is_saved_with_the_new_text(world: World) -> None:
     assert isinstance(shape, ShapePart)
     assert shape.settings == {"rows_in": "a-00000000000c"}
     assert write.read_at == shape.read_at == 4
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "<h1>What we lifted</h1>",
+        "```html\n<h1>What we lifted</h1>\n```",
+        "<body></body>",
+    ],
+)
+def test_a_piece_never_takes_the_place_of_a_whole_file(
+    world: World, piece: str
+) -> None:
+    refused = rewritten(world, LOG, piece)
+    assert isinstance(refused, Unreadable)
+    assert "only a piece of the page" in refused.problems[0]
+
+
+@pytest.mark.parametrize(
+    ("now", "text"),
+    [
+        # A page may be made small, if what is sent is a file.
+        (LOG, "<HTML><h1>Nothing yet</h1></HTML>"),
+        (LOG, "<!DOCTYPE html><h1>Nothing yet</h1>"),
+        ("<p>Hello</p>", "<p>Bye</p>"),
+    ],
+)
+def test_a_page_written_anew_is_taken(world: World, now: str, text: str) -> None:
+    edits = rewritten(world, now, text)
+    assert isinstance(edits, tuple)
+    assert isinstance(edits[0], WritePart) and edits[0].body == {"html": text}
+
+
+def rewritten(
+    world: World, now: str, text: str
+) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+    """Give what the form answers when a page that reads `now` is to say `text`."""
+    form = page_form(world.library)
+    at = made(form, now)
+    return asyncio.run(form.rewrite(at, form.scope(at, None), text, lambda: ""))
 
 
 # --- what is wrong with it

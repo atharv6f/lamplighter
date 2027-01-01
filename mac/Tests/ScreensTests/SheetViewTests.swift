@@ -332,9 +332,9 @@ private func answers() -> [HeldAnswer] {
                 return await ask(page, marked) == parts
             }
         }
-        // A cell belongs to its row.
+        // The comment is on the row, and the cell pressed is what is marked.
         try await press("td[data-part=\"p-000000000021.p-00000000000b\"]", in: page)
-        #expect(try await shows("p-000000000021"))
+        #expect(try await shows("p-000000000021.p-00000000000b"))
         // A number shows what is behind it, and is chosen too.
         try await press(".number", in: page)
         #expect(try await shows("p-00000000000c"))

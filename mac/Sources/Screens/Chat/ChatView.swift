@@ -95,6 +95,15 @@ struct ChatView: View {
         if case .string(let model) = context.local["chat.sending_out"] {
             chat.model.ask(.named(model), standard: nil)
         }
+        // Or the menu of "Try again" open: at its ways, at its models, or at
+        // the question before this model answers.
+        if case .string(let place) = context.local["chat.trying_again"],
+            case .shown(let state) = chat.page
+        {
+            for case .runLine(let line) in state.rows { chat.openAgain(line) }
+            chat.again?.picksModel = place == "models"
+            if place != "ways", place != "models" { _ = chat.asksFirst(.by(place)) }
+        }
         _chat = State(initialValue: chat)
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
@@ -305,6 +314,10 @@ struct ChatView: View {
                         write: {
                             showMessageBox(state)
                             chat.write($0, fromAPage: $1)
+                        },
+                        make: {
+                            showMessageBox(state)
+                            await chat.make($0, from: $1)
                         })
                 ) {
                     context.navigation.closeChatPanel(of: state.session)
@@ -330,8 +343,11 @@ struct ChatView: View {
         .overlay(alignment: .topLeading) {
             PartsHost(kind: .chatComposerList, plugged: parts, context: context)
         }
-        if let part = chat.comments.pressed {
-            PressedPartLine(part: part) { chat.comments.letGo() }
+        if chat.comments.takeTheNext {
+            let part = chat.comments.pressed
+            PressedPartLine(
+                label: part?.label ?? chat.comments.answering?.label, marked: part?.shownMarked
+            ) { chat.comments.letGo() }
         }
         PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
     }
@@ -586,11 +602,13 @@ private struct ChatComposerView<Plugged: View>: View {
     }
 
     /// What Escape does while the keyboard is in the box: lets go of the part
-    /// pressed, or stops the run at work. With neither, it is for whatever
-    /// else takes it.
+    /// pressed or the answer replied to, or stops the run at work. With
+    /// neither, it folds an open comment, or is for whatever else takes it.
     private var escape: (() -> Void)? {
-        if chat.comments.pressed != nil { return { chat.comments.letGo() } }
-        guard let run = composer.stops, chat.stop?.state.isAtAnEnd != false else { return nil }
+        if chat.comments.takeTheNext { return { chat.comments.letGo() } }
+        guard let run = composer.stops, chat.stop?.state.isAtAnEnd != false else {
+            return chat.comments.opened == nil ? nil : { chat.comments.fold() }
+        }
         return { Task { await chat.stopRun(run) } }
     }
 
@@ -620,7 +638,7 @@ private struct ChatComposerView<Plugged: View>: View {
             },
             send: {
                 if let menu { ChatAnswerMenu(menu: menu, chat: chat, context: context) }
-                if let run = composer.stops, !chat.hasDraft, chat.comments.pressed == nil {
+                if let run = composer.stops, !chat.hasDraft, !chat.comments.takeTheNext {
                     SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
                         Task { await chat.stopRun(run) }
                     }

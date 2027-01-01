@@ -37,7 +37,8 @@ class FakeWordReader:
             lines, left_out = json.loads(data.removeprefix(_START))
         except ValueError:
             return _failure("invalid_input", "This Word file is damaged.")
-        return ReadWordFile(tuple(map(_part, lines)), tuple(left_out))
+        no_ids = (None,) * len(lines)
+        return ReadWordFile(tuple(map(_part, lines)), no_ids, tuple(left_out))
 
 
 def _part(line: str) -> PartDraft:

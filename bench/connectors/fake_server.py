@@ -221,6 +221,31 @@ def _send_email(arguments: Json, items: Json) -> Json:
     return _added(items, "emails", arguments)
 
 
+def _send_file(arguments: Json, items: Json) -> Json:
+    return _added(items, "emails", arguments)
+
+
+# Drive
+
+
+def _create_file(arguments: Json, items: Json) -> Json:
+    # As the real one, it tells of the file and never gives its bytes back.
+    named = {"title": arguments["title"], "mimeType": arguments["contentMimeType"]}
+    made = _added(
+        items, "files", {**named, "base64Content": arguments["base64Content"]}
+    )
+    return {"id": made["id"], **named, "viewUrl": f"https://drive.example/{made['id']}"}
+
+
+def _save_copy(arguments: Json, items: Json) -> Json:
+    # The app's own tool, which the real server never sees.
+    return _added(items, "files", arguments)
+
+
+def _trash_file(arguments: Json, items: Json) -> Json:
+    return _gone(items, "files", arguments["fileId"])
+
+
 def _label_message(arguments: Json, items: Json) -> Json:
     labels = cast(dict[str, list[str]], items.setdefault("labels", {}))
     message = cast(str, arguments["messageId"])
@@ -343,10 +368,16 @@ CHANGES: dict[str, dict[str, Callable[[Json, Json], Json]]] = {
         "create_event": _create_event,
         "google_api/delete_event": _delete_event,
     },
+    "drive": {
+        "create_file": _create_file,
+        "google_api/save_copy": _save_copy,
+        "trash_file": _trash_file,
+    },
     "gmail": {
         "create_draft": _create_draft,
         "google_api/delete_draft": _delete_draft,
         "google_api/send_email": _send_email,
+        "google_api/send_file": _send_file,
         "label_message": _label_message,
         "unlabel_message": _unlabel_message,
     },

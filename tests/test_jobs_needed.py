@@ -175,6 +175,7 @@ def test_the_mac_apps_portable_code_and_views_need_only_its_own_check(
     [
         "mac/Sources/MacAdapters/ProcessRunner.swift",
         "mac/App/LamplighterApp.swift",
+        "mac/PagesApp/PagesApp.swift",
         "mac/RemindersApp/AppleLists.swift",
         "mac/TrialApp/Info.plist",
         "mac/Gallery/Package.swift",

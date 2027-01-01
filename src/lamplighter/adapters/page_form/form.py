@@ -46,6 +46,13 @@ _MOST_LABEL_CHARS = 100
 _FENCED = re.compile(r"\s*```[a-z]*\n(.*?)\n?```\s*", re.DOTALL)
 
 _BLANK = "<main></main>"
+# What only a whole file has. A page may be saved without them.
+_WHOLE_FILE = re.compile(r"<(?:!doctype|html)\b", re.IGNORECASE)
+
+_ONLY_A_PIECE = (
+    "That is only a piece of the page, and it would stand in place of all of it."
+    " Send the whole page, from its first line to its last."
+)
 _ONE_PART = (
     "A page is one part. To put something in, use replace with words that are"
     " there, or write the whole page."
@@ -117,7 +124,10 @@ class PageForm:
     async def rewrite(
         self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
-        """Give the edits that make the page say `text`."""
+        """Give the edits that make the page say `text`.
+
+        A piece of a page that is a whole file is refused.
+        """
         draft = _draft(text)
         if isinstance(draft, Unreadable):
             return draft
@@ -125,6 +135,8 @@ class PageForm:
         for part in at.parts:
             if part.part_id not in scope:
                 continue
+            if _is_piece(str(draft.body["html"]), _html(part)):
+                return Unreadable((_ONLY_A_PIECE,))
             if draft.body != part.body:
                 edits.append(
                     WritePart(part.part_id, at.version, draft.body, draft.words)
@@ -246,6 +258,11 @@ def _tables_wrong(
 
 def _html(part: ArtifactPart) -> str:
     return str(part.body.get("html", ""))
+
+
+def _is_piece(html: str, now: str) -> bool:
+    # A model that is asked to change one thing in a page may send that thing alone.
+    return bool(_WHOLE_FILE.search(now)) and not _WHOLE_FILE.search(html)
 
 
 def _draft(text: str) -> PartDraft | Unreadable:

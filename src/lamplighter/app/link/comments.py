@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -10,11 +11,12 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.core import ArtifactParts, Deleted, Things
 from lamplighter.core.artifact_history import built_on
-from lamplighter.core.artifact_tabs import tabs_of
+from lamplighter.core.artifact_tabs import tabs_of, view_on
 from lamplighter.core.comment_label import comment_label
 from lamplighter.core.comment_tab import commented_tab
 from lamplighter.core.comment_undo import left_to_take_back, undo_edits
 from lamplighter.core.link import marked_up_to_limit
+from lamplighter.core.page_rows import sheet_named
 from lamplighter.core.session_privacy import private_now
 from lamplighter.ports import (
     ArtifactAt,
@@ -66,6 +68,16 @@ _TOO_MUCH_MARKED = "marked: at most 4000 characters."
 _NOT_TAKEN = "The comment does not fit the artifact."
 _TAKEN_ID = "comment: another comment has that id."
 
+_NO_SELECTOR = "marked.at: must be a plain selector of at most 400 characters."
+
+# The page may be one a model wrote, and this goes to a model as the app's own
+# words. So it holds places and short names only: a page chooses its names, and
+# a long one could say something.
+_SELECTOR = re.compile(
+    r"(?=.{1,400}$)[a-z][a-z0-9-]{0,19}(#[\w-]{1,24})?(:nth-of-type\(\d{1,5}\))?"
+    r"( > [a-z][a-z0-9-]{0,19}(:nth-of-type\(\d{1,5}\))?)*",
+    re.ASCII,
+)
 # The most marked words a comment may be about, with the few beside them. A
 # comment on more is one on the whole part.
 _MOST_MARKED = 4_000
@@ -177,6 +189,9 @@ async def artifact_comment(
     asker = await _asker_beside(context, params.session)
     if isinstance(asker, Refusal | Failure):
         return asker
+    outside = await _may_hold_outside_words(context, head, params)
+    if isinstance(outside, Failure):
+        return outside
     marked = params.marked
     new = NewComment(
         comment_id=params.comment,
@@ -186,13 +201,14 @@ async def artifact_comment(
         marked=(
             None
             if marked is None
-            else MarkedWords(marked.before, marked.words, marked.after)
+            else MarkedWords(marked.before, marked.words, marked.after, marked.at)
         ),
         session_id=params.session,
+        written_in_chat=params.written_in_chat,
         text=params.text,
         by=ByYou(client),
         asker=asker,
-        outside=False,
+        outside=outside,
     )
 
     async def write() -> ArtifactCommentReturns | Refusal | Failure:
@@ -207,12 +223,39 @@ async def artifact_comment(
     return Plan(Written(write), state="", session_id=params.session)
 
 
+async def _may_hold_outside_words(
+    context: LinkContext, head: ArtifactHead, params: ArtifactCommentParams
+) -> bool | Failure:
+    """Say whether what you marked can be text from outside that a page only shows.
+
+    A page shows the rows of its sheet and doesn't hold them. So a page that is
+    all yours can show a row that came from a mail.
+    """
+    if params.marked is None:
+        return False
+    library = context.own.get(CommentsLink).artifacts.library
+    at = await library.get_at(head.artifact_id, params.version)
+    if at is None or isinstance(at, Failure):
+        # A version that never was is refused when the comment is saved.
+        return False if at is None else at
+    page, _ = view_on(at, params.part)
+    if page.head.type != "page":
+        return False
+    named = sheet_named(page.parts)
+    sheet = None if named is None else await library.head(named)
+    if isinstance(sheet, Failure):
+        return sheet
+    return sheet is not None and sheet.outside
+
+
 def _wrong_in(params: ArtifactCommentParams) -> str | None:
     if not params.text.strip():
         return _SAY_SOMETHING
     marked = params.marked
     if marked is None:
         return None
+    if marked.at is not None and not _SELECTOR.fullmatch(marked.at):
+        return _NO_SELECTOR
     size = len(marked.before) + len(marked.words) + len(marked.after)
     return _TOO_MUCH_MARKED if size > _MOST_MARKED else None
 
@@ -558,10 +601,14 @@ def _shown(
             None
             if marked is None
             else records.MarkedWords(
-                before=marked.before, words=marked.words, after=marked.after
+                before=marked.before,
+                words=marked.words,
+                after=marked.after,
+                at=marked.at,
             )
         ),
         session=comment.session_id,
+        written_in_chat=comment.written_in_chat,
         changed=bool(versions),
         parts=tuple(part.part_id for part in parts if part.contents_since in versions),
         lines=tuple(

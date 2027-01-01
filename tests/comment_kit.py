@@ -294,6 +294,7 @@ class Desk:
                 at_version=1,
                 marked=None,
                 session_id=chat,
+                written_in_chat=True,
                 text=text,
                 by=YOU,
                 asker="you",

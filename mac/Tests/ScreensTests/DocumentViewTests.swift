@@ -106,11 +106,13 @@ private func shownDocument() throws -> ShownArtifact {
         let shown = try shownDocument()
         let comments = ChatComments(
             session: SessionId(rawValue: "made-up"), acts: context.acts,
-            loader: context.source.loader)
+            loader: context.source.loader, unsent: ChatDraft(text: "", attachments: nil))
         let window = window(
             of: ArtifactPanel(
                 artifact: shown.artifact.id, comments: comments, context: context,
-                chat: ChatBeside(ask: { _ in }, begin: { _ in }, write: { _, _ in }), close: {}))
+                chat: ChatBeside(
+                    ask: { _ in }, begin: { _ in }, write: { _, _ in }, make: { _, _ in }),
+                close: {}))
         defer { window.close() }
         let press = SaidPress(
             part: "p-000000000002", label: "Bring a rope.", words: "", before: "", after: "")

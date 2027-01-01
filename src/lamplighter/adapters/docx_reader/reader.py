@@ -1,6 +1,7 @@
 """Runs the Word program for each file, and checks what it gives back."""
 
 import asyncio
+import re
 import signal
 import sys
 from collections.abc import Iterator, Sequence
@@ -20,6 +21,7 @@ from lamplighter.ports import (
     MOST_WORD_BYTES,
     MOST_WORD_CHARS,
     NOT_TEXT,
+    PART_BOOKMARK,
     Failure,
     FailureKind,
     JsonObject,
@@ -47,6 +49,7 @@ _ITEM_MARKS = ("bullet", "number", "box")
 _SIDES = ("", "left", "right", "center")
 _RUN_MARKS = ("bold", "italic", "strike", "code")
 _SOURCE = "docx_reader"
+_PART_MARK = re.compile(PART_BOOKMARK + r"([0-9a-f]{12})")
 
 _MESSAGES: dict[str, tuple[FailureKind, str]] = {
     "too_many_bytes": ("too_large", "This file is over 50 MB."),
@@ -72,10 +75,10 @@ class DocxReader:
 
     def __init__(self, wall: Sequence[str]) -> None:
         """Take the wall's words. An empty wall is for tests off a Mac."""
-        limits = (_WORD_SECONDS, MOST_WORD_CHARS, _MOST_UNPACKED)
+        asked = (_WORD_SECONDS, MOST_WORD_CHARS, _MOST_UNPACKED, PART_BOOKMARK)
         # `-I` keeps the program from importing anything from the folder it is
         # started in or from the owner's own packages.
-        self._argv = [*wall, sys.executable, "-I", str(CHILD), *map(str, limits)]
+        self._argv = [*wall, sys.executable, "-I", str(CHILD), *map(str, asked)]
         self._turns = asyncio.Semaphore(_AT_A_TIME)
 
     async def read(self, data: bytes) -> ReadWordFile | Failure:
@@ -116,13 +119,21 @@ def _read(ended: ProcessEnd) -> ReadWordFile | Failure:
         left_out = list_or_empty(told["left_out"])
         if not set(NOT_TEXT).issuperset(left_out):
             raise Unreadable("something no Word file holds")
-        blocks = map(as_object, list_or_empty(told["blocks"]))
-        return ReadWordFile(tuple(_parts(blocks)), tuple(left_out))
+        blocks = [*map(as_object, list_or_empty(told["blocks"]))]
+        part_ids = tuple(map(_part_id, blocks))
+        return ReadWordFile(tuple(_parts(blocks)), part_ids, tuple(left_out))
     except (ValueError, KeyError, TypeError, RecursionError) as problem:
         return _broken(str(problem))
 
 
-def _parts(blocks: Iterator[dict[str, Any]]) -> Iterator[PartDraft]:
+def _part_id(block: dict[str, Any]) -> str | None:
+    """Give the id of the part a bookmark of ours names."""
+    mark = block.get("bookmark")
+    named = _PART_MARK.fullmatch(mark) if isinstance(mark, str) else None
+    return None if named is None else f"p-{named[1]}"
+
+
+def _parts(blocks: Sequence[dict[str, Any]]) -> Iterator[PartDraft]:
     """Give the parts, with each item at most one level under the one before."""
     deepest = 0
     for block in blocks:

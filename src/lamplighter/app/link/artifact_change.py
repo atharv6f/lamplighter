@@ -133,11 +133,17 @@ async def artifact_look(
 
 
 async def save_yours(
-    artifacts: ArtifactParts, edited: Edited, request_id: str, client: str
+    artifacts: ArtifactParts,
+    edited: Edited,
+    request_id: str,
+    client: str,
+    *,
+    outside: bool = False,
 ) -> int | Refusal | Failure:
     """Save what you changed as the next version, and give its number.
 
-    The same request again gets the store's first answer.
+    The same request again gets the store's first answer. `outside` says that words
+    of others may be in it.
     """
     at = edited.at
     changed = edited_parts(edited.edits)
@@ -149,7 +155,7 @@ async def save_yours(
             edits=edited.edits,
             by=ByYou(client),
             asker="you",
-            outside=False,
+            outside=outside,
             line=replies.version_line(at, form, changed),
         )
     )

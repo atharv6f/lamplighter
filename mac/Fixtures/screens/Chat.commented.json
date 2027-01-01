@@ -1366,6 +1366,7 @@
               "id": "c-000000000001",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": false,
               "changed": true,
               "parts": [
                 "p-000000000001"
@@ -1414,6 +1415,7 @@
               "id": "c-000000000001",
               "artifact": "a-00000000000a",
               "session": "ses_made_up_1",
+              "written_in_chat": false,
               "changed": true,
               "parts": [
                 "p-000000000001"
@@ -1453,5 +1455,8 @@
         }
       }
     }
-  ]
+  ],
+  "local": {
+    "artifact.comment_open": "c-000000000001"
+  }
 }

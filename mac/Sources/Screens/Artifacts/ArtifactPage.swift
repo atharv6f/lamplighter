@@ -8,7 +8,7 @@ import SwiftUI
 
 /// The view line of an artifact with no chat.
 enum ArtifactPage {
-    @MainActor static let line = ViewLine(route: .artifactAlone) { route, _, context in
+    @MainActor static let line = ViewLine(route: .artifactAlone) { route, parts, context in
         guard case .artifactAlone(let artifact) = route else { return AnyView(EmptyView()) }
         return AnyView(
             ArtifactPanel(
@@ -21,6 +21,8 @@ enum ArtifactPage {
                     context.navigation.openTop(.home)
                 }
             }
+            // A send's question is drawn here too.
+            .environment(\.chatParts, parts)
             // Another artifact, or another source, starts afresh.
             .id(ArtifactPageKey(artifact: artifact, source: ObjectIdentifier(context.source))))
     }
