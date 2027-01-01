@@ -244,7 +244,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
     /// The artifact has two tabs, and shows the first.
     func hasTabs() async throws {
         async let read: Void = acts.link.loader.open(Calls.artifactGet, tabs.open.read)
-        let given = try shown()
+        let given = try artifactShown()
         await answer(
             ArtifactGetReturns(
                 artifact: given.artifact, version: given.version, look: given.look,
