@@ -30,6 +30,7 @@ from lamplighter.ports.owner_records import (
     AttentionPutOffParams,
     AttentionPutOffReturns,
     CollectionName,
+    Question,
 )
 
 NOT_TO_COME = "Put it off until a time to come."
@@ -77,7 +78,15 @@ async def attention_list(
 
 
 async def open_questions(context: LinkContext) -> tuple[AttentionEntry, ...] | Failure:
-    """Give an entry for each open question, in any session.
+    """Give an entry for each open question, in any session."""
+    questions = await questions_now(context)
+    if isinstance(questions, Failure):
+        return questions
+    return tuple(question_entry(each) for each in questions)
+
+
+async def questions_now(context: LinkContext) -> tuple[Question, ...] | Failure:
+    """Give each open question, in any session.
 
     Each session is as the feed has folded it. What the feed has not reached
     yet comes with its next batch, which works this list's mark out again.
@@ -85,7 +94,7 @@ async def open_questions(context: LinkContext) -> tuple[AttentionEntry, ...] | F
     folds = await counted_now(context)
     if isinstance(folds, Failure):
         return folds
-    return tuple(question_entry(fold.question) for fold in folds if fold.question)
+    return tuple(fold.question for fold in folds if fold.question)
 
 
 async def attention_put_off(

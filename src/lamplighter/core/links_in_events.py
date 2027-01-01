@@ -31,7 +31,12 @@ def _in_message(session_id: str, seq: int, event: NewEvent) -> tuple[LinksSet, .
         for link in links_of(event.payload)
     )
     about = about_of(event.payload)
-    opened = None if about is None else thing_name(about.kind, about.id)
+    # One of the app's pages is no saved thing, so no link to it is kept.
+    opened = (
+        None
+        if about is None or about.kind == "page"
+        else thing_name(about.kind, about.id)
+    )
     found: list[LinksSet] = []
     if used:
         found.append(LinksSet(message, "used", used, event.at))

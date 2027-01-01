@@ -32,9 +32,7 @@ struct AnswerFoot: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             if line.saysMore { RunNote(line: line, context: context) }
-            if let changed = line.changed, context.opens(.undoPlan(session, line.run)) {
-                cards(changed)
-            }
+            if context.opens(.undoPlan(session, line.run)) { cards }
             presses
         }
         .task(id: line.listsUndo) {
@@ -50,12 +48,12 @@ struct AnswerFoot: View {
         }
     }
 
-    @ViewBuilder private func cards(_ changed: RunChanges) -> some View {
+    @ViewBuilder private var cards: some View {
         if line.listsUndo, let undo, !undo.lines.isEmpty {
             ChangeCards(
                 undo: undo, today: ownerDay(context.now(), in: context.zone),
-                openPlan: openPlan)
-        } else {
+                open: { context.navigation.open($0) }, openPlan: openPlan)
+        } else if let changed = line.changed {
             AnswerCard {
                 TileRow {
                     Tile(changed.kind.icon, .own)
@@ -136,6 +134,8 @@ private struct ChangeCards: View {
     let undo: RunUndo
     /// The owner's day now, from which a reminder's day is told.
     let today: Day
+    /// Opens the page of Lamplighter that a change is on.
+    let open: (Route) -> Void
     /// Opens the run's plan, for a change with no plain way back any more.
     let openPlan: () -> Void
 
@@ -150,21 +150,32 @@ private struct ChangeCards: View {
                         outsideLabel: ShellWords.fromOutside)
                 } detail: {
                     // When it comes says already that a reminder was set.
-                    Phrase(
-                        line.reminder.map { reminderWhen($0, today: today) } ?? line.did,
-                        .itemDetail)
-                } trailing: {
-                    Button(ChatWords.undo.text) {
-                        Task { if await !undo.undo(line.id) { openPlan() } }
+                    if let said = line.reminder.map({ reminderWhen($0, today: today) }) ?? line.did
+                    {
+                        Phrase(said, .itemDetail)
                     }
-                    .buttonStyle(.canvas(.soft))
-                    .disabled(!undo.takesPress)
+                } trailing: {
+                    HStack(spacing: Space.related) {
+                        if let page = line.page {
+                            Button(OwnPageWords.open.text) { open(page) }
+                                .buttonStyle(.canvas(.soft))
+                        }
+                        if line.canUndo { undoButton(line) }
+                    }
                 }
             }
         }
         if let pressed = undo.pressed, let apply = pressed.apply {
             ChatUndoAfter(undo: pressed, apply: apply)
         }
+    }
+
+    private func undoButton(_ line: RunUndoLine) -> some View {
+        Button(ChatWords.undo.text) {
+            Task { if await !undo.undo(line.id) { openPlan() } }
+        }
+        .buttonStyle(.canvas(.soft))
+        .disabled(!undo.takesPress)
     }
 }
 

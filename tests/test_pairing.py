@@ -411,6 +411,8 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
         'default_thinking = "normal"\ndefault_answers = "normal"\n'
         "notices_to_phone = true\n"
         "day_follows_zone = false\nstay_awake = false\n"
+        "tell_questions = true\ntell_job_trouble = true\n"
+        "tell_job_news = true\ntell_long_answers = true\n"
         'authentication = "sensitive"\n\n'
         "[phone]\ntelegram_user_id = 5\n"
     )

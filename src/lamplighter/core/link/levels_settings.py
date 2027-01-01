@@ -52,6 +52,10 @@ SETTINGS_LEVELS: Mapping[str, LevelRow] = {
         "trace_port": press,
         "day_follows_zone": press,
         "stay_awake": press,
+        "tell_questions": press,
+        "tell_job_trouble": press,
+        "tell_job_news": press,
+        "tell_long_answers": press,
         "authentication": authentication_level,
     }
 }

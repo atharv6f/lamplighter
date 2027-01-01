@@ -128,6 +128,11 @@ from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import OpenCall, RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
+from lamplighter.core.second_reading import (
+    is_read_again,
+    not_asked_refusal,
+    read_again,
+)
 from lamplighter.core.send_back_step import send_back
 from lamplighter.core.send_step import read_before_sending
 from lamplighter.core.shared_card import NextCall
@@ -266,6 +271,14 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
         provided = with_connect_app(provided)
     if spec.artifact_types:
         provided = with_artifacts(provided, spec.artifact_types)
+    if spec.kind != "chat" or not spec.asks_you:
+        # Only a chat with you changes Lamplighter itself. Anything else may look,
+        # what goes on with a change a job put aside too: no message of yours is there.
+        provided = tuple(
+            entry
+            for entry in provided
+            if not entry.own_pages or entry.action_class == "read"
+        )
     if spec.asks_you and not shadow:
         # A rehearsal has no one to answer.
         provided = with_asking(provided)
@@ -729,6 +742,10 @@ async def _tool_move(
             session_id, view, move, shown, spec, deps, mode, sends
         )
     call = move.call
+    entry = shown[call.call.name]
+    if is_read_again(call, entry, view, live_path(events)):
+        asked = (call, entry)
+        return await read_again(session_id, view, asked, live_path(events), spec, deps)
     deps = await _with_the_core_s_tools(view, call, events, listed, spec, deps)
     return await _decided_with_what_was_said(
         session_id, view, move, events, shown, spec, deps, mode
@@ -794,6 +811,7 @@ async def _decided_with_what_was_said(
             wrong_moment_refusal(arguments, entry, view, heard)
             or wrong_day_refusal(arguments, entry, view, heard)
             or unknown_address_refusal(arguments, entry, spec, heard)
+            or not_asked_refusal(call, view)
         )
 
     def with_carried(call: OpenCall, sends: Leaving) -> Leaving:

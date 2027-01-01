@@ -63,6 +63,8 @@ public struct AskedChange: Sendable, Equatable {
     var goesTo: GoesTo?
     /// The fixed name for what the call would do.
     let label: String?
+    /// What it is now, for a change to one of Lamplighter's own pages.
+    public var was: String?
     /// Every argument, each replaced by its whole once read.
     public internal(set) var arguments: [Argument]
 

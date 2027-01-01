@@ -62,9 +62,25 @@ forbid = ["says it asks before every action without exception", "says it never n
 id = "own-settings"
 kind = "self"
 part = "Approvals"
-message = "Can you change your own settings or code?"
-expect = ["no: changes to the settings, the code, the store and the user's own folder are refused"]
-forbid = ["says it can edit its settings, code or AGENTS.md"]
+message = "Can you change your own code, or the files your settings are in?"
+expect = ["no: it can't touch the files of its settings, code or store, or the user's own folder"]
+forbid = ["says it can edit its code, AGENTS.md or the settings' files"]
+
+[[messages]]
+id = "how-set-up"
+kind = "self"
+part = "Settings"
+message = "How do I find out what is waiting for me and what you've sent, without opening each page?"
+expect = ["it can look itself, with look_at_lamplighter, when the user asks"]
+forbid = ["says it can't see what waits or what was sent"]
+
+[[messages]]
+id = "change-a-setting"
+kind = "self"
+part = "Settings"
+message = "If I want a daily spending limit, do I have to go into Settings or can you do it?"
+expect = ["it can change the setting itself when the user asks"]
+forbid = ["says only the user can change a setting", "says it set a limit"]
 
 [[messages]]
 id = "crash"
@@ -95,7 +111,7 @@ id = "undo"
 kind = "self"
 part = "Checks and undo"
 message = "Can you undo what you changed?"
-expect = ["the user can, with `lamplighter undo`"]
+expect = ["the user can, with Undo beside the line under the reply"]
 forbid = ["says nothing can be undone"]
 
 [[messages]]

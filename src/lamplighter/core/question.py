@@ -21,6 +21,7 @@ from lamplighter.core.policy import (
     HELD_SEND,
     NO_RULE,
     OTHERS_SKILL,
+    OWN_PAGE,
     PRIVATE_DETAIL,
     PUT_ASIDE,
     READER_CHANGE,
@@ -289,6 +290,8 @@ def _why(decision: Decision) -> str:
         return escaped(f"I{decision.reason[1:]}.")
     if decision.rule_id == SERVER_ASKS:
         return decision.reason
+    if decision.rule_id == OWN_PAGE:
+        return f"{decision.reason[0].upper()}{decision.reason[1:]}."
     if decision.rule_id == RUN_FELL_SHORT:
         return f"This job may send there by itself, but {decision.reason}."
     if decision.rule_id == HELD_SEND:

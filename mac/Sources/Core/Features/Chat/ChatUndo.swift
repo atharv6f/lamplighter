@@ -155,7 +155,7 @@ private func undoPlan(_ plan: UndoPlan) -> ChatUndoPlan {
 
 private func undoLine(_ line: UndoLine) -> ChatUndoLine {
     ChatUndoLine(
-        effect: line.effect, target: line.command ?? line.target, reason: line.reason,
+        effect: line.effect, target: line.named, reason: line.reason,
         notes: undoNotes(line))
 }
 

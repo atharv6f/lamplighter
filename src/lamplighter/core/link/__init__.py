@@ -69,6 +69,7 @@ from lamplighter.core.link.job_use import (
 )
 from lamplighter.core.link.ledger_records import job_runs_mark, occurrence_record
 from lamplighter.core.link.levels import LEVELS
+from lamplighter.core.link.levels_undo import PUT_BACK
 from lamplighter.core.link.listing import built, listed
 from lamplighter.core.link.marked_text import (
     marked,
@@ -82,6 +83,7 @@ from lamplighter.core.link.operations import (
     operations_listed,
     operations_mark,
 )
+from lamplighter.core.link.own_pages import OWN_CHANGE, own_change_record
 from lamplighter.core.link.project_message import (
     is_waiting,
     message_file,
@@ -194,6 +196,9 @@ __all__ = [
     "message_image",
     "model_reply",
     "marked",
+    "OWN_CHANGE",
+    "PUT_BACK",
+    "own_change_record",
     "marked_longer",
     "audit_run",
     "check_record",

@@ -134,7 +134,9 @@ public struct ChangeThatStays: Sendable, Equatable {
         let lines = undoLines.filter { $0.heading == .willUndo }
         // One file may be changed twice, and one command changes many.
         let files = inOrder(lines.filter { !$0.makesUp }.flatMap(\.paths).map(\.path))
-        let others = lines.filter(\.makesUp)
+        // A change to one of Lamplighter's own pages is put back as it was, and
+        // is in no file.
+        let others = lines.filter { $0.makesUp || $0.ownChange != nil }
         let saved = savedFacts
         var words: [AppWords] = []
         if !files.isEmpty { words.append(ChatWords.files(files.count)) }
@@ -296,6 +298,7 @@ public struct ChangeThatStays: Sendable, Equatable {
     /// its step, so the steps of a tool are matched to its lines in order,
     /// and only when there are as many.
     private func act(_ line: UndoLine) -> ChangedThing {
+        if let change = line.ownChange { return .target(change.line) }
         guard let words = StepWords.doneWords(label: label(of: line), calls: 1) else {
             return .target(line.target)
         }
@@ -311,7 +314,7 @@ public struct ChangeThatStays: Sendable, Equatable {
         switch line.heading {
         case .willUndo: return nil
         case .changedSince:
-            return ChangeThatStays(why: ChatWords.staysAsItIs, thing: .target(line.target))
+            return ChangeThatStays(why: ChatWords.staysAsItIs, thing: .target(line.named))
         default:
             let label = label(of: line)
             // A fact is forgotten rather than undone, where facts are read.
@@ -321,7 +324,7 @@ public struct ChangeThatStays: Sendable, Equatable {
             let isNamed = line.command != nil || StepWords.kind(label: label) == .edit
             return ChangeThatStays(
                 why: ChatWords.cannotUndo,
-                thing: isNamed ? .target(line.command ?? line.target) : act(line))
+                thing: isNamed ? .target(line.named) : act(line))
         }
     }
 }

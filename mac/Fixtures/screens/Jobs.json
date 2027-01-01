@@ -1203,7 +1203,8 @@
                   "cut": false,
                   "unseen": []
                 }
-              }
+              },
+              "answers": "normal"
             },
             {
               "id": "run_concert_4",
@@ -1246,7 +1247,8 @@
                   "cut": false,
                   "unseen": []
                 }
-              }
+              },
+              "answers": "normal"
             },
             {
               "id": "run_rota_2",
@@ -1289,7 +1291,8 @@
                   "cut": false,
                   "unseen": []
                 }
-              }
+              },
+              "answers": "normal"
             }
           ],
           "at_pos": 1

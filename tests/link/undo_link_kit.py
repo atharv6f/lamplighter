@@ -12,7 +12,7 @@ from lamplighter.app.link import ActRunner, LinkContext, OwnParts, RunnerParts
 from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.app.link.shown_plans import ShownPlans
 from lamplighter.app.link.undo import ACTS
-from lamplighter.app.link.undo_parts import UndoParts
+from lamplighter.app.link.undo_parts import UndoParts, nothing_put_back
 from lamplighter.app.link.undo_plan import undo_plan
 from lamplighter.core import UndoDeps
 from lamplighter.core.link import LEVELS, Challenges
@@ -103,7 +103,12 @@ def undo_link(undo: Undoing, tmp_path: Path, service: bool = True) -> UndoLink:
     clock = FakeClock()
     deps = undo.undo_deps
     made: UndoDeps | None = deps if service else None
-    parts = UndoParts(service=lambda: made, own=deps, shown=ShownPlans(clock))
+    parts = UndoParts(
+        service=lambda: made,
+        own=deps,
+        shown=ShownPlans(clock),
+        own_page_takes=nothing_put_back,
+    )
     lanes = QuietLanes(workers=lambda: None, working=tuple, clock=clock)
     context = dataclasses.replace(
         context_of(undo.loop.log), own=OwnParts([parts, lanes])
