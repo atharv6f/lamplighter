@@ -1,7 +1,7 @@
 // What a page says of the thing that needs the owner there: its card, with
 // what it needs and the presses that see to it, or, once it was put off, when
 // it comes up again. A question for a yes and one with ready answers have
-// cards of their own, which take "Later" from here.
+// cards of their own, which offer the reminder too.
 
 import Core
 import Design
@@ -36,7 +36,7 @@ struct NeedsYouHereView: View {
         case nil:
             EmptyView()
         }
-        NeedsYouAfter(zone: context.zone)
+        NeedsYouAfter()
     }
 }
 
@@ -79,7 +79,7 @@ private struct NeedsYouCardView: View {
         .disabled(control?.state.isAtAnEnd != true)
 }
 
-/// "Later", on the card of a thing that can be put off.
+/// "Remind me tomorrow", on the card of a thing that can be put off.
 struct LaterPress: View {
     /// The thing. Nil when the service doesn't list what the card asks.
     let entry: AttentionEntry?
@@ -120,7 +120,8 @@ private struct PutOffLine: View {
 
     var body: some View {
         if let until = entry.putOffUntil {
-            FlowRow(spacing: Space.inControl) {
+            HStack(spacing: Space.blocks) {
+                IconView(.clock, size: .size16).foregroundStyle(Palette.ink3)
                 Phrase(
                     NeedsYouWords.comesUpAgain(until.date, now: context.now(), zone: context.zone),
                     .note)
@@ -135,21 +136,20 @@ private struct PutOffLine: View {
 
 /// What the page's last press came to, when it was not simply done.
 struct NeedsYouAfter: View {
-    let zone: DrawingZone
     @Environment(\.needsYouPresses) private var presses
 
     var body: some View {
-        if let later = presses?.later { PageActAfter(control: later, zone: zone, pressAgain: nil) }
+        if let later = presses?.later { PageActAfter(control: later, pressAgain: nil) }
         if let back = presses?.bringBack {
-            PageActAfter(control: back, zone: zone, pressAgain: nil)
+            PageActAfter(control: back, pressAgain: nil)
         }
-        if let done = presses?.done { PageActAfter(control: done, zone: zone, pressAgain: nil) }
-        if let again = presses?.again { PageActAfter(control: again, zone: zone, pressAgain: nil) }
+        if let done = presses?.done { PageActAfter(control: done, pressAgain: nil) }
+        if let again = presses?.again { PageActAfter(control: again, pressAgain: nil) }
     }
 }
 
 /// On the page of an account, which answers what it needs itself: what that
-/// is, with "Later", or when it comes up again.
+/// is, with "Remind me tomorrow", or when it comes up again.
 struct AccountNeedsYou: View {
     let context: ScreenContext
 
@@ -162,7 +162,7 @@ struct AccountNeedsYou: View {
                     Phrase(NeedsYouWords.needsYou, .needsYou)
                     LaterPress(entry: entry, context: context)
                 }
-                NeedsYouAfter(zone: context.zone)
+                NeedsYouAfter()
             } else {
                 NeedsYouHereView(place: place, context: context)
             }

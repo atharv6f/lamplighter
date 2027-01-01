@@ -173,13 +173,11 @@ struct AnswerMenuList: View {
 /// What came of "Use for new chats".
 struct NewChatsAfter: View {
     let presses: NewChatsPresses
-    let zone: DrawingZone
 
     var body: some View {
-        ModelUseAfter(presses: presses.main, zone: zone)
+        ModelUseAfter(presses: presses.main)
         if let how = presses.how {
-            SettingsActAfter(
-                control: how, zone: zone, confirm: { await how.pressConfirming() })
+            SettingsActAfter(control: how, confirm: { await how.pressConfirming() })
         }
     }
 }

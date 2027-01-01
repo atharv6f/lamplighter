@@ -122,11 +122,11 @@ private struct SetGeneralThisMac: View {
         }
         if let control = presses.stayAwake {
             SettingsActAfter(
-                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+                control: control, confirm: { await control.pressConfirming() })
         }
         if let control = presses.zone {
             SettingsActAfter(
-                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+                control: control, confirm: { await control.pressConfirming() })
         }
     }
 

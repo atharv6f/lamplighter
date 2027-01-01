@@ -20,7 +20,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from lamplighter.ports import Clock, owner_wire
+from lamplighter.ports import Clock, JsonObject, owner_wire
 from lamplighter.ports.owner_link import NewConnection, OwnerLink, Refusal, Watch
 from lamplighter.ports.owner_records import (
     ClientInfo,
@@ -33,6 +33,7 @@ from lamplighter.ports.owner_records import (
     SessionDeleteReturns,
     WatchChangesParams,
 )
+from tests.service_table.scripted_jobs import yes_to
 
 # The refusals that say "not now": the chat moved on, had work open, or a
 # turn went on past the delete's wait for quiet lanes.
@@ -164,8 +165,12 @@ async def _emptied(connection: OwnerLink, you: ChatDeleter) -> bool:
         assert you.before_empty is not None
         you.before_empty()
         you.listed = shown.rev
-    params = {"expect": you.listed, "request_id": f"empty-{you.tries}"}
+    params: JsonObject = {"expect": you.listed, "request_id": f"empty-{you.tries}"}
     answer = await connection.act("deleted.empty", params)
+    if isinstance(answer, Refusal) and answer.reason == "confirmation_needed":
+        answer = await connection.act(
+            "deleted.empty", {**params, "confirm": yes_to(answer)}
+        )
     if isinstance(answer, Refusal):
         if answer.effect == "none":
             you.listed = None

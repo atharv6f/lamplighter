@@ -5,6 +5,7 @@ import dataclasses
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,13 +16,16 @@ from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
+from lamplighter.app.job_tools_parts import JobToolsParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry, ServerPlace, YourServer
 from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.send_places import FindPlaces
-from lamplighter.app.service import EXIT_STORE, run_service
+from lamplighter.app.service import EXIT_STORE, StoreTools, run_service
+from lamplighter.app.service import store_tools as real_store_tools
 from lamplighter.core import UPCASTERS
 from lamplighter.core.harness_texts import CONFIG_REVERTED_NOTICE
+from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -502,8 +506,8 @@ def test_a_job_s_run_is_told_its_skill_and_one_with_a_gone_skill_does_not_run(
     assert "its skill trip-plans is not in use" in refusal
     asked = str(made.model.requests[0].messages)
     assert (
-        "[Use the skill weekly-report for this message: load it before you answer.]"
-        in asked
+        "[Use the skill weekly-report for this message only. If its instructions are"
+        " not above, load it before you answer.]" in asked
     )
 
 
@@ -537,4 +541,31 @@ def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
     assert asyncio.run(scene()) == [
         None,
         "No skill named trip-plans is in use. The ones in use: weekly-report.",
+    ]
+
+
+def test_a_chat_can_give_a_job_the_models_of_the_config_in_use(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = with_a_skill(served(short_tmp))
+    found: list[JobToolsParts] = []
+
+    def store_tools(*given: Any) -> StoreTools:
+        found.extend(each for each in given if isinstance(each, JobToolsParts))
+        return real_store_tools(*given)
+
+    monkeypatch.setattr("lamplighter.app.service.store_tools", store_tools)
+
+    async def scene() -> Sequence[NamedModel] | Failure:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until_in_time(lambda: bool(found), made.clock, "build its job tools")
+        models = await found[0].models()
+        stop_politely()
+        assert await ended(running) == 0
+        return models
+
+    models = asyncio.run(scene())
+    assert not isinstance(models, Failure)
+    assert [each.name for each in models] == [
+        each.name for each in variant_of(made.config).models
     ]

@@ -11,6 +11,8 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import MEMORY_SNAPSHOT
 from lamplighter.core.memory_index import IndexText, memory_index
 from lamplighter.core.memory_settings import MemorySettings
+from lamplighter.core.prompt_front import SkillEntry
+from lamplighter.core.skill_news import listed_skills
 from lamplighter.ports import RUN_STARTED, Event, Failure, JsonObject, StoredItems
 
 
@@ -19,6 +21,7 @@ def snapshot_payload(
     settings: MemorySettings,
     private: bool,
     bytes_per_token: int,
+    skills: Sequence[SkillEntry],
 ) -> JsonObject:
     """Give the payload of a session's `memory_snapshot`.
 
@@ -26,7 +29,8 @@ def snapshot_payload(
     the failure's kind, so the session goes on with no index and the daily
     report can count it. `hash` is the SHA-256 of the text: with the config
     id and the code revision it is the run's whole identity, since the
-    config id does not cover what memory holds.
+    config id does not cover what memory holds. `skills` are those in the
+    run's front, which the session keeps too.
     """
     if isinstance(stored, Failure):
         index = IndexText(text="", listed=(), more=0)
@@ -41,6 +45,7 @@ def snapshot_payload(
         "hash": hashlib.sha256(index.text.encode("utf-8")).hexdigest(),
         "private": private,
         "budget_tokens": settings.max_index_tokens,
+        "skills": listed_skills(skills),
     }
     if isinstance(stored, Failure):
         payload["failed"] = stored.kind

@@ -43,7 +43,8 @@ from lamplighter.app.link.improvement import LoopNow, loop_limits, loop_now
 from lamplighter.app.link.long_work import Progress, Work
 from lamplighter.app.link.wire_improvement import ImprovementParts
 from lamplighter.app.loop_try import SHOWN, candidate_type, try_candidate
-from lamplighter.core.link import marked
+from lamplighter.core.link import Difference, marked
+from lamplighter.core.link.levels_loop import VERSION
 from lamplighter.ports import (
     CandidateRow,
     Failure,
@@ -98,7 +99,7 @@ async def candidate_try(
         way=Started(_tried(parts, found.body.candidate)),
         state=record.candidate_rev,
         statement=statement,
-        why="standing_change",
+        differences=(Difference(VERSION, None, found.body.candidate),),
     )
 
 

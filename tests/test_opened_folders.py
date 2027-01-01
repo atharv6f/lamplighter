@@ -23,6 +23,7 @@ from lamplighter.app.opened_folders import (
     OpenedFolders,
 )
 from lamplighter.core import run_turn
+from lamplighter.core.authentication import gives_more
 from lamplighter.core.disk_folders import (
     HIDDEN_INSIDE,
     LAMPLIGHTERS_OWN,
@@ -261,7 +262,8 @@ def test_it_asks_for_the_folder_as_it_is_on_the_disk(rig: Rig) -> None:
     assert plan.target == str(rig.yours)
     assert plan.whole == {"folder": str(rig.yours), "access": "change"}
     [entry] = asking(rig).list_tools()
-    # It gives more power, so its yes takes a touch, and only on the Mac.
+    # It gives more power, so its yes takes a proof, and only on the Mac.
+    assert gives_more(plan.whole)
     assert entry.standing and entry.action_class == "irreversible"
     assert not plan.press_is_enough
 

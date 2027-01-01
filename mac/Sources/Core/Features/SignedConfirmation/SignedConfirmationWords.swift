@@ -10,10 +10,10 @@ public enum SignedConfirmationWords {
 
     /// The lead before a key is set up.
     public static let leadBefore: AppWords =
-        "Today, when a question needs the stronger confirmation, this app tells Lamplighter that you used Touch ID. A program already running as you on this Mac could say the same. With a key kept in this Mac's security chip, that yes becomes a signature only your finger or your Mac's password can make."
+        "When an approval needs authentication, this app tells Lamplighter that you confirmed it. Another program running as you could say the same. With a key in this Mac's security chip, only you can sign an approval."
     /// The lead once a key is enrolled.
     public static let leadOn: AppWords =
-        "On. A question that needs the stronger confirmation is now signed by this Mac's key, after your Touch ID or your Mac's password."
+        "On. Approvals that need authentication are signed with this Mac's key."
     /// In place of the page on a source that is not the owner's own service:
     /// the key signs for the owner's service and no other.
     public static let notHere: AppWords =
@@ -35,7 +35,7 @@ public enum SignedConfirmationWords {
     public static let tryTitle: AppWords = "You try it once"
     /// The line under the third step.
     public static let tryDetail: AppWords =
-        "One Touch ID, to show the key works before anything depends on it."
+        "macOS asks you to confirm once, to show that the key works."
 
     /// The mark of a key made.
     public static let made: AppWords = "Made"
@@ -106,7 +106,7 @@ public enum SignedConfirmationWords {
     public static let removeTitle: AppWords = "Remove it"
     /// The line under it.
     public static let removeDetail: AppWords =
-        "Takes an administrator's password. Lamplighter then goes back to Touch ID without a key, and says so in a notice."
+        "Takes an administrator's password. Approvals are then no longer signed, and a notice says so."
     /// Its control.
     public static let remove: AppWords = "Remove"
     /// Over the commands that take the keys out of the anchor, once "Remove"
@@ -115,7 +115,7 @@ public enum SignedConfirmationWords {
         "Paste this into Terminal. It asks for your Mac's password, and your account must be an administrator. Then press I ran it."
     /// Under the steps when the anchor holds a key that was never tried.
     public static let anchorStranded: AppWords =
-        "A key is in the anchor but was never tried, so Lamplighter cannot take a yes that needs a key. Set up a key to go on, or empty the anchor to go back to Touch ID alone."
+        "A key is in the anchor but was never tried, so Lamplighter cannot take a yes that needs a key. Set up a key to go on, or empty the anchor to go on without one."
     /// Over the command that empties the anchor.
     public static let emptyHow: AppWords =
         "To empty it, paste this into Terminal. It asks for your Mac's password, and your account must be an administrator. Then press I ran it."

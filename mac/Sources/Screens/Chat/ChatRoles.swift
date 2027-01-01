@@ -85,6 +85,11 @@ extension ReplyRoles {
         body: .chatStep,
         headings: Array(repeating: TextRole.chatStepNow, count: TextRole.chatReplyHeadings.count),
         code: .chatCode, quote: .chatStep)
+    /// What the model thinks, of which only the last lines are in view while
+    /// it goes on.
+    static let chatThinking = ReplyRoles(
+        body: chatStepSaid.body, headings: chatStepSaid.headings, code: chatStepSaid.code,
+        quote: chatStepSaid.quote, onWholeLines: true)
 
     /// A text Lamplighter wrote on another page, such as a job's reply: set
     /// as a chat's reply is, around the page's own role for its body.

@@ -62,7 +62,7 @@ struct PageChatStartBox<Controls: View>: View {
             maySend: start.hasMessage && start.control?.state.isAtAnEnd == true, send: send,
             sendsOut: sendsOut
         ) {
-            PageChatStartAfter(start: start, zone: context.zone, sendAgain: send)
+            PageChatStartAfter(start: start, sendAgain: send)
         } controls: {
             controls
         }
@@ -81,13 +81,12 @@ struct PageChatStartBox<Controls: View>: View {
 /// What a start came to, when it did not open its chat.
 struct PageChatStartAfter: View {
     let start: PageChatStart
-    let zone: DrawingZone
     let sendAgain: @MainActor () -> Void
 
     var body: some View {
         if let control = start.control {
             PageActAfter(
-                control: control, zone: zone, confirm: { await start.confirm() },
+                control: control, confirm: { await start.confirm() },
                 tryAgain: { await start.tryAgain() }, pressAgain: sendAgain)
         }
     }

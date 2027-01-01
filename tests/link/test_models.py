@@ -200,6 +200,7 @@ def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
     assert local.weights_hash == "0" * 64 and local.key_set is None
     assert frontier.key_set is False
     assert (frontier.images, local.images) == (True, False)
+    assert (frontier.window, local.window) == (None, 65_536)
     # The private route always stays on this Mac, so only the other counts.
     assert found.routes == {"private": ("local",), "default": ("frontier",)}
     assert found.choice == "paid_only"
@@ -454,11 +455,11 @@ def test_keeping_more_on_this_mac_is_done_at_once(tmp_path: Path) -> None:
     assert listed(link).choice == "this_mac_only"
 
 
-def test_sending_more_off_this_mac_needs_a_strong_yes(tmp_path: Path) -> None:
+def test_sending_more_off_this_mac_needs_a_press(tmp_path: Path) -> None:
     link = link_on(tmp_path, with_local())
     choose(link, "this_mac_only")
     shown = listed(link).rev
-    confirm, lines = asked(choose(link, "paid_only", shown), "strong")
+    confirm, lines = asked(choose(link, "paid_only", shown), "press")
     assert lines[0] == "Chats and jobs use the paid model."
     assert file_routes(link)["default"] == ["local"]
     assert choose(link, "paid_only", shown, confirm=confirm) == {"at_pos": 0}
@@ -506,7 +507,7 @@ def test_a_paid_choice_is_refused_until_there_is_a_key(tmp_path: Path) -> None:
     # Added while the service runs, the key counts at once.
     keys.append("anthropic")
     assert listed(link).models[0].key_set is True
-    asked(choose(link, "paid_only"), "strong")
+    asked(choose(link, "paid_only"), "press")
 
 
 def test_with_two_paid_models_the_key_of_one_is_enough(tmp_path: Path) -> None:
@@ -520,7 +521,7 @@ def test_with_two_paid_models_the_key_of_one_is_enough(tmp_path: Path) -> None:
     at = text.index("[[models]]")
     link = link_on(tmp_path, text[:at] + second.lstrip() + text[at:], parts)
     choose(link, "this_mac_only")
-    asked(choose(link, "paid_only"), "strong")
+    asked(choose(link, "paid_only"), "press")
     keys.clear()
     refused(choose(link, "paid_only"), "no_key")
 

@@ -42,7 +42,7 @@ struct ThoughtSoFarView: View {
 
     private var words: some View {
         WrittenText(
-            thinking.text, roles: .chatStepSaid, outsideLabel: ShellWords.fromOutside
+            thinking.text, roles: .chatThinking, outsideLabel: ShellWords.fromOutside
         )
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -50,6 +50,7 @@ struct ThoughtSoFarView: View {
 
 /// The last lines of a text that grows, with the line above them fading out,
 /// so its newest words are always in view and the page below stays in place.
+/// The text stands on whole lines, or its top edge would cut through one.
 private struct LastLines<Content: View>: View {
     let count: Int
     let lineHeight: CGFloat

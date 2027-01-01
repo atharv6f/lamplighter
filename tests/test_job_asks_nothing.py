@@ -41,7 +41,8 @@ MAILBOX = GrantedSet(
     ("gmail__create_draft", "gmail__get_message", "gmail__send_email"),
     HOME,
 )
-# As the settings that come with Lamplighter have it: no rule is for a command.
+# The settings that come with Lamplighter, but for their rule that allows commands: a
+# job's run needs none.
 SHIPPED = dataclasses.replace(
     SPEC,
     rules=(
@@ -167,9 +168,9 @@ def test_a_command_on_the_set_up_s_yes_is_held_to_what_can_be_undone() -> None:
 
 
 def test_a_command_a_rule_of_yours_allows_runs_as_that_rule_lets_it() -> None:
-    yours = Rule("yours", "allow", tool="shell")
+    yours = Rule("yours", "allow", tool="shell", command=("sort", "*"))
     life = Life(dataclasses.replace(SHIPPED, rules=(*SHIPPED.rules, yours)))
-    life.run(asks(COMMAND), ends(), says("Sorted."))
+    life.run(asks(call("shell", "c1", command="sort -o b a")), ends(), says("Sorted."))
     ((_, given),) = life.tools.ran
     assert UNDO_ONLY not in given
 

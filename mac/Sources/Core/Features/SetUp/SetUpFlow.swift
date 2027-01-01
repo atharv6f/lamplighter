@@ -1,11 +1,11 @@
 // The welcome's one press: it writes the first settings with this Mac's zone,
 // installs the service, and sends the watcher to look for it. The first
 // settings keep all work on this Mac, so until the owner picks a model
-// nothing is sent anywhere. The pages after it ask the service that now runs.
+// nothing is sent anywhere. The steps after it ask the service that now runs.
 //
-// Nothing is remembered between runs of the app: the watcher says whether
-// Lamplighter is set up, so a changed setting can neither skip nor replay
-// this.
+// The watcher says whether Lamplighter is set up, so a changed switch can
+// neither skip nor replay this press. The switches only remember which of the
+// steps after it are done.
 
 import LinkRecords
 import Observation
@@ -22,8 +22,10 @@ private let alreadySetUp = "already_set_up"
     /// The last step that did not end well, for the screen to say so.
     public private(set) var failure: StepOutcome?
 
+    /// The way through the steps after this one.
+    public let way: SetUpWay
+
     @ObservationIgnored private let steps: StepRunner
-    @ObservationIgnored private let navigation: Navigation
     @ObservationIgnored private let clock: any Clock
     @ObservationIgnored private let setUpDone: @MainActor () -> Void
 
@@ -31,17 +33,17 @@ private let alreadySetUp = "already_set_up"
     /// this Mac, and `setUpDone` tells the watcher to look for the service
     /// again.
     public init(
-        steps: StepRunner, navigation: Navigation, clock: any Clock,
+        steps: StepRunner, way: SetUpWay, clock: any Clock,
         setUpDone: @escaping @MainActor () -> Void
     ) {
         self.steps = steps
-        self.navigation = navigation
+        self.way = way
         self.clock = clock
         self.setUpDone = setUpDone
     }
 
-    /// "Get started": the first settings, then the service, then the page
-    /// where the owner picks a model.
+    /// "Get started": the first settings, then the service, then the first
+    /// of the steps that follow.
     public func getStarted() async {
         guard !working else { return }
         working = true
@@ -50,7 +52,7 @@ private let alreadySetUp = "already_set_up"
         guard await firstSettingsAreThere() else { return }
         guard endedWell(await steps.run(.serviceInstall, [], from: .setUp)) else { return }
         setUpDone()
-        navigation.openTop(.setUp(.model))
+        way.begin()
     }
 
     /// Writes the first settings, and says whether they are there. The step

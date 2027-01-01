@@ -37,9 +37,10 @@ final class SettingsUITests: XCTestCase {
 
     @MainActor func testAKindOfWorkOpensItsThreeChoices() throws {
         let app = open("SetPermissions.json")
-        let commands = app.buttons["Run commands, Ask"]
+        let commands = app.buttons["Run commands in the work folder, Ask"]
         XCTAssertTrue(commands.waitForExistence(timeout: drawn))
         XCTAssertFalse(app.buttons["Never"].exists)
+        XCTAssertTrue(app.showing("Jobs don't stop to ask").exists)
         commands.click()
         XCTAssertTrue(app.buttons["Never"].waitForExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Allow"].exists)

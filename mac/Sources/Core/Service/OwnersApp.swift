@@ -27,8 +27,6 @@ public struct AppPorts {
     public let presence: any PresenceCheck
     /// This Mac's signing keys.
     public let signer: any KeySigner
-    /// The finger a card waits for by itself.
-    public let finger: any FingerWait
     /// The Mac's sleep and waking, and the window's.
     public let events: any MacEvents
     /// The app's own switches.
@@ -52,7 +50,7 @@ public struct AppPorts {
     public init(
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
         commands: any CommandRunner, files: any FileFacts, presence: any PresenceCheck,
-        signer: any KeySigner, finger: any FingerWait, events: any MacEvents,
+        signer: any KeySigner, events: any MacEvents,
         settings: any AppSettings,
         notifier: any Notifier, opener: any Opener, icons: any AppIcons,
         copies: any PreviewCopies, documents: any DocumentApps, loginItem: any LoginItem,
@@ -66,7 +64,6 @@ public struct AppPorts {
         self.files = files
         self.presence = presence
         self.signer = signer
-        self.finger = finger
         self.events = events
         self.settings = settings
         self.notifier = notifier
@@ -114,8 +111,6 @@ public struct BuiltWith: Sendable, Equatable {
     public let steps: StepRunner
     /// The main source's act runner.
     public let acts: ActRunner
-    /// The one turn to wait for a finger, for the cards of every source.
-    private let finger: FingerTurn
     /// Where the shell is in the window.
     public let navigation: Navigation
     /// The app's own switches, which the views read.
@@ -129,8 +124,15 @@ public struct BuiltWith: Sendable, Equatable {
     /// The welcome's press, one for the run: the step it runs goes on while
     /// the page is drawn again.
     public private(set) lazy var setUp = SetUpFlow(
-        steps: steps, navigation: navigation, clock: ports.clock,
+        steps: steps, way: SetUpWay(navigation: navigation, switches: switches),
+        clock: ports.clock,
         setUpDone: { [watcher] in watcher.setUpDone() })
+    /// Whether the window shows the first-time set-up, which has a size of its
+    /// own. The same step offered later, to an owner with no model, has not.
+    public var isSettingUp: Bool {
+        navigation.current == .setUp(.welcome)
+            || (navigation.isInSetUp && setUp.way.isUnderWay)
+    }
     /// The main source's keep-here switch, one for the run, so the panel
     /// and the pages share its act and its card.
     public private(set) lazy var keepHere = KeepHereSwitch(acts: acts, loader: main.loader)
@@ -209,11 +211,9 @@ public struct BuiltWith: Sendable, Equatable {
         trial = TrialKeeper(
             steps: steps, files: ports.files, clock: ports.clock,
             makeSource: { Self.source(.trial, ports: ports, built: built, navigation: navigation) })
-        let finger = FingerTurn(finger: ports.finger, clock: ports.clock)
-        self.finger = finger
         acts = ActRunner(
             client: main.client, ids: ports.ids, clock: ports.clock, log: ports.log,
-            presence: ports.presence, signer: ports.signer, finger: finger,
+            presence: ports.presence, signer: ports.signer,
             maySend: { [watcher, main] act in
                 watcher.state.maySend(act, offered: main.store.facts).sends
             })
@@ -286,7 +286,10 @@ public struct BuiltWith: Sendable, Equatable {
 
     /// Opens the first set-up page each time the watcher finds the app not
     /// set up, until the task is cancelled. A set-up page already open stays.
+    /// A set-up left part way in an earlier run goes on where it was, once the
+    /// service answers.
     public func followSetUp() async {
+        var goesOn = setUp.way.isUnderWay
         while !Task.isCancelled {
             let changed = OnceSignal()
             let state = withObservationTracking {
@@ -294,8 +297,18 @@ public struct BuiltWith: Sendable, Equatable {
             } onChange: {
                 Task { @MainActor in changed.fire() }
             }
-            if case .notSetUp = state, !navigation.current.isSetUpPage {
-                navigation.openTop(.setUp(.welcome))
+            switch state {
+            case .connecting: break
+            case .notSetUp:
+                goesOn = false
+                if !navigation.isInSetUp { navigation.openTop(.setUp(.welcome)) }
+            // The set-up's pages have no "Start Lamplighter" and no word of
+            // safe mode or of what needs the owner, so it opens over none of
+            // them. What needs the owner now comes before it in this run.
+            case .serving:
+                if goesOn, !navigation.isInSetUp, needsYouToday == 0 { setUp.way.goOn() }
+                goesOn = false
+            default: break
             }
             await changed.wait()
         }
@@ -330,23 +343,43 @@ public struct BuiltWith: Sendable, Equatable {
 
     /// Asks for a model once in a run of the app, when the service first says
     /// that no main model can answer: the home page would take a message that
-    /// nothing answers. Any other page the owner opened meanwhile stays.
+    /// nothing answers. Any other page the owner opened meanwhile stays. A main
+    /// model that is on its way is not asked about again, nor is an owner who
+    /// skipped it before.
     public func offerModels() async {
         let loader = main.loader
-        let held = Task { await loader.holdUntilCancelled(Calls.modelList, ModelListParams()) }
+        let held = Task {
+            async let models: Void = loader.holdUntilCancelled(Calls.modelList, ModelListParams())
+            async let downloads: Void = loader.holdUntilCancelled(
+                Calls.modelDownloads, ModelDownloadsParams())
+            _ = await (models, downloads)
+        }
         defer { held.cancel() }
         while !Task.isCancelled {
             let changed = OnceSignal()
-            let read = withObservationTracking {
-                loader.state(Calls.modelList, ModelListParams())
+            let (models, downloads) = withObservationTracking {
+                (
+                    loader.state(Calls.modelList, ModelListParams()),
+                    loader.state(Calls.modelDownloads, ModelDownloadsParams())
+                )
             } onChange: {
                 Task { @MainActor in changed.fire() }
             }
-            if let models = read.answer {
-                if models.mainModel == nil, navigation.current == .home {
-                    navigation.openTop(.setUp(.model))
+            if let models = models.answer {
+                if models.mainModel != nil {
+                    switches.set(.skippedModel, to: false)
+                    return
                 }
-                return
+                if switches.value(of: .skippedModel) { return }
+                if downloads.hasFailed || downloads.answer != nil {
+                    let isComing = downloads.answer?.downloads.contains {
+                        $0.model != nil && $0.model == models.main && $0.state != .failed
+                    }
+                    if isComing != true, navigation.current == .home {
+                        navigation.openTop(.setUp(.checkMac))
+                    }
+                    return
+                }
             }
             await changed.wait()
         }
@@ -383,7 +416,7 @@ public struct BuiltWith: Sendable, Equatable {
         if let trialActs, trialActs.source === source { return trialActs.runner }
         let runner = ActRunner(
             client: source.client, ids: ports.ids, clock: ports.clock, log: ports.log,
-            presence: ports.presence, signer: ports.signer, finger: finger,
+            presence: ports.presence, signer: ports.signer,
             maySend: { [source] act in
                 WatcherState.linkedState(of: source.store).maySend(
                     act, offered: source.store.facts

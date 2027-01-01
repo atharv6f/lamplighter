@@ -32,7 +32,7 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     let ground = Palette.sheet
     #expect(try contrast(TextRole.askTitle.colour, on: ground) >= 4.5, "the title")
     #expect(try contrast(TextRole.askWhy.colour, on: ground) >= 4.5, "the lines after it")
-    for kind in [ButtonKind.ink, .line, .remove] {
+    for kind in [ButtonKind.ink, .line, .remove, .delete] {
         let colours = CanvasButtonStyle(kind).kindColours
         #expect(try contrast(colours.words, on: colours.ground) >= 4.5, "the \(kind) control")
     }
@@ -41,6 +41,16 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     let soft = CanvasButtonStyle(.soft).kindColours.words
     #expect(try contrast(soft, on: ground) >= 4.5, "words alone on a card")
     #expect(try contrast(soft, on: Palette.bubble) >= 4.5, "words alone on a message")
+}
+
+@Test @MainActor func theSetUpsTextCanBeRead() throws {
+    for words in [StreetPalette.ink, StreetPalette.ink2] {
+        #expect(try contrast(words, on: StreetPalette.speech) >= 4.5)
+    }
+    for kind in [StreetButtonKind.main, .other, .plain] {
+        let button = StreetButtonStyle(kind)
+        #expect(try contrast(button.words, on: button.ground) >= 4.5, "the \(kind) button")
+    }
 }
 
 @Test @MainActor func aStampsLetterCanBeRead() throws {

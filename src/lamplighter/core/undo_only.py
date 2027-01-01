@@ -1,4 +1,4 @@
-"""The commands of a run that no yes of yours was for but the one you gave its job.
+"""The commands that go ahead with no yes of yours for the command itself.
 
 They may change only what an undo can put back, since nobody looks at them first. A
 `.git` folder is shut to them too: git runs the hooks and the settings it finds there
@@ -50,10 +50,15 @@ class WithUndoOnly:
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | ServerQuestion | Failure:
         """Apply the change, a command held to what can be undone."""
-        if name == _COMMAND:
-            arguments = {**arguments, UNDO_ONLY: True}
-        return await self._tools.apply(name, arguments, plan, confirmed)
+        return await self._tools.apply(
+            name, held_to_an_undo(name, arguments), plan, confirmed
+        )
 
     async def check(self, probe: JsonObject) -> bool | None:
         """Check the provider's probe."""
         return await self._tools.check(probe)
+
+
+def held_to_an_undo(name: str, arguments: JsonObject) -> JsonObject:
+    """Give the call's arguments, with a command's mark that it needs an undo."""
+    return {**arguments, UNDO_ONLY: True} if name == _COMMAND else arguments

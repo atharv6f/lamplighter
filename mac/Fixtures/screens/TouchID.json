@@ -452,7 +452,7 @@
             "cut": false
           },
           "tool": "push_branch",
-          "label": "used_tool",
+          "label": "pushed_branch",
           "action_class": "irreversible",
           "arguments": [
             {
@@ -482,7 +482,6 @@
           "job": null,
           "parent": null,
           "proposes_job": null,
-          "proposes_skill": null,
           "changed_files": [
             {
               "path": "src/dates.py",
@@ -522,7 +521,13 @@
           "answered_with": null,
           "answered_key": null,
           "ended_at": null,
-          "ended_on": null
+          "ended_on": null,
+          "target": {
+            "text": "https://github.com/made-up/site-tools.git lamplighter/wsp_made_up_1",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          }
         }
       ]
     },
@@ -547,7 +552,7 @@
           "cut": false
         },
         "tool": "push_branch",
-        "label": "used_tool",
+        "label": "pushed_branch",
         "action_class": "irreversible",
         "arguments": [
           {
@@ -577,7 +582,6 @@
         "job": null,
         "parent": null,
         "proposes_job": null,
-        "proposes_skill": null,
         "changed_files": [
           {
             "path": "src/dates.py",
@@ -617,7 +621,13 @@
         "answered_with": null,
         "answered_key": null,
         "ended_at": null,
-        "ended_on": null
+        "ended_on": null,
+        "target": {
+          "text": "https://github.com/made-up/site-tools.git lamplighter/wsp_made_up_1",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        }
       }
     ]
   },

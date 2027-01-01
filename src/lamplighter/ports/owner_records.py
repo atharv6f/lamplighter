@@ -505,6 +505,73 @@ ACCOUNT_ANSWER_VALUES: tuple[AccountAnswer, ...] = (
     "never",
 )
 
+# The picture in an account's round mark.
+type AccountSymbol = Literal[
+    "letter",
+    "briefcase",
+    "house",
+    "buildings",
+    "school",
+    "person",
+    "people",
+    "heart",
+    "bank",
+    "bag",
+    "plane",
+    "code",
+    "flask",
+    "book",
+    "palette",
+    "music",
+    "camera",
+    "wrench",
+    "leaf",
+    "star",
+    "flag",
+    "shield",
+    "bolt",
+    "globe",
+    "lamp",
+]
+ACCOUNT_SYMBOL_VALUES: tuple[AccountSymbol, ...] = (
+    "letter",
+    "briefcase",
+    "house",
+    "buildings",
+    "school",
+    "person",
+    "people",
+    "heart",
+    "bank",
+    "bag",
+    "plane",
+    "code",
+    "flask",
+    "book",
+    "palette",
+    "music",
+    "camera",
+    "wrench",
+    "leaf",
+    "star",
+    "flag",
+    "shield",
+    "bolt",
+    "globe",
+    "lamp",
+)
+
+# The colour of an account's round mark.
+type AccountColour = Literal["olive", "plum", "amber", "teal", "blue", "rust"]
+ACCOUNT_COLOUR_VALUES: tuple[AccountColour, ...] = (
+    "olive",
+    "plum",
+    "amber",
+    "teal",
+    "blue",
+    "rust",
+)
+
 # What kind of thing was deleted. It names the thing together with its id.
 type DeletedKind = Literal[
     "artifact", "chat", "comment", "fact", "folder", "job", "skill"
@@ -1162,6 +1229,15 @@ PERMISSION_KIND_VALUES: tuple[PermissionKind, ...] = (
     "run_commands",
 )
 
+# When macOS asks the owner to authenticate, by Touch ID or the Mac's password, after a
+# yes.
+type Authentication = Literal["sensitive", "all", "never"]
+AUTHENTICATION_VALUES: tuple[Authentication, ...] = (
+    "sensitive",
+    "all",
+    "never",
+)
+
 # What kind of failure a refusal is. These are the code's own kinds.
 type FailureKind = Literal[
     "transient",
@@ -1297,9 +1373,9 @@ SKILL_STATE_VALUES: tuple[SkillState, ...] = (
 )
 
 # Why a skill someone else wrote is refused whole.
-type UnsafeSkill = Literal["installs", "loads_later", "hides_text"]
+type UnsafeSkill = Literal["runs_download", "loads_later", "hides_text"]
 UNSAFE_SKILL_VALUES: tuple[UnsafeSkill, ...] = (
-    "installs",
+    "runs_download",
     "loads_later",
     "hides_text",
 )
@@ -2306,6 +2382,12 @@ class Connector:
 
     # Whether it is the app's main account, used when nothing else decides.
     main: bool
+
+    # The picture the owner picked for it. Left out for the first letter of its name.
+    symbol: AccountSymbol | None = None
+
+    # The colour the owner picked for it. Left out for the one that goes by its name.
+    colour: AccountColour | None = None
 
     # Whether it can be used.
     state: ConnectorState
@@ -3457,6 +3539,22 @@ class ResumeFacts:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobLastChange:
+    """The last change of how a job is set up. A pause and an end are none: they have
+    their own ways back."""
+
+    # When it was made.
+    at: Time
+
+    # What it changed, by the job's own names for it: `starts`, `told`, `name`, `model`,
+    # `skill`, `connector_tools`, `sends`, `check` and so on.
+    changed: tuple[str, ...]
+
+    # The run of the chat that asked for it, when one did.
+    run: RunId | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobForm:
     """What the owner fills in for a new job or a change to one. The fields are the
     brief's."""
@@ -3570,8 +3668,7 @@ class JobDraft:
     # For a change, the names of the fields that differ.
     changed: tuple[str, ...]
 
-    # For a change a chat asked for, the job as it is now. Null for a draft made on the
-    # form.
+    # For a change, the job as it is now. Null for a new job.
     before: Job | None = None
 
     # The drafted check, whole. Null until it is drafted, and for a change that keeps
@@ -3593,8 +3690,8 @@ class JobDraft:
     # True when saving it sends words that are kept on this Mac to another model.
     sends_out: bool | None = None
 
-    # What saving it will take: a press when it only takes power away, else the stronger
-    # confirmation.
+    # What saving it will take: the stronger confirmation when it lets the job do more
+    # by itself, such as send to one more place, else a press.
     level: ConfirmLevel
 
     # When it was drafted.
@@ -4477,6 +4574,10 @@ class Model:
     # Whether it sees images.
     images: bool | None = None
 
+    # For a model on this Mac, the most tokens it takes in at once. Null for a paid
+    # model, whose account says it.
+    window: int | None = None
+
     # How much it can be told to think, from the least. Empty for a model with no such
     # choice, or when nothing says which it has.
     thinking: tuple[Thinking, ...]
@@ -4501,6 +4602,9 @@ class AppModel:
 
     # Its size on the disk, if the app says.
     size_bytes: int | None = None
+
+    # The most tokens it takes in at once, if the app says.
+    window: int | None = None
 
     # Why it cannot be used, when it cannot.
     unfit: UnfitReason | None = None
@@ -4571,8 +4675,14 @@ class ProviderModel:
     # The name to show.
     label: str
 
+    # The most tokens it takes in at once.
+    window: int
+
     # What a million tokens it reads cost, when none is cached.
     input_price: Money | None = None
+
+    # What a million tokens it reads cost, when they are cached.
+    cached_price: Money | None = None
 
     # What a million tokens it writes cost.
     output_price: Money | None = None
@@ -4617,6 +4727,32 @@ class ModelOffer:
 
     # Why it cannot be used, when it cannot.
     unfit: UnfitReason | None = None
+
+    # Whether it is on this Mac already, from an earlier download.
+    here: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SuggestedModel:
+    """The model to suggest for this Mac."""
+
+    # Its name without its size, such as Qwen4.
+    short: str
+
+    # The name to show.
+    label: str
+
+    # Its repository on Hugging Face, as owner and name.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
+    # The path its file has on this Mac once it is here.
+    name: str
+
+    # What it takes on the disk.
+    size_bytes: int
 
     # Whether it is on this Mac already, from an earlier download.
     here: bool
@@ -4929,10 +5065,11 @@ class Question:
     # When it closes. The service closes it; the client only shows the time.
     expires_at: Time
 
-    # `press` or `strong`.
+    # `press` or `strong`, as the owner's setting `authentication` has it now.
     level: ConfirmLevel
 
-    # Why it needs the stronger confirmation, when it does.
+    # The gravest thing about the change, for a channel that asks for a typed code. Null
+    # when a press is enough there.
     why_strong: StrongReason | None = None
 
     # Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter
@@ -4952,6 +5089,11 @@ class Question:
 
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
+
+    # The proofs the service takes for a yes with `always`, which gives Lamplighter more
+    # power, so it can need one where a plain yes needs none. Empty when it needs none.
+    # Null when `always` is null or the question has ended.
+    accepts_always: tuple[ProofKind, ...] | None = None
 
     # The question as the harness wrote it, for a chat that has only text: its first
     # line, then each argument on a line of its own. A client that draws the arguments
@@ -5017,9 +5159,9 @@ class Question:
     # service writes it from the question's id, its `shown` hash and its expiry.
     sign: str | None = None
 
-    # The exact text a `signature` proof signs for a yes with `always`, when `accepts`
-    # lists `signature` and `always` is not null. It is another text than `sign`, so a
-    # yes can never be made into an "always".
+    # The exact text a `signature` proof signs for a yes with `always`, when
+    # `accepts_always` lists `signature`. It is another text than `sign`, so a yes can
+    # never be made into an "always".
     sign_always: str | None = None
 
     # The exact text a `signature` proof signs for a yes with `read_only`, when
@@ -5051,9 +5193,6 @@ class Question:
     # whole.
     proposes_job: JobDraft | None = None
 
-    # For a question that saves a skill: the skill's text, whole.
-    proposes_skill: MarkedText | None = None
-
     # For a push: the changed files, each one that can run code marked.
     changed_files: tuple[ChangedFile, ...] | None = None
 
@@ -5080,6 +5219,10 @@ class Question:
 
     # Where the answer came from.
     ended_on: Place | None = None
+
+    # Whether a yes deletes something for good. Null for a question saved before it said
+    # so.
+    deletes: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5204,6 +5347,11 @@ class CallChanges:
 
     # The id of the account to make it in, when it is another.
     account: str | None = None
+
+    # Leave this one out: the rest are said yes to, and this one no. Only where the
+    # question is put for several, never for all of them, and with nothing else changed
+    # in it.
+    leave_out: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5975,6 +6123,10 @@ class OwnerSettings:
     # may still sleep. Null from a service older than this field.
     stay_awake: bool | None = None
 
+    # When a yes takes the stronger confirmation. Null from a service older than this
+    # field.
+    authentication: Authentication | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Permission:
@@ -6318,8 +6470,22 @@ class SkillVersion:
     # Who wrote it.
     author: SkillAuthor
 
+    # The ask in a chat that made it, when one did.
+    from_chat: SkillFromChat | None = None
+
     # The text.
     text: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillFromChat:
+    """What one ask in a chat did to a skill. All it changed is one version."""
+
+    # The chat.
+    session: SessionId
+
+    # What changed, in Lamplighter's words, a line for each time it saved.
+    said: tuple[MarkedText, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6362,9 +6528,24 @@ class FoundSkill:
     # The sites its texts name, by their host.
     websites: tuple[MarkedText, ...]
 
-    # The files that are not added, by name: programs, pictures and any other file that
-    # is no text.
+    # The lines that have something installed, in the order they stand. The owner
+    # decides by them.
+    installs: tuple[SkillInstall, ...]
+
+    # The files that are not added, by name: programs, pictures, and texts its
+    # instructions don't name.
     left_out: tuple[MarkedText, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillInstall:
+    """A line of a skill someone else wrote that has something installed."""
+
+    # The file the line stands in.
+    file: MarkedText
+
+    # The line.
+    line: MarkedText
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -8478,9 +8659,9 @@ class ConnectorSetAnswersReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorChangeParams:
-    """Change what an account is called, when it is used, or make it the app's main
-    one. The main account is one that is used when it fits: when it stops being so,
-    the oldest that is takes its place."""
+    """Change what an account is called, how it is marked, when it is used, or make
+    it the app's main one. The main account is one that is used when it fits: when it
+    stops being so, the oldest that is takes its place."""
 
     # Which account.
     server: str
@@ -8494,6 +8675,12 @@ class ConnectorChangeParams:
     # True makes it the app's main account.
     main: bool | None = None
 
+    # The picture that marks it.
+    symbol: AccountSymbol | None = None
+
+    # The colour of its mark.
+    colour: AccountColour | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -8504,9 +8691,9 @@ class ConnectorChangeParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorChangeReturns:
-    """Change what an account is called, when it is used, or make it the app's main
-    one. The main account is one that is used when it fits: when it stops being so,
-    the oldest that is takes its place."""
+    """Change what an account is called, how it is marked, when it is used, or make
+    it the app's main one. The main account is one that is used when it fits: when it
+    stops being so, the oldest that is takes its place."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -9853,6 +10040,10 @@ class JobGetReturns:
     # For a paused job: what turning it back on would do. Null for a job that is on.
     if_resumed: ResumeFacts | None = None
 
+    # The last change of how it is set up, which `job.put_back` takes back. Null when
+    # nothing of it was changed since it was made.
+    last_change: JobLastChange | None = None
+
     # The place in the event log this answer was read at.
     at_pos: Pos
 
@@ -10189,9 +10380,72 @@ class JobKeepOnReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseModelParams:
+    """Give a job the model its runs answer with, from the next one on. A run going
+    on keeps the one it has."""
+
+    # Which.
+    job: JobId
+
+    # A model of the settings, by its name. An empty text for the main one.
+    model: str
+
+    # The owner's yes to send what the job has read and written so far to a model that
+    # isn't on this Mac. Left out, a change that needs it is refused as `goes_out`.
+    send_out: bool | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseModelReturns:
+    """Give a job the model its runs answer with, from the next one on. A run going
+    on keeps the one it has."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobPutBackParams:
+    """Put a job back as it was before its last change. That is a change too, so
+    doing it again puts the newer setup back. Whether the job is paused or over stays
+    as it is."""
+
+    # Which.
+    job: JobId
+
+    # The job as the owner saw it.
+    job_hash: Hash
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobPutBackReturns:
+    """Put a job back as it was before its last change. That is a change too, so
+    doing it again puts the newer setup back. Whether the job is paused or over stays
+    as it is."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeParams:
-    """Turn a job that is paused or has ended back on. It always takes the stronger
-    confirmation."""
+    """Turn a job that is paused or has ended back on."""
 
     # Which.
     job: JobId
@@ -10209,8 +10463,7 @@ class JobResumeParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeReturns:
-    """Turn a job that is paused or has ended back on. It always takes the stronger
-    confirmation."""
+    """Turn a job that is paused or has ended back on."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -11512,6 +11765,31 @@ class ModelAssignFromProviderReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSuggestParams:
+    """The model to suggest for this Mac, by its memory. Nothing leaves this Mac."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSuggestReturns:
+    """The model to suggest for this Mac, by its memory. Nothing leaves this Mac."""
+
+    # This Mac's memory.
+    memory_bytes: int
+
+    # The least memory that any model to suggest runs well in.
+    least_memory_bytes: int
+
+    # The model. Null when this Mac has less memory than that, and from a service that
+    # downloads no models.
+    suggested: SuggestedModel | None = None
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -13038,6 +13316,9 @@ class SettingsSetParams:
     # Keep the Mac from sleeping on power.
     stay_awake: bool | None = None
 
+    # When a yes takes the stronger confirmation.
+    authentication: Authentication | None = None
+
     # The settings as the owner saw them.
     rev: Rev
 
@@ -13374,6 +13655,9 @@ class SkillGetReturns:
 
     # For a skill someone else wrote, the sites its texts name. Empty for any other.
     websites: tuple[MarkedText, ...]
+
+    # The ask in a chat that made the text in use, when one did.
+    from_chat: SkillFromChat | None = None
 
     # Its earlier texts, newest first.
     versions: tuple[SkillVersion, ...]
@@ -14487,9 +14771,12 @@ CALLS = {
         capability="deleted",
         params=DeletedEmptyParams,
         returns=DeletedEmptyReturns,
-        confirm="press",
+        confirm="strong",
         safe_mode="works",
-        reasons=("changed_since_shown",),
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
     ),
     "record.events": CallRow(
         name="record.events",
@@ -14739,7 +15026,7 @@ CALLS = {
         capability="improvement",
         params=CandidateTryParams,
         returns=CandidateTryReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="refused",
         reasons=(
             "confirmation_needed",
@@ -14754,7 +15041,7 @@ CALLS = {
         capability="improvement",
         params=CandidatePromoteParams,
         returns=CandidatePromoteReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -14788,7 +15075,7 @@ CALLS = {
         capability="improvement",
         params=ImprovementGoBackParams,
         returns=ImprovementGoBackReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -14831,7 +15118,7 @@ CALLS = {
         capability="configs",
         params=ConfigUseDraftParams,
         returns=ConfigUseDraftReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -15009,13 +15296,45 @@ CALLS = {
         safe_mode="works",
         reasons=("changed_since_shown",),
     ),
+    "job.use_model": CallRow(
+        name="job.use_model",
+        kind="act",
+        capability="jobs",
+        params=JobUseModelParams,
+        returns=JobUseModelReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "no_key",
+            "bad_job",
+            "goes_out",
+            "changed_since_shown",
+        ),
+    ),
+    "job.put_back": CallRow(
+        name="job.put_back",
+        kind="act",
+        capability="jobs",
+        params=JobPutBackParams,
+        returns=JobPutBackReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "no_such",
+            "goes_out",
+            "no_key",
+            "bad_job",
+        ),
+    ),
     "job.resume": CallRow(
         name="job.resume",
         kind="act",
         capability="jobs",
         params=JobResumeParams,
         returns=JobResumeReturns,
-        confirm="strong",
+        confirm="service",
         safe_mode="works",
         reasons=(
             "confirmation_needed",
@@ -15500,6 +15819,16 @@ CALLS = {
             "no_key",
             "failed_try",
         ),
+    ),
+    "model.suggest": CallRow(
+        name="model.suggest",
+        kind="read",
+        capability="models",
+        params=ModelSuggestParams,
+        returns=ModelSuggestReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
     ),
     "model.search": CallRow(
         name="model.search",
@@ -16549,6 +16878,8 @@ CAPABILITIES = {
             "job.pause",
             "job.end",
             "job.keep_on",
+            "job.use_model",
+            "job.put_back",
             "job.resume",
         ),
         ("sessions",),
@@ -16694,6 +17025,7 @@ CAPABILITIES = {
             "model.providers",
             "model.other_providers",
             "model.assign_from_provider",
+            "model.suggest",
             "model.search",
             "model.downloads",
             "model.download",

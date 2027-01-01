@@ -99,7 +99,7 @@ private struct StatusContent: View {
                 LatestNotices(notices: notices, context: context)
             }
             if pause.press.drawn {
-                PauseRow(shown: pause, pauseSwitch: pauseSwitch, zone: context.zone)
+                PauseRow(shown: pause, pauseSwitch: pauseSwitch)
             }
             // Only where its page opens: switching off is done there.
             if context.opens(.keepHere) {
@@ -166,7 +166,6 @@ private struct ServicePressRow: View {
 private struct PauseRow: View {
     let shown: PauseShown
     let pauseSwitch: PauseSwitch
-    let zone: DrawingZone
 
     var body: some View {
         SettingsCard {
@@ -177,10 +176,10 @@ private struct PauseRow: View {
         }
         if let pause = pauseSwitch.pause, let resume = pauseSwitch.resume {
             SettingsActAfter(
-                control: pause, zone: zone, confirm: { await pause.pressConfirming() },
+                control: pause, confirm: { await pause.pressConfirming() },
                 pressAgain: { await pauseSwitch.flipped(to: true) })
             SettingsActAfter(
-                control: resume, zone: zone, confirm: { await resume.pressConfirming() },
+                control: resume, confirm: { await resume.pressConfirming() },
                 pressAgain: { await pauseSwitch.flipped(to: false) })
         }
     }
@@ -206,7 +205,7 @@ private struct KeepHereRow: View {
                 action: { context.navigation.open(.keepHere) })
         }
         if let control = keepSwitch.control {
-            KeepHereAfter(keepSwitch: keepSwitch, control: control, zone: context.zone)
+            KeepHereAfter(keepSwitch: keepSwitch, control: control)
         }
     }
 

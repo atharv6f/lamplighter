@@ -260,6 +260,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         SetPermissionsInputs(
             state: frame.state, rules: loader.state(Calls.ruleList, .init()),
             folders: loader.state(Calls.diskFolderList, .init()),
+            settings: loader.state(Calls.settingsGet, .init()),
             facts: frame.source.store.facts))
     guard case .listed(let listed) = state.rules else {
         Issue.record("SetPermissions drew \(state.rules)")
@@ -267,6 +268,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
     #expect(listed.work.map(\.kind) == PermissionKind.known)
     #expect(listed.allowed.count == 1)
+    #expect(state.authentication?.shown == .words("Sensitive actions"))
     guard case .listed(let folders, _) = state.folders else {
         Issue.record("SetPermissions drew \(state.folders)")
         return
@@ -335,4 +337,21 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         return
     }
     #expect(counted.things.count == rows.count)
+}
+
+@MainActor @Test func theTableOfAllModelsSaysWhatEachCosts() throws {
+    let loader = try frame("SetAllModels").source.loader
+    guard case .listed(let rows) = allModelsState(loader: loader, typed: "") else {
+        Issue.record("SetAllModels drew no table")
+        return
+    }
+    #expect(rows.count > 12)
+    #expect(rows[0].name == RecordText("Claude Opus 5.6"))
+    #expect(rows[0].cost == .prices(input: "$4.00", cached: "$0.20", output: "$20.00"))
+    guard case .listed(let found) = allModelsState(loader: loader, typed: "this mac") else {
+        Issue.record("Typing took the table away")
+        return
+    }
+    #expect(found.map(\.cost) == found.map { _ in .words(AllModelsWords.free) })
+    #expect(!found.isEmpty)
 }

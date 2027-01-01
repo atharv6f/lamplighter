@@ -13,6 +13,9 @@ public struct SkillFromOutside: Sendable, Equatable {
     public let toldEveryChat: MarkedText
     /// The sites its texts name.
     public let websites: [MarkedText]
+    /// Its lines that have something installed. They are known only while it
+    /// is being added, for the owner to decide by.
+    public let installs: [SkillInstall]
     /// The files that came with it and are not added. They are known only
     /// while it is being added.
     public let leftOut: [MarkedText]
@@ -23,6 +26,7 @@ public struct SkillFromOutside: Sendable, Equatable {
         writtenBy = found.writtenBy
         toldEveryChat = found.description
         websites = found.websites
+        installs = found.installs
         leftOut = found.leftOut
     }
 
@@ -35,6 +39,7 @@ public struct SkillFromOutside: Sendable, Equatable {
         writtenBy = answer.skill.writtenBy
         toldEveryChat = answer.skill.description
         websites = answer.websites
+        installs = []
         leftOut = []
     }
 }

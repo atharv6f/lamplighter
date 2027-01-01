@@ -18,6 +18,8 @@ struct SetModelsPage: View {
     @State private var plan: PlanSignInPresses?
     @State private var model: ModelAddPresses?
     @State private var rename: ModelRename
+    /// How new chats are answered.
+    @State private var newChats: NewChatsPresses
 
     /// The route's view line.
     static let line = ViewLine(route: .settingsModels) { _, _, context in
@@ -64,6 +66,8 @@ struct SetModelsPage: View {
             rename.begin(ModelNames(model: .named(model), own: name, given: nil))
         }
         _rename = State(initialValue: rename)
+        _newChats = State(
+            initialValue: NewChatsPresses(acts: context.acts, loader: context.source.loader))
     }
 
     /// What a picture's fixture names for the part of the page that is open.
@@ -83,8 +87,8 @@ struct SetModelsPage: View {
             case .loading: EmptyView()
             case .couldNotRead: SettingsNotRead { readAgain() }
             case .listed(let listed):
-                SetModelsUses(
-                    SetModelsWords.defaults, listed: listed, presses: presses, context: context
+                SetModelsNewChats(
+                    listed: listed, presses: presses, newChats: newChats, context: context
                 )
                 // Its list opens over the groups below.
                 .zIndex(1)
@@ -109,6 +113,7 @@ struct SetModelsPage: View {
         .holdingRead(Calls.modelOnApps, ModelOnAppsParams(), in: loader)
         .holdingRead(Calls.modelDownloads, ModelDownloadsParams(), in: loader)
         .holdingRead(Calls.modelTests, ModelTestsParams(), in: loader)
+        .holdingRead(Calls.settingsGet, SettingsGetParams(), in: loader)
         .task {
             // Nothing tells of an app the owner opens or a model it adds.
             await loader.sendAgainUntilCancelled(
@@ -144,6 +149,7 @@ struct SetModelsPage: View {
         .onDisappear {
             presses.leave()
             rename.leave()
+            newChats.leave()
         }
     }
 
@@ -175,99 +181,180 @@ struct SetModelsPage: View {
     }
 }
 
-/// The main model and the backup, each with its list. The set-up's last page
-/// draws them too, with no label.
-struct SetModelsUses: View {
-    let label: AppWords?
+/// How a new chat starts: its models, how much they think and how long they
+/// answer, then the way to all models.
+private struct SetModelsNewChats: View {
     let listed: SetModelsListed
     let presses: SetModelsPresses
+    let newChats: NewChatsPresses
     let context: ScreenContext
-
-    init(
-        _ label: AppWords? = nil, listed: SetModelsListed, presses: SetModelsPresses,
-        context: ScreenContext
-    ) {
-        self.label = label
-        self.listed = listed
-        self.presses = presses
-        self.context = context
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
-            SettingsGroup(label) {
-                row(.main, SetModelsWords.main, detail: nil, listed.main)
-                if let backup = listed.backup {
-                    let detail =
-                        listed.asksBeforeBackup
-                        ? SetModelsWords.backupAsks : SetModelsWords.backupDetail
-                    row(.backup, SetModelsWords.backup, detail: detail, backup)
+            SettingsGroup(SetModelsWords.newChats) {
+                SetModelsMain(listed: listed, presses: presses, context: context)
+                if let settings { how(settings) }
+                if listed.backup != nil {
+                    SetModelsBackup(listed: listed, presses: presses, context: context)
+                }
+                SettingsLinkRow(AllModelsWords.title) {
+                    context.navigation.open(.settings(.allModels))
                 }
             }
             // An open list covers what is said below it.
             .zIndex(1)
-            if case .disabled(let state) = listed.choose {
-                Phrase(state.controlsOffWords, .note)
+            SetModelsUsesAfter(listed: listed, presses: presses, context: context)
+            if let saving = newChats.how {
+                SettingsActAfter(
+                    control: saving,
+                    confirm: { await saving.pressConfirming() })
             }
-            ModelUseAfter(presses: presses, zone: context.zone)
         }
     }
 
-    private func row(
-        _ use: ModelUse, _ title: AppWords, detail: AppWords?, _ held: SetModelsUse
-    ) -> some View {
-        SettingsRow(
-            title: { Phrase(title, .settingName) },
-            detail: {
-                if let detail { Phrase(detail, .note) }
-                if let progress = held.progress { Phrase(progress, .note) }
-            },
-            control: {
-                if listed.choose.drawn {
-                    choice(use, title, held)
-                } else {
-                    name(held)
+    private var settings: OwnerSettings? {
+        context.source.loader.state(Calls.settingsGet, SettingsGetParams()).answer?.settings
+    }
+
+    private var maySave: Bool {
+        context.state.maySend(Calls.settingsSet.row, offered: context.source.store.facts).sends
+    }
+
+    @ViewBuilder private func how(_ settings: OwnerSettings) -> some View {
+        SettingsRow(SetModelsWords.thinking) {
+            SettingsPicker(
+                shown: AnswerMenuWords.thinkingLevel.shown(settings.defaultThinking),
+                choices: pickerChoices(Thinking.known, AnswerMenuWords.thinkingLevel),
+                chosen: settings.defaultThinking
+            ) { level in Task { await newChats.save(thinking: level) } }
+            .disabled(!maySave)
+        }
+        SettingsRow(SetModelsWords.answers) {
+            SettingsPicker(
+                shown: AnswerMenuWords.answerStyle.shown(settings.defaultAnswers),
+                choices: pickerChoices(AnswerStyle.known, AnswerMenuWords.answerStyle),
+                chosen: settings.defaultAnswers
+            ) { style in Task { await newChats.save(answers: style) } }
+            .disabled(!maySave)
+        }
+    }
+}
+
+/// The main model and the backup, each with its list, as the set-up's last
+/// page draws them.
+struct SetModelsUses: View {
+    let listed: SetModelsListed
+    let presses: SetModelsPresses
+    let context: ScreenContext
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            SettingsGroup {
+                SetModelsMain(listed: listed, presses: presses, context: context)
+                if listed.backup != nil {
+                    SetModelsBackup(listed: listed, presses: presses, context: context)
                 }
             }
-        )
-        .zIndex(presses.picking == use ? 1 : 0)
-    }
-
-    /// The model the use has. A press opens the list of the others under it.
-    private func choice(_ use: ModelUse, _ title: AppWords, _ held: SetModelsUse) -> some View {
-        Button {
-            presses.flipList(of: use)
-        } label: {
-            name(held)
+            // An open list covers what is said below it.
+            .zIndex(1)
+            SetModelsUsesAfter(listed: listed, presses: presses, context: context)
         }
-        .buttonStyle(.settingChoice)
-        .disabled(!listed.choose.sends)
-        .accessibilityLabel(
-            Text(
-                AttributedString(title.text + ", ")
-                    + (held.name.map(RecordTextView.drawn)
-                        ?? AttributedString(SetModelsWords.none.text)))
-        )
-        .overlay(alignment: .topTrailing) {
-            if presses.picking == use, let list = listed.list {
-                ModelPickMenu(list: list, presses: presses) { pick in
-                    guard let mark = ModelsMark(context.source.loader) else { return }
-                    Task {
-                        await presses.pick(
-                            pick, shownRev: mark.rev, stillAsShown: mark.stillAsShown)
-                    }
-                }
-                .offset(y: Space.parts)
+    }
+}
+
+/// The row of the main model.
+private struct SetModelsMain: View {
+    let listed: SetModelsListed
+    let presses: SetModelsPresses
+    let context: ScreenContext
+
+    var body: some View {
+        SettingsRow(SetModelsWords.main) {
+            SetModelsUsePicker(
+                use: .main, title: SetModelsWords.main, held: listed.main, listed: listed,
+                presses: presses, context: context)
+        }
+    }
+}
+
+/// The row of the backup.
+private struct SetModelsBackup: View {
+    let listed: SetModelsListed
+    let presses: SetModelsPresses
+    let context: ScreenContext
+
+    var body: some View {
+        if let backup = listed.backup {
+            SettingsRow(
+                SetModelsWords.backup,
+                detail: listed.asksBeforeBackup
+                    ? SetModelsWords.backupAsks : SetModelsWords.backupDetail
+            ) {
+                SetModelsUsePicker(
+                    use: .backup, title: SetModelsWords.backup, held: backup, listed: listed,
+                    presses: presses, context: context)
             }
         }
     }
+}
 
-    @ViewBuilder private func name(_ held: SetModelsUse) -> some View {
+/// A use's model at the right of its row, with a mark that opens the models.
+private struct SetModelsUsePicker: View {
+    let use: ModelUse
+    let title: AppWords
+    let held: SetModelsUse
+    let listed: SetModelsListed
+    let presses: SetModelsPresses
+    let context: ScreenContext
+
+    var body: some View {
+        if let progress = held.progress { Phrase(progress, .note) }
+        if listed.choose.drawn {
+            Button {
+                presses.flipList(of: use)
+            } label: {
+                name
+            }
+            .buttonStyle(.settingChoice)
+            .disabled(!listed.choose.sends)
+            .accessibilityHint(Text(verbatim: title.text))
+            .menuOverPage(isOpen: presses.picking == use) {
+                if let list = listed.list {
+                    ModelPickMenu(list: list, presses: presses, pick: pick)
+                }
+            }
+        } else {
+            name
+        }
+    }
+
+    @ViewBuilder private var name: some View {
         if let name = held.name {
             SettingsRecord(name, role: .settingValue)
         } else {
             Phrase(SetModelsWords.none, .settingValue)
         }
+    }
+
+    private func pick(_ pick: ModelPick) {
+        guard let mark = ModelsMark(context.source.loader) else { return }
+        Task {
+            await presses.pick(pick, shownRev: mark.rev, stillAsShown: mark.stillAsShown)
+        }
+    }
+}
+
+/// Why no model can be picked now, and the answer to the last pick.
+private struct SetModelsUsesAfter: View {
+    let listed: SetModelsListed
+    let presses: SetModelsPresses
+    let context: ScreenContext
+
+    var body: some View {
+        if case .disabled(let state) = listed.choose {
+            Phrase(state.controlsOffWords, .note)
+        }
+        ModelUseAfter(presses: presses)
     }
 }
 
@@ -275,7 +362,6 @@ struct SetModelsUses: View {
 /// service asks for.
 struct ModelUseAfter: View {
     let presses: SetModelsPresses
-    let zone: DrawingZone
 
     var body: some View {
         switch presses.last {
@@ -292,7 +378,7 @@ struct ModelUseAfter: View {
         if let control {
             if control.state == .sending { CheckingNote() }
             SettingsActAfter(
-                control: control, zone: zone, confirm: { await control.pressConfirming() })
+                control: control, confirm: { await control.pressConfirming() })
         }
     }
 }
@@ -455,7 +541,7 @@ private struct SetModelsOnThisMac: View {
             }
             if listed.macNotRead { SettingsNotRead { readAgain() } }
             after
-            ModelUseAfter(presses: rename.adding, zone: context.zone)
+            ModelUseAfter(presses: rename.adding)
             answer(rename.act)
         }
         // The settings name a model to rename once its card was answered.
@@ -578,7 +664,7 @@ private struct SetModelsOnThisMac: View {
     {
         if let control {
             SettingsActAfter(
-                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+                control: control, confirm: { await control.pressConfirming() })
         }
     }
 }

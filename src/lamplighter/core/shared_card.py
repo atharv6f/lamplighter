@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from lamplighter.core.action import card_hash
 from lamplighter.core.changed_call import may_change
+from lamplighter.core.deletes import deletes_for_good
 from lamplighter.core.kind_of_yes import strictest
 from lamplighter.core.policy import (
     CARRIED_OVER,
@@ -54,6 +55,11 @@ class Change:
     entry: ToolEntry
     decision: Decision
     code_reason: CodeReason | None
+
+    @property
+    def deletes(self) -> bool:
+        """Say whether it deletes for good."""
+        return deletes_for_good(self.action, self.decision.rule_id)
 
     @property
     def summary(self) -> str:
@@ -107,6 +113,9 @@ def shared_fields(
         **places[0],
         "summary": card_summary(changes),
         "code_reason": strictest([change.code_reason for change in changes]),
+        "deletes": all(change.deletes for change in changes),
+        # One touch covers them all, so the gravest says what it takes.
+        "sensitive": any(change.deletes for change in changes),
         "card_hash": card_hash([change.action.action_hash for change in changes]),
         "may_change": may_change(changes[0].call.pick, changes[0].entry, spec),
         "also": also,

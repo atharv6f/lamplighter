@@ -1,6 +1,6 @@
-// The permissions page: what each kind of work may do, what always asks, then
-// what the owner allowed for good, a command or an opened folder, each with
-// "Remove", and their own other rules when they have any.
+// The permissions page: what each kind of work may do, what always asks, which
+// approvals need authentication, then the opened folders and what the owner
+// always allows, each with "Remove", and their own other rules when they have any.
 
 import Core
 import Design
@@ -29,6 +29,7 @@ struct SetPermissionsPage: View {
             SetPermissionsInputs(
                 state: context.state, rules: loader.state(Calls.ruleList, RuleListParams()),
                 folders: loader.state(Calls.diskFolderList, DiskFolderListParams()),
+                settings: loader.state(Calls.settingsGet, SettingsGetParams()),
                 facts: context.source.store.facts))
         PlacePage(SetPermissionsWords.title, width: .settings) {
             switch state.rules {
@@ -40,6 +41,11 @@ struct SetPermissionsPage: View {
             case .listed(let listed):
                 SetPermissionsWorkGroup(listed: listed, presses: presses, context: context)
             }
+            if let authentication = state.authentication {
+                SetPermissionsAuthenticationGroup(
+                    state: authentication, presses: presses, context: context)
+            }
+            SetPermissionsFoldersGroup(folders: state.folders, presses: presses, context: context)
             SetPermissionsAllowedGroup(state: state, presses: presses, context: context)
             if case .listed(let listed) = state.rules, !listed.others.isEmpty {
                 SettingsGroup(SetPermissionsWords.yourRules) {
@@ -51,12 +57,13 @@ struct SetPermissionsPage: View {
             }
             if let removing = presses.removing {
                 SettingsActAfter(
-                    control: removing, zone: context.zone,
+                    control: removing,
                     confirm: { await removing.pressConfirming() })
             }
         }
         .holdingRead(Calls.ruleList, RuleListParams(), in: loader)
         .holdingRead(Calls.diskFolderList, DiskFolderListParams(), in: loader)
+        .holdingRead(Calls.settingsGet, SettingsGetParams(), in: loader)
         .onDisappear { presses.leave() }
     }
 }
@@ -74,21 +81,17 @@ private struct SetPermissionsWorkGroup: View {
             }
             ForEach(SetPermissionsWords.alwaysAsks, id: \.self) { name in
                 SettingsRow(name) {
-                    HStack(spacing: Space.related) {
-                        IconView(.touchID, size: .size16).foregroundStyle(Palette.ink3)
-                        SettingsShown(SettingsRuleWords.decision.shown(.ask), role: .settingValue)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: SetPermissionsWords.askWithTouch.text))
+                    SettingsShown(SettingsRuleWords.decision.shown(.ask), role: .settingValue)
                 }
             }
         }
+        Phrase(SetPermissionsWords.jobs, .note)
         if case .disabled(let off) = listed.set {
             Phrase(off.controlsOffWords, .note)
         }
         if let setting = presses.setting {
             SettingsActAfter(
-                control: setting, zone: context.zone,
+                control: setting,
                 confirm: { await setting.pressConfirming() })
         }
     }
@@ -122,86 +125,129 @@ private struct SetPermissionsWorkGroup: View {
     }
 }
 
-/// "Always allowed": the opened folders, then the rules that let something
-/// through. While there is nothing, there is no group.
-private struct SetPermissionsAllowedGroup: View {
-    let state: SetPermissionsState
+/// Which approvals macOS asks the owner to confirm, with their fingerprint or the
+/// Mac's password.
+private struct SetPermissionsAuthenticationGroup: View {
+    let state: SetPermissionsAuthentication
     let presses: SetPermissionsPresses
     let context: ScreenContext
 
     var body: some View {
-        if !folders.isEmpty || !allowed.isEmpty {
-            SettingsGroup(SetPermissionsWords.alwaysAllowed) {
-                ForEach(folders, id: \.path) { folder in
-                    SettingsRow(
-                        title: { SetPermissionsFolderName(folder: folder) },
-                        control: { close(folder) })
-                }
-                if case .listed(let listed) = state.rules {
-                    ForEach(allowed, id: \.id) { rule in
-                        SetPermissionsRuleRow(
-                            rule: rule, listed: listed, presses: presses, context: context)
-                    }
+        SettingsGroup {
+            SettingsRow(
+                SetPermissionsWords.authentication, detail: SetPermissionsWords.sensitiveActions
+            ) {
+                if state.set.drawn {
+                    SettingsPicker(
+                        shown: state.shown,
+                        choices: pickerChoices(
+                            Authentication.known, SetPermissionsWords.authenticationChoice),
+                        chosen: state.chosen, spoken: AttributedString(spoken), pick: pick
+                    )
+                    .disabled(
+                        !state.set.sends || presses.authentication?.state.isAtAnEnd != true)
+                } else {
+                    SettingsShown(state.shown, role: .settingValue)
                 }
             }
         }
-        if state.folders == .couldNotRead {
+        if let control = presses.authentication {
+            SettingsActAfter(
+                control: control,
+                confirm: { await control.pressConfirming() })
+        }
+    }
+
+    private var spoken: String {
+        guard case .words(let words) = state.shown else {
+            return SetPermissionsWords.authentication.text
+        }
+        return SetPermissionsWords.authentication.text + ", " + words.text
+    }
+
+    private func pick(_ picked: Authentication) {
+        guard picked != state.chosen else { return }
+        let rev = state.rev
+        let loader = context.source.loader
+        Task {
+            await presses.require(picked, shownRev: rev) {
+                loader.state(Calls.settingsGet, SettingsGetParams()).answer?.rev == rev
+            }
+        }
+    }
+}
+
+/// The opened folders. While there is none, there is no group.
+private struct SetPermissionsFoldersGroup: View {
+    let folders: SetPermissionsFolders
+    let presses: SetPermissionsPresses
+    let context: ScreenContext
+
+    var body: some View {
+        switch folders {
+        case .notShown: EmptyView()
+        case .couldNotRead:
             SettingsNotRead {
                 Task {
                     await context.source.loader.tryAgain(
                         Calls.diskFolderList, DiskFolderListParams())
                 }
             }
+        case .listed(let listed, let may):
+            if !listed.isEmpty {
+                SettingsGroup(SetPermissionsWords.folders) {
+                    ForEach(listed, id: \.path) { row($0, may: may) }
+                }
+            }
         }
         if let closing = presses.closing {
             SettingsActAfter(
-                control: closing, zone: context.zone,
+                control: closing,
                 confirm: { await closing.pressConfirming() })
         }
     }
 
-    private var folders: [SetPermissionsFolder] {
-        if case .listed(let folders, _) = state.folders { return folders }
-        return []
-    }
-
-    private var allowed: [SetPermissionsRule] {
-        if case .listed(let listed) = state.rules { return listed.allowed }
-        return []
-    }
-
-    @ViewBuilder private func close(_ folder: SetPermissionsFolder) -> some View {
-        if case .listed(_, let may) = state.folders, may.drawn {
-            Button(SetPermissionsWords.remove.text) {
-                Task { await presses.closeFolder(folder.path) }
-            }
-            .buttonStyle(.settingWord)
-            .accessibilityLabel(
-                Text(
-                    AttributedString(SetPermissionsWords.remove.text + " ")
-                        + RecordTextView.drawn(folder.name))
-            )
-            .disabled(!may.sends || presses.closing?.state.isAtAnEnd != true)
-        }
+    /// The pointer's help says the whole path, which tells two folders of one name
+    /// apart.
+    private func row(_ folder: SetPermissionsFolder, may: MaySend) -> some View {
+        SettingsRow(
+            title: {
+                SettingsRecord(folder.name, role: .settingName)
+                    .help(Text(RecordTextView.drawn(RecordText(folder.path))))
+            },
+            detail: { SettingsShown(folder.access, role: .note) },
+            control: {
+                if may.drawn {
+                    Button(SetPermissionsWords.remove.text) {
+                        Task { await presses.closeFolder(folder.path) }
+                    }
+                    .buttonStyle(.settingWord)
+                    .accessibilityLabel(
+                        Text(
+                            AttributedString(SetPermissionsWords.remove.text + " ")
+                                + RecordTextView.drawn(folder.name))
+                    )
+                    .disabled(!may.sends || presses.closing?.state.isAtAnEnd != true)
+                }
+            })
     }
 }
 
-/// "The folder House papers, read only". The pointer's help says the whole
-/// path, which tells two folders of one name apart.
-private struct SetPermissionsFolderName: View {
-    let folder: SetPermissionsFolder
+/// What the owner always allows. While there is nothing, there is no group.
+private struct SetPermissionsAllowedGroup: View {
+    let state: SetPermissionsState
+    let presses: SetPermissionsPresses
+    let context: ScreenContext
 
     var body: some View {
-        FlowRow(spacing: Space.inControl) {
-            Phrase(SetPermissionsWords.folder, .settingName)
-            HStack(spacing: 0) {
-                SettingsRecord(folder.name, role: .settingName)
-                Phrase(",", .settingName)
+        if case .listed(let listed) = state.rules, !listed.allowed.isEmpty {
+            SettingsGroup(SetPermissionsWords.alwaysAllowed) {
+                ForEach(listed.allowed, id: \.id) { rule in
+                    SetPermissionsRuleRow(
+                        rule: rule, listed: listed, presses: presses, context: context)
+                }
             }
-            SettingsShown(folder.access, role: .settingName)
         }
-        .accessibilityElement(children: .combine)
-        .help(Text(RecordTextView.drawn(RecordText(folder.path))))
     }
 }
 

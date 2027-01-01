@@ -15,6 +15,7 @@ from lamplighter.app.job_changing import (
     CHECK_TAKEN_OFF,
     LAST_DAY_PASSED,
     MOVED,
+    NEXT_RUN_ON,
     NO_SUCH_ACCOUNT,
     NOTHING_NEW,
     REST_KEPT,
@@ -26,6 +27,7 @@ from lamplighter.core import run_turn
 from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
 from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES, SEVERAL_TIMES
 from lamplighter.core.link.proposed_job import proposed_job
+from lamplighter.core.model_called import NOT_ONE_MODEL
 from lamplighter.ports import (
     CLAIMS,
     AtTimes,
@@ -43,7 +45,9 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolResult,
     Until,
+    job_fields,
     job_from_json,
+    own_change_of,
     told_text,
     utc_text,
 )
@@ -52,7 +56,8 @@ from tests.job_tools_kit import JobsBench
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, of_type, typed
-from tests.run_history import SESSION, SPEC, inbound
+from tests.run_history import SESSION, inbound
+from tests.skill_kit import ASKS_FIRST, WITH_UNDO
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
@@ -451,7 +456,7 @@ def asked_in_a_run(
         said = dataclasses.replace(inbound("m1", "Change it."), outside=outside)
         accepted = await loop.inbox.accept(said)
         assert not isinstance(accepted, Failure), accepted
-        await run_turn(SESSION, SPEC, loop.deps)
+        await run_turn(SESSION, WITH_UNDO, loop.deps)
         return await loop.events(SESSION)
 
     return asyncio.run(body())
@@ -460,12 +465,13 @@ def asked_in_a_run(
 @pytest.mark.parametrize(
     ("outside", "fields", "needs"),
     [
-        (False, {"paused": True}, None),
-        (False, {"every_minutes": 60}, "standing_change"),
+        (False, {"model": "opus"}, None),
+        (False, {"accounts": ["notes"]}, "standing_change"),
         (True, {"paused": True}, "outside_text"),
+        (True, {"every_minutes": 60}, "outside_text"),
     ],
 )
-def test_a_change_always_asks_and_only_a_clean_pause_takes_a_press(
+def test_a_change_of_what_a_job_may_use_or_one_others_led_to_asks(
     tmp_path: Path, outside: bool, fields: JsonObject, needs: str | None
 ) -> None:
     bench = JobsBench(tmp_path)
@@ -474,6 +480,32 @@ def test_a_change_always_asks_and_only_a_clean_pause_takes_a_press(
     (asked,) = of_type(events, "approval_asked")
     assert asked.payload["code_reason"] == needs
     assert bench.jobs() == before
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"paused": True},
+        {"every_minutes": 60},
+        {"name": "Tides"},
+        {"brief": "Say when the tide turns."},
+    ],
+)
+def test_new_words_or_times_go_ahead_with_an_undo(
+    tmp_path: Path, fields: JsonObject
+) -> None:
+    bench = JobsBench(tmp_path)
+    before = bench.job("tide-watch")
+    events = asked_in_a_run(bench, False, **fields)
+    assert of_type(events, "approval_asked") == []
+    after = bench.job("tide-watch")
+    assert after != before
+    (tmp_path / "again").mkdir()
+    again = JobChanges(JobsBench(tmp_path / "again").parts())
+    plan = planned(again, "tide-watch", **fields)
+    assert isinstance(plan, Plan) and plan.undo is not None
+    change = own_change_of(plan.undo)
+    assert change is not None and change.before == job_fields(before)
 
 
 def after_a_yes(
@@ -494,7 +526,7 @@ def after_a_yes(
             now = utc_text(clock.now())
             accepted = await loop.inbox.accept(typed(said, said, now))
             assert not isinstance(accepted, Failure), accepted
-            await run_turn(SESSION, SPEC, loop.deps)
+            await run_turn(SESSION, ASKS_FIRST, loop.deps)
             if said != "yes":
                 await meanwhile()
         return await loop.events(SESSION)
@@ -706,3 +738,68 @@ def test_more_times_go_beside_the_one_the_job_has(tmp_path: Path) -> None:
         AtTimes(("09:00",), ("sat",)),
         AtTimes(("18:00",), ("fri",)),
     )
+
+
+def test_a_job_is_given_the_model_you_name_and_goes_back_to_the_main_one(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    tool, before = JobChanges(bench.parts()), bench.job("tide-watch")
+    told = changed(tool, "tide-watch", model="Opus")
+    assert bench.job("tide-watch") == dataclasses.replace(before, model="frontier")
+    assert NEXT_RUN_ON.format(model="Claude Opus 5.6") in told
+    told = changed(tool, "tide-watch", model="")
+    assert bench.job("tide-watch") == before
+    assert NEXT_RUN_ON.format(model="the main model") in told
+
+
+def test_a_model_that_is_not_one_is_refused_with_those_there_are(
+    tmp_path: Path,
+) -> None:
+    tool = JobChanges(JobsBench(tmp_path).parts())
+    names = "Claude Opus 5.6, Claude Haiku 5.5, Qwen4 35B"
+    for words in ("Claude", "Made-up 9"):
+        said = planned(tool, "tide-watch", model=words)
+        assert said == NOT_ONE_MODEL.format(words=words, models=names)
+
+
+def test_a_failure_to_read_the_models_is_given_as_it_is(tmp_path: Path) -> None:
+    down = Failure("unavailable", "none", "The made-up store is down.", "made up")
+
+    async def models() -> Failure:
+        return down
+
+    parts = dataclasses.replace(JobsBench(tmp_path).parts(), models=models)
+    arguments = {**MARKS, "job": "tide-watch", "model": "Opus"}
+    assert asyncio.run(JobChanges(parts).plan(CHANGE_JOB, arguments)) == down
+
+
+def test_another_model_alone_is_left_to_a_press_unless_words_go_out(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobChanges(bench.parts("private_run"))
+    alone = planned(tool, "tide-watch", model="Opus")
+    more = planned(tool, "tide-watch", model="Opus", every_minutes=60)
+    kept = planned(tool, "old-letters", model="Opus")
+    assert isinstance(alone, Plan) and isinstance(more, Plan)
+    assert isinstance(kept, Plan) and kept.whole is not None
+    assert (alone.press_is_enough, more.press_is_enough) == (True, False)
+    # What the job read here goes to that model, and the question says so.
+    assert (kept.press_is_enough, kept.whole["sends_out"]) == (False, True)
+    changed(tool, "old-letters", model="Opus")
+    letters = bench.job("old-letters")
+    assert (letters.private, letters.model) == (False, "frontier")
+    assert letters.sent_out_at is not None
+
+
+def test_a_kept_job_stays_kept_on_a_model_here_or_the_main_one(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    bench.here = {"local"}
+    tool = JobChanges(bench.parts("private_run"))
+    changed(tool, "old-letters", model="Qwen4")
+    assert bench.job("old-letters").private
+    told = changed(tool, "old-letters", model="")
+    assert bench.job("old-letters").private
+    # The main model is elsewhere, so it isn't the one that answers.
+    assert "Its next run uses a model on this Mac." in told

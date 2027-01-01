@@ -91,12 +91,14 @@ def test_each_app_is_listed_with_its_state_and_what_cannot_be_used(
             name="made-up:31b",
             label="Made Up 31B",
             size_bytes=20_000,
+            window=262_144,
             can_delete=False,
         ),
         AppModel(
             name="talker",
             label="Talker",
             size_bytes=20_000,
+            window=262_144,
             unfit="no_tools",
             can_delete=False,
         ),
@@ -297,7 +299,7 @@ def test_other_changes_of_the_draft_ask_before_they_go_in_use_with_it(
     text = link.stores.settings.read_text()
     link.stores.settings.write_text(text.replace("made-up-1", "made-up-9"))
     # The model you changed by hand is not on this Mac.
-    asked(assign(link), "strong")
+    asked(assign(link), "press")
     assert len(file_models(link)) == 1
 
 

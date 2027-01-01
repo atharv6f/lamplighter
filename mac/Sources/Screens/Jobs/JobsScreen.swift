@@ -85,7 +85,7 @@ private struct JobsPausedNotice: View {
             }
             if let resume = pauseSwitch.resume {
                 PageActAfter(
-                    control: resume, zone: context.zone,
+                    control: resume,
                     tryAgain: { await resume.tryAgain() },
                     pressAgain: { Task { await pauseSwitch.flipped(to: false) } })
             }
@@ -165,6 +165,7 @@ private struct JobsCardTile: View {
         .deletable(
             context.canDelete(by: Calls.jobRemove), at: .topTrailing, inset: Space.blocks
         ) { context.askToDelete(job: tile.id) }
+        .tourSpot(.page, when: tile.id == TourExample.job)
     }
 }
 

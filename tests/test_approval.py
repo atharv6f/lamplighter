@@ -7,7 +7,7 @@ from typing import Any, Literal
 import pytest
 
 from lamplighter.adapters import FakeProofs, made_up_signature
-from lamplighter.core import ProofsNow, TurnEnd, Waiting, harness_texts, no_key
+from lamplighter.core import ProofsNow, TurnEnd, Waiting, harness_texts
 from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STARTED
 from lamplighter.core.policy import (
     MODE_ASK,
@@ -122,7 +122,10 @@ def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
         "seen_by_others",
         "target",
         "may_change",
+        "deletes",
+        "sensitive",
     }
+    assert (payload["deletes"], payload["sensitive"]) == (False, False)
     assert payload["seen_by_others"] is False
     # What the call would touch is saved as the rules read it.
     assert payload["target"] == "notes"
@@ -242,8 +245,12 @@ ASKING_TO_SEND = with_rules(Rule("ask_send", "ask", tool="send"))
 # A made-up key, anchored and enrolled.
 KEY_ID = "1" * 64
 PUBLIC_KEY = "made-up-public-key"
+# Every yes takes a proof here, as you may set it.
 ENROLLED = ProofsNow(
-    anchored=True, keys={KEY_ID: PUBLIC_KEY}, check=FakeProofs(PUBLIC_KEY)
+    asked_at="all",
+    anchored=True,
+    keys={KEY_ID: PUBLIC_KEY},
+    check=FakeProofs(PUBLIC_KEY),
 )
 
 
@@ -297,7 +304,7 @@ def test_a_signed_yes_is_not_taken_once_the_last_key_is_out() -> None:
 
     async def body(scene: Scene) -> None:
         request = await _asked_to_send(scene)
-        scene.loop.proofs = no_key
+        scene.loop.proofs = lambda: ProofsNow(asked_at="all")
         await scene.say(_signed_yes(scene, request))
         await scene.turn(ASKING_TO_SEND)
 

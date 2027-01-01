@@ -1,8 +1,7 @@
 // The connections pages' UI test: the trial app started on the review of a
 // connector whose tools changed, through the scripted link. Approving the
 // tools is answered with a challenge for the strong yes, and the page draws
-// its card under the button, with the service's words and "Confirm, with
-// Touch ID", since a strong yes is given with Touch ID. And each field of
+// its card under the button, with the service's words and "Confirm". And each field of
 // signing in takes what is typed after a click into it.
 
 import XCTest
@@ -24,7 +23,7 @@ final class ConnectionsUITests: XCTestCase {
         app.bringAboveTheMessageBox(approve)
         approve.click()
 
-        let confirm = app.buttons["Confirm, with Touch ID"]
+        let confirm = app.buttons["Confirm"]
         let carded = confirm.waitForExistence(timeout: drawn)
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         picture.name = "connector_approval_card"
@@ -50,6 +49,21 @@ final class ConnectionsUITests: XCTestCase {
         // nothing behind it, "Allow" and the page's "Disconnect" included.
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: drawn), "No question")
         XCTAssertTrue(app.buttons["Disconnect"].exists)
+    }
+
+    @MainActor func testAnAccountsMarkOpensItsIconsAndEscapeClosesThem() throws {
+        let app = launched(on: "Connector.gmailWork")
+        let mark = app.buttons["Change icon"]
+        XCTAssertTrue(mark.waitForExistence(timeout: drawn), "The mark can't be pressed")
+        mark.click()
+        let briefcase = app.buttons["Briefcase"]
+        XCTAssertTrue(briefcase.waitForExistence(timeout: drawn), "No icons under the mark")
+        XCTAssertTrue(briefcase.isHittable && app.buttons["Lamp"].isHittable)
+        XCTAssertTrue(app.buttons["Teal"].isHittable, "No colours under the icons")
+        // It has its letter already.
+        XCTAssertFalse(app.buttons["Use letter"].isEnabled)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(briefcase.waitForNonExistence(timeout: drawn), "Escape leaves it open")
     }
 
     @MainActor func testAnAppIsConnectedInTheCardOfTheChatThatNeedsIt() throws {

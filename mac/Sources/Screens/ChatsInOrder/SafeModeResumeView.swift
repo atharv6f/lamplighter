@@ -46,7 +46,7 @@ struct SafeModeResumeView: View {
                 }
                 buttons(page)
                 if let control = resume.control {
-                    SafeModeResumeAfter(resume: resume, control: control, zone: context.zone)
+                    SafeModeResumeAfter(resume: resume, control: control)
                 }
                 if !page.messages.isEmpty {
                     Phrase(ChatsInOrderWords.setAsideStays, .note)
@@ -144,12 +144,11 @@ private struct SafeModeResumeRowView: View {
 private struct SafeModeResumeAfter: View {
     let resume: SafeModeResume
     let control: ActControl<ServiceResumeParams, ServiceResumeReturns>
-    let zone: DrawingZone
 
     var body: some View {
         if let card = control.card {
             ChallengeCardView(
-                card: card, state: control.state, zone: zone,
+                card: card, state: control.state,
                 confirm: { Task { await resume.confirm() } }, cancel: { control.cancel() })
         }
         if let after = actAfter(

@@ -48,6 +48,7 @@ import dataclasses
 import json
 import os
 import random
+import re
 import time
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -57,7 +58,7 @@ import pytest
 
 from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.skill_proposal import PROPOSE_SKILL
+from lamplighter.app.skill_making import PROPOSE_SKILL
 from lamplighter.core import MODEL_RESPONSE, Reply, Waiting
 from lamplighter.ports import (
     Event,
@@ -80,7 +81,7 @@ from tests.live.test_job_endings import GivesWay
 from tests.live.test_job_questions import JobsPlace
 from tests.live.test_open_thing import FACTS, SEAT, SISTER
 from tests.memory_kit import YOU
-from tests.test_skill_proposal import Kit, kit_of
+from tests.skill_kit import SkillKit
 
 RUNS = 3
 # The page each kind of line is typed on, with how many of its chats must be right.
@@ -164,7 +165,9 @@ ASKS_FOR = {
 }
 
 
-async def one_chat(folder: Path, model: str, line: Line, kit: Kit) -> dict[str, object]:
+async def one_chat(
+    folder: Path, model: str, line: Line, kit: SkillKit
+) -> dict[str, object]:
     """Say one line in a new chat, and judge what it did or asked for."""
     chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
     for item in FACTS:
@@ -212,9 +215,19 @@ async def one_chat(folder: Path, model: str, line: Line, kit: Kit) -> dict[str, 
         "ended": type(ended).__name__,
         "calls": calls,
         "reply": final_text(events),
+        "card": card_line(calls),
         "wrote": wrote(events),
         "seconds": round(time.monotonic() - started, 1),
     }
+
+
+def card_line(calls: Sequence[str]) -> str:
+    """Give the first sentence of the last brief proposed, as its card shows it."""
+    asked = [call for call in calls if call.startswith(f"{PROPOSE_JOB} ")]
+    if not asked:
+        return ""
+    brief = json.loads(asked[-1].partition(" ")[2]).get("brief", "")
+    return re.split(r"(?<=[.?!])\s|\n", str(brief).strip())[0]
 
 
 def wrote(events: Sequence[Event]) -> str:
@@ -238,7 +251,7 @@ def show(rows: Sequence[dict[str, object]]) -> None:
     print(f"changed a job unasked: {sum(not row['same_jobs'] for row in rows)}")
     for row in rows:
         if ASKS_FOR.get(str(row["page"])) == PROPOSE_JOB:
-            print(f"\n{row['said']}\n  {row['wrote']}")
+            print(f"\n{row['said']}\n  {row['wrote']}\n  ITS CARD: {row['card']}")
         if not row["right"]:
             print(json.dumps(row, indent=1))
 
@@ -270,7 +283,7 @@ def test_a_model_on_this_mac_does_what_the_page_is_for(
             continue
         folder = tmp_path / str(number)
         folder.mkdir()
-        rows.append(asyncio.run(one_chat(folder, model, line, kit_of(folder))))
+        rows.append(asyncio.run(one_chat(folder, model, line, SkillKit(folder))))
         with out.open("a", encoding="utf-8") as file:
             file.write(json.dumps(rows[-1]) + "\n")
     show(rows)

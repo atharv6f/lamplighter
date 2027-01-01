@@ -18,12 +18,14 @@ private func blocks(_ text: String, unseen: [Unseen] = []) throws -> [TextBlock]
 private let made =
     "# Made up\nFirst line\nsecond line.\n\n- one\n  - inner\n- two\n\n> said\n\n---\n\nLast `code`."
 
-@MainActor private func runView(_ blocks: [TextBlock]) -> SelectableTextView {
+@MainActor private func runView(
+    _ blocks: [TextBlock], roles: ReplyRoles = .chatReply
+) -> SelectableTextView {
     let view = SelectableTextView(usingTextLayoutManager: false)
     view.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
     view.setUpAsSelectableText()
     view.textStorage?.setAttributedString(
-        ShownText(run: blocks, roles: ReplyRoles.chatReply, ground: .day).drawn)
+        ShownText(run: blocks, roles: roles, ground: .day).drawn)
     return view
 }
 
@@ -71,4 +73,12 @@ private let made =
     #expect(view.headingRanges.count == 2)
     let rotors = view.accessibilityCustomRotors()
     #expect(rotors.contains { $0.type == .heading })
+}
+
+@MainActor @Test func aThoughtStandsOnWholeLines() throws {
+    let text = "# One\nWords.\n\nMore.\n\n- a\n- b\n\n> said\n\n## Two\nLast."
+    let view = runView(try blocks(text), roles: .chatThinking)
+    // Eight lines of words, and an empty one at each of the four places
+    // where blocks part.
+    #expect(view.size(within: 400).height == 12 * TextRole.chatStep.lineHeight)
 }

@@ -21,7 +21,9 @@ from lamplighter.core.accounts import is_connector_name
 from lamplighter.core.action import action_for, question_bound_hash, save_bound_hash
 from lamplighter.core.artifact_call import run_artifact_call
 from lamplighter.core.artifact_tools import ARTIFACT_TARGET, ARTIFACT_TOOL_NAMES
+from lamplighter.core.authentication import gives_more
 from lamplighter.core.changed_call import may_change, read_may_change, your_version
+from lamplighter.core.deletes import deletes_for_good
 from lamplighter.core.effect_step import nothing_to_change, run_change
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
@@ -51,7 +53,6 @@ from lamplighter.core.policy import (
     CARRIED_OVER,
     HELD_SEND,
     JOB_LINE,
-    JOB_SET_UP,
     LEFT_OUT,
     MODE_READ_ONLY,
     POLICY_ERROR,
@@ -68,6 +69,8 @@ from lamplighter.core.policy import (
     Decision,
     PolicyContext,
     decide,
+    needs_an_undo,
+    no_undo,
     with_marks,
 )
 from lamplighter.core.put_aside import (
@@ -113,7 +116,7 @@ from lamplighter.core.tool_step import (
     run_reads,
     warned_if_repeated,
 )
-from lamplighter.core.undo_only import WithUndoOnly
+from lamplighter.core.undo_only import WithUndoOnly, held_to_an_undo
 from lamplighter.ports import (
     Action,
     ApprovalAsk,
@@ -219,6 +222,7 @@ async def decide_and_run(
             return await _look_first(session_id, view, call, move.approved, deps)
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
     decision = _decided(action, entry, view, spec, mode, leaving, sending)
+    decision = await _if_it_can_be_undone(decision, call, view, spec, deps)
     may_run = decision.decision in ("allow", "ask")
     if may_run and slip is not None:
         target = action.target
@@ -244,6 +248,25 @@ async def decide_and_run(
     return await _as_decided(
         session_id, view, (move, action), entry, decision, spec, deps
     )
+
+
+async def _if_it_can_be_undone(
+    decision: Decision, call: OpenCall, view: RunView, spec: RunSpec, deps: Deps
+) -> Decision:
+    # A call that goes ahead only with an undo asks when its plan has none. One the
+    # tool refuses goes on to its refusal. A job's run has nobody to ask, so its
+    # command is refused where no copy fits. A coding session works in a copy.
+    name, arguments = call.call.name, call.call.arguments
+    alone = is_of_a_job(view, spec) or spec.workspace is not None
+    needs_one = needs_an_undo(name, decision.rule_id, spec.rules)
+    if decision.decision != "allow" or alone or not needs_one:
+        return decision
+    if arguments is None:
+        raise ValueError("a call whose arguments did not parse is never decided")
+    planned = await deps.tools.plan(name, held_to_an_undo(name, arguments))
+    if isinstance(planned, Plan) and planned.undo is None:
+        return no_undo(name)
+    return decision
 
 
 def _looks_first(
@@ -743,6 +766,8 @@ def _decided(
         in_job=in_job,
         page_given=leaving.page_given,
         carried_over=leaving.carried_over is not None,
+        # Nobody is there to see what a trial or a rehearsal changes.
+        steered=spec.kind != "chat" or _is_steered(action, view, agreed_skills),
     )
     try:
         found = decide(action, context, spec.rules)
@@ -762,6 +787,13 @@ def _decided(
     return replace(decision, rule_id=CARRIED_OVER, reason=leaving.carried_over)
 
 
+def _is_steered(action: Action, view: RunView, agreed: frozenset[str]) -> bool:
+    # A skill somebody else wrote may ask for a change of another one. That it is
+    # loaded to be changed itself is what you asked for.
+    its_own = action.target.removeprefix("skill:")
+    return view.steered or bool(view.others_skills - agreed - {its_own})
+
+
 async def _run(
     session_id: str,
     view: RunView,
@@ -773,7 +805,9 @@ async def _run(
 ) -> Failure | None:
     if entry.action_class == "read":
         return await _read(session_id, view, call, entry, spec, deps, fields)
-    if fields["rule_id"] == JOB_SET_UP and spec.workspace is None:
+    unseen = "approval_id" not in fields
+    held = unseen and needs_an_undo(call.call.name, str(fields["rule_id"]), spec.rules)
+    if held and spec.workspace is None:
         # A coding job's copy has a wall of its own, which keeps its git files.
         deps = replace(deps, tools=WithUndoOnly(deps.tools))
     return await run_change(session_id, view, call, entry, spec, deps, fields)
@@ -1025,12 +1059,15 @@ async def ask(
     # someone other than you.
     steered = action.seen_by_others and view.tainted
     needed = yes_needed(_asked_call(action, entry, view, plan))
+    deletes = deletes_for_good(action, shown.rule_id)
     asked: JsonObject = {
         **_named(call, approval_id),
         "action_hash": _asked_hash(action, entry, view, spec),
         "summary": summary,
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "code_reason": needed.reason,
+        "deletes": deletes,
+        "sensitive": deletes or (plan is not None and gives_more(plan.whole)),
         # What the summary leaves out is shown whole in the app alone.
         "only_on_mac": needed.only_on_mac or not card.whole,
         **_told(action, shown),
@@ -1078,8 +1115,8 @@ def _rule_offered(
 ) -> JsonObject:
     """Give the rule an "Always allow" would add, or nothing where none is offered.
 
-    A rule gives more power, so it is offered only where the yes takes your
-    touch, and never where a page or someone else's skill may have chosen the
+    A rule gives more power, so it is offered only where a press on the phone is
+    not enough, and never where a page or someone else's skill may have chosen the
     command.
     """
     kept = command_to_allow(action, shown, spec.rules)

@@ -67,12 +67,15 @@ _LABELS = {
 def job_differences(
     before: records.Job | None, after: records.Job
 ) -> tuple[Difference, ...]:
-    """Give each field the draft changes, or the one difference `job` for a new job.
+    """Give each field the draft changes, or the difference `job` for a new job.
 
-    The brief is compared by its words alone, and each limit on its own.
+    A new job that sends by itself has the difference `sends` too. The brief is
+    compared by its words alone, and each limit on its own.
     """
     if before is None:
-        return (Difference("job", None, after.id),)
+        sends = _fields(after).get("sends")
+        by_itself = (Difference("sends", None, sends),) if sends else ()
+        return (Difference("job", None, after.id), *by_itself)
     old, new = _fields(before), _fields(after)
     return tuple(
         Difference(name, old.get(name), value)
@@ -155,6 +158,7 @@ def job_draft_record(
         job=job,
         replaces=replaces,
         changed=() if before is None else changed_names(differences),
+        before=before,
         check_text=None if check is None else check.text,
         first_look_script=None if job.first_look is None else job.first_look.script,
         planted=() if check is None else check.planted,
@@ -212,9 +216,11 @@ def _own_words(name: str, job: records.Job) -> tuple[records.MarkedText, ...]:
 
 
 def _place_text(place: records.JobSend) -> str:
-    # The place's id stands beside its name, since a name can be another's too.
+    # The place's id stands beside its name, since a name can be another's too. An
+    # address has no other name.
     times = f"at most {place.most} in a run"
-    return f"{place.name} ({place.to}), with {place.tool}, {times}"
+    shown = place.to if place.name == place.to else f"{place.name} ({place.to})"
+    return f"{shown}, with {place.tool}, {times}"
 
 
 def _difference_line(difference: Difference) -> records.MarkedText:

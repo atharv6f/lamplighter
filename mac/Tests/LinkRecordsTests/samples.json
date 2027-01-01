@@ -366,7 +366,8 @@
   "name": "made-up text",
   "shown_as": "made-up text",
   "size_bytes": 7,
-  "unfit": "needs_account"
+  "unfit": "needs_account",
+  "window": 7
  },
  "AppNeeded": {
   "server": "made-up text",
@@ -383,7 +384,8 @@
     "name": "made-up text",
     "shown_as": "made-up text",
     "size_bytes": 7,
-    "unfit": "needs_account"
+    "unfit": "needs_account",
+    "window": 7
    }
   ],
   "state": "unreadable"
@@ -1597,6 +1599,7 @@
     "text": "made-up text"
    }
   ],
+  "leave_out": true,
   "step": "made-up ItemId"
  },
  "CameBack": {
@@ -2905,6 +2908,7 @@
  "Connector": {
   "address": "made-up text",
   "approved_at": "2026-12-09T22:15:04Z",
+  "colour": "rust",
   "main": true,
   "name": "made-up text",
   "server": "made-up text",
@@ -2912,6 +2916,7 @@
   "sign_in_ends": "2026-12-09T22:15:04Z",
   "signed_in_since": "2026-12-09T22:15:04Z",
   "state": "down",
+  "symbol": "lamp",
   "title": "made-up text",
   "tools": 7,
   "tools_hash": "made-up Hash",
@@ -2940,9 +2945,11 @@
   "at_pos": 7
  },
  "ConnectorChangeParams": {
+  "colour": "rust",
   "main": true,
   "name": "made-up text",
   "server": "made-up text",
+  "symbol": "lamp",
   "use": "private"
  },
  "ConnectorChangeReturns": {
@@ -2956,6 +2963,7 @@
   "connector": {
    "address": "made-up text",
    "approved_at": "2026-12-09T22:15:04Z",
+   "colour": "rust",
    "main": true,
    "name": "made-up text",
    "server": "made-up text",
@@ -2963,6 +2971,7 @@
    "sign_in_ends": "2026-12-09T22:15:04Z",
    "signed_in_since": "2026-12-09T22:15:04Z",
    "state": "down",
+   "symbol": "lamp",
    "title": "made-up text",
    "tools": 7,
    "tools_hash": "made-up Hash",
@@ -2993,6 +3002,7 @@
   "connector": {
    "address": "made-up text",
    "approved_at": "2026-12-09T22:15:04Z",
+   "colour": "rust",
    "main": true,
    "name": "made-up text",
    "server": "made-up text",
@@ -3000,6 +3010,7 @@
    "sign_in_ends": "2026-12-09T22:15:04Z",
    "signed_in_since": "2026-12-09T22:15:04Z",
    "state": "down",
+   "symbol": "lamp",
    "title": "made-up text",
    "tools": 7,
    "tools_hash": "made-up Hash",
@@ -3065,6 +3076,7 @@
    {
     "address": "made-up text",
     "approved_at": "2026-12-09T22:15:04Z",
+    "colour": "rust",
     "main": true,
     "name": "made-up text",
     "server": "made-up text",
@@ -3072,6 +3084,7 @@
     "sign_in_ends": "2026-12-09T22:15:04Z",
     "signed_in_since": "2026-12-09T22:15:04Z",
     "state": "down",
+    "symbol": "lamp",
     "title": "made-up text",
     "tools": 7,
     "tools_hash": "made-up Hash",
@@ -4005,6 +4018,30 @@
    }
   ],
   "found": "made-up Rev",
+  "installs": [
+   {
+    "file": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "line": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
   "left_out": [
    {
     "cut": true,
@@ -5273,6 +5310,13 @@
    "wait_hours": 7,
    "zone": "made-up text"
   },
+  "last_change": {
+   "at": "2026-12-09T22:15:04Z",
+   "changed": [
+    "made-up text"
+   ],
+   "run": "made-up RunId"
+  },
   "upcoming": [
    {
     "at": "2026-12-09T22:15:04Z",
@@ -5298,6 +5342,13 @@
  },
  "JobKeepOnReturns": {
   "at_pos": 7
+ },
+ "JobLastChange": {
+  "at": "2026-12-09T22:15:04Z",
+  "changed": [
+   "made-up text"
+  ],
+  "run": "made-up RunId"
  },
  "JobLimits": {
   "cost": 7,
@@ -5732,6 +5783,13 @@
   "until": "made-up text"
  },
  "JobPauseReturns": {
+  "at_pos": 7
+ },
+ "JobPutBackParams": {
+  "job": "made-up JobId",
+  "job_hash": "made-up Hash"
+ },
+ "JobPutBackReturns": {
   "at_pos": 7
  },
  "JobRehearseParams": {
@@ -6205,6 +6263,14 @@
   "server": "made-up text"
  },
  "JobUseAccountReturns": {
+  "at_pos": 7
+ },
+ "JobUseModelParams": {
+  "job": "made-up JobId",
+  "model": "made-up text",
+  "send_out": true
+ },
+ "JobUseModelReturns": {
   "at_pos": 7
  },
  "JobUseParams": {
@@ -7297,7 +7363,8 @@
    "max"
   ],
   "up": true,
-  "weights_hash": "made-up Hash"
+  "weights_hash": "made-up Hash",
+  "window": 7
  },
  "ModelAssignFromAppParams": {
   "app": "lamplighter",
@@ -7521,7 +7588,8 @@
      "max"
     ],
     "up": true,
-    "weights_hash": "made-up Hash"
+    "weights_hash": "made-up Hash",
+    "window": 7
    }
   ],
   "moved_up": 7,
@@ -7581,11 +7649,13 @@
   "label": "made-up text",
   "models": [
    {
+    "cached_price": 7,
     "input_price": 7,
     "label": "made-up text",
     "model": "made-up text",
     "name": "made-up text",
-    "output_price": 7
+    "output_price": 7,
+    "window": 7
    }
   ],
   "name": "made-up text"
@@ -7603,7 +7673,8 @@
     "models": [
      {
       "label": "made-up text",
-      "name": "made-up text"
+      "name": "made-up text",
+      "window": 7
      }
     ],
     "name": "made-up text"
@@ -7642,6 +7713,21 @@
  },
  "ModelStopTestReturns": {
   "at_pos": 7
+ },
+ "ModelSuggestParams": {},
+ "ModelSuggestReturns": {
+  "at_pos": 7,
+  "least_memory_bytes": 7,
+  "memory_bytes": 7,
+  "suggested": {
+   "file": "made-up text",
+   "here": true,
+   "label": "made-up text",
+   "name": "made-up text",
+   "repo": "made-up text",
+   "short": "made-up text",
+   "size_bytes": 7
+  }
  },
  "ModelTestParams": {
   "app": "lamplighter",
@@ -8066,6 +8152,7 @@
   "zone": "made-up text"
  },
  "OwnerSettings": {
+  "authentication": "never",
   "day_follows_zone": true,
   "default_answers": "explain",
   "default_mode": "auto",
@@ -8489,14 +8576,19 @@
   "signed_confirmation": true
  },
  "ProviderModel": {
+  "cached_price": 7,
   "input_price": 7,
   "label": "made-up text",
   "model": "made-up text",
   "name": "made-up text",
-  "output_price": 7
+  "output_price": 7,
+  "window": 7
  },
  "Question": {
   "accepts": [
+   "code"
+  ],
+  "accepts_always": [
    "code"
   ],
   "account": {
@@ -8611,6 +8703,7 @@
    }
   ],
   "code": "made-up text",
+  "deletes": true,
   "ended_at": "2026-12-09T22:15:04Z",
   "ended_on": "phone",
   "ending": "run_ended",
@@ -8930,22 +9023,6 @@
    "sends_out": true,
    "strength": "necessary_only"
   },
-  "proposes_skill": {
-   "cut": true,
-   "source": "outside",
-   "text": "made-up text",
-   "unseen": [
-    {
-     "end": 7,
-     "name": "made-up text",
-     "start": 7
-    }
-   ],
-   "whole": {
-    "bytes": 7,
-    "id": "made-up text"
-   }
-  },
   "rule": "made-up text",
   "rule_reason": {
    "cut": true,
@@ -9018,6 +9095,7 @@
       "text": "made-up text"
      }
     ],
+    "leave_out": true,
     "step": "made-up ItemId"
    }
   ],
@@ -9033,6 +9111,9 @@
   "at_pos": 7,
   "question": {
    "accepts": [
+    "code"
+   ],
+   "accepts_always": [
     "code"
    ],
    "account": {
@@ -9121,6 +9202,7 @@
     }
    ],
    "code": "made-up text",
+   "deletes": true,
    "ended_at": "2026-12-09T22:15:04Z",
    "ended_on": "phone",
    "ending": "run_ended",
@@ -9309,22 +9391,6 @@
     "sends_out": true,
     "strength": "necessary_only"
    },
-   "proposes_skill": {
-    "cut": true,
-    "source": "outside",
-    "text": "made-up text",
-    "unseen": [
-     {
-      "end": 7,
-      "name": "made-up text",
-      "start": 7
-     }
-    ],
-    "whole": {
-     "bytes": 7,
-     "id": "made-up text"
-    }
-   },
    "rule": "made-up text",
    "rule_reason": {
     "cut": true,
@@ -9399,6 +9465,9 @@
     "accepts": [
      "code"
     ],
+    "accepts_always": [
+     "code"
+    ],
     "account": {
      "address": "made-up text",
      "app": "made-up text",
@@ -9461,6 +9530,7 @@
      }
     ],
     "code": "made-up text",
+    "deletes": true,
     "ended_at": "2026-12-09T22:15:04Z",
     "ended_on": "phone",
     "ending": "run_ended",
@@ -9565,16 +9635,6 @@
      "sends_out": true,
      "strength": "necessary_only"
     },
-    "proposes_skill": {
-     "cut": true,
-     "source": "outside",
-     "text": "made-up text",
-     "unseen": [],
-     "whole": {
-      "bytes": 7,
-      "id": "made-up text"
-     }
-    },
     "rule": "made-up text",
     "rule_reason": {
      "cut": true,
@@ -9629,6 +9689,7 @@
       "text": "made-up text"
      }
     ],
+    "leave_out": true,
     "step": "made-up ItemId"
    }
   ],
@@ -13831,6 +13892,7 @@
   "at_pos": 7,
   "rev": "made-up Rev",
   "settings": {
+   "authentication": "never",
    "day_follows_zone": true,
    "default_answers": "explain",
    "default_mode": "auto",
@@ -13843,6 +13905,7 @@
   }
  },
  "SettingsSetParams": {
+  "authentication": "never",
   "day_follows_zone": true,
   "default_answers": "explain",
   "default_mode": "auto",
@@ -13856,6 +13919,7 @@
  "SettingsSetReturns": {
   "at_pos": 7,
   "settings": {
+   "authentication": "never",
    "day_follows_zone": true,
    "default_answers": "explain",
    "default_mode": "auto",
@@ -14155,6 +14219,27 @@
    }
   }
  },
+ "SkillFromChat": {
+  "said": [
+   {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  ],
+  "session": "made-up SessionId"
+ },
  "SkillGetParams": {
   "name": "made-up SkillName"
  },
@@ -14175,6 +14260,21 @@
     }
    }
   ],
+  "from_chat": {
+   "said": [
+    {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   ],
+   "session": "made-up SessionId"
+  },
   "skill": {
    "asked": 7,
    "author": "someone_else",
@@ -14277,6 +14377,10 @@
   "versions": [
    {
     "author": "someone_else",
+    "from_chat": {
+     "said": [],
+     "session": "made-up SessionId"
+    },
     "saved_at": "2026-12-09T22:15:04Z",
     "skill_rev": "made-up Rev",
     "text": {
@@ -14397,6 +14501,40 @@
      "bytes": 7,
      "id": "made-up text"
     }
+   }
+  }
+ },
+ "SkillInstall": {
+  "file": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "line": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
    }
   }
  },
@@ -14556,6 +14694,22 @@
     }
    ],
    "found": "made-up Rev",
+   "installs": [
+    {
+     "file": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "line": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    }
+   ],
    "left_out": [
     {
      "cut": true,
@@ -14700,6 +14854,22 @@
     }
    ],
    "found": "made-up Rev",
+   "installs": [
+    {
+     "file": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "line": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    }
+   ],
    "left_out": [
     {
      "cut": true,
@@ -14954,6 +15124,21 @@
  },
  "SkillVersion": {
   "author": "someone_else",
+  "from_chat": {
+   "said": [
+    {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   ],
+   "session": "made-up SessionId"
+  },
   "saved_at": "2026-12-09T22:15:04Z",
   "skill_rev": "made-up Rev",
   "text": {
@@ -15372,6 +15557,15 @@
    "rule": "made-up text"
   },
   "since": "2026-12-09T22:15:04Z"
+ },
+ "SuggestedModel": {
+  "file": "made-up text",
+  "here": true,
+  "label": "made-up text",
+  "name": "made-up text",
+  "repo": "made-up text",
+  "short": "made-up text",
+  "size_bytes": 7
  },
  "TestRun": {
   "first_failure": {
@@ -16770,6 +16964,9 @@
     "accepts": [
      "code"
     ],
+    "accepts_always": [
+     "code"
+    ],
     "account": {
      "address": "made-up text",
      "app": "made-up text",
@@ -16832,6 +17029,7 @@
      }
     ],
     "code": "made-up text",
+    "deletes": true,
     "ended_at": "2026-12-09T22:15:04Z",
     "ended_on": "phone",
     "ending": "run_ended",
@@ -16935,16 +17133,6 @@
      "replaces": "made-up Hash",
      "sends_out": true,
      "strength": "necessary_only"
-    },
-    "proposes_skill": {
-     "cut": true,
-     "source": "outside",
-     "text": "made-up text",
-     "unseen": [],
-     "whole": {
-      "bytes": 7,
-      "id": "made-up text"
-     }
     },
     "rule": "made-up text",
     "rule_reason": {
