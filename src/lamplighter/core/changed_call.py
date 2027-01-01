@@ -110,7 +110,8 @@ def changed_hash(shown: str, changes: Sequence[ChangedCall]) -> str:
         return shown
     ordered = sorted(changes, key=lambda each: each.call_index)
     mine: list[JsonValue] = [
-        [each.call_index, saved_json(each.arguments), each.account] for each in ordered
+        [each.call_index, saved_json(each.arguments), each.account, each.left_out]
+        for each in ordered
     ]
     text = canonical_json(["changed_by_you", shown, mine])
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

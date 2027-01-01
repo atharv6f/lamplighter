@@ -68,6 +68,8 @@ from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_files import session_files
 from lamplighter.core.session_images import session_images
 from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
+from lamplighter.core.skill_news import SkillsTold, skills_told
+from lamplighter.core.steered import is_steered
 from lamplighter.core.taint import holds_outside_text, others_skills, skills_of_the_job
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
@@ -241,6 +243,15 @@ class Request:
         if value not in _CODE_REASONS:
             raise ValueError(f"approval_asked has no code reason {value}")
         return value
+
+    @property
+    def sensitive(self) -> bool:
+        """Say whether its yes is a strong one, which your setting may ask a proof for.
+
+        A question saved before this was kept is one when it needed its code.
+        """
+        saved = self.payload.get("sensitive")
+        return saved if isinstance(saved, bool) else self.code_reason is not None
 
     @property
     def always(self) -> tuple[str, ...] | None:
@@ -433,7 +444,8 @@ class RunView:
     `tainted` says a tool result or a message of the session, in any run,
     holds text you did not type, such as a forwarded message, or a run of
     it started in a copy marked tainted, and `tainted_from` is the seq of
-    the first such event, or None. `others_skills` are the skills
+    the first such event, or None. `steered` says that some of it is text
+    you didn't point the session to. `others_skills` are the skills
     someone else wrote that a result gave it, and `jobs_skills` those that its
     job's own briefs name. `workspace_marks` are the marks the
     session's `workspace_marked` events put on its copy. `tests` is the
@@ -445,6 +457,7 @@ class RunView:
     `your_words` are the seq and the text of each of your messages in the
     session, oldest first. `memory_indexes` says for which runs the
     session has saved a memory index: private ones, others, or both.
+    `skills` is what the session was told of the skills there are.
     `memory_count` is how many facts the open run has proposed for memory.
     `stamp` is when the open run's first message was sent and seen, for
     its reply. `open_requests` is the number of the session's questions
@@ -522,6 +535,7 @@ class RunView:
     )
     tainted: bool = False
     tainted_from: int | None = None
+    steered: bool = False
     others_skills: frozenset[str] = frozenset()
     jobs_skills: frozenset[str] = frozenset()
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
@@ -529,6 +543,7 @@ class RunView:
     your_words: tuple[tuple[int, str], ...] = ()
     open_requests: int = 0
     memory_indexes: frozenset[bool] = frozenset()
+    skills: SkillsTold = SkillsTold({})
     session_size: int | None = None
     unscreened: tuple[UnscreenedResult, ...] = ()
     had_run: bool = False
@@ -658,6 +673,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             sent_out=sent_out_things(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
+            steered=is_steered(events),
             others_skills=others_skills(events),
             jobs_skills=skills_of_the_job(events),
             workspace_marks=_workspace_marks(events),
@@ -667,6 +683,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 {each.approval_id for each in requests.values() if not each.closed}
             ),
             memory_indexes=saved_indexes(events),
+            skills=skills_told(live),
             session_size=_session_size(*_outside_repairs(live)),
             had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
@@ -788,6 +805,7 @@ def _run_view(
         sent_out=base.sent_out,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
+        steered=base.steered,
         others_skills=base.others_skills,
         jobs_skills=base.jobs_skills,
         workspace_marks=base.workspace_marks,
@@ -795,6 +813,7 @@ def _run_view(
         your_words=base.your_words,
         open_requests=base.open_requests,
         memory_indexes=base.memory_indexes,
+        skills=base.skills,
         session_size=base.session_size,
         unscreened=base.unscreened,
         had_run=True,

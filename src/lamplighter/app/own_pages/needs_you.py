@@ -18,7 +18,7 @@ from lamplighter.ports import (
     Failure,
     LeftOut,
     LeftOutKind,
-    OwnChange,
+    PageChange,
     PageLink,
     PageStep,
     ThingKind,
@@ -94,7 +94,7 @@ async def put_off(
         params=AttentionPutOffParams(
             entry=entry.id, until=made, request_id=NO_REQUEST_YET
         ),
-        shown=OwnChange(
+        shown=PageChange(
             line=f"{name} is back on {_when(until, _zone(asking))}.",
             page=PAGE,
             was=f"{name} is in Needs you now.",
@@ -123,7 +123,7 @@ async def show_again(
     return Change(
         call="attention.bring_back",
         params=AttentionBringBackParams(entry=entry.id, request_id=NO_REQUEST_YET),
-        shown=OwnChange(line=f"{name} is in Needs you now.", page=PAGE),
+        shown=PageChange(line=f"{name} is in Needs you now.", page=PAGE),
         step=PageStep("show_again", entry.id),
         now=entry.put_off_until or SHOWN,
         made=SHOWN,

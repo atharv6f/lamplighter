@@ -31,10 +31,10 @@ struct JobOverCard: View {
         } actions: {
             presses
             if let ending = acts.ending {
-                PageActAfter(control: ending, zone: context.zone, pressAgain: nil)
+                PageActAfter(control: ending, pressAgain: nil)
             }
             if let keeping = acts.keeping {
-                PageActAfter(control: keeping, zone: context.zone, pressAgain: nil)
+                PageActAfter(control: keeping, pressAgain: nil)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

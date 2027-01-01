@@ -90,7 +90,7 @@ struct CandidatePage: View {
                     }
                 }
                 if let wanted = page.wanted { Phrase(wanted, .note) }
-                CandidatePressRow(page: page, acts: acts, zone: context.zone)
+                CandidatePressRow(page: page, acts: acts)
             }
         }
         .holdingRead(Calls.candidateGet, params, in: source.loader)
@@ -220,7 +220,6 @@ private struct CandidateChange: View {
 private struct CandidatePressRow: View {
     let page: CandidateShown
     let acts: CandidateActs
-    let zone: DrawingZone
 
     var body: some View {
         if page.presses != .none {
@@ -234,13 +233,13 @@ private struct CandidatePressRow: View {
                 }
                 if let foot = page.foot { Phrase(foot, .note) }
                 if let tryIt = acts.tryIt {
-                    PageActAfter(control: tryIt, zone: zone) { acts.pressTry(page) }
+                    PageActAfter(control: tryIt) { acts.pressTry(page) }
                 }
                 if let promote = acts.promote {
-                    PageActAfter(control: promote, zone: zone) { acts.pressPromote(page) }
+                    PageActAfter(control: promote) { acts.pressPromote(page) }
                 }
                 if let withdraw = acts.withdraw {
-                    PageActAfter(control: withdraw, zone: zone) { acts.pressWithdraw(page) }
+                    PageActAfter(control: withdraw) { acts.pressWithdraw(page) }
                 }
             }
         }

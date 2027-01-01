@@ -94,8 +94,8 @@ _SCHEMA: JsonObject = {
             "type": "string",
             "description": "The setting's name, or the id look_at_lamplighter gives."
             " For a chat: this, or its id. For open_page: general, models"
-            " (their keys too), permissions, privacy (other saved keys, Touch ID),"
-            " notifications, usage, phone, connections, deleted, needs_you,"
+            " (their keys too), permissions (Touch ID too), privacy (other saved"
+            " keys), notifications, usage, phone, connections, deleted, needs_you,"
             " sent_and_changed.",
         },
         "to": {

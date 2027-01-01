@@ -9,6 +9,14 @@
     "save_drafts": "Changes something in a connected app that nobody else sees and an undo takes back, such as a draft.",
     "run_commands": "Runs a command."
    }
+  },
+  "Authentication": {
+   "doc": "When macOS asks the owner to authenticate, by Touch ID or the Mac's password, after a yes.",
+   "values": {
+    "sensitive": "For what deletes for good, a job that sends by itself, and what gives Lamplighter more power.",
+    "all": "For every yes.",
+    "never": "For none. A press is the whole yes."
+   }
   }
  },
  "record": {
@@ -79,6 +87,11 @@
      "tell_long_answers",
      "bool?",
      "Whether the app shows a notification when a long answer is ready. True unless set. Null from a service older than this field."
+     ],
+     [
+     "authentication",
+     "Authentication?",
+     "When a yes takes the stronger confirmation. Null from a service older than this field."
     ]
    ]
   },
@@ -224,6 +237,11 @@
      "tell_long_answers",
      "bool?",
      "Show a notification when a long answer is ready."
+     ],
+     [
+     "authentication",
+     "Authentication?",
+     "When a yes takes the stronger confirmation."
     ],
     [
      "rev",
@@ -240,7 +258,7 @@
    ],
    "confirm": "service",
    "safe_mode": "works",
-   "why": "A looser default mode gives every new chat more than before, which the service treats as adding power. Every other field here is a press or less.",
+   "why": "A looser default mode gives every new chat more than before, and asking for authentication less often takes a guard away. The service treats both as adding power. Every other field here is a press or less.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown",

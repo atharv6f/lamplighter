@@ -9,7 +9,7 @@ from lamplighter.app.own_pages.page import NO_REQUEST_YET, Asking, Change
 from lamplighter.app.own_pages.setting import ANY, Setting, cant_be, one_of
 from lamplighter.app.owner import told_zone
 from lamplighter.core import harness_texts
-from lamplighter.ports import Failure, OwnChange, PageStep
+from lamplighter.ports import Failure, PageChange, PageStep
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     OwnerSettings,
@@ -140,7 +140,7 @@ async def _kept_change(
     if not isinstance(found, SettingsGetReturns):
         return found
     now = _shown(kept, found.settings)
-    shown = OwnChange(
+    shown = PageChange(
         line=kept.choices[made].line, page=kept.page, was=kept.choices[now].line
     )
     field: dict[str, Any] = {kept.field: kept.choices[made].saved}
@@ -163,7 +163,7 @@ async def _zone_change(
     if not isinstance(found, SettingsGetReturns):
         return found
     now, made = found.settings.zone or "", (to or "").strip()
-    shown = OwnChange(
+    shown = PageChange(
         line=_ZONE_LINE.format(to=made),
         page="general",
         was=_ZONE_LINE.format(to=now) if now else None,
@@ -189,7 +189,7 @@ async def _offline_change(
     if not isinstance(found, PrivacyKeepHereReturns):
         return found
     now = "on" if found.on else "off"
-    shown = OwnChange(
+    shown = PageChange(
         line=_OFFLINE_CHOICES[made].line, page="privacy", was=_OFFLINE_CHOICES[now].line
     )
     params = PrivacySetKeepHereParams(
@@ -199,7 +199,7 @@ async def _offline_change(
 
 
 def _set(
-    call: str, params: object, shown: OwnChange, name: str, now: str, made: str
+    call: str, params: object, shown: PageChange, name: str, now: str, made: str
 ) -> Change:
     return Change(
         call=call,

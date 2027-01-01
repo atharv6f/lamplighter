@@ -4028,8 +4028,8 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// True when saving it sends words that are kept on this Mac to another model.
     public let sendsOut: Bool?
 
-    /// What saving it will take: a press when it only takes power away, else the stronger
-    /// confirmation.
+    /// What saving it will take: the stronger confirmation when it lets the job do more by itself,
+    /// such as send to one more place, else a press.
     public let level: ConfirmLevel
 
     /// When it was drafted.
@@ -6510,10 +6510,11 @@ public struct Question: Codable, Sendable, Equatable {
     /// When it closes. The service closes it; the client only shows the time.
     public let expiresAt: Time
 
-    /// `press` or `strong`.
+    /// `press` or `strong`, as the owner's setting `authentication` has it now.
     public let level: ConfirmLevel
 
-    /// Why it needs the stronger confirmation, when it does.
+    /// The gravest thing about the change, for a channel that asks for a typed code. Null when a
+    /// press is enough there.
     public let whyStrong: StrongReason?
 
     /// Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter more
@@ -6531,6 +6532,11 @@ public struct Question: Codable, Sendable, Equatable {
 
     /// The proofs the service takes for a yes, when it is strong.
     public let accepts: [ProofKind]
+
+    /// The proofs the service takes for a yes with `always`, which gives Lamplighter more power, so
+    /// it can need one where a plain yes needs none. Empty when it needs none. Null when `always`
+    /// is null or the question has ended.
+    public let acceptsAlways: [ProofKind]?
 
     /// The question as the harness wrote it, for a chat that has only text: its first line, then
     /// each argument on a line of its own. A client that draws the arguments itself titles the
@@ -6596,9 +6602,9 @@ public struct Question: Codable, Sendable, Equatable {
     /// writes it from the question's id, its `shown` hash and its expiry.
     public let sign: String?
 
-    /// The exact text a `signature` proof signs for a yes with `always`, when `accepts` lists
-    /// `signature` and `always` is not null. It is another text than `sign`, so a yes can never be
-    /// made into an "always".
+    /// The exact text a `signature` proof signs for a yes with `always`, when `accepts_always`
+    /// lists `signature`. It is another text than `sign`, so a yes can never be made into an
+    /// "always".
     public let signAlways: String?
 
     /// The exact text a `signature` proof signs for a yes with `read_only`, when `accepts` lists
@@ -6627,9 +6633,6 @@ public struct Question: Codable, Sendable, Equatable {
 
     /// For a question that sets up a job: the job, its check and its first-look script, whole.
     public let proposesJob: JobDraft?
-
-    /// For a question that saves a skill: the skill's text, whole.
-    public let proposesSkill: MarkedText?
 
     /// For a push: the changed files, each one that can run code marked.
     public let changedFiles: [ChangedFile]?
@@ -6660,8 +6663,11 @@ public struct Question: Codable, Sendable, Equatable {
     /// The change on one of Lamplighter's own pages its yes makes. Null for every other question.
     public let ownChange: OwnChange?
 
+    /// Whether a yes deletes something for good. Null for a question saved before it said so.
+    public let deletes: Bool?
+
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil, ownChange: OwnChange? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], acceptsAlways: [ProofKind]? = nil, summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, goesTo: GoesTo? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil, ownChange: OwnChange? = nil, deletes: Bool? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -6674,6 +6680,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.always = always
         self.opens = opens
         self.accepts = accepts
+        self.acceptsAlways = acceptsAlways
         self.summary = summary
         self.tool = tool
         self.label = label
@@ -6699,7 +6706,6 @@ public struct Question: Codable, Sendable, Equatable {
         self.job = job
         self.parent = parent
         self.proposesJob = proposesJob
-        self.proposesSkill = proposesSkill
         self.changedFiles = changedFiles
         self.change = change
         self.ending = ending
@@ -6709,6 +6715,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.endedAt = endedAt
         self.endedOn = endedOn
         self.ownChange = ownChange
+        self.deletes = deletes
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6725,6 +6732,7 @@ public struct Question: Codable, Sendable, Equatable {
         case always
         case opens
         case accepts
+        case acceptsAlways = "accepts_always"
         case summary
         case tool
         case label
@@ -6750,7 +6758,6 @@ public struct Question: Codable, Sendable, Equatable {
         case job
         case parent
         case proposesJob = "proposes_job"
-        case proposesSkill = "proposes_skill"
         case changedFiles = "changed_files"
         case change
         case ending
@@ -6760,6 +6767,7 @@ public struct Question: Codable, Sendable, Equatable {
         case endedAt = "ended_at"
         case endedOn = "ended_on"
         case ownChange = "own_change"
+        case deletes
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -6777,6 +6785,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.always = try container.decodeIfPresent([String].self, forKey: .always)
         self.opens = try container.decodeIfPresent(DiskFolderAsked.self, forKey: .opens)
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
+        self.acceptsAlways = try container.decodeIfPresent([ProofKind].self, forKey: .acceptsAlways)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
         self.label = try container.decodeIfPresent(String.self, forKey: .label)
@@ -6802,7 +6811,6 @@ public struct Question: Codable, Sendable, Equatable {
         self.job = try container.decodeIfPresent(JobName.self, forKey: .job)
         self.parent = try container.decodeIfPresent(SessionId.self, forKey: .parent)
         self.proposesJob = try container.decodeIfPresent(JobDraft.self, forKey: .proposesJob)
-        self.proposesSkill = try container.decodeIfPresent(MarkedText.self, forKey: .proposesSkill)
         self.changedFiles = try container.decodeIfPresent([ChangedFile].self, forKey: .changedFiles)
         self.change = try container.decodeIfPresent(MarkedText.self, forKey: .change)
         self.ending = try container.decodeIfPresent(QuestionEnding.self, forKey: .ending)
@@ -6812,6 +6820,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.endedAt = try container.decodeIfPresent(Time.self, forKey: .endedAt)
         self.endedOn = try container.decodeIfPresent(Place.self, forKey: .endedOn)
         self.ownChange = try container.decodeIfPresent(OwnChange.self, forKey: .ownChange)
+        self.deletes = try container.decodeIfPresent(Bool.self, forKey: .deletes)
     }
 
     /// Writes the record with its fixed tag.
@@ -6830,6 +6839,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(always, forKey: .always)
         try container.encodeIfPresent(opens, forKey: .opens)
         try container.encode(accepts, forKey: .accepts)
+        try container.encodeIfPresent(acceptsAlways, forKey: .acceptsAlways)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)
         try container.encodeIfPresent(label, forKey: .label)
@@ -6855,7 +6865,6 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(job, forKey: .job)
         try container.encodeIfPresent(parent, forKey: .parent)
         try container.encodeIfPresent(proposesJob, forKey: .proposesJob)
-        try container.encodeIfPresent(proposesSkill, forKey: .proposesSkill)
         try container.encodeIfPresent(changedFiles, forKey: .changedFiles)
         try container.encodeIfPresent(change, forKey: .change)
         try container.encodeIfPresent(ending, forKey: .ending)
@@ -6865,6 +6874,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
         try container.encodeIfPresent(endedOn, forKey: .endedOn)
         try container.encodeIfPresent(ownChange, forKey: .ownChange)
+        try container.encodeIfPresent(deletes, forKey: .deletes)
     }
 }
 
@@ -7069,17 +7079,23 @@ public struct CallChanges: Codable, Sendable, Equatable {
     /// The id of the account to make it in, when it is another.
     public let account: String?
 
+    /// Leave this one out: the rest are said yes to, and this one no. Only where the question is
+    /// put for several, never for all of them, and with nothing else changed in it.
+    public let leaveOut: Bool?
+
     /// Makes the record from its fields.
-    public init(step: ItemId, arguments: [ChangedArgument], account: String? = nil) {
+    public init(step: ItemId, arguments: [ChangedArgument], account: String? = nil, leaveOut: Bool? = nil) {
         self.step = step
         self.arguments = arguments
         self.account = account
+        self.leaveOut = leaveOut
     }
 
     private enum CodingKeys: String, CodingKey {
         case step
         case arguments
         case account
+        case leaveOut = "leave_out"
     }
 }
 
@@ -8501,8 +8517,11 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     /// a service older than this field.
     public let tellLongAnswers: Bool?
 
+    /// When a yes takes the stronger confirmation. Null from a service older than this field.
+    public let authentication: Authentication?
+
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode, defaultThinking: Thinking, defaultAnswers: AnswerStyle, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil, tellQuestions: Bool? = nil, tellJobTrouble: Bool? = nil, tellJobNews: Bool? = nil, tellLongAnswers: Bool? = nil) {
+    public init(zone: String? = nil, defaultMode: PermissionMode, defaultThinking: Thinking, defaultAnswers: AnswerStyle, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil, tellQuestions: Bool? = nil, tellJobTrouble: Bool? = nil, tellJobNews: Bool? = nil, tellLongAnswers: Bool? = nil, authentication: Authentication? = nil) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.defaultThinking = defaultThinking
@@ -8516,6 +8535,7 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
         self.tellJobTrouble = tellJobTrouble
         self.tellJobNews = tellJobNews
         self.tellLongAnswers = tellLongAnswers
+        self.authentication = authentication
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -8532,6 +8552,7 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
         case tellJobTrouble = "tell_job_trouble"
         case tellJobNews = "tell_job_news"
         case tellLongAnswers = "tell_long_answers"
+        case authentication
     }
 }
 
@@ -9125,14 +9146,18 @@ public struct SkillVersion: Codable, Sendable, Equatable {
     /// Who wrote it.
     public let author: SkillAuthor
 
+    /// The ask in a chat that made it, when one did.
+    public let fromChat: SkillFromChat?
+
     /// The text.
     public let text: MarkedText
 
     /// Makes the record from its fields.
-    public init(skillRev: Rev, savedAt: Time, author: SkillAuthor, text: MarkedText) {
+    public init(skillRev: Rev, savedAt: Time, author: SkillAuthor, fromChat: SkillFromChat? = nil, text: MarkedText) {
         self.skillRev = skillRev
         self.savedAt = savedAt
         self.author = author
+        self.fromChat = fromChat
         self.text = text
     }
 
@@ -9140,7 +9165,28 @@ public struct SkillVersion: Codable, Sendable, Equatable {
         case skillRev = "skill_rev"
         case savedAt = "saved_at"
         case author
+        case fromChat = "from_chat"
         case text
+    }
+}
+
+/// What one ask in a chat did to a skill. All it changed is one version.
+public struct SkillFromChat: Codable, Sendable, Equatable {
+    /// The chat.
+    public let session: SessionId
+
+    /// What changed, in Lamplighter's words, a line for each time it saved.
+    public let said: [MarkedText]
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, said: [MarkedText]) {
+        self.session = session
+        self.said = said
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case said
     }
 }
 
@@ -9190,12 +9236,15 @@ public struct FoundSkill: Codable, Sendable, Equatable {
     /// The sites its texts name, by their host.
     public let websites: [MarkedText]
 
-    /// The files that are not added, by name: programs, pictures and any other file that is no
-    /// text.
+    /// The lines that have something installed, in the order they stand. The owner decides by them.
+    public let installs: [SkillInstall]
+
+    /// The files that are not added, by name: programs, pictures, and texts its instructions don't
+    /// name.
     public let leftOut: [MarkedText]
 
     /// Makes the record from its fields.
-    public init(found: Rev, name: SkillName, description: MarkedText, cameFrom: MarkedText, writtenBy: MarkedText? = nil, text: MarkedText, files: [SkillFile], websites: [MarkedText], leftOut: [MarkedText]) {
+    public init(found: Rev, name: SkillName, description: MarkedText, cameFrom: MarkedText, writtenBy: MarkedText? = nil, text: MarkedText, files: [SkillFile], websites: [MarkedText], installs: [SkillInstall], leftOut: [MarkedText]) {
         self.found = found
         self.name = name
         self.description = description
@@ -9204,6 +9253,7 @@ public struct FoundSkill: Codable, Sendable, Equatable {
         self.text = text
         self.files = files
         self.websites = websites
+        self.installs = installs
         self.leftOut = leftOut
     }
 
@@ -9216,7 +9266,28 @@ public struct FoundSkill: Codable, Sendable, Equatable {
         case text
         case files
         case websites
+        case installs
         case leftOut = "left_out"
+    }
+}
+
+/// A line of a skill someone else wrote that has something installed.
+public struct SkillInstall: Codable, Sendable, Equatable {
+    /// The file the line stands in.
+    public let file: MarkedText
+
+    /// The line.
+    public let line: MarkedText
+
+    /// Makes the record from its fields.
+    public init(file: MarkedText, line: MarkedText) {
+        self.file = file
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case file
+        case line
     }
 }
 

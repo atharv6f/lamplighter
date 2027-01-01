@@ -8,7 +8,7 @@ from lamplighter.core import Thing, Things
 from lamplighter.ports import (
     Failure,
     LeftOut,
-    OwnChange,
+    PageChange,
     PageLink,
     PageStep,
     PageYes,
@@ -61,7 +61,7 @@ class Change:
 
     call: str
     params: object
-    shown: OwnChange
+    shown: PageChange
     step: PageStep
     now: str
     made: str

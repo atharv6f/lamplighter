@@ -62,14 +62,13 @@ private struct DeveloperGoing: View {
 /// presses they offer.
 struct DeveloperActLines<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let control: ActControl<Params, Returns>
-    let zone: DrawingZone
     /// A new press, for "Try again" after a refusal.
     let pressAgain: @MainActor () -> Void
 
     var body: some View {
         if let card = control.card {
             ChallengeCardView(
-                card: card, state: control.state, zone: zone,
+                card: card, state: control.state,
                 confirm: { Task { await control.confirm() } }, cancel: { control.cancel() })
         }
         if let after = actAfter(

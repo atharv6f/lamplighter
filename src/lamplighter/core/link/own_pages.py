@@ -3,7 +3,7 @@
 from typing import cast
 
 from lamplighter.core.link.marked_text import marked
-from lamplighter.ports import OwnChange, PageLink, from_stored
+from lamplighter.ports import PageChange, PageLink, from_stored
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
 
@@ -31,7 +31,7 @@ def _page_link(link: PageLink) -> records.PageLink:
     )
 
 
-def own_change_record(change: OwnChange) -> records.OwnChange:
+def own_change_record(change: PageChange) -> records.OwnChange:
     """Give the change as the link gives it. Its line may hold a name of yours."""
     return records.OwnChange(
         line=marked(change.line, "harness"),
@@ -44,4 +44,6 @@ def own_change_record(change: OwnChange) -> records.OwnChange:
 def own_change_asked(whole: JsonValue) -> records.OwnChange | None:
     """Give the change a question would make, or None for any other question."""
     change = whole.get(OWN_CHANGE) if isinstance(whole, dict) else None
-    return None if change is None else own_change_record(from_stored(OwnChange, change))
+    return (
+        None if change is None else own_change_record(from_stored(PageChange, change))
+    )

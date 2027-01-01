@@ -1,6 +1,5 @@
-// A challenge from the service, drawn as the canvas's ask card in the page,
-// where the owner pressed: every line of its statement whole, why a strong
-// one needs more, when it runs out, and "Confirm" and "Cancel". The
+// A challenge from the service, drawn as an approval card in the page, where the
+// owner pressed: every line of its statement whole, "Confirm" and "Cancel". The
 // confirming control takes a press only as the core's card allows, and the
 // card tells it when it appears, moves or comes to the front or goes
 // behind.
@@ -16,7 +15,6 @@ struct ChallengeCardView: View {
     let card: ChallengeCard
     /// The state of the act the challenge belongs to.
     let state: ActState
-    let zone: DrawingZone
     let confirm: @MainActor () -> Void
     let cancel: @MainActor () -> Void
     /// The words of the cancelling control: the canvas's own where it draws
@@ -28,29 +26,24 @@ struct ChallengeCardView: View {
     var body: some View {
         let control = card.confirming(state)
         let lines = Array(card.lines.enumerated())
-        AskCard {
+        ApprovalCard {
             if let first = lines.first {
                 line(first.element, at: first.offset, role: .askTitle)
             }
-        } exact: {
+        } content: {
             ForEach(Array(lines.dropFirst()), id: \.offset) { index, text in
                 line(text, at: index, role: .askWhy)
             }
-        } why: {
-            if let why = ChallengeWords.why(card.challenge) {
-                Phrase(why, .askWhy)
-            }
-            Phrase(ChallengeWords.runsOut(card.challenge, in: zone), .askWhy)
         } actions: {
             VStack(alignment: .leading, spacing: Space.blocks) {
-                // At the card's bottom right, the confirmation last.
-                FlowRow(spacing: Space.blocks, packedTo: .trailing) {
-                    ActButton(cancelWords, kind: .line, height: .small, state: .ready) {
+                ApprovalButtons {
+                } answers: {
+                    ActButton(cancelWords, kind: .line, state: .ready) {
                         cancel()
                     }
                     .disabled(!isConfirming)
                     ActButton(
-                        ChallengeWords.confirm(card.challenge), kind: .ink, height: .small,
+                        ChallengeWords.confirm, kind: .ink,
                         state: isConfirming ? .ready : .sending
                     ) {
                         guard control == .enabled else { return }

@@ -17,10 +17,10 @@ from lamplighter.ports import (
     Effect,
     Entry,
     JsonObject,
-    OwnChange,
+    PageChange,
     PathChange,
     entries_match,
-    own_change_of,
+    page_change_of,
 )
 
 type UndoHeading = Literal["will_undo", "changed_since", "cannot_undo"]
@@ -89,7 +89,7 @@ class UndoItem:
     folders: tuple[FolderMode, ...] = ()
     compensate: JsonObject | None = None
     unsure_before: bool = False
-    own_change: OwnChange | None = None
+    own_change: PageChange | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,7 +226,7 @@ def _no_compensation(recipe: JsonObject | None) -> str | None:
     kind = None if recipe is None else recipe.get("kind")
     if kind == COMPENSATE:
         return None
-    if own_change_of(recipe) is not None:
+    if page_change_of(recipe) is not None:
         return ON_ITS_PAGE
     return RESULT_LACKS_UNDO if kind == _LACKS_UNDO else NO_MAKING_UP
 
@@ -335,5 +335,5 @@ def _judged(
         reason=reason,
         paths=paths,
         folders=folders,
-        own_change=own_change_of(effect.undo),
+        own_change=page_change_of(effect.undo),
     )

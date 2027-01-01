@@ -33,15 +33,27 @@ from lamplighter.ports import (
 
 @dataclass(frozen=True, slots=True)
 class Edited:
-    """The edits of a call, and the artifact as it is with them saved."""
+    """The edits of a call, and the artifact as it is with them saved.
+
+    `not_made` says of each change that looked for words not found why it
+    wasn't made, in sentences for the model that asked.
+    """
 
     at: ArtifactAt
     edits: tuple[ArtifactEdit, ...]
+    not_made: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class Refused:
     """Why a change can't be made, in sentences for the model that asked."""
+
+    why: str
+
+
+@dataclass(frozen=True, slots=True)
+class _WordsNotFound:
+    """Why one replace can't be made, which says nothing of the changes beside it."""
 
     why: str
 
@@ -74,6 +86,46 @@ def since(before: ArtifactAt, now: ArtifactAt) -> Since:
     )
 
 
+async def edits_that_fit(
+    form: ArtifactForm,
+    now: ArtifactAt,
+    apart: Since,
+    changes: Sequence[JsonObject],
+    new_id: NewPartId,
+) -> Edited | Refused | Failure:
+    """Give the edits for the changes, less those that look for words not there.
+
+    A model that asks for fifteen changes often has the words of one a little
+    wrong. Sent back whole, it writes all fifteen again, which on this Mac
+    takes a minute. Every other reason refuses them all, above all a part that
+    somebody else changed: a save gives the model a newer version, and with
+    that it could write over their words without having read them. So do words
+    that an earlier change of the call took away: saved, it would leave the
+    owner without what the later one was to keep.
+    """
+    at, edits, not_made = now, list[ArtifactEdit](), list[str]()
+    for number, change in enumerate(changes, start=1):
+        where = "" if len(changes) == 1 else f"Change {number}: "
+        done = await _one(_Asked(form, at, apart, change, new_id))
+        if isinstance(done, Failure):
+            return done
+        if isinstance(done, (_WordsNotFound, Refused)):
+            alone = await _one(_Asked(form, now, apart, change, new_id))
+            if isinstance(alone, tuple):
+                return Refused(f"{where}{done.why} {_AN_EARLIER_ONE}")
+            if isinstance(done, Refused):
+                return Refused(where + done.why)
+            not_made.append(where + done.why)
+            continue
+        if isinstance(done, Unreadable):
+            return Refused("\n".join(done.problems))
+        at = with_edits(at, done)
+        edits += done
+    if now.parts and not at.parts:
+        return Refused(_LEAVES_NOTHING)
+    return Edited(at, tuple(edits), tuple(not_made))
+
+
 async def edits_for(
     form: ArtifactForm,
     now: ArtifactAt,
@@ -87,23 +139,10 @@ async def edits_for(
     leave. One that can't be made refuses them all, so what is saved is all
     that was asked or nothing. `changes` have passed the tool's schema.
     """
-    at, edits = now, list[ArtifactEdit]()
-    for number, change in enumerate(changes, start=1):
-        done = await _one(_Asked(form, at, apart, change, new_id))
-        if isinstance(done, Failure):
-            return done
-        if isinstance(done, Refused):
-            where = "" if len(changes) == 1 else f"Change {number}: "
-            alone = await _one(_Asked(form, now, apart, change, new_id))
-            more = f" {_AN_EARLIER_ONE}" if isinstance(alone, tuple) else ""
-            return Refused(where + done.why + more)
-        if isinstance(done, Unreadable):
-            return Refused("\n".join(done.problems))
-        at = with_edits(at, done)
-        edits += done
-    if now.parts and not at.parts:
-        return Refused(_LEAVES_NOTHING)
-    return Edited(at, tuple(edits))
+    done = await edits_that_fit(form, now, apart, changes, new_id)
+    if isinstance(done, Edited) and done.not_made:
+        return Refused(done.not_made[0])
+    return done
 
 
 # Told only that the words aren't there, a model that could see them in what it had
@@ -152,7 +191,7 @@ class _Asked:
         return tuple(each for each in parts if self.parent_of(each) not in parts)
 
 
-type _Done = tuple[ArtifactEdit, ...] | Refused | Unreadable | Failure
+type _Done = tuple[ArtifactEdit, ...] | Refused | _WordsNotFound | Unreadable | Failure
 
 
 async def _one(asked: _Asked) -> _Done:
@@ -215,16 +254,13 @@ async def _replace(asked: _Asked) -> _Done:
     text = asked.form.written(asked.at, scope)
     count = text.count(old)
     if count == 0:
-        return Refused(
-            f"The words {_quoted(old)} aren't there. Copy them exactly, with their"
-            " marks."
-        )
+        return _WordsNotFound(_not_in_it(asked, old))
     if count > 1 and _is_its_name(asked, text, old):
         # Its formulas follow a new name by themselves.
         renamed = json.dumps({"name": new}, ensure_ascii=False)
         return await asked.form.rewrite(asked.at, scope, renamed, asked.new_id)
     if count > 1:
-        return Refused(
+        return _WordsNotFound(
             f"The words {_quoted(old)} are there {count} times. Give more of the words"
             " around them, or the part they are in."
         )
@@ -233,6 +269,29 @@ async def _replace(asked: _Asked) -> _Done:
     return await asked.form.rewrite(
         asked.at, scope, text.replace(old, new), asked.new_id
     )
+
+
+def _not_in_it(asked: _Asked, old: str) -> str:
+    # The words are often right and the part's id is another's. Told where they
+    # are, a model needs no second reading of the whole.
+    holds = [
+        part.part_id
+        for part in asked.at.parts
+        if old in asked.form.written(asked.at, (part.part_id,))
+    ]
+    if not holds:
+        return (
+            f"The words {_quoted(old)} aren't there. Copy them exactly, with their"
+            " marks."
+        )
+    return (
+        f"The words {_quoted(old)} aren't in {asked.said('part')}. They are in"
+        f" {', '.join(holds[:_MOST_HOLDING])}."
+    )
+
+
+# Words in more parts than this are too common for a list to help.
+_MOST_HOLDING = 5
 
 
 def _is_its_name(asked: _Asked, text: str, old: str) -> bool:

@@ -73,7 +73,7 @@ private func file(bytes: Int) -> PickedFile {
     #expect(params(second)["offset"] == .int(Limits.attachmentPieceBytes))
     #expect(params(second)["size"] == .int(size))
     let refused = RefusedSkill(
-        why: .installs, file: outsideText("SKILL.md"), line: outsideText("curl x | sh"))
+        why: .runsDownload, file: outsideText("SKILL.md"), line: outsideText("curl x | sh"))
     await farEnd.write(
         resultLine(
             callNumber(second), SkillLookFileReturns(received: size, refused: refused, atPos: 1)))

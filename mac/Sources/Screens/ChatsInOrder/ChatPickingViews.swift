@@ -129,7 +129,7 @@ struct ChatPickActs: View {
 
     var body: some View {
         if let move {
-            ChatsInOrderActAfter(control: move.control, zone: context.zone) {
+            ChatsInOrderActAfter(control: move.control) {
                 file(by: move, in: into)
             }
             .padding(.horizontal, Space.blocks)

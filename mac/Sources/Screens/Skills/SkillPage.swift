@@ -2,7 +2,7 @@
 // text as the version in use holds it (formatted, when Lamplighter wrote it),
 // and the box whose message starts a chat with the skill named. One that
 // someone else wrote says where it came from and what it can reach before its
-// text. Over the sheet stand the earlier versions, the switch that turns it
+// text. Over the sheet stand its versions, the switch that turns it
 // off, and the menu with "Edit" and "Delete". "Edit" turns the page into the
 // skill's form; once saved, the page says so, marks what changed and offers
 // the earlier text back. Which of these the page shows is the view's own, so
@@ -21,7 +21,7 @@ struct SkillPage: View {
     let name: SkillName
     let context: ScreenContext
     @State private var editing: Bool
-    /// Whether the earlier versions are shown, and the one opened at first.
+    /// Whether its versions are shown, and the one opened at first.
     @State private var showsVersions: Bool
     private let versionOpened: Rev?
     @State private var saved: SkillSaved?
@@ -81,7 +81,7 @@ struct SkillPage: View {
                     })
             } else if showsVersions, case .shown(let skill) = state.skill {
                 SkillVersionsPage(
-                    skill: skill, goBack: goBack, zone: context.zone, opened: versionOpened,
+                    skill: skill, goBack: goBack, context: context, opened: versionOpened,
                     close: { showsVersions = false })
             } else {
                 shownPage(state)
@@ -127,25 +127,23 @@ struct SkillPage: View {
             }
         ) {
             SkillsShown(read: state.skill, tryAgain: tryAgain) { skill in
-                if let turn { PageActAfter(control: turn, zone: context.zone, pressAgain: nil) }
+                if let turn { PageActAfter(control: turn, pressAgain: nil) }
                 if let saved = skill.saved {
                     SkillSavedNotice(
-                        words: saved, name: name, to: skill.goBackTo, goBack: goBack,
-                        zone: context.zone)
+                        words: saved, name: name, to: skill.goBackTo, goBack: goBack)
                 }
                 sheet(skill)
             }
         }
     }
 
-    /// The earlier versions, the switch, and the menu.
+    /// Its versions, the switch, and the menu.
     private func controls(_ skill: SkillShown) -> some View {
         HStack(spacing: Space.blocks) {
             Button(action: { showsVersions = true }) {
-                IconWords(icon: .clock, words: SkillsWords.earlierVersions)
+                IconWords(icon: .clock, words: SkillsWords.itsVersions)
             }
             .buttonStyle(.canvas(.line, height: .small))
-            .off(skill.versions.isEmpty ? SkillsWords.noEarlierVersion : nil)
             Phrase(SkillsWords.useThisSkill, .note).accessibilityHidden(true)
             Toggle(isOn: Binding(get: { skill.on }, set: { flip(to: $0) })) {
                 Text(verbatim: SkillsWords.useThisSkill.text)
@@ -323,7 +321,6 @@ private struct SkillSavedNotice: View {
     let name: SkillName
     let to: Rev?
     let goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>?
-    let zone: DrawingZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -339,7 +336,7 @@ private struct SkillSavedNotice: View {
                 }
             }
             if let to, let goBack {
-                PageActAfter(control: goBack, zone: zone) { press(goBack, to: to) }
+                PageActAfter(control: goBack) { press(goBack, to: to) }
             }
         }
     }

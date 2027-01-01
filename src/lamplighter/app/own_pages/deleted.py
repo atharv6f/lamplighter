@@ -12,7 +12,7 @@ from lamplighter.ports import (
     Failure,
     LeftOut,
     LeftOutKind,
-    OwnChange,
+    PageChange,
     PageLink,
     PageStep,
 )
@@ -77,7 +77,7 @@ async def bring_back(
         params=DeletedBringBackParams(
             thing_kind=kind, id=thing.name.id, request_id=NO_REQUEST_YET
         ),
-        shown=OwnChange(
+        shown=PageChange(
             line=f"{thing.title or UNNAMED} is back.",
             page=opens,
             id=thing.name.id if kind in _OPENS else None,

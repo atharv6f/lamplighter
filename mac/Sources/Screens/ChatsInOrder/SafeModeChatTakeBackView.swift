@@ -43,7 +43,7 @@ private struct SafeModeChatTakeBackControl: View {
         Button(ChatsInOrderWords.takeItBack.text) { Task { await takeBack.takeBack() } }
             .buttonStyle(.canvas(.line, height: .small))
         if let control = takeBack.control {
-            ChatsInOrderActAfter(control: control, zone: context.zone) {
+            ChatsInOrderActAfter(control: control) {
                 await takeBack.takeBack()
             }
         }

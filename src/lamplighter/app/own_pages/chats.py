@@ -4,7 +4,7 @@ from lamplighter.app.link.session_now import session_now
 from lamplighter.app.own_pages.page import NO_REQUEST_YET, Asking, Change, Look, known
 from lamplighter.core import Thing
 from lamplighter.core.link.names import name_given, name_refused_because
-from lamplighter.ports import Failure, OwnChange, PageLink, PageStep
+from lamplighter.ports import Failure, PageChange, PageLink, PageStep
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     Folder,
@@ -60,7 +60,7 @@ async def rename(
         params=SessionRenameParams(
             session=session.id, name=name, request_id=NO_REQUEST_YET
         ),
-        shown=OwnChange(line=line, page="chat", was=f"Named {was}.", id=session.id),
+        shown=PageChange(line=line, page="chat", was=f"Named {was}.", id=session.id),
         step=PageStep("rename_chat", session.id, name),
         now=session.name or "",
         made=name or "",
@@ -91,7 +91,7 @@ async def move(
         params=SessionFileParams(
             session=session.id, folder=put, request_id=NO_REQUEST_YET
         ),
-        shown=OwnChange(
+        shown=PageChange(
             line=_filed(name, None if folder is None else folder.name),
             page="chat",
             was=_filed(name, was),

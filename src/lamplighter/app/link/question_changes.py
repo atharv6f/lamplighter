@@ -30,8 +30,19 @@ def changes_in(
         if read.call_index in found:
             return _does_not_fit("one change is named twice")
         found[read.call_index] = read
+    if len(found) == _calls_asked(fold) and all(
+        each.left_out for each in found.values()
+    ):
+        return _does_not_fit("every one of them is left out")
     # One that changes nothing is none, so its yes is a yes to what was shown.
-    return tuple(each for each in found.values() if each.arguments or each.account)
+    return tuple(
+        each for each in found.values() if each != ChangedCall(each.call_index, {})
+    )
+
+
+def _calls_asked(fold: SessionFold) -> int:
+    question = fold.question
+    return 0 if question is None else 1 + len(question.also or ())
 
 
 def _change_in(fold: SessionFold, change: records.CallChanges) -> ChangedCall | str:
@@ -39,6 +50,10 @@ def _change_in(fold: SessionFold, change: records.CallChanges) -> ChangedCall | 
     place = steps.get(change.step)
     if place is None:
         return "it names no change of this question that can be changed"
+    if change.leave_out:
+        if change.arguments or change.account is not None:
+            return "one that is left out has nothing else to change"
+        return ChangedCall(place[1], {}, left_out=True)
     call, may = fold.may_change[place]
     before = call.arguments or {}
     arguments: dict[str, JsonValue] = {}

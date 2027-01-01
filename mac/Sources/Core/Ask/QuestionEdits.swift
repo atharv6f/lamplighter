@@ -27,7 +27,7 @@ public struct EditField: Sendable, Equatable, Identifiable {
     }
 }
 
-/// What the owner wrote in one question.
+/// What the owner made of one question: what they wrote, picked and left out.
 @MainActor @Observable public final class QuestionEdits {
     /// Whether the fields are open for writing.
     public private(set) var isOpen = false
@@ -35,6 +35,9 @@ public struct EditField: Sendable, Equatable, Identifiable {
     private var written: [ItemId: [String: String]] = [:]
     /// The accounts picked in place of the question's, by the step.
     private var picked: [ItemId: AskedAccount] = [:]
+
+    /// The changes of several that the owner left out.
+    private var leftOut: Set<ItemId> = []
 
     init() {}
 
@@ -44,10 +47,24 @@ public struct EditField: Sendable, Equatable, Identifiable {
     }
 
     /// Drops all the owner wrote and picked.
-    func drop() {
+    func cancel() {
         isOpen = false
         written = [:]
         picked = [:]
+    }
+
+    /// Drops what the owner left out as well, since the question is another now.
+    func drop() {
+        cancel()
+        leftOut = []
+    }
+
+    /// Whether a change is left out of the yes.
+    public func isLeftOut(_ step: ItemId) -> Bool { leftOut.contains(step) }
+
+    /// The owner left a change out, or took it in again.
+    func leaveOut(_ isOut: Bool, _ step: ItemId) {
+        if isOut { leftOut.insert(step) } else { leftOut.remove(step) }
     }
 
     /// The value of a field as it stands: the owner's, or the question's.
@@ -84,6 +101,10 @@ public struct EditField: Sendable, Equatable, Identifiable {
     /// What was changed, as the service takes it. Empty when nothing was.
     func changes(of steps: [ItemId]) -> [CallChanges] {
         steps.compactMap { step in
+            // The service takes no words for a change that is not to be made.
+            if leftOut.contains(step) {
+                return CallChanges(step: step, arguments: [], leaveOut: true)
+            }
             let texts = (written[step] ?? [:]).sorted { $0.key < $1.key }
             let account = picked[step]?.id
             guard !texts.isEmpty || account != nil else { return nil }
@@ -106,6 +127,13 @@ extension QuestionCard {
     /// where the service says that it is one, a file by its name and size, a page by
     /// its words, and any other just as it came.
     public func shown(_ argument: Argument, in change: AskedChange) -> MarkedText {
+        if change.label == folderAskedLabel, argument.name == "access",
+            case .words(let words) = SetPermissionsWords.access.shown(
+                FolderAccess(rawValue: argument.value.text))
+        {
+            // In the words of the card's buttons.
+            return MarkedText(text: words.text, source: .harness, unseen: [], cut: false)
+        }
         guard argument.value.unseen.isEmpty,
             let field = fields(of: change).first(where: { $0.name == argument.name }),
             field.form == .lines

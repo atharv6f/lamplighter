@@ -85,7 +85,7 @@ private struct JobsPausedNotice: View {
             }
             if let resume = pauseSwitch.resume {
                 PageActAfter(
-                    control: resume, zone: context.zone,
+                    control: resume,
                     tryAgain: { await resume.tryAgain() },
                     pressAgain: { Task { await pauseSwitch.flipped(to: false) } })
             }

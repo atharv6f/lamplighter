@@ -43,7 +43,7 @@ private struct MenuBarPanelView: View {
         let state = panelState(
             context.source.store, state: context.state, now: context.now(), zone: context.zone)
         VStack(alignment: .leading, spacing: Space.inCard) {
-            PanelAsk(start: start, zone: context.zone)
+            PanelAsk(start: start)
             if state.needsYouCount > 0 {
                 PanelNeeds(state: state, context: context)
                 Rectangle().fill(Palette.line).frame(height: 1)
@@ -72,7 +72,6 @@ private struct MenuBarPanelView: View {
 /// main window once the service saved it.
 private struct PanelAsk: View {
     @Bindable var start: HomeStart
-    let zone: DrawingZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {

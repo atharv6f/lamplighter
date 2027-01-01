@@ -109,7 +109,7 @@ struct AnswerOverBox: View {
         if let stuck = state.stuck, case .noAnswer(let ended)? = stuck.ending {
             NoAnswerCard(notice: stuck, ended: ended, chat: chat, context: context)
                 .onScreenOverTheBox(.notice(stuck), in: sentOnScreen)
-            NeedsYouAfter(zone: context.zone)
+            NeedsYouAfter()
         } else {
             NeedsYouHereView(place: .chat(chat.session), context: context)
         }

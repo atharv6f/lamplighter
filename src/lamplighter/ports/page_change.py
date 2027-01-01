@@ -26,7 +26,7 @@ class PageStep:
 
 
 @dataclass(frozen=True, slots=True)
-class OwnChange:
+class PageChange:
     """A change on one of Lamplighter's own pages, as you are shown it.
 
     `line` is what is so after it, and `was` what it was before. `page` and `id`
@@ -47,7 +47,7 @@ class WayBack:
     what you changed since. None is a change that leaves nothing to compare.
     """
 
-    change: OwnChange
+    change: PageChange
     step: PageStep
     made: str | None
 
@@ -73,7 +73,7 @@ def put_back_of(recipe: JsonObject) -> WayBack | None:
     return from_stored(WayBack, given)
 
 
-def no_way_back_recipe(change: OwnChange) -> JsonObject:
+def no_way_back_recipe(change: PageChange) -> JsonObject:
     """Give what stands in a recipe's place for a change with no undo.
 
     It carries nothing out. It keeps what the change was, for its line.
@@ -81,11 +81,11 @@ def no_way_back_recipe(change: OwnChange) -> JsonObject:
     return {"kind": _NO_WAY_BACK, "v": 1, "change": to_plain(change)}
 
 
-def own_change_of(recipe: JsonObject | None) -> OwnChange | None:
+def page_change_of(recipe: JsonObject | None) -> PageChange | None:
     """Give the change a recipe is of, with a way back or none, or None for another."""
     if recipe is None:
         return None
     if recipe.get("kind") == _NO_WAY_BACK:
-        return from_stored(OwnChange, recipe["change"])
+        return from_stored(PageChange, recipe["change"])
     back = put_back_of(recipe)
     return None if back is None else back.change

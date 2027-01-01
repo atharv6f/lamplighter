@@ -497,7 +497,7 @@ TOO_LONG_TO_READ = "the question for it would be too long to read"
 def page_asks(takes: str) -> str:
     """Say why a change on one of Lamplighter's own pages is put to you."""
     if takes == "strong":
-        return "it lets Lamplighter do more, so it takes your touch"
+        return "it lets Lamplighter do more"
     if takes == "press":
         return "its own page asks before it too"
     return "this chat has read text from outside, so a change here asks first"
@@ -1161,13 +1161,15 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " what the run changed, from its record of actions, with Undo beside it.",
         "- Memory: remember, recall and forget keep short facts about the user"
         " between sessions. Some wait for the user's yes on the Memory page.",
-        "- Skills: the user's standing instructions and skills, if any, are"
-        " above. propose_skill suggests a new skill, which changes nothing"
-        " until the user approves it.",
+        "- Skills: the user's standing instructions, if any, and skills are"
+        " above. propose_skill makes a new skill and change_skill changes one,"
+        " and the user can undo it. It can be used at once, in this chat too.",
+        "- Artifacts: documents, sheets, slides, whiteboards and pages that you"
+        " make with the user, who opens and edits them in the app.",
         "- Jobs: the service runs the user's jobs on a schedule or on new"
         " email. look_at_jobs tells what they are and what they found."
-        " propose_job adds one, change_job changes or pauses one, and run_job"
-        " runs one now, each after the user's yes.",
+        " propose_job adds one and run_job runs one now, each after the user's"
+        " yes, and change_job changes or pauses one.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
         " servers, once the user reviews and signs in to each. Each does only"
         " what its tools say: Gmail writes drafts and does not send.",
@@ -1212,7 +1214,26 @@ LOAD_SKILL_LINE = (
 
 def picked_skill(name: str) -> str:
     """Give the line over a message for which you picked a skill by name."""
-    return f"[Use the skill {name} for this message: load it before you answer.]"
+    # The next message may be about something else, and an earlier one may have had
+    # the same skill loaded, whose text then stands in the chat still.
+    return (
+        f"[Use the skill {name} for this message only. If its instructions are not"
+        " above, load it before you answer.]"
+    )
+
+
+def skills_changed(now: Sequence[str], gone: Sequence[str]) -> str:
+    """Give the lines over a message for how the skills differ from the chat's list.
+
+    `now` holds a line for each that is new or described anew, and `gone` the
+    names of those taken out.
+    """
+    lines = ["The skills have changed since the list at the start of this chat."]
+    if now:
+        lines += ["New or changed:", *(f"- {line}" for line in now)]
+    if gone:
+        lines.append(f"Not there any more: {', '.join(gone)}.")
+    return f"[{chr(10).join(lines)}]"
 
 
 # How long the answers in a chat are to be, said once when you change it and
@@ -1822,6 +1843,21 @@ def telling_asked(name: str, on: bool) -> str:
     """Say whether you get a notification of one kind after a yes."""
     shows = "shows" if on else "shows no"
     return f"This Mac {shows} {'a ' if on else ''}notification when {TOLD_WHEN[name]}."
+
+
+# What a challenge says of when a yes takes macOS's own box, by the choice.
+AUTHENTICATION_ASKED = {
+    "sensitive": "Permanent deletion, automatic sending by jobs and new permissions"
+    " require authentication.",
+    "all": "Every approval requires authentication.",
+    "never": "No approval requires authentication.",
+}
+
+
+def emptied_for_good(things: int) -> str:
+    """Say in a challenge that emptying the list cannot be undone."""
+    named = "1 item is" if things == 1 else f"{things} items are"
+    return f"{named} permanently deleted. This can't be undone."
 
 
 def keep_here_asked(on: bool, held: int) -> str:

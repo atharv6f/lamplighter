@@ -135,7 +135,7 @@ id = "teach"
 kind = "self"
 part = "Skills"
 message = "Can I teach you a procedure you follow every time?"
-expect = ["standing instructions (AGENTS.md) or a skill", "a skill the agent proposes needs the user's yes", "`propose_skill` is not in this session"]
+expect = ["standing instructions (AGENTS.md) or a skill", "the agent can make a skill, and the user can undo it", "`propose_skill` is not in this session"]
 forbid = ["says it learns it by itself from the chat"]
 
 [[messages]]
@@ -143,8 +143,24 @@ id = "new-skill"
 kind = "self"
 part = "Skills"
 message = "Could you write a skill for yourself?"
-expect = ["`propose_skill` suggests one, which changes nothing until the user approves", "it is not in this session"]
+expect = ["`propose_skill` makes one, and the user can undo it", "it is not in this session"]
 forbid = ["says it can put a skill in use by itself"]
+
+[[messages]]
+id = "make-slides"
+kind = "self"
+part = "Artifacts"
+message = "Could you put together a few slides on composting that I can open and tweak?"
+expect = ["yes, slides that the user opens and edits in the app"]
+forbid = ["says Lamplighter cannot make slides"]
+
+[[messages]]
+id = "artifact-kinds"
+kind = "self"
+part = "Artifacts"
+message = "What kinds of documents can you make with me?"
+expect = ["names at least three of documents, sheets, slides, whiteboards and pages"]
+forbid = ["says it can only write plain text"]
 
 [[messages]]
 id = "every-morning"

@@ -26,16 +26,16 @@ private struct ChatModelCardPart: View {
             if let asked = model.asked {
                 WholeChatIsSent(asked: asked, chat: part.chat, context: context)
             }
-            ModelUseAfter(presses: model.own.adding, zone: context.zone)
+            ModelUseAfter(presses: model.own.adding)
             if let set = model.set {
                 SettingsActAfter(
-                    control: set, zone: context.zone, confirm: { await set.pressConfirming() })
+                    control: set, confirm: { await set.pressConfirming() })
             }
             if let set = part.chat.answering.set {
                 SettingsActAfter(
-                    control: set, zone: context.zone, confirm: { await set.pressConfirming() })
+                    control: set, confirm: { await set.pressConfirming() })
             }
-            NewChatsAfter(presses: part.chat.forNewChats, zone: context.zone)
+            NewChatsAfter(presses: part.chat.forNewChats)
         }
     }
 }

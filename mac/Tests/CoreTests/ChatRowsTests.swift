@@ -594,13 +594,14 @@ private let atWork = #""state": "working", "differs": false, "changes": 0, "can_
     #expect(rows.contains { if case .notice = $0 { $0.id == "notice:ended:r2" } else { false } })
 }
 
-@MainActor @Test func anEndedQuestionsLineHasItsTitleWithoutItsArgumentLines() throws {
+@MainActor @Test func anEndedQuestionsLineNamesItsTool() throws {
     let store = try chatStore(
         session: sessionJSON(), items: [messageJSON("m1", "Read a made-up file"), endedQuestion],
         runs: [runJSON(fields: endedDone)])
     let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
-    #expect(asked.map(\.title) == [.harness(madeUpTitle("made_up_tool asks for your yes."))])
-    #expect(asked.map(\.how) == ["You said yes."])
+    #expect(
+        asked.map(\.title) == [.asks("Allow this action?", target: madeUpTitle("Made up tool"))])
+    #expect(asked.map(\.how) == ["Approved"])
 }
 
 private func madeUpTitle(_ text: String) -> MarkedText {
@@ -623,7 +624,7 @@ private func madeUpTitle(_ text: String) -> MarkedText {
         runs: [runJSON(fields: endedDone)])
     let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
     let target = MarkedText(text: "made-up-note.txt", source: .model, unseen: [], cut: false)
-    #expect(asked.map(\.title) == [.asks("Save this file?", target: target)])
+    #expect(asked.map(\.title) == [.asks("Save file?", target: target)])
 }
 
 @MainActor @Test func aPlainAnswerGetsNoWordOfItsCheck() throws {

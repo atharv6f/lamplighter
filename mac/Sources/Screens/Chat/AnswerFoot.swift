@@ -51,7 +51,7 @@ struct AnswerFoot: View {
     @ViewBuilder private var cards: some View {
         if line.listsUndo, let undo, !undo.lines.isEmpty {
             ChangeCards(
-                undo: undo, zone: context.zone, today: ownerDay(context.now(), in: context.zone),
+                undo: undo, today: ownerDay(context.now(), in: context.zone),
                 open: { context.navigation.open($0) }, openPlan: openPlan)
         } else if let changed = line.changed {
             AnswerCard {
@@ -132,7 +132,6 @@ private struct RunNote: View {
 /// A card for each change of a run, with its own Undo.
 private struct ChangeCards: View {
     let undo: RunUndo
-    let zone: DrawingZone
     /// The owner's day now, from which a reminder's day is told.
     let today: Day
     /// Opens the page of Lamplighter that a change is on.
@@ -167,7 +166,7 @@ private struct ChangeCards: View {
             }
         }
         if let pressed = undo.pressed, let apply = pressed.apply {
-            ChatUndoAfter(undo: pressed, apply: apply, zone: zone)
+            ChatUndoAfter(undo: pressed, apply: apply)
         }
     }
 

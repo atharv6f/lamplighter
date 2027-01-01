@@ -111,8 +111,8 @@ def test_what_a_change_would_do_is_told_with_the_name_you_gave(tmp_path: Path) -
     told = "Work model takes over when your main model cannot finish."
     rev = listed(link).rev
     named = link.act("model.assign", use="backup", model=MODEL, rev=rev)
-    assert told in asked(named, "strong")[1]
-    assert told in asked(assign(link, "backup"), "strong")[1]
+    assert told in asked(named, "press")[1]
+    assert told in asked(assign(link, "backup"), "press")[1]
 
 
 def test_a_model_with_tables_of_its_own_keeps_them(tmp_path: Path) -> None:

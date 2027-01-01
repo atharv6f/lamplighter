@@ -18,9 +18,11 @@ from lamplighter.ports import Clock, Failure, is_time_text, is_zone
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
     ANSWER_STYLE_VALUES,
+    AUTHENTICATION_VALUES,
     PERMISSION_MODE_VALUES,
     THINKING_VALUES,
     AnswerStyle,
+    Authentication,
     PermissionMode,
     Thinking,
 )
@@ -44,6 +46,7 @@ _KEYS = frozenset(
         "tell_job_trouble",
         "tell_job_news",
         "tell_long_answers",
+        "authentication",
         "trace_port",
         "keep_here",
         "keep_here_since",
@@ -93,6 +96,7 @@ class Owner:
     tell_job_trouble: bool = True
     tell_job_news: bool = True
     tell_long_answers: bool = True
+    authentication: Authentication = "sensitive"
     trace_port: int | None = None
     keep_here: bool = False
     keep_here_since: str | None = None
@@ -195,6 +199,11 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
     new_chats = _new_chats(path, data)
     if isinstance(new_chats, Failure):
         return new_chats
+    authentication: Authentication | Failure = _one_of(
+        path, data, "authentication", AUTHENTICATION_VALUES, "sensitive"
+    )
+    if isinstance(authentication, Failure):
+        return authentication
     trace_port = _trace_port(path, data.get("trace_port"))
     if isinstance(trace_port, Failure):
         return trace_port
@@ -223,6 +232,7 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
         tell_job_trouble=switches["tell_job_trouble"],
         tell_job_news=switches["tell_job_news"],
         tell_long_answers=switches["tell_long_answers"],
+        authentication=authentication,
         trace_port=trace_port,
         keep_here=kept[0],
         keep_here_since=kept[1],
@@ -386,6 +396,7 @@ def owner_text(owner: Owner) -> str:
     lines.append(f"tell_job_trouble = {_toml_bool(owner.tell_job_trouble)}")
     lines.append(f"tell_job_news = {_toml_bool(owner.tell_job_news)}")
     lines.append(f"tell_long_answers = {_toml_bool(owner.tell_long_answers)}")
+    lines.append(f'authentication = "{owner.authentication}"')
     if owner.trace_port is not None:
         lines.append(f"trace_port = {owner.trace_port}")
     if owner.keep_here:

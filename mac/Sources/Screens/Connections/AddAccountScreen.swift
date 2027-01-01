@@ -95,7 +95,7 @@ struct NewAccountForm: View {
             // What was typed for one way is not carried to another.
             .id(way.id)
         }
-        MemoryAfter(control: acts.add, zone: context.zone)
+        MemoryAfter(control: acts.add)
     }
 
     /// Whose account it is, since a key works only for the one who made it.

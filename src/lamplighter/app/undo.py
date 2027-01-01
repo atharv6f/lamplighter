@@ -25,6 +25,7 @@ from lamplighter.app.link.undo_lines import plan_record
 from lamplighter.app.link_undo import NOTHING_UNDONE, YES, UndoTalk, undo_over_link
 from lamplighter.app.opened_folders import UndoInFolders
 from lamplighter.app.own_pages import OwnPagesUndo, UndoWithOwnPages
+from lamplighter.app.own_undo import OwnUndo
 from lamplighter.app.single_instance import lock_store
 from lamplighter.core import (
     UndoDeps,
@@ -118,7 +119,9 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
                     stores.blobs,
                     parts.clock,
                     UndoInFolders(undoer, stores.disk_folders, undoer_on(stores.blobs)),
-                    UndoWithOwnPages(OwnPagesUndo(_not_here), connectors.compensator),
+                    UndoWithOwnPages(
+                        OwnPagesUndo(_not_here), OwnUndo(None, connectors.compensator)
+                    ),
                 )
                 undo = _undo(args.session, scope, most, deps, parts)
                 return asyncio.run(_closing(undo, connectors))

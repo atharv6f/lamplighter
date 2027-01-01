@@ -140,7 +140,7 @@ struct PageView: View {
                             numbers: page.numbers, session: comments.comments.session,
                             context: context)
                     }
-                    .overlay { NoRowsView(rows: page.rows, zone: context.zone) }
+                    .overlay { NoRowsView(rows: page.rows) }
             } else {
                 Color.clear
             }
@@ -153,7 +153,6 @@ struct PageView: View {
 /// nothing, or a zero that looks like a real one.
 struct NoRowsView: View {
     let rows: PageRows
-    let zone: DrawingZone
 
     var body: some View {
         if let trouble = rows.sheet.trouble {
@@ -161,7 +160,7 @@ struct NoRowsView: View {
                 switch trouble {
                 case .gone:
                     Phrase(MadePageWords.sheetIsGone, .chatDetailText)
-                    BringSheetBack(rows: rows, zone: zone)
+                    BringSheetBack(rows: rows)
                 case .notWorkedOut(let why):
                     Phrase(MadePageWords.couldNotRead, .chatDetailText)
                     MarkedTextView(why, role: .note, outsideLabel: JobsWords.fromTheService)
@@ -185,7 +184,6 @@ struct NoRowsView: View {
 /// The button that brings a page's deleted sheet back, when it can come back.
 private struct BringSheetBack: View {
     let rows: PageRows
-    let zone: DrawingZone
 
     var body: some View {
         let sheet = rows.sheet
@@ -204,7 +202,7 @@ private struct BringSheetBack: View {
                 .disabled(!state.isAtAnEnd)
             }
             if let control = sheet.bringingBack {
-                PageActAfter(control: control, zone: zone, pressAgain: nil)
+                PageActAfter(control: control, pressAgain: nil)
             }
         }
         .task { await sheet.look() }

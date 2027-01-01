@@ -33,12 +33,7 @@ struct NoIds: IdSource {
 }
 
 /// A Mac that can ask for no proof and holds no key.
-struct NoProofs: PresenceCheck, KeySigner, FingerWait {
-    func canWait() async -> Bool { false }
-    func waitForOwner(reason: String) async -> PresenceAnswer { .notPossible }
-    func waitAndSign(
-        _ bytes: [UInt8], withKey id: String, reason: String
-    ) async -> Signing { .notPossible }
+struct NoProofs: PresenceCheck, KeySigner {
     func ask(reason: String) async -> PresenceAnswer { .notPossible }
     func heldKeys() async -> [String] { [] }
     func makeKey() async -> KeyMaking { .notPossible }

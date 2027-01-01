@@ -14,7 +14,7 @@ from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.own_pages.page import NO_REQUEST_YET, Asking, Change
 from lamplighter.app.own_pages.setting import ANY, NONE, Setting, cant_be, one_of
-from lamplighter.ports import Failure, OwnChange, PageStep, PageYes
+from lamplighter.ports import Failure, PageChange, PageStep, PageYes
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     Decision,
@@ -116,7 +116,7 @@ async def _model_change(
         params=ModelAssignParams(
             use=use, model=made, rev=found.rev, request_id=NO_REQUEST_YET
         ),
-        shown=OwnChange(line=line, page="models", was=_use_line(use, found, was)),
+        shown=PageChange(line=line, page="models", was=_use_line(use, found, was)),
         # The name in the settings, which no new name in the app moves.
         step=PageStep("set", name, made or NONE),
         now=was or NONE,
@@ -180,7 +180,7 @@ async def set_chat_model(
     return Change(
         call="session.set_model",
         params=params,
-        shown=OwnChange(
+        shown=PageChange(
             line=line, page="chat", was=_chat_line(found, session.model), id=session.id
         ),
         step=PageStep(SET_CHAT_MODEL, session.id, made),
@@ -242,7 +242,7 @@ async def _kind_change(
             draft_hash=found.draft_hash,
             request_id=NO_REQUEST_YET,
         ),
-        shown=OwnChange(
+        shown=PageChange(
             line=_kind_lines(kind)[made],
             page="permissions",
             was=None if mixed else _kind_lines(kind)[now],

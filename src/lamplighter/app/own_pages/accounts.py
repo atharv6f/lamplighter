@@ -16,7 +16,7 @@ from lamplighter.core import Thing
 from lamplighter.core.accounts import server_of
 from lamplighter.ports import (
     Failure,
-    OwnChange,
+    PageChange,
     PageLink,
     PageStep,
     canonical_json,
@@ -160,7 +160,7 @@ def _change(
             ),
             request_id=NO_REQUEST_YET,
         ),
-        shown=OwnChange(line=line, page=PAGE, was=was, id=server),
+        shown=PageChange(line=line, page=PAGE, was=was, id=server),
         step=step,
         now=canonical_json(now),
         made=canonical_json(made),

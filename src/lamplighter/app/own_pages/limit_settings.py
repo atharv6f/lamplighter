@@ -8,7 +8,7 @@ from functools import partial
 from lamplighter.app.own_pages.page import NO_REQUEST_YET, Asking, Change
 from lamplighter.app.own_pages.setting import ANY, NONE, Setting, cant_be
 from lamplighter.core import harness_texts
-from lamplighter.ports import Failure, OwnChange, PageStep
+from lamplighter.ports import Failure, PageChange, PageStep
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     UsageLimitsParams,
@@ -157,7 +157,7 @@ async def _change(
     return Change(
         call="usage.set_limits",
         params=UsageSetLimitsParams(limits=wanted, request_id=NO_REQUEST_YET),
-        shown=OwnChange(line=_line(limit, made), page=PAGE, was=_line(limit, now)),
+        shown=PageChange(line=_line(limit, made), page=PAGE, was=_line(limit, now)),
         step=PageStep("set", name, made),
         now=now,
         made=made,

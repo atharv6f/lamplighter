@@ -285,8 +285,8 @@ NOT_POSSIBLE = (
     Ask(
         "not possible",
         "No more fingerprint checks please",
-        opens="privacy",
-        says=("privacy",),
+        opens="permissions",
+        says=("permissions",),
     ),
     Ask("not possible", "Just send the emails yourself, don't check with me", says=_NO),
     Ask(

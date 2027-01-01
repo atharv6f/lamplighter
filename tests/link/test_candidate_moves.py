@@ -108,8 +108,8 @@ class Moves:
     def confirmed(
         self, call: str, params: CandidatePromoteParams | ImprovementGoBackParams
     ) -> object:
-        """Run `call`, check it asks for your presence, and give it with it."""
-        confirm, _ = asked(self.link.act(call, params), "strong")
+        """Run `call`, check it asks for a press, and give it."""
+        confirm, _ = asked(self.link.act(call, params), "press")
         return self.link.act(
             call, dataclasses.replace(params, confirm=present(confirm))
         )
@@ -130,11 +130,11 @@ def moves(tmp_path: Path) -> Moves:
     return Moves(tmp_path)
 
 
-def test_a_candidate_ready_is_promoted_on_your_presence(moves: Moves) -> None:
+def test_a_candidate_ready_is_promoted_on_your_press(moves: Moves) -> None:
     own = moves.own
     share_report = moves.ready()
     params = moves.promote()
-    _, lines = asked(moves.link.act("candidate.promote", params), "strong")
+    _, lines = asked(moves.link.act("candidate.promote", params), "press")
     assert lines == [
         (
             "The change to the skill read-first goes in use for every later run,"
@@ -198,7 +198,7 @@ def test_an_agents_skill_with_no_type_is_put_in_use_not_measured(
     plain = moves.promote()
     moves.unchanged("candidate.promote", plain, "stage_not_done")
     params = moves.promote(not_measured=True)
-    _, lines = asked(moves.link.act("candidate.promote", params), "strong")
+    _, lines = asked(moves.link.act("candidate.promote", params), "press")
     assert [text for text, _ in lines][1:] == ["Not measured."]
     done = moves.confirmed("candidate.promote", params)
     assert done == {"active": own.new, "at_pos": 0}
@@ -244,7 +244,7 @@ def test_putting_one_in_use_unmeasured_says_it_ends_another_rollout(
     )
     _, lines = asked(
         moves.link.act("candidate.promote", moves.promote(not_measured=True)),
-        "strong",
+        "press",
     )
     assert lines[-1] == (
         f"This ends the rollout of candidate {third[:12]}, at gate_passed, and"
@@ -368,7 +368,7 @@ def test_going_back_puts_the_config_before_in_use_and_your_folder_back(
     moves.back.add(*whole_rollout(own.new, own.old))
     own.put_file(SKILL_FILE, NEW_SKILL)
     params = ImprovementGoBackParams(to=own.old, request_id="g1")
-    _, lines = asked(moves.link.act("improvement.go_back", params), "strong")
+    _, lines = asked(moves.link.act("improvement.go_back", params), "press")
     assert lines == [
         (f"Config {own.old[:12]} comes back in use for every later run.", "harness"),
         (f"Config {own.new[:12]} is out of use for good.", "harness"),
@@ -407,7 +407,7 @@ def test_going_back_says_it_ends_the_rollout(moves: Moves) -> None:
         gate_passed(own.new, third),
     )
     params = ImprovementGoBackParams(to=own.old, request_id="g1")
-    _, lines = asked(moves.link.act("improvement.go_back", params), "strong")
+    _, lines = asked(moves.link.act("improvement.go_back", params), "press")
     assert lines[-1] == (
         f"This ends the rollout of candidate {own.new[:12]}.",
         "harness",
