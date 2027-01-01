@@ -131,7 +131,7 @@ private let taken = Secret(name: "chatgpt", set: true, works: true)
             == ModelsMadeUp.usagePage)
     // Signed in, with another account's model in use.
     let other = ModelsMadeUp.provider(
-        "openai", [ProviderModel(name: "x", label: "X", model: "paid")])
+        "openai", [ProviderModel(name: "x", label: "X", window: 200_000, model: "paid")])
     #expect(
         planUsagePage(ModelsMadeUp.sources(models, providers: [other, ModelsMadeUp.plan()]))
             == nil)

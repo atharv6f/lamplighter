@@ -84,7 +84,12 @@ struct JobFormReviewView: View {
                         + JobsLine([.record(jobsName(draft.job.id))]) + "?"))
         } exact: {
             // What is not read whole is said where the button is off for it.
-            ExactBox { JobsCardView(card: card, reaches: nil, reading: .whole) }
+            ExactBox {
+                JobsCardView(
+                    card: card,
+                    reaches: flow.reviewReaches(accounts: context.source.loader.ownersAccounts),
+                    reading: .whole)
+            }
         } why: {
             Text(verbatim: words.why.text)
         } actions: {
