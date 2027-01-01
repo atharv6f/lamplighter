@@ -58,7 +58,7 @@ struct UsageLimitsPage: View {
     ) -> some View {
         SettingsGroup(label) {
             ForEach(rows, id: \.limit) { row in
-                UsageLimitRow(row: row, read: read, presses: presses, zone: context.zone)
+                UsageLimitRow(row: row, read: read, presses: presses)
             }
         }
     }
@@ -71,7 +71,6 @@ private struct UsageLimitRow: View {
     let row: SetUsageLimitRow
     let read: UsageLimitsRead
     let presses: SetUsagePresses
-    let zone: DrawingZone
     @State private var typed = ""
     @State private var isOpen = false
     @State private var notAValue = false
@@ -83,7 +82,7 @@ private struct UsageLimitRow: View {
             detail: {
                 if notAValue { Phrase(SetUsageWords.notAValue(row.limit), .note) }
                 if presses.pressedLast == row.limit, let control = presses.limits {
-                    SettingsActAfter(control: control, zone: zone) { await control.confirm() }
+                    SettingsActAfter(control: control) { await control.confirm() }
                 }
             },
             control: { if isOpen { field } else { value } })

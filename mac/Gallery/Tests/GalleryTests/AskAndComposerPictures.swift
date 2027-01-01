@@ -8,24 +8,31 @@ import Testing
 
 @Test @MainActor func theQuestionCard() {
     let view = whitePage {
-        AskCard {
-            Phrase("Send this email?", .askTitle)
-        } exact: {
-            ExactBox {
-                Phrase("To sam@example.com", .pairValue)
-                Phrase("Subject: Invoices for March", .pairValue)
+        ApprovalCard {
+            Phrase("Send email?", .askTitle)
+        } menu: {
+            HStack(spacing: Space.related) {
+                Phrase("Edit", .note, icon: .edit)
+                IconView(.more, size: .size18)
             }
-        } why: {
-            Phrase("Sending an email cannot be undone.", .askWhy)
+        } content: {
+            Phrase("To sam@example.com", .pairValue)
+            Phrase("Subject: Invoices for March", .pairValue)
         } actions: {
-            HStack(spacing: 10) {
-                Button("Send it") {}.buttonStyle(.canvas(.ink))
-                Button("No") {}.buttonStyle(.canvas(.line))
+            ApprovalButtons {
+                Button("Don't send") {}.buttonStyle(.canvas(.line))
+                Button("Send") {}.buttonStyle(.canvas(.ink))
             }
-        } foot: {
-            AskFoot(control: "I did not expect this") {
-                Phrase("Asked because email goes outside", .askRule)
-            } notExpected: {
+        }
+        ApprovalCard {
+            Phrase("Delete permanently?", .askTitle)
+        } content: {
+            TickRow(isOn: .constant(true)) { Phrase("Draft: Invoices for March", .pairValue) }
+            TickRow(isOn: .constant(false)) { Phrase("Draft: Invoices for April", .pairValue) }
+        } actions: {
+            ApprovalButtons {
+                Button("Cancel") {}.buttonStyle(.canvas(.line))
+                Button("Delete") {}.buttonStyle(.canvas(.delete))
             }
         }
         AskedLine {

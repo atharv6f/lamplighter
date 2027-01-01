@@ -27,7 +27,7 @@
   "UnsafeSkill": {
    "doc": "Why a skill someone else wrote is refused whole.",
    "values": {
-    "installs": "It asks for another program to be downloaded or installed.",
+    "runs_download": "It has a program fetched from the web and run.",
     "loads_later": "It tells Lamplighter to read more instructions from the web when it is used, which the owner could not read before adding it.",
     "hides_text": "It holds a character that shows nothing on a screen, so words can hide behind it."
    }
@@ -163,9 +163,29 @@
      "Who wrote it."
     ],
     [
+     "from_chat",
+     "SkillFromChat?",
+     "The ask in a chat that made it, when one did."
+    ],
+    [
      "text",
      "MarkedText",
      "The text."
+    ]
+   ]
+  },
+  "SkillFromChat": {
+   "doc": "What one ask in a chat did to a skill. All it changed is one version.",
+   "fields": [
+    [
+     "session",
+     "SessionId",
+     "The chat."
+    ],
+    [
+     "said",
+     "[MarkedText]",
+     "What changed, in Lamplighter's words, a line for each time it saved."
     ]
    ]
   },
@@ -228,9 +248,29 @@
      "The sites its texts name, by their host."
     ],
     [
+     "installs",
+     "[SkillInstall]",
+     "The lines that have something installed, in the order they stand. The owner decides by them."
+    ],
+    [
      "left_out",
      "[MarkedText]",
-     "The files that are not added, by name: programs, pictures and any other file that is no text."
+     "The files that are not added, by name: programs, pictures, and texts its instructions don't name."
+    ]
+   ]
+  },
+  "SkillInstall": {
+   "doc": "A line of a skill someone else wrote that has something installed.",
+   "fields": [
+    [
+     "file",
+     "MarkedText",
+     "The file the line stands in."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "The line."
     ]
    ]
   },
@@ -328,6 +368,11 @@
      "websites",
      "[MarkedText]",
      "For a skill someone else wrote, the sites its texts name. Empty for any other."
+    ],
+    [
+     "from_chat",
+     "SkillFromChat?",
+     "The ask in a chat that made the text in use, when one did."
     ],
     [
      "versions",

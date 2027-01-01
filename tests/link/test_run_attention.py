@@ -7,8 +7,8 @@ import pytest
 
 from lamplighter.app.link import ATTENTION
 from lamplighter.app.link.attention import attention_list
+from lamplighter.app.link.attention_sessions import AttentionSessions
 from lamplighter.app.link.own_parts import OwnParts
-from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.sessions import ACTS
 from lamplighter.ports import RUN_END, Failure
 from lamplighter.ports import owner_records as records
@@ -31,7 +31,7 @@ def bench(tmp_path: Path) -> ChatBench:
 
 def _listed(bench: ChatBench) -> records.AttentionListReturns:
     context = dataclasses.replace(
-        bench.context, attention=ATTENTION, own=OwnParts([IdleFolds()])
+        bench.context, attention=ATTENTION, own=OwnParts([AttentionSessions()])
     )
     found = run(attention_list(context, records.AttentionListParams()))
     assert isinstance(found, records.AttentionListReturns), found

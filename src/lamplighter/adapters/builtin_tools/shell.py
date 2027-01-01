@@ -37,8 +37,8 @@ def shell_spec(settings: ToolSettings) -> ToolSpec:
     return _spec(
         "shell",
         "Run one bash command line in the work folder, in a sandbox: it can"
-        " write only in the work folder, and has no network. Each call waits"
-        " for the person's yes unless a rule allows it, so to look without"
+        " write only in the work folder, and has no network. A call that uses git"
+        " to change something waits for the person's yes. To look without"
         " changing anything use read_only_shell. Gives a status line and the"
         " output of both streams. Nothing is kept between calls: no folder"
         " change, no variable and no background process. timeout_s is the time"
@@ -88,15 +88,27 @@ def _spec(name: str, description: str, settings: ToolSettings) -> ToolSpec:
 # Nothing can check what a command did. Its undo recipe is known only after
 # it ran, from the copy taken right before it.
 SHELL_PLAN = Plan(target=".", probe=None, undo=None)
+# Said of a command held to what can be undone, before that copy is taken.
+_COPY_FITS: JsonObject = {"kind": "copy_fits", "v": 1}
 # The wall gets a rule for each file held, so there is a most.
 MOST_HELD = 200
 NO_COPY_TAKEN = ToolResult(
-    "The command was not run. Nobody is watching this run, and the work folder holds"
-    " more than can be copied first, so what a command changed could not be put back."
-    " Use the file tools, or leave it out and say so in your reply.",
+    "The command was not run. The person was not asked about it, and the work folder"
+    " holds more than can be copied first, so what a command changed could not be put"
+    " back. Use the file tools, or leave it out and say so in your reply.",
     True,
     "none",
 )
+
+
+async def plan_shell(arguments: JsonObject, copies: FolderCopies | None) -> Plan:
+    """Give the plan of a command, which has an undo only for one held to it.
+
+    It looks at how much the folder holds, and copies nothing yet.
+    """
+    if arguments.get(UNDO_ONLY) is not True or copies is None:
+        return SHELL_PLAN
+    return replace(SHELL_PLAN, undo=_COPY_FITS) if await copies.fits() else SHELL_PLAN
 
 
 async def run_shell(

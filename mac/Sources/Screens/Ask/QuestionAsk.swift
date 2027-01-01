@@ -3,7 +3,7 @@
 // draws, so each question's card, and the bodies made for it, last as long
 // as the page does: a row that scrolls away and back keeps what was read
 // whole. The host tells the card when the stream brings its question again,
-// and picks the proof a strong yes needs from the keys the store and this
+// and picks the proof a yes needs from the keys the store and this
 // Mac hold.
 
 import Core
@@ -70,8 +70,9 @@ struct QuestionAsk: View {
     /// the kind `cardBody`.
     let plugged: [PartLine]
     let context: ScreenContext
-    /// The proof the table picked for a strong yes.
+    /// The proof the table picked for the yes, when it needs one.
     @State private var pick: ProofPick?
+    @Environment(\.needsYouPresses) private var needsYou
 
     var body: some View {
         let kept = self.kept
@@ -80,15 +81,11 @@ struct QuestionAsk: View {
             facts: AskFacts(
                 maySend: context.state.maySend(
                     Calls.questionAnswer.row, offered: context.source.store.facts),
-                pick: pick, now: context.now(), zone: context.zone,
-                source: context.source.role,
+                pick: pick, zone: context.zone,
                 stamps: accountStamps(
                     in: context.source.loader.state(
                         Calls.connectorList, ConnectorListParams()))),
-            bodies: kept.bodies,
-            later: LaterPress(
-                entry: context.source.store.attention.first { $0.question == question.id },
-                context: context)
+            bodies: kept.bodies, remindTomorrow: remindTomorrow
         )
         .background {
             // Only for a question about an account: its mark is on the card.
@@ -109,13 +106,23 @@ struct QuestionAsk: View {
         }
         // The service lists the proofs it takes again whenever the keys
         // enrolled change, so the pick is made again with them.
-        .task(id: ProofsTaken(question: question.id, accepts: question.accepts)) {
-            guard question.level == .strong, let acts = context.acts else {
+        .task(id: ProofsTaken(question: question.id, accepts: kept.card.accepts)) {
+            let accepts = kept.card.accepts
+            guard !accepts.isEmpty, let acts = context.acts else {
                 pick = nil
                 return
             }
-            pick = await acts.pick(accepts: question.accepts)
+            pick = await acts.pick(accepts: accepts)
         }
+    }
+
+    /// Puts the question off. Nil where it can't be.
+    private var remindTomorrow: (() -> Void)? {
+        guard let needsYou, needsYou.later?.state.isAtAnEnd == true,
+            let entry = context.source.store.attention.first(where: { $0.question == question.id }),
+            canBePutOff(entry, now: context.now(), zone: context.zone)
+        else { return nil }
+        return { Task { await needsYou.putOff(entry, now: context.now(), zone: context.zone) } }
     }
 
     private var namesAnAccount: Bool { kept.card.changes.contains { $0.account != nil } }
@@ -125,7 +132,7 @@ struct QuestionAsk: View {
     }
 }
 
-/// What a strong question's proof is picked for.
+/// What the proof of a yes is picked for.
 private struct ProofsTaken: Hashable {
     let question: QuestionId
     let accepts: [ProofKind]

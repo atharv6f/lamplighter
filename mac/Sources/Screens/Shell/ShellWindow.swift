@@ -46,8 +46,6 @@ public struct ShellWindow: View {
     let built: Set<RouteName>
     /// Whether the set-up's street is drawn as it ends, as a picture shows it.
     let streetStandsStill: Bool
-    /// Whether a sheet covers the page, so no card under it waits for a finger.
-    @State private var isUnderASheet = false
 
     /// The shell, drawn from the frame. `startService` runs `service_start`
     /// from the reader's band, `backToMine` leaves the trial copy (nil where
@@ -109,12 +107,9 @@ public struct ShellWindow: View {
             if hasNoPlace { frame.navigation.closeSearch() }
         }
         .windowSheet(context.deletionAsked) { context.question($0) }
-        .environment(\.isUnderASheet, isUnderASheet)
         .environment(\.streetStandsStill, streetStandsStill)
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in
             sheet?.view
-                .onAppear { isUnderASheet = true }
-                .onDisappear { isUnderASheet = false }
         }
         .onChange(of: frame.navigation.current) {
             context.leaveRenames(listsChats: settingsPage == nil && !drawsPageAlone)

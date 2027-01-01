@@ -101,7 +101,7 @@ def provider(work: Path, skills: tuple[LoadableSkill, ...]) -> BuiltinTools:
     )
 
 
-def test_the_provider_lists_and_serves_load_skill_only_with_a_skill(
+def test_the_provider_lists_and_serves_load_skill_with_no_skill_too(
     tmp_path: Path,
 ) -> None:
     with_skills = provider(tmp_path, SKILLS)
@@ -109,10 +109,12 @@ def test_the_provider_lists_and_serves_load_skill_only_with_a_skill(
     assert names == sorted(names) and "load_skill" in names
     served = asyncio.run(with_skills.call("load_skill", {"name": "bare"}))
     assert served == load_skill(SKILLS, {"name": "bare"})
+    # The first skill changes no tool, so a chat that is going keeps its start.
     without = provider(tmp_path, ())
-    assert "load_skill" not in [entry.spec.name for entry in without.list_tools()]
-    refused = asyncio.run(without.call("load_skill", {"name": "bare"}))
-    assert isinstance(refused, Failure) and refused.kind == "invalid_input"
+    assert without.list_tools() == with_skills.list_tools()
+    answer = asyncio.run(without.call("load_skill", {"name": "bare"}))
+    assert isinstance(answer, ToolResult) and answer.is_error
+    assert answer.text == "There is no skill named bare. There are no skills yet."
 
 
 def test_only_the_words_of_a_skill_written_after_outside_text_are_not_clean() -> None:

@@ -84,7 +84,7 @@ extension WhoGetsIt {
     #expect(named?.names.first?.note == nil)
     let notRead = whoGets(id, goesTo: place("C0MADEUP", nil))
     #expect(notRead?.texts == ["C0MADEUP"])
-    #expect(notRead?.names.first?.note == QuestionWords.channelNameNotRead)
+    #expect(notRead?.names.first?.note == QuestionWords.onlyChannelID)
 }
 
 @MainActor @Test func aNameNeverStandsForAnotherChannel() {

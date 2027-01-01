@@ -143,8 +143,7 @@ struct SendingStrip: View {
             press.state.isAtAnEnd || press.state == .notConfirmed
         {
             PageActAfter(
-                control: press, zone: context.zone, tryAgain: { await sending.tryAgain() },
-                pressAgain: nil)
+                control: press, tryAgain: { await sending.tryAgain() }, pressAgain: nil)
             if press.state == .ended(.notSent) { Phrase(ActWords.notRunning, .chatDetailText) }
             Button(SendOutWords.cancel.text, action: sending.leave)
                 .buttonStyle(.canvas(.line, height: .small))
@@ -275,7 +274,7 @@ private struct SendLine: View {
         }
         if notOpened { Phrase(TextWords.notOpened, .note) }
         if let effect = copy.effect {
-            SentUndoAfter(effect: effect, undo: undo, zone: context.zone)
+            SentUndoAfter(effect: effect, undo: undo)
         }
     }
 

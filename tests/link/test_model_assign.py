@@ -27,7 +27,7 @@ def assign(
 def confirmed(link: VersionLink, use: str, model: str) -> list[str]:
     """Set the model with the strong yes it asks for, and give the lines shown."""
     shown = listed(link).rev
-    confirm, lines = asked(assign(link, use, model, shown), "strong")
+    confirm, lines = asked(assign(link, use, model, shown), "press")
     fields = {"use": use, "model": model, "rev": shown, "confirm": confirm}
     assert link.act("model.assign", **fields) == DONE
     return lines
@@ -73,7 +73,7 @@ def test_a_new_main_model_keeps_the_backup(tmp_path: Path) -> None:
     assert uses(link) == ("second", "local")
 
 
-def test_a_paid_model_where_all_stayed_here_needs_a_strong_yes(tmp_path: Path) -> None:
+def test_a_paid_model_where_all_stayed_here_needs_a_press(tmp_path: Path) -> None:
     text = labelled(with_local(), "frontier", "Claude Opus 5.6")
     link = link_on(tmp_path, text)
     assign(link, "main", "local")

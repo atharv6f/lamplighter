@@ -410,7 +410,8 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
         'v = 2\nzone = "UTC"\ndefault_mode = "auto"\n'
         'default_thinking = "normal"\ndefault_answers = "normal"\n'
         "notices_to_phone = true\n"
-        "day_follows_zone = false\nstay_awake = false\n\n"
+        "day_follows_zone = false\nstay_awake = false\n"
+        'authentication = "sensitive"\n\n'
         "[phone]\ntelegram_user_id = 5\n"
     )
 
@@ -426,6 +427,8 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
         "v = 2\nnotices_to_phone = 1\n",
         "v = 2\nnotice_to_phone = false\n",
         "v = 2\nday_follows_zone = 'yes'\n",
+        'v = 2\nauthentication = "often"\n',
+        "v = 2\nauthentication = true\n",
         "v = 2\nstay_awake = 1\n",
         "v = 2\ntrace_port = 0\n",
         "v = 2\ntrace_port = 65536\n",

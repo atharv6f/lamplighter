@@ -483,11 +483,12 @@ class ActRunner:
     ) -> SavedProof | None | Refusal:
         # The proof a yes was given with, None when no yes was needed, or
         # the refusal: a new challenge, or the confirmation's own refusal.
-        level, why, lines = self._level(call, plan)
+        found, why, lines = self._level(call, plan)
+        proofs = self._context.proofs()
+        level = proofs.level(found)
         if level == "none":
             return None
         challenges = self._parts.challenges
-        proofs = self._context.proofs()
         if confirm is None:
             accepts = proofs.for_acts if level == "strong" else ()
             ask = ChallengeAsk(level, why, plan.statement + lines, accepts)

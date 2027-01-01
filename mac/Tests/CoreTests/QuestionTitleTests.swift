@@ -22,7 +22,7 @@ private func lineEnds(in text: String) -> [Unseen] {
 
 private func question(
     summary: String, unseen: [Unseen]? = nil, source: String = "harness",
-    arguments: [String] = ["content", "path"]
+    arguments: [String] = ["content", "path"], with more: [String: Json] = [:]
 ) -> Question {
     let marks = (unseen ?? lineEnds(in: summary)).map { mark -> Json in
         .object(["start": .int(mark.start), "end": .int(mark.end), "name": .string(mark.name)])
@@ -44,7 +44,7 @@ private func question(
                 "cut": .bool(false),
             ]),
             "arguments": .array(markedArguments),
-        ])
+        ].merging(more) { $1 })
 }
 
 @Test func theTitleLeavesOutTheLinesThatRepeatTheArguments() {
@@ -111,4 +111,40 @@ private func question(
 @Test func aSummaryWithNoArgumentLinesIsKeptAsItIs() {
     let plain = question(summary: "Read this web page?", arguments: ["url"])
     #expect(plain.title == plain.summary)
+}
+
+private let serverAsks =
+    "Work asks: Delete the made-up board?\nYour yes sends accept (the server calls it \"Yes\")."
+
+@Test func theCardSaysWhatElseTheHarnessSaid() {
+    let summary = writeSummary + "\n  On Friday, December 11.\n" + serverAsks
+    let notes = question(summary: summary).notes
+    #expect(notes?.text == "  On Friday, December 11.\n" + serverAsks)
+    #expect(notes?.unseen == lineEnds(in: notes?.text ?? ""))
+    #expect(notes?.source == .harness)
+}
+
+@Test func aCardWithNothingMoreToSayHasNoNotes() {
+    #expect(question(summary: writeSummary).notes == nil)
+    #expect(question(summary: "Allow it?").notes == nil)
+}
+
+@Test func theAccountIsLeftToItsOwnRow() {
+    let account = Json.object([
+        "id": .string("gmail"), "app": .string("Gmail"), "name": .string("Work"),
+        "why": .string("main"),
+    ])
+    let first = "gmail__label asks for your yes: a change that can be undone. No rule allows it."
+    let line = "\nIn Gmail: Work, since it is your main one."
+    let asked = question(summary: first + line, with: ["account": account])
+    #expect(asked.notes == nil)
+}
+
+@Test func aCallTheAppHasAQuestionForSaysOnlyWhatItsServerAsks() {
+    let label = Json.string("added_event")
+    let summary = writeSummary + "\n" + serverAsks
+    #expect(question(summary: summary, with: ["label": label]).notes == nil)
+    let bound = question(
+        summary: summary, with: ["label": label, "rule": .string("server_asks")])
+    #expect(bound.notes?.text == serverAsks)
 }

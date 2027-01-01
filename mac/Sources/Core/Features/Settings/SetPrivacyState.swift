@@ -12,9 +12,9 @@ public struct SetPrivacyState: Sendable, Equatable {
     /// "Work offline", as the service has it. None until it is read, and when
     /// it could not be.
     public let offline: SetPrivacyOffline?
-    /// Whether what can't be undone needs a finger on this Mac's own key.
-    /// None until the keys are read.
-    public let needsTouchID: Bool?
+    /// Whether an approval that needs authentication is signed with this Mac's
+    /// own key. None until the keys are read.
+    public let signs: Bool?
     /// What left this Mac today, by where it went.
     public let today: SetPrivacyToday
 }
@@ -82,7 +82,7 @@ public func setPrivacyState(
             SetPrivacyOffline(
                 on: $0.on, detail: SetPrivacyWords.offline(held: $0.held.count))
         },
-        needsTouchID: keys.map { !$0.isEmpty }, today: went)
+        signs: keys.map { !$0.isEmpty }, today: went)
 }
 
 /// The day's sums as rows, one for each place. The service gives the most

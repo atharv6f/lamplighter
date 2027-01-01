@@ -30,7 +30,7 @@ struct SkillEditPage: View {
             }
         ) {
             SkillFormView(
-                form: form, foot: SkillsWords.editFoot, zone: context.zone, saved: saved,
+                form: form, foot: SkillsWords.editFoot, saved: saved,
                 cancel: cancel)
         }
         .onDisappear { form.save?.leave() }
@@ -60,7 +60,7 @@ struct SkillWritePage: View {
             back: { SkillsBack(words: SkillsWords.skills, route: .skills, navigation: navigation) }
         ) {
             SkillFormView(
-                form: form, foot: SkillsWords.writeFoot, zone: context.zone,
+                form: form, foot: SkillsWords.writeFoot,
                 saved: { _ in navigation.open(.skill(SkillName(rawValue: form.name))) },
                 cancel: { navigation.canGoBack ? navigation.back() : navigation.openTop(.skills) })
         }
@@ -73,7 +73,6 @@ struct SkillWritePage: View {
 private struct SkillFormView: View {
     @Bindable var form: SkillForm
     let foot: AppWords
-    let zone: DrawingZone
     let saved: (Rev) -> Void
     let cancel: () -> Void
 
@@ -121,7 +120,7 @@ private struct SkillFormView: View {
             }
             Phrase(foot, .note)
             if let save = form.save {
-                PageActAfter(control: save, zone: zone, pressAgain: pressSave)
+                PageActAfter(control: save, pressAgain: pressSave)
             }
         }
         // The save is done however it got there: at once, after its card, or by

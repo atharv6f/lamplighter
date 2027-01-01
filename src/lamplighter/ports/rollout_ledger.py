@@ -122,11 +122,25 @@ class SourceBody:
 
 
 @dataclass(frozen=True, slots=True)
+class FromChat:
+    """The ask in a chat that put a skill's text in use, and what it did.
+
+    `said` is one line of the model's own that says what changed.
+    """
+
+    skill: str
+    session: str
+    run: str
+    said: str
+
+
+@dataclass(frozen=True, slots=True)
 class OverrideBody:
     """A config you made active by hand, in place of `previous`.
 
     `previous` is None before the first. `candidate` is the candidate it
-    promotes, or None for your own draft.
+    promotes, or None for your own draft. `from_chat` names the ask in a chat
+    that it came from, or is None for what you did yourself.
     """
 
     config: str
@@ -135,6 +149,7 @@ class OverrideBody:
     reason: str
     unmeasured: bool
     approved_by: Approval
+    from_chat: FromChat | None = None
 
 
 @dataclass(frozen=True, slots=True)

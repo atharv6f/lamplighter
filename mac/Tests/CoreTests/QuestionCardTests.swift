@@ -70,7 +70,7 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
             switch answer {
             case 0: await card.pressNo()
             case 1: await card.pressUnexpected()
-            default: await card.pressYes()
+            default: await card.pressYes(pick: nil)
             }
         }()
         let sent = await sentCall(farEnd)
@@ -94,10 +94,9 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
     let farEnd = await rig.link.connect()
     let card = rig.card(question(["level": .string("strong")]))
     await rig.arm(card)
-    await card.pressYes()
+    await card.pressYes(pick: nil)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
-    async let pressed: Void = card.pressYes(
-        proving: ProofAsk(pick: .presence, signing: nil, reason: "Push"))
+    async let pressed: Void = card.pressYes(pick: .presence)
     let sent = await sentCall(farEnd)
     await farEnd.write(
         resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
@@ -111,7 +110,8 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
 }
 
 private let offersARule: [String: Json] = [
-    "level": .string("strong"), "always": .array([.string("sips"), .string("*")]),
+    "always": .array([.string("sips"), .string("*")]),
+    "accepts_always": .array([.string("signature"), .string("presence")]),
     "sign": .string("made-up yes"), "sign_always": .string("made-up yes, and always"),
 ]
 
@@ -126,10 +126,14 @@ private let offersARule: [String: Json] = [
     let card = rig.card(question(offersARule))
     #expect(card.alwaysAllows == "sips")
     let pick = ProofPick.signature(key: key.id)
-    await card.pressAlways(proving: pick, reason: "Always allow a command")
+    // A plain yes to it takes only a press. The rule gives more power.
+    #expect(card.accepts.isEmpty)
+    card.isAlways = true
+    #expect(card.accepts == [.signature, .presence])
+    await card.pressYes(pick: pick)
     #expect(await rig.link.nextIsOnlyARead(farEnd), "before armed")
     await rig.arm(card)
-    async let pressed: Void = card.pressAlways(proving: pick, reason: "Always allow a command")
+    async let pressed: Void = card.pressYes(pick: pick)
     let sent = await sentCall(farEnd)
     await farEnd.write(
         resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
@@ -158,13 +162,14 @@ private let offersARule: [String: Json] = [
     let farEnd = await rig.link.connect()
     let card = rig.card(question(offersARule))
     await rig.arm(card)
-    async let always: Void = card.pressAlways(proving: .presence, reason: "Always allow a command")
+    card.isAlways = true
+    async let always: Void = card.pressYes(pick: .presence)
     let refused = await sentCall(farEnd)
     await farEnd.write(
         refusalLine(callNumber(refused), madeUpRefusal("bad_setting", kind: .invalidInput)))
     await always
-    async let once: Void = card.pressYes(
-        proving: ProofAsk(pick: .presence, signing: nil, reason: "Run it"))
+    card.isAlways = false
+    async let once: Void = card.pressYes(pick: nil)
     let sent = await sentCall(farEnd)
     await farEnd.write(
         resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
@@ -193,10 +198,10 @@ private let offersARule: [String: Json] = [
     let card = rig.card(question(asks))
     #expect(card.opensOnlyToRead)
     let pick = ProofPick.signature(key: key.id)
-    await card.pressReadOnly(proving: pick, reason: "Open a folder only to read")
+    await card.pressReadOnly(pick: pick)
     #expect(await rig.link.nextIsOnlyARead(farEnd), "before armed")
     await rig.arm(card)
-    async let pressed: Void = card.pressReadOnly(proving: pick, reason: "Open a folder")
+    async let pressed: Void = card.pressReadOnly(pick: pick)
     let sent = await sentCall(farEnd)
     await farEnd.write(
         resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
@@ -224,21 +229,43 @@ private let offersARule: [String: Json] = [
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aQuestionThatOffersNoRuleTakesNoAlways() async {
-    let sips: Json = .array([.string("sips"), .string("*")])
     let another: Json = .array([.string("sips"), .string("-z")])
-    for fields in [
-        ["level": .string("strong")], ["level": .string("strong"), "always": another],
-        ["always": sips],
-    ] {
-        let rig = ActRig(presence: ScriptedPresence(answers: [.confirmedByTouchID]))
+    for fields: [String: Json] in [[:], ["always": another]] {
+        let rig = ActRig()
         let farEnd = await rig.link.connect()
         let card = rig.card(question(fields))
         await rig.arm(card)
         #expect(card.alwaysAllows == nil)
-        await card.pressAlways(proving: .presence, reason: "Allow")
-        #expect(await rig.presence.reasons.isEmpty)
-        #expect(await rig.link.nextIsOnlyARead(farEnd))
+        card.isAlways = true
+        async let pressed: Void = card.pressYes(pick: nil)
+        let sent = await sentCall(farEnd)
+        await farEnd.write(
+            resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
+        await pressed
+        guard case .object(let params) = sent["params"] else {
+            Issue.record("no params")
+            return
+        }
+        #expect(params["always"] == nil)
     }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFolderIsOpenedOnlyToReadWithAPress() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let card = rig.card(
+        question(["opens": .object(["path": .string("/made-up"), "access": .string("change")])]))
+    await rig.arm(card)
+    async let pressed: Void = card.pressReadOnly(pick: nil)
+    let sent = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
+    await pressed
+    guard case .object(let params) = sent["params"] else {
+        Issue.record("no params")
+        return
+    }
+    #expect(params["read_only"] == .bool(true) && params["proof"] == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theYesWaitsForEveryCutTextReadWhole() async {
@@ -265,12 +292,7 @@ private let offersARule: [String: Json] = [
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aFieldWithNoPartOrAPartNotWholeDisablesTheYes() async
 {
-    let skill: [String: Json] = [
-        "proposes_skill": .object([
-            "text": .string("made-up skill"), "source": .string("model"), "unseen": .array([]),
-            "cut": .bool(false),
-        ])
-    ]
+    let skill: [String: Json] = ["label": .string("proposed_skill")]
     let rig = ActRig()
     let bare = rig.card(question(skill))
     await rig.arm(bare)
@@ -289,12 +311,7 @@ private let offersARule: [String: Json] = [
 @MainActor @Test(.timeLimit(.minutes(1))) func aPartIsToldOfANewRecordOnlyWhenItsMarkChanged()
     async
 {
-    let skill: [String: Json] = [
-        "proposes_skill": .object([
-            "text": .string("made-up skill"), "source": .string("model"), "unseen": .array([]),
-            "cut": .bool(false),
-        ])
-    ]
+    let skill: [String: Json] = ["label": .string("proposed_skill")]
     let rig = ActRig()
     let part = MadeUpPart(isWhole: true)
     let card = rig.card(question(skill), parts: [.skill: part])
@@ -394,16 +411,6 @@ private let offersARule: [String: Json] = [
             == AnswerControls(no: .notOpen, yes: .notOpen))
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aYesWithAProofIsOnlyForAStrongQuestion() async {
-    let rig = ActRig(presence: ScriptedPresence(answers: [.confirmedByTouchID]))
-    let farEnd = await rig.link.connect()
-    let card = rig.card(question())
-    await rig.arm(card)
-    await card.pressYes(proving: ProofAsk(pick: .presence, signing: nil, reason: "Push"))
-    #expect(await rig.presence.reasons.isEmpty)
-    #expect(await rig.link.nextIsOnlyARead(farEnd))
-}
-
 @MainActor @Test(.timeLimit(.minutes(1))) func aMarkThatChangesWhileProvingTakesThePromptBack()
     async
 {
@@ -412,7 +419,7 @@ private let offersARule: [String: Json] = [
     let strong = question(["level": .string("strong")])
     let card = rig.card(strong)
     await rig.arm(card)
-    Task { await card.pressYes(proving: ProofAsk(pick: .presence, signing: nil, reason: "Push")) }
+    Task { await card.pressYes(pick: .presence) }
     while !(await rig.presence.isAsking), !Task.isCancelled {
         await Task.yield()
     }
@@ -558,30 +565,46 @@ private func editQuestion(newTextCut: Bool = false, replaceAll: String = "false"
     #expect(other.named(in: other.changes[0]).map(\.index) == [0, 1])
 }
 
-/// A change of one line of a made-up skill, with the marks the service puts in.
-private func skillQuestion(old: String?, new: String) -> Question {
-    let before = old.map { [argument("old", $0)] } ?? []
-    let marks = [argument("private", "false"), argument("outside", "true")]
-    return question([
+/// A change of a made-up skill, its lines as the one argument that lists them.
+private func skillQuestion(changes: String) -> Question {
+    question([
         "label": .string("changed_skill"),
-        "arguments": .array(
-            [argument("skill", "trip-plan")] + before + [argument("new", new)] + marks),
+        "arguments": .array([
+            argument("skill", "trip-plan"), argument("changes", changes),
+            argument("what_changed", "Went by train"), argument("outside", "true"),
+        ]),
     ])
 }
 
-@MainActor @Test func aSkillIsAskedAboutByTheLineThatChanges() {
-    let card = ActRig().card(skillQuestion(old: "Go by car.", new: "Go by train."))
-    #expect(card.changes[0].edit.map(\.kind) == [.removed, .added])
+@MainActor @Test func aSkillIsAskedAboutByTheLinesThatChange() {
+    let card = ActRig().card(
+        skillQuestion(
+            changes: #"[{"new":"Go by train.","old":"Go by car."},{"new":"Pack light.","old":""}]"#
+        ))
+    #expect(card.changes[0].edit.map(\.kind) == [.removed, .added, .added])
     #expect(
-        card.changes[0].edit.map(\.pieces) == [[.shown("Go by car.")], [.shown("Go by train.")]])
+        card.changes[0].edit.map(\.pieces) == [
+            [.shown("Go by car.")], [.shown("Go by train.")], [.shown("Pack light.")],
+        ])
     // The heading names the skill, and the reason says what was read.
-    #expect(card.named(in: card.changes[0]).isEmpty)
-    for none in [nil, ""] {
-        let added = ActRig().card(skillQuestion(old: none, new: "Go by train."))
-        #expect(added.changes[0].edit.map(\.kind) == [.added])
-    }
-    let out = ActRig().card(skillQuestion(old: "Go by car.", new: ""))
+    #expect(card.named(in: card.changes[0]).map(\.argument.name) == ["what_changed"])
+    let out = ActRig().card(skillQuestion(changes: #"[{"new":"","old":"Go by car."}]"#))
     #expect(out.changes[0].edit.map(\.kind) == [.removed])
+}
+
+@MainActor @Test func aHiddenCharacterInAChangedLineIsNamed() {
+    let card = ActRig().card(
+        skillQuestion(changes: #"[{"new":"Go\u200b by train.","old":""}]"#))
+    #expect(
+        card.changes[0].edit.map(\.pieces) == [
+            [.shown("Go"), .unseen("ZERO WIDTH SPACE"), .shown(" by train.")]
+        ])
+}
+
+@MainActor @Test func changesThatDoNotReadAreShownAsTheyCame() {
+    let card = ActRig().card(skillQuestion(changes: #"[{"new":"Go by train."}]"#))
+    #expect(card.changes[0].edit.isEmpty)
+    #expect(card.named(in: card.changes[0]).map(\.argument.name).contains("changes"))
 }
 
 @MainActor @Test func anEditWithACutTextShowsItsTextsSoTheRestCanBeRead() {
@@ -591,4 +614,34 @@ private func skillQuestion(old: String?, new: String) -> Question {
         card.named(in: card.changes[0]).map(\.argument.name) == [
             "path", "old_text", "new_text", "replace_all",
         ])
+}
+
+@MainActor @Test func aFoldersAccessIsShownInTheWordsOfTheButtons() {
+    let rig = ActRig()
+    let argument = { (name: String, text: String) -> Json in
+        .object([
+            "name": .string(name),
+            "value": .object([
+                "source": .string("model"), "text": .string(text), "cut": .bool(false),
+                "unseen": .array([]),
+            ]),
+        ])
+    }
+    let card = rig.card(
+        question([
+            "label": .string("asked_for_folder"),
+            "arguments": .array([argument("path", "~/Taxes"), argument("access", "change")]),
+        ]))
+    let shown = card.layout(of: card.changes[0]).short.map(\.argument.value.text)
+    #expect(shown == ["~/Taxes", "Read and write"])
+}
+
+@MainActor @Test func aChangeIsDrawnByNameOnlyWhereAPartLeavesSomethingOver() {
+    let rig = ActRig()
+    let bare = rig.card(
+        question(["label": .string("asked_for_folder"), "arguments": .array([])]))
+    #expect(!bare.drawsByName(bare.changes[0]))
+    // Under the harness's own title the tool is named.
+    let unknown = rig.card(question(["label": .null, "arguments": .array([])]))
+    #expect(unknown.drawsByName(unknown.changes[0]))
 }

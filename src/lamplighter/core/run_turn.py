@@ -53,7 +53,13 @@ from lamplighter.core.heard import (
 )
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
-from lamplighter.core.job_sends import HeldBefore, Sending, held_before, sending_of
+from lamplighter.core.job_sends import (
+    HeldBefore,
+    RunFellShort,
+    Sending,
+    held_before,
+    sending_of,
+)
 from lamplighter.core.live_path import live_path
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
@@ -102,7 +108,12 @@ from lamplighter.core.page_given import page_given
 from lamplighter.core.policy import Decision
 from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
-from lamplighter.core.right_of_way import GaveWay, is_paused, may_call_here
+from lamplighter.core.right_of_way import (
+    GaveWay,
+    another_was_answered,
+    is_paused,
+    may_call_here,
+)
 from lamplighter.core.route_step import is_private, profiles, route_step
 from lamplighter.core.routing import (
     finish_routing,
@@ -199,8 +210,9 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
       run's next call is of one of them, before anything of that call is
       saved. The caller calls again when the chat's turn is over. It returns
       it too before any move that starts work while you have all work paused,
-      and what a stop or a saved change needs is still done. A caller whose
-      `deps.way` is not `GivesWay` never gets it.
+      and what a stop or a saved change needs is still done. A chat's run
+      returns it before such a move once you have answered another chat's
+      question. A caller with no `deps.way` never gets it.
     - A rehearsal, a run whose spec's kind is `shadow`, never waits and
       puts nothing in the outbox: its questions are answered no as they are
       put, and its reply and notices stay in its log.
@@ -293,8 +305,9 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         if isinstance(move, Idle):
             return None
         _let_the_folder_go(session_id, move, deps)
-        if is_paused(deps.way) and starts_work(move):
-            return GaveWay(session_id, "you_resume")
+        steps_aside = await _steps_aside(session_id, move, deps)
+        if steps_aside is not None:
+            return steps_aside
         if isinstance(move, CloseRun):
             return await close_run(
                 session_id, view, move.ending, move.stops, spec, deps
@@ -312,6 +325,20 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         )
         if stopped is not None:
             return stopped
+
+
+async def _steps_aside(
+    session_id: str, move: Move, deps: Deps
+) -> GaveWay | Failure | None:
+    # Only before work begins: what has begun is saved and settled first.
+    if not starts_work(move):
+        return None
+    if is_paused(deps.way):
+        return GaveWay(session_id, "you_resume")
+    answered = await another_was_answered(deps.way)
+    if isinstance(answered, Failure):
+        return answered
+    return GaveWay(session_id, "your_answer_is_taken") if answered else None
 
 
 def _let_the_folder_go(session_id: str, move: Move, deps: Deps) -> None:
@@ -778,7 +805,7 @@ async def _decided_with_what_was_said(
         return sends
     call, wrong = move.call, slip(move.call)
     entry, first = shown[call.call.name], sends.first
-    unread = first if first is None or first.read is None else None
+    unread = first if isinstance(first, Sending) and first.read is None else None
     if (
         unread is not None
         and wrong is None
@@ -840,7 +867,7 @@ class _Sends:
     # How a line of the job covers the call at hand, or None, and the calls after
     # it that may be asked about in the same question. `held` says why the text of
     # one that no line covers was held earlier.
-    first: Sending | None
+    first: Sending | RunFellShort | None
     after: tuple[OpenCall, ...]
     held: HeldBefore | None = None
 
@@ -857,7 +884,9 @@ async def _by_the_jobs_lines(
     if move.approved is not None:
         return _Sends(None, ())
 
-    async def covered(call: OpenCall) -> Sending | None | Failure:
+    async def covered(
+        call: OpenCall,
+    ) -> Sending | RunFellShort | None | Failure:
         waits, entry = move.messages_waiting, shown[call.call.name]
         return await sending_of(session_id, view, call, entry, events, waits, deps)
 
@@ -870,8 +899,9 @@ async def _by_the_jobs_lines(
         found = await covered(call)
         if isinstance(found, Failure):
             return found
-        if found is not None or held_before(call, shown[call.call.name], events):
-            # A send that a line covers has no place in a question, and one that
+        held_then = held_before(call, shown[call.call.name], events)
+        if isinstance(found, Sending) or held_then:
+            # A send that goes by a line has no place in a question, and one that
             # was held is asked about alone, with the reasons.
             break
         after.append(call)

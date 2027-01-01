@@ -206,7 +206,7 @@ private struct SetModelsNewChats: View {
             SetModelsUsesAfter(listed: listed, presses: presses, context: context)
             if let saving = newChats.how {
                 SettingsActAfter(
-                    control: saving, zone: context.zone,
+                    control: saving,
                     confirm: { await saving.pressConfirming() })
             }
         }
@@ -354,7 +354,7 @@ private struct SetModelsUsesAfter: View {
         if case .disabled(let state) = listed.choose {
             Phrase(state.controlsOffWords, .note)
         }
-        ModelUseAfter(presses: presses, zone: context.zone)
+        ModelUseAfter(presses: presses)
     }
 }
 
@@ -362,7 +362,6 @@ private struct SetModelsUsesAfter: View {
 /// service asks for.
 struct ModelUseAfter: View {
     let presses: SetModelsPresses
-    let zone: DrawingZone
 
     var body: some View {
         switch presses.last {
@@ -379,7 +378,7 @@ struct ModelUseAfter: View {
         if let control {
             if control.state == .sending { CheckingNote() }
             SettingsActAfter(
-                control: control, zone: zone, confirm: { await control.pressConfirming() })
+                control: control, confirm: { await control.pressConfirming() })
         }
     }
 }
@@ -542,7 +541,7 @@ private struct SetModelsOnThisMac: View {
             }
             if listed.macNotRead { SettingsNotRead { readAgain() } }
             after
-            ModelUseAfter(presses: rename.adding, zone: context.zone)
+            ModelUseAfter(presses: rename.adding)
             answer(rename.act)
         }
         // The settings name a model to rename once its card was answered.
@@ -665,7 +664,7 @@ private struct SetModelsOnThisMac: View {
     {
         if let control {
             SettingsActAfter(
-                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+                control: control, confirm: { await control.pressConfirming() })
         }
     }
 }

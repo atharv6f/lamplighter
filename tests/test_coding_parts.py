@@ -74,6 +74,7 @@ from tests.service_kit import (
     stop_politely,
     until,
     until_in_time,
+    wired_as_main,
 )
 from tests.stub_tools import StubTools
 from tests.test_coding_start import refusal
@@ -628,7 +629,7 @@ def test_a_copy_kept_here_has_the_tools_every_copy_has(
 ) -> None:
     request = dataclasses.replace(code_request(), private=True)
     coded = coding_served(short_tmp, tmp_path / "copies", request)
-    made = coded.served
+    made = wired_as_main(coded.served)
 
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))

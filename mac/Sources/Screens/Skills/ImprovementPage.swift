@@ -111,7 +111,7 @@ private struct ImprovementParts: View {
                     }
                 }
                 if let goBack = acts.goBack {
-                    PageActAfter(control: goBack, zone: context.zone) {
+                    PageActAfter(control: goBack) {
                         if let to = page.changes.compactMap(\.goBackTo).first {
                             Task { await goBack.press(ImprovementGoBackParams(to: to)) }
                         }
@@ -120,7 +120,7 @@ private struct ImprovementParts: View {
             }
         }
         ImprovementLimits(page: page, set: acts.setHours, context: context)
-        ImprovementWaitGroup(wait: page.wait, set: acts.setWait, zone: context.zone)
+        ImprovementWaitGroup(wait: page.wait, set: acts.setWait)
         if context.opens(.configs) || context.opens(.experiments) {
             SettingsGroup(SkillsWords.theEvidence) {
                 if context.opens(.configs) {
@@ -193,7 +193,7 @@ private struct ImprovementLimits: View {
                     detail: { Phrase(limit.detail, .note) },
                     control: { control(limit.control) })
                 if limit.control == .changeHours, changingHours, let set {
-                    ImprovementHoursForm(hours: $hours, set: set, zone: context.zone) {
+                    ImprovementHoursForm(hours: $hours, set: set) {
                         changingHours = false
                     }
                 }
@@ -221,7 +221,6 @@ private struct ImprovementLimits: View {
 private struct ImprovementHoursForm: View {
     @Binding var hours: String
     let set: ActControl<ImprovementSetParams, ImprovementSetReturns>
-    let zone: DrawingZone
     let done: () -> Void
 
     private var number: Int? {
@@ -242,7 +241,7 @@ private struct ImprovementHoursForm: View {
                     .buttonStyle(.canvas(.line, height: .small))
             }
             Phrase(SkillsWords.hoursRule, .note)
-            PageActAfter(control: set, zone: zone) { save() }
+            PageActAfter(control: set) { save() }
         }
         // Done however the act got there: at once, after its card, or by
         // "Try again".
@@ -261,13 +260,12 @@ private struct ImprovementHoursForm: View {
 private struct ImprovementWaitGroup: View {
     let wait: ImprovementWait
     let set: ActControl<ImprovementSetParams, ImprovementSetReturns>?
-    let zone: DrawingZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
             waitGroup
             if let set {
-                PageActAfter(control: set, zone: zone) {
+                PageActAfter(control: set) {
                     turn(!wait.isOn)
                 }
             }

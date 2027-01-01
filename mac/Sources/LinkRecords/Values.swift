@@ -2641,6 +2641,30 @@ public struct PermissionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [PermissionKind] = [PermissionKind.readFiles, PermissionKind.changeFiles, PermissionKind.readWebsites, PermissionKind.saveDrafts, PermissionKind.runCommands]
 }
 
+/// When macOS asks the owner to authenticate, by Touch ID or the Mac's password, after a yes.
+public struct Authentication: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// For what deletes for good, a job that sends by itself, and what gives Lamplighter more
+    /// power.
+    public static let sensitive = Authentication(rawValue: "sensitive")
+
+    /// For every yes.
+    public static let all = Authentication(rawValue: "all")
+
+    /// For none. A press is the whole yes.
+    public static let never = Authentication(rawValue: "never")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [Authentication] = [Authentication.sensitive, Authentication.all, Authentication.never]
+}
+
 /// What kind of failure a refusal is. These are the code's own kinds.
 public struct FailureKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -2993,8 +3017,8 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
         self.rawValue = rawValue
     }
 
-    /// It asks for another program to be downloaded or installed.
-    public static let installs = UnsafeSkill(rawValue: "installs")
+    /// It has a program fetched from the web and run.
+    public static let runsDownload = UnsafeSkill(rawValue: "runs_download")
 
     /// It tells Lamplighter to read more instructions from the web when it is used, which the owner
     /// could not read before adding it.
@@ -3004,7 +3028,7 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
     public static let hidesText = UnsafeSkill(rawValue: "hides_text")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [UnsafeSkill] = [UnsafeSkill.installs, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
+    public static let known: [UnsafeSkill] = [UnsafeSkill.runsDownload, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
 }
 
 /// What a row of the usage page is of.

@@ -1,5 +1,6 @@
 """You change an open question from the app: what fits, and what a yes is bound to."""
 
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -66,6 +67,32 @@ def _asking(bench: ChatBench, strong: bool = False) -> None:
     asked = log.question(reply.seq, may_change=MAY_CHANGE, code_reason=reason)
     run(save_made(bench.log, *events, reply, asked))
     put_in_outbox(bench, "q1", reason)
+
+
+def _asking_for_two(bench: ChatBench) -> None:
+    # The two mails share a question, as those of one reply do.
+    log = Log()
+    events = [log.started(), log.run(), log.asked_model()]
+    reply = log.replied(MAIL, replace(MAIL, id="call-2"))
+    second: JsonObject = {
+        "call_index": 1,
+        "call_id": "call-2",
+        "action_hash": "b" * 64,
+        "action_class": "external_message",
+        "outward": True,
+        "rule_id": "ask_put",
+        "reason": "The rule ask_put asks for it.",
+        "may_change": MAY_CHANGE,
+    }
+    asked = log.question(
+        reply.seq, may_change=MAY_CHANGE, also=[second], card_hash=SHOWN
+    )
+    run(save_made(bench.log, *events, reply, asked))
+    put_in_outbox(bench, "q1", None)
+
+
+def _left_out(at: int) -> records.CallChanges:
+    return records.CallChanges(step=f"{SESSION}/4/{at}", arguments=(), leave_out=True)
 
 
 def _change(
@@ -185,6 +212,37 @@ def test_what_does_not_fit_is_refused_and_saves_nothing(
     refused(_checked(bench, change), "changes_do_not_fit")
     refused(_yes(bench, SHOWN, change), "changes_do_not_fit")
     nothing_saved(bench)
+
+
+def test_one_of_several_is_left_out_of_your_yes(bench: ChatBench) -> None:
+    _asking_for_two(bench)
+    checked = _checked(bench, _left_out(1))
+    assert isinstance(checked, records.QuestionWithChangesReturns), checked
+    assert isinstance(_yes(bench, checked.shown, _left_out(1)), dict)
+    [press] = saved_presses(bench)
+    assert press.changes == (ChangedCall(1, {}, left_out=True),)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        (_left_out(0), _left_out(1)),
+        (_left_out(2),),
+        (replace(_left_out(1), account="gmail2"),),
+        (replace(_left_out(1), arguments=_change(subject="Hi").arguments),),
+    ],
+)
+def test_a_yes_that_leaves_out_too_much_or_changes_it_is_refused(
+    bench: ChatBench, changes: tuple[records.CallChanges, ...]
+) -> None:
+    _asking_for_two(bench)
+    refused(_checked(bench, *changes), "changes_do_not_fit")
+    nothing_saved(bench)
+
+
+def test_a_change_asked_about_alone_is_never_left_out(bench: ChatBench) -> None:
+    _asking(bench)
+    refused(_checked(bench, _left_out(0)), "changes_do_not_fit")
 
 
 def test_one_change_named_twice_is_refused(bench: ChatBench) -> None:

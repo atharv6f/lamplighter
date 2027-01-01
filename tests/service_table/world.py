@@ -115,7 +115,10 @@ from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_quiet_lanes import wire_quiet_lanes
 from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_reruns import wire_reruns
-from lamplighter.app.link.wire_run_record import wire_idle_folds, wire_run_record
+from lamplighter.app.link.wire_run_record import (
+    wire_attention_sessions,
+    wire_run_record,
+)
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.link.wire_secrets import wire_secrets
 from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
@@ -142,7 +145,6 @@ from lamplighter.app.service import (
 )
 from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     GrantedSet,
@@ -1400,9 +1402,6 @@ def _parts(
         job_tools=lambda saved, zone, phone, accounts, skill, places: _JobsAsked(
             world, saved, zone, phone, accounts, skill, places, clock
         ),
-        skill_tools=SkillProposals(
-            rollout, configs, clock, world.ids, REVISION, str(world.store)
-        ),
         clock=clock,
         ids=world.ids,
         name_finder=FakeNameFinder(),
@@ -1462,7 +1461,7 @@ _CHAT_WIRES = (
     wire_session_shelf,
     wire_folders,
     wire_run_record,
-    wire_idle_folds,
+    wire_attention_sessions,
     wire_quiet_lanes,
     wire_undo,
     wire_coding,

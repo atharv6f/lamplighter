@@ -7,14 +7,14 @@ that were put aside, written by code, so that no model forgets one or makes it
 another way. There each is asked about as in any chat. Pure.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.accounts import Account
 from lamplighter.core.answered_calls import answered_calls
 from lamplighter.core.event_types import TOOL_RESULT
-from lamplighter.core.held_texts import change_key, held_back
+from lamplighter.core.held_texts import ChangeKey, change_key, held_back
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY
 from lamplighter.core.reply import Reply
@@ -44,6 +44,9 @@ ASKED_AGAIN = (YOUR_MESSAGE, NEWER_RUN, "config_changed", "config_reverted")
 # The answers after which a call of a follow-up was not done and you did not
 # say no to it. One that ran on a late yes is answered again by its own result.
 LEFT_UNDONE = ("not_run", "superseded", "late_yes")
+# The same for a text written in the place of one that was held, where a refusal
+# settles nothing either.
+NOTHING_CAME_OF_IT = (*LEFT_UNDONE, "denied")
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,20 +152,30 @@ def still_undone(events: Sequence[Event], run_id: str) -> dict[int, PutAside]:
         for call in answered_calls(run)
         if call.harness not in LEFT_UNDONE
     }
-    open_yet = {
-        key
-        for key, instead in held_back(run, {one.key for one in every.values()}).items()
-        if all(each.harness in (*LEFT_UNDONE, "denied") for each in instead)
-    }
+    open_yet = _held_and_left(run, every.values())
     return {s: one for s, one in every.items() if one.key not in dealt - open_yet}
 
 
-def not_reached(events: Sequence[Event], run_id: str) -> dict[int, PutAside]:
-    """Give what a follow-up was to put to you and never came to, by seq."""
+def not_told_of(events: Sequence[Event], run_id: str) -> dict[int, PutAside]:
+    """Give what a follow-up was to put to you and ended without a word on, by seq.
+
+    That is what it never came to, and a text that was held before it went out when
+    its model wrote none in its place.
+    """
     run = [event for event in events if event.run_id == run_id]
-    answered = {change_key(call) for call in answered_calls(run)}
     every = _asked_in(events, run)
-    return {seq: one for seq, one in every.items() if one.key not in answered}
+    answered = {change_key(call) for call in answered_calls(run)}
+    told = answered - _held_and_left(run, every.values())
+    return {seq: one for seq, one in every.items() if one.key not in told}
+
+
+def _held_and_left(run: Sequence[Event], every: Iterable[PutAside]) -> set[ChangeKey]:
+    # The texts that were held, with nothing in their place that was dealt with.
+    return {
+        key
+        for key, instead in held_back(run, {one.key for one in every}).items()
+        if all(each.harness in NOTHING_CAME_OF_IT for each in instead)
+    }
 
 
 def _asked_in(events: Sequence[Event], run: Sequence[Event]) -> dict[int, PutAside]:

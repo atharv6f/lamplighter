@@ -17,7 +17,7 @@ private func part(_ number: Int) -> PartId {
 }
 
 /// An artifact with this many parts.
-private func shown(parts: Int = 2, type: ArtifactType = .document) throws -> ShownArtifact {
+func artifactShown(parts: Int = 2, type: ArtifactType = .document) throws -> ShownArtifact {
     let text = (1...parts).map {
         #"{"id":"\#(part($0).rawValue)","kind":"text","name":"","settings":{},"body":{}}"#
     }
@@ -85,7 +85,7 @@ private func comment(
 }
 
 @Test func aPressIsTakenOnlyOnAPartTheArtifactHas() throws {
-    let artifact = try shown()
+    let artifact = try artifactShown()
     let pressed = try #require(
         PressedPart(press(part(2).rawValue, " What \n to  bring "), in: artifact))
     #expect(pressed.part == part(2))
@@ -98,7 +98,7 @@ private func comment(
 }
 
 @Test func theWordsMarkedGoAlongAndAreNeverTooLong() throws {
-    let artifact = try shown()
+    let artifact = try artifactShown()
     let id = part(1).rawValue
     let some = try #require(PressedPart(press(id, words: "bread"), in: artifact))
     #expect(some.marked == MarkedWords(before: "a ", words: "bread", after: " b"))
@@ -111,7 +111,7 @@ private func comment(
 }
 
 @Test func inAPageTheThingPressedIsWhatTheCommentIsAbout() throws {
-    let page = try shown(parts: 1, type: .page)
+    let page = try artifactShown(parts: 1, type: .page)
     let pressed = try #require(PressedPart(press(nil, "Rent", at: "main > p"), in: page))
     #expect(pressed.part == part(1))
     #expect(pressed.marked == MarkedWords(before: "", words: "Rent", after: "", at: "main > p"))
@@ -228,7 +228,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
 
     /// Answers the read of the artifact itself, which is then on the screen.
     func shows(_ type: ArtifactType) async throws {
-        let made = try shown(parts: 1, type: type)
+        let made = try artifactShown(parts: 1, type: type)
         let loader = acts.link.loader
         async let first: Void = loader.open(Calls.artifactGet, tabs.open.read)
         await answer(
@@ -271,7 +271,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
     /// Writes this at the first part and sends it, and gives the refusal once
     /// `meanwhile` is done.
     func refusedThere(_ words: String, meanwhile: () throws -> Void) async throws -> CommentId {
-        comments.press(press(part(1).rawValue), in: try shown())
+        comments.press(press(part(1).rawValue), in: try artifactShown())
         comments.write()
         comments.draft = words
         async let sent: Void = comments.sendFromThere()
@@ -318,7 +318,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
     async throws
 {
     let rig = await Beside()
-    rig.comments.press(press(part(2).rawValue, words: "bread"), in: try shown())
+    rig.comments.press(press(part(2).rawValue, words: "bread"), in: try artifactShown())
     #expect(rig.beside.marks.contains(#""key":"pressed","part":"\#(part(2).rawValue)""#))
     async let sent = rig.comments.send("Shorter")
     let call = await sentCall(rig.farEnd)
@@ -348,7 +348,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
     async throws
 {
     let rig = await Beside()
-    rig.comments.press(press(part(1).rawValue), in: try shown())
+    rig.comments.press(press(part(1).rawValue), in: try artifactShown())
     let part = rig.comments.pressed
     var back: [String] = []
     rig.comments.takeBack = {
@@ -366,14 +366,14 @@ private let map = PartId(rawValue: "p-0000000000a2")
 @MainActor @Test(.timeLimit(.minutes(1))) func withNoChatNoPartIsPressed() async throws {
     let rig = await Beside()
     let comments = ChatComments(ofNoChat: rig.acts.link.loader)
-    comments.press(press(part(1).rawValue), in: try shown())
+    comments.press(press(part(1).rawValue), in: try artifactShown())
     #expect(!comments.canWrite)
     #expect(comments.pressed == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func thePartIsLetGo() async throws {
     let rig = await Beside()
-    let artifact = try shown()
+    let artifact = try artifactShown()
     rig.comments.press(press(part(1).rawValue), in: artifact)
     rig.comments.press(press("p-0000000000ff"), in: artifact)
     #expect(rig.comments.pressed == nil)
@@ -478,7 +478,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
     async throws
 {
     let rig = await Beside()
-    rig.comments.press(press(part(2).rawValue), in: try shown())
+    rig.comments.press(press(part(2).rawValue), in: try artifactShown())
     // A press in a document may be the start of typing there.
     #expect(!rig.comments.isWriting)
     rig.beside.write()
@@ -514,7 +514,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
         Issue.record("it went into the chat's own field")
         return true
     }
-    rig.comments.press(press(part(1).rawValue), in: try shown())
+    rig.comments.press(press(part(1).rawValue), in: try artifactShown())
     rig.comments.write()
     rig.comments.draft = "Shorter"
     async let sent: Void = rig.comments.sendFromThere()
@@ -530,7 +530,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
     async throws
 {
     let rig = await Beside()
-    let page = try shown(parts: 1, type: .page)
+    let page = try artifactShown(parts: 1, type: .page)
     rig.comments.press(press(nil, "Rent", at: "p"), in: page)
     #expect(rig.comments.isWriting)
     rig.comments.draft = "Red"
@@ -617,7 +617,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
 {
     let composer = Composer(isEmpty: composerIsEmpty)
     rig.comments.takeBack = { composer.take($0) }
-    rig.comments.press(press(part(1).rawValue), in: try shown())
+    rig.comments.press(press(part(1).rawValue), in: try artifactShown())
     async let sent: Void = rig.comments.send("Shorter")
     _ = await sentCall(rig.farEnd)
     rig.acts.sendSwitch.mayBeSent = false
@@ -708,7 +708,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
 {
     let rig = await Beside()
     await rig.holds([])
-    rig.comments.press(press(part(1).rawValue), in: try shown())
+    rig.comments.press(press(part(1).rawValue), in: try artifactShown())
     async let sent: Void = rig.comments.send("Shorter")
     let call = await sentCall(rig.farEnd)
     guard case .object(let params)? = call["params"], case .string(let made)? = params["comment"]
@@ -750,7 +750,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
     try await rig.shows(.document)
     rig.pointer(part(1))
     #expect(rig.beside.placeOfButton?.top == 2)
-    rig.comments.press(press(part(1).rawValue, words: "bread"), in: try shown())
+    rig.comments.press(press(part(1).rawValue, words: "bread"), in: try artifactShown())
     rig.beside.heard(#"{"say":"places","places":{"pressed":[0,50,9,9]}}"#)
     // The pointer crosses the part again on its way to the button.
     rig.pointer(part(1))
@@ -823,7 +823,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
         Issue.record("it would go under the other comment")
         return true
     }
-    rig.comments.press(press(part(1).rawValue), in: try shown())
+    rig.comments.press(press(part(1).rawValue), in: try artifactShown())
     async let sent: Void = rig.comments.send("Shorter")
     let call = await sentCall(rig.farEnd)
     rig.comments.answer(card)
@@ -879,7 +879,7 @@ private let map = PartId(rawValue: "p-0000000000a2")
     #expect(try rig.card(first.rawValue).onItsWay == .notSaved)
     // They write at another part.
     let second = try await rig.refusedThere("Longer") {
-        rig.comments.press(press(part(2).rawValue), in: try shown())
+        rig.comments.press(press(part(2).rawValue), in: try artifactShown())
         rig.comments.write()
     }
     #expect(rig.comments.pressed?.part == part(2) && rig.comments.draft.isEmpty)

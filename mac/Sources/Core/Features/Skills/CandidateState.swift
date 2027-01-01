@@ -314,9 +314,9 @@ private func candidateWanted(_ reports: [StageReport]) -> AppWords? {
 private func candidateFoot(_ presses: CandidatePresses) -> AppWords? {
     switch presses {
     case .tryOrWithdraw:
-        "Trying it runs the gate on practice and held-back tasks, then a rehearsal and a share of real jobs. It spends from this month's limits. Withdrawing is a press."
+        "Trying it runs the gate on practice and held-back tasks, then a rehearsal and a share of real jobs. It spends from this month's limits."
     case .promoteOrWithdraw:
-        "Promoting makes this the version in use for every new run. A run that is open keeps the version it started on. Going back to the earlier one takes the stronger confirmation too. Withdrawing is a press."
+        "Promoting makes this the version in use for every new run. A run that is open keeps the version it started on."
     case .promoteNowOrWithdraw:
         "If the wait puts it in use, the history says \"Put in use by the wait\", never \"Promoted by you\". You can still go back to the earlier version afterwards."
     case .putInUseOrWithdraw, .none: nil

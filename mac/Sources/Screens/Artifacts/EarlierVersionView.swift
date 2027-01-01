@@ -46,7 +46,7 @@ struct EarlierVersionView: View {
                 buttons
             }
             if let goingBack = earlier.goingBack {
-                PageActAfter(control: goingBack, zone: context.zone, pressAgain: nil)
+                PageActAfter(control: goingBack, pressAgain: nil)
                 if goingBack.state == .ended(.notSent) {
                     Phrase(ActWords.notRunning, .chatDetailText)
                 }
@@ -150,7 +150,7 @@ private struct EarlierPageView: View {
         Group {
             if let page = shown.page {
                 WalledPageView(html: page.html, page: page.walled)
-                    .overlay { NoRowsView(rows: page.rows, zone: zone) }
+                    .overlay { NoRowsView(rows: page.rows) }
             } else {
                 Color.clear
             }

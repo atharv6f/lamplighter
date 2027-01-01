@@ -1,8 +1,7 @@
 // The connections pages' UI test: the trial app started on the review of a
 // connector whose tools changed, through the scripted link. Approving the
 // tools is answered with a challenge for the strong yes, and the page draws
-// its card under the button, with the service's words and "Confirm, with
-// Touch ID", since a strong yes is given with Touch ID. And each field of
+// its card under the button, with the service's words and "Confirm". And each field of
 // signing in takes what is typed after a click into it.
 
 import XCTest
@@ -24,7 +23,7 @@ final class ConnectionsUITests: XCTestCase {
         app.bringAboveTheMessageBox(approve)
         approve.click()
 
-        let confirm = app.buttons["Confirm, with Touch ID"]
+        let confirm = app.buttons["Confirm"]
         let carded = confirm.waitForExistence(timeout: drawn)
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         picture.name = "connector_approval_card"
