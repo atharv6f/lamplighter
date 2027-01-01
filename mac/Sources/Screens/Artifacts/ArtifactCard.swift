@@ -27,7 +27,7 @@ struct ArtifactCard: View {
     var body: some View {
         content
             .frame(
-                maxWidth: row.changedIn == nil ? PagePictures.size.width : .infinity,
+                maxWidth: row.changedBy == nil ? PagePictures.size.width : .infinity,
                 alignment: .leading
             )
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -40,8 +40,8 @@ struct ArtifactCard: View {
         case .reading:
             // As high as the low card or the last line of the other, so the
             // chat moves little.
-            Color.clear.frame(height: row.changedIn == nil ? 44 : 72)
-        case .gone where row.changedIn != nil:
+            Color.clear.frame(height: row.changedBy == nil ? 44 : 72)
+        case .gone where row.changedBy != nil:
             // The answer that made it says so, once and by name. Nothing here
             // names one that another chat made.
             EmptyView()
@@ -59,7 +59,7 @@ struct ArtifactCard: View {
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
             }
         case .shown(let shown):
-            if row.changedIn == nil { card(shown) } else { lowCard(shown.artifact) }
+            if row.changedBy == nil { card(shown) } else { lowCard(shown.artifact) }
         }
     }
 
