@@ -56,7 +56,8 @@ private func shown(
             of: [
                 try shown(0, parts: words), try shown(1, tables: tables), try shown(2, parts: page),
             ], loader: loader)
-        let file = try #require(PDFDocument(data: try #require(made)))
+        let data = try #require(made)
+        let file = try #require(PDFDocument(data: data))
         #expect(file.pageCount == 3)
         let texts = (0..<3).map { file.page(at: $0)?.string ?? "" }
         #expect(texts[0].contains("Plan") && texts[0].contains("Bring a rope."))

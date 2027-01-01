@@ -249,6 +249,18 @@ private let nowhere = NSPoint(x: 860, y: 20)
         #expect(presses() == [])
         board.forget()
 
+        // The line of an arrow is thin, and a press beside it still counts. Looked at before
+        // the box it starts at is picked, whose dot then covers the start.
+        try await board.drawAgain()
+        let beside = try await board.ask(
+            """
+            const line = document.querySelector('.arrow path')
+            const at = line.getPointAtLength(4).matrixTransform(line.getScreenCTM())
+            const wide = 5 * line.getScreenCTM().a
+            return document.elementFromPoint(at.x + wide, at.y)?.closest('[data-part]')?.dataset.part
+            """)
+        #expect(beside == "p-000000000004")
+
         try await press(firstBox, in: board.view)
         #expect(try await comesTrue { presses().count == 1 })
         #expect(presses().last?.part == "p-000000000002")
@@ -259,16 +271,6 @@ private let nowhere = NSPoint(x: 860, y: 20)
         #expect(
             try await board.ask("return String(document.getElementById('bar').hidden)") == "false")
 
-        // The line of an arrow is thin, and a press beside it still counts.
-        try await board.drawAgain()
-        let beside = try await board.ask(
-            """
-            const line = document.querySelector('.arrow path')
-            const at = line.getPointAtLength(4).matrixTransform(line.getScreenCTM())
-            const wide = 5 * line.getScreenCTM().a
-            return document.elementFromPoint(at.x + wide, at.y)?.closest('[data-part]')?.dataset.part
-            """)
-        #expect(beside == "p-000000000004")
         try await press(".arrow", in: board.view)
         #expect(try await comesTrue { presses().count == 2 })
         #expect(presses().last?.part == "p-000000000004")
