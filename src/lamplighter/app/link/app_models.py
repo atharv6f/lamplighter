@@ -221,6 +221,7 @@ def _shown(
                 label=label or label_of(model),
                 shown_as=None if entry is None else names_given(now).get(entry.name),
                 size_bytes=model.size_bytes,
+                window=model.window,
                 unfit=unfit(server.kind, model, memory_bytes),
                 model=None if entry is None else entry.name,
                 can_delete=files is not None and files.holds(model.name),

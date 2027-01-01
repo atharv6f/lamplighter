@@ -118,6 +118,7 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "SetInstructions", calls: ["instructions.get", "instructions.save"], steps: []),
     ScreenRow(name: "SetModels", calls: ["model.list", "model.providers", "model.other_providers", "secret.list", "model.on_apps", "model.downloads", "model.search", "model.assign", "model.assign_from_app", "model.assign_from_provider", "model.download", "model.cancel_download", "model.delete_file", "model.rename", "model.tests", "model.test", "model.stop_test", "secret.took"], steps: ["secret_put", "secret_put_at", "secret_remove", "chatgpt_sign_in", "chatgpt_sign_out", "model_add"]),
     ScreenRow(name: "SetModelsLocal", calls: ["model.list", "model.providers", "secret.list", "model.on_apps", "model.downloads", "model.tests"], steps: []),
+    ScreenRow(name: "SetAllModels", calls: ["model.list", "model.providers", "model.on_apps", "model.downloads"], steps: []),
     ScreenRow(name: "ModelTest", calls: ["model.compare", "model.compared", "operation.get", "operation.cancel"], steps: []),
     ScreenRow(name: "SetPermissions", calls: ["rule.list", "permission.set", "rule.remove", "disk_folder.list", "disk_folder.close"], steps: []),
     ScreenRow(name: "SetNotifications", calls: [], steps: []),
