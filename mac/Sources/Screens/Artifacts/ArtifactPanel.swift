@@ -86,6 +86,11 @@ struct ArtifactPanel: View {
                 of: artifact, loader: context.source.loader, acts: $0, apps: context.documents)
         }
         _sending = State(initialValue: sending)
+        let proposes = sending.map { sending -> ShownPage.Proposes in
+            { [weak sending] place, form, version in
+                await sending?.propose(place, form, version: version) ?? .done("false")
+            }
+        }
         _back = State(
             initialValue: context.acts.map {
                 ComingBack(
@@ -101,12 +106,7 @@ struct ArtifactPanel: View {
         _page = State(
             initialValue: ShownPage(
                 loader: context.source.loader, acts: context.acts, beside: script,
-                writes: writes,
-                proposes: sending.map { sending in
-                    { [weak sending] place, form, version in
-                        await sending?.propose(place, form, version: version) ?? .done("false")
-                    }
-                }))
+                writes: writes, proposes: proposes))
         _document = State(
             initialValue: WalledPage(scripts: [script, CodeCopyScript.script()]))
     }

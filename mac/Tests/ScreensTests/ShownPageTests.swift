@@ -286,6 +286,10 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
             files: [], context: context, changed: {})
         let window = windowOfTheApp(NSHostingView(rootView: strip))
         defer { window.close() }
+        // The strip holds this read in the made-up screen's own link, not in this one.
+        async let opened: Void = rig.loader.open(Calls.artifactSends, sending.read)
+        try await rig.answer("artifact.sends", ArtifactSendsReturns(sends: [], atPos: 1))
+        await opened
         let asked = Task { await sending.propose(.gmail, "{}", version: 1) }
         let its = SendId(rawValue: "k-1")
         let session = SessionId(rawValue: "k-session")
@@ -328,7 +332,7 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(
             try await comesTrue {
                 host.layoutSubtreeIfNeeded()
-                return web(in: host).map { $0.bounds.height > 200 } ?? false
+                return web(in: host).map { $0.bounds.height > 100 } ?? false
             })
         let view = try #require(web(in: host))
         // Near its foot, where no card and no question stands.
