@@ -53,7 +53,7 @@ class SessionShelf:
                 fold = await built_fold(log, outside, stream, _PAST_EVERY_EVENT)
                 if isinstance(fold, Failure):
                     return fold
-                found = _Kept(own_seq, side_seq, _slim(fold))
+                found = _Kept(own_seq, side_seq, slim(fold) if fold.session else None)
             kept[stream] = found
         self._kept = kept
         return tuple(each.fold for each in kept.values() if each.fold is not None)
@@ -63,10 +63,10 @@ class SessionShelf:
 _PAST_EVERY_EVENT = 2**63
 
 
-def _slim(fold: SessionFold) -> SessionFold | None:
-    # Only what the list sends and the session's state needs is kept: its
-    # record, its newest run and its open question. The events of a run
-    # and the newest reply's calls could be large, and are left out.
-    if fold.session is None:
-        return None
+def slim(fold: SessionFold) -> SessionFold:
+    """Give a fold with only what a list of sessions needs of it.
+
+    That is its record, its newest run and its open question. The events of a run
+    and the newest reply's calls could be large, and are left out.
+    """
     return replace(fold, run_events=(), reply=None, steps={}, changed={})
