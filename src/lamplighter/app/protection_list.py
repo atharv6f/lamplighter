@@ -73,8 +73,9 @@ OWN_PAGES = Guard(
     "own_pages",
     True,
     "Lamplighter changes one of its own settings only in a chat with you, from a"
-    " fixed list. A change that lets it do more takes your touch. It can't answer"
-    " its own questions, sign in for you, or change its code or saved state.",
+    " fixed list. A change that lets it do more requires authentication, unless you"
+    " set that to Never. It can't answer its own questions, sign in for you, or"
+    " change its code or saved state.",
 )
 DETECTOR = Guard(
     "detector",

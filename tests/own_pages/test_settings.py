@@ -7,6 +7,7 @@ import pytest
 
 from lamplighter.app.own_pages.settings_page import SETTINGS
 from lamplighter.ports import owner_records as records
+from lamplighter.ports.owner_link import Refusal
 from tests.own_pages.kit import Move, Script, Talk, change, look, play
 from tests.settings_text import with_local
 
@@ -136,6 +137,22 @@ def test_more_power_waits_for_a_touch_and_a_press_is_not_enough(
     assert asked.own_change.page == "permissions"
     assert getattr(pressed, "reason", None) == "proof_needed"
     assert line in done
+    assert "\nrun_commands: allow." in after
+
+
+def test_more_power_takes_a_press_once_you_want_no_touches(short_tmp: Path) -> None:
+    moves = [change("set", "run_commands", "allow"), look("settings")]
+
+    async def scene(you: Talk) -> tuple[records.Question, object, list[str]]:
+        now = await you.read("settings.get", records.SettingsGetReturns)
+        await you.touch("settings.set", authentication="never", rev=now.rev)
+        chat = await you.start("Stop asking me before you run commands.")
+        asked = await you.question(chat)
+        return asked, await you.answer(chat, "yes"), await you.results(chat)
+
+    asked, pressed, (_, after) = play(short_tmp, moves, scene)
+    assert asked.own_change is not None
+    assert not isinstance(pressed, Refusal)
     assert "\nrun_commands: allow." in after
 
 
