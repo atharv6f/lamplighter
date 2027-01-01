@@ -26,18 +26,21 @@ PIECE = json.dumps(
     "## Who to ask\n\nMarit at number 12 has the keys to the barrier.\n\n\n"
 )[1:-1]
 OPENED = '{"id": "a-1", "changes": [{"do": "add", "text": "'
+DAYS = [f"{name} {half}" for name in ("Mon", "Tue", "Wed") for half in ("am", "pm")]
 LONG_PIECE = "".join(f"<p>Line {n} of a long page.</p>" for n in range(150))
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        PIECE * 30,
-        PIECE * 30 + PIECE[:83],
-        LONG_PIECE * 3,
-        LONG_PIECE * 3 + LONG_PIECE[:500],
-        "no " * 9_000,
-        "0" * 25_000,
+        PIECE * 130,
+        PIECE * 130 + PIECE[:83],
+        LONG_PIECE * 8,
+        # So long that three rounds of it are more than what must be filled.
+        "".join(f"<p>{n}</p>" for n in range(2_000)) * 3,
+        LONG_PIECE * 8 + LONG_PIECE[:500],
+        "no " * 11_000,
+        "0" * 31_000,
     ],
 )
 def test_text_that_goes_round_has_no_end(text: str) -> None:
@@ -55,17 +58,21 @@ def rows(count: int) -> str:
 @pytest.mark.parametrize(
     "text",
     [
-        PIECE * 3,
+        PIECE * 90,
         LONG_PIECE * 2,
+        "".join(f"<p>{n}</p>" for n in range(4_000)) * 2,
         rows(365),
         # A table with no first column of its own, a grid, a list of zeros.
         '{"In": 0, "Out": 0, "Left": 0, "Paid": false}, ' * 200,
+        # A tracker of a hundred empty rows, and a grid of a hundred rows of zeros.
+        (json.dumps(dict.fromkeys(DAYS, "")) + ", ") * 100,
+        (json.dumps([0] * 90) + ", ") * 100,
         '<div class=\\"cell\\"></div>' * 400,
         "0, " * 2_000,
-        # Twelve cards with the same made-up words.
-        f'<div class=\\"card\\"><h2>Title</h2><p>{"Some words. " * 20}</p></div>' * 12,
+        # Forty cards with the same made-up words.
+        f'<div class=\\"card\\"><h2>Title</h2><p>{"Some words. " * 20}</p></div>' * 40,
         "    return 0;\\n}\\n\\n" * 100,
-        PIECE * 40 + "And this is the end.",
+        PIECE * 140 + "And this is the end.",
         # Chapters of their own that all end in the same words.
         "".join(f"{f'Chapter {n}. ' * 200}{PIECE}" for n in range(9)),
     ],
@@ -115,7 +122,7 @@ def test_a_call_with_no_end_is_stopped_long_before_the_limit() -> None:
     assert call.part.id == "c1" and call.part.arguments is None
     assert "again and again" in (call.part.parse_error or "")
     assert stop.reason == "tool_calls"
-    assert given * 50 < 8_000
+    assert given * 50 < 32_000
 
 
 def test_a_call_that_ends_by_itself_keeps_all_it_says() -> None:

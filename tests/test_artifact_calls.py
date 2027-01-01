@@ -1,6 +1,7 @@
 """A chat makes, reads, changes and finds artifacts, and what a kill leaves."""
 
 import asyncio
+import json
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -943,6 +944,29 @@ def test_nothing_new_is_told_as_no_change(chat: ArtifactChat) -> None:
     (result,) = chat.run(change(artifact_id, 1, title="Picnic"))
     assert result["text"] == "Nothing was changed. It already says that."
     assert now(chat, artifact_id).version == 1
+
+
+def test_taking_off_a_color_a_row_does_not_have_says_how_it_stays_plain(
+    chat: ArtifactChat,
+) -> None:
+    text = json.dumps(
+        {
+            "name": "Costs",
+            "columns": [{"name": "What"}, {"name": "Amount", "type": "number"}],
+            "rows": [{"What": "Rail", "Amount": 64}],
+            "marks": [{"name": "High", "color": "red", "formula": "=[Amount]>50"}],
+        }
+    )
+    (made,) = chat.run(call("make_artifact", type="sheet", title="Costs", text=text))
+    artifact_id, _ = saved(made)
+    row = next(p.part_id for p in now(chat, artifact_id).parts if p.kind == "row")
+    plain: JsonObject = {"do": "write", "part": row, "text": '{"_mark": null}'}
+    (result,) = chat.run(change(artifact_id, 1, plain))
+    told = plain_text(result)
+    assert told.startswith("Nothing was changed. It already says that.")
+    assert '"_mark": "none" keeps the color of every mark off it.' in told
+    (result,) = chat.run(change(artifact_id, 1, {**plain, "text": '{"_mark": "none"}'}))
+    assert saved(result) == (artifact_id, 2)
 
 
 def test_a_part_you_changed_since_is_not_written_over(chat: ArtifactChat) -> None:

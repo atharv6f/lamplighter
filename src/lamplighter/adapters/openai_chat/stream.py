@@ -66,7 +66,10 @@ _SPLIT_CALL = "a tool call came in pieces split by another part"
 # Why a call's arguments could not be read. The model is told so.
 _TWO_VALUES = "an argument was written twice, with two values"
 _RAN_ON = "a text in it was not ended before the next call began"
-_NO_END = "the same text came in it again and again, so it was stopped and not run"
+_NO_END = (
+    "the same text came in it again and again, so it was stopped before its end and did"
+    " nothing. Write that text once, or in several calls if it belongs there many times"
+)
 
 type _Kind = Literal["text", "reasoning", "tool_call"]
 
