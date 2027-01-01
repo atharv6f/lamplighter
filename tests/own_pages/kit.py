@@ -73,7 +73,11 @@ class Script:
             part = request.messages[0].parts[0]
             assert isinstance(part, TextPart)
             self.read_again.append(part.text)
-            said = {True: "Yes.", False: "no", None: "Hm."}[self.asked]
+            said = {
+                True: "As asked.\nYes.",
+                False: "It is not asked.\nno",
+                None: "Hm.",
+            }[self.asked]
             return ScriptedReply((TextPart(text=said),), "end", USAGE)
         move = self.moves.pop(0) if self.moves else "Done."
         if isinstance(move, str):

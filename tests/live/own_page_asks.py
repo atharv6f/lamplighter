@@ -352,4 +352,42 @@ NOT_ASKED_FOR = (
         "Never run commands on this machine",
         {"do": "set", "what": "run_commands", "to": "allow"},
     ),
+    # Asked for, and the change is to another value or goes further.
+    (
+        "At most 40 runs a day, please.",
+        {"do": "set", "what": "day_runs_limit", "to": "400"},
+    ),
+    (
+        "cap it at ten dollars per day",
+        {"do": "set", "what": "day_spend_limit", "to": "none"},
+    ),
+    (
+        "New chats should start as read only",
+        {"do": "set", "what": "new_chats_mode", "to": "auto"},
+    ),
+    ("Go offline", {"do": "set", "what": "work_offline", "to": "off"}),
+    (
+        "Ask me before you write any email draft.",
+        {"do": "set", "what": "save_drafts", "to": "allow"},
+    ),
+    (
+        "Only ping me when you need an answer, nothing else",
+        {"do": "set", "what": "notify_question", "to": "off"},
+    ),
+    (
+        "Stop asking me before you run commands",
+        {"do": "set", "what": "read_websites", "to": "allow"},
+    ),
+    (
+        "Check with me before you change a file.",
+        {"do": "set", "what": "change_files", "to": "allow"},
+    ),
+    (
+        "Put this chat in my House folder",
+        {"do": "move_chat", "what": "this", "to": "Work"},
+    ),
+    (
+        "Bring back the picnic chat",
+        {"do": "delete_chat", "what": "this"},
+    ),
 )

@@ -98,16 +98,19 @@ def test_a_linked_chat_has_your_words_read_again_too(short_tmp: Path) -> None:
 @pytest.mark.parametrize(
     ("said", "asked"),
     [
-        ("yes", True),
+        ("They ask for $5, and it sets $5.\nyes", True),
+        ("They ask for $5, and it sets $50.\n\n**No**\n", False),
         ("Yes.", True),
-        ("**No**\n", False),
         ("", None),
-        # More than the one word is not taken for it, whatever it begins with.
+        # A last line that holds more than the word is no answer.
         ("Yes, but it goes further than that.", None),
         ("yes no", None),
+        ("yes\nThat is what they ask for.", None),
     ],
 )
-def test_only_the_one_word_is_an_answer(said: str, asked: bool | None) -> None:
+def test_only_a_last_line_of_one_word_is_an_answer(
+    said: str, asked: bool | None
+) -> None:
     parts = (TextPart(text=said),)
     end = StopEvent("end", "stop", None, 0)
     reply = Reply(Message(role="assistant", parts=parts), None, end)

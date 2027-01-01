@@ -41,8 +41,9 @@ from lamplighter.ports import (
 
 MAX_OUTPUT = 1_500
 DEADLINE_MS = 120_000
-# The one word it is asked for. A model of this Mac often wrote the call of a tool as
-# text here, and a word can't be written wrong.
+# What its last line says. A model of this Mac often wrote the call of a tool as text
+# here, and a word can't be written wrong. With the word alone it let a wrong amount
+# pass, so it first writes what is asked for and what would change.
 _ANSWERS = {"yes": True, "no": False}
 
 
@@ -120,7 +121,8 @@ def reading_request(
 
 def was_asked(reply: Reply) -> bool | None:
     """Say whether the reply says yes. None is no answer, which counts as no yes."""
-    return _ANSWERS.get(final_text(reply).strip(" \n.*\"'").casefold())
+    last = final_text(reply).strip().rpartition("\n")[2]
+    return _ANSWERS.get(last.strip(" .*\"'").casefold())
 
 
 async def read_again(
