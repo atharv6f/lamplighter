@@ -504,10 +504,12 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
     if isinstance(edited, Failure):
         return _failed(edited, replies.NOTHING_CHANGED)
     if isinstance(edited, Refused):
-        return _not_changed(edited.why)
+        # Why it was refused can name a column, which may be a stranger's words.
+        refused = _no(replies.refused(edited.why, replies.NOTHING_CHANGED))
+        return _Did(replace(refused, clean=not head.outside))
     if not edited.edits:
         why = "\n".join(edited.not_made)
-        return _not_changed(why or replies.SAYS_THAT_ALREADY)
+        return _not_changed(why or replies.says_already(work.arguments.get("changes")))
     changed = edited_parts(edited.edits)
     saved = await work.artifacts.store.save(
         ArtifactChange(

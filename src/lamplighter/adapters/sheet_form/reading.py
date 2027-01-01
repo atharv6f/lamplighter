@@ -89,11 +89,16 @@ _QUOTES = (
 )
 
 
+_AS_JSON = (
+    ' Write a row as {"rows": [{"its column": "its value"}]}, or one cell of a row'
+    ' that is named as part as {"its column": "its value"}. A'
+    ' new column is {"name": "its name", "type": "text"}.'
+)
+
+
 def read_json(text: str) -> JsonValue:
-    """Give the value a text holds, also when it stands in a block of code."""
-    bare = text.strip()
-    if bare.startswith("```"):
-        bare = bare.partition("\n")[2].rstrip().removesuffix("```")
+    """Give the value a text holds, also in a block of code or in a sentence."""
+    bare = _without_words_around(text)
     try:
         return cast(
             JsonValue,
@@ -102,7 +107,19 @@ def read_json(text: str) -> JsonValue:
     except (ValueError, RecursionError) as wrong:
         where = f" {wrong}." if isinstance(wrong, json.JSONDecodeError) else ""
         quotes = _QUOTES if _OPEN_FORMULA.search(bare) else ""
-        raise Unfit(f"The text is not JSON.{where}{quotes}") from wrong
+        raise Unfit(f"The text is not JSON.{where}{quotes}{_AS_JSON}") from wrong
+
+
+def _without_words_around(text: str) -> str:
+    """Give the object or the list in a text, or all of a text that has neither.
+
+    Models put a fence or a sentence round their JSON now and then.
+    """
+    first = next((mark for mark in text if mark in "{["), "")
+    last = next((mark for mark in reversed(text) if mark in "}]"), "")
+    if first + last in ("{}", "[]"):
+        return text[text.index(first) : text.rindex(last) + 1]
+    return text.strip()
 
 
 def _each_once(fields: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
