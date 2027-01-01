@@ -39,7 +39,7 @@ public enum ArtifactWords {
     public static func changed(_ type: ArtifactType) -> AppWords {
         artifactPhrases["changed_" + type.rawValue]?.doneOne ?? "Changed"
     }
-    /// The button on that card.
+    /// The button on that card, and on a job's page that shows the artifact in part.
     public static let open: AppWords = "Open"
 
     /// At the head of a chat that made some: "3 artifacts".

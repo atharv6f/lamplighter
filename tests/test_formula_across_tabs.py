@@ -20,6 +20,7 @@ from lamplighter.core.artifact_tabs import tab_view, tabs_of
 from lamplighter.core.sheet import SheetTable
 from lamplighter.core.sheet_behind import Behind, behind
 from lamplighter.core.sheet_beside import tables_of
+from lamplighter.core.sheet_excel import ExcelMaker
 from lamplighter.core.sheet_values import TableValues, work_out
 from lamplighter.ports import (
     ArtifactAt,
@@ -232,7 +233,8 @@ def test_what_is_behind_it_are_the_rows_of_the_other_tab() -> None:
 
 
 def excel(at: ArtifactAt) -> openpyxl.Workbook:
-    made_file = asyncio.run(SheetFiles(CALCULATOR, XlsxWorkbooks()).excel(at, TODAY))
+    files = SheetFiles(ExcelMaker(CALCULATOR, XlsxWorkbooks()))
+    made_file = asyncio.run(files.excel(at, TODAY))
     assert isinstance(made_file, bytes)
     return openpyxl.load_workbook(io.BytesIO(made_file))
 

@@ -46,6 +46,7 @@ from lamplighter.ports import (
 from tests.asking_tools import QUESTION
 from tests.check_chat_kit import MOST, CheckChat, run, says
 from tests.model_samples import PROFILE
+from tests.owner_link.no_search import NoArtifacts
 from tests.service_kit import service_config
 from tests.tooling_kit import tooling_for
 from tests.watch_kit import EMAIL
@@ -148,6 +149,7 @@ class CheckLife(CheckChat):
                 saved=self.jobs,
                 ledger=self.ledger,
                 findings=self.findings,
+                artifacts=NoArtifacts(),
                 inbox=inbox,
                 outbox=self.outbox,
                 log=self.log,

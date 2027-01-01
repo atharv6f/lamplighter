@@ -60,6 +60,8 @@ public enum JobsWords {
     public static let doneLately: AppWords = "Done lately"
     /// Over what the job does next.
     public static let comingUp: AppWords = "Coming up"
+    /// Where the page or sheet a job keeps up to date stood, once it is deleted.
+    public static let keptIsGone: AppWords = "What it kept up to date was deleted."
     /// In the box at the foot of a job's page.
     public static let askOrTell: AppWords = "Ask, or tell it something"
     /// A result whose chat holds no reply of its run.

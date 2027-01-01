@@ -600,6 +600,7 @@ from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_breaks import PageBreaks
 from lamplighter.core.page_layouts import PageLayouts
+from lamplighter.core.sheet_excel import ExcelMaker
 from lamplighter.ports import (
     REMINDERS_SERVER,
     ActStore,
@@ -2417,6 +2418,7 @@ def service_parts(
         signals = SignalHub()
         inbox = NotifyingInbox(stores.inbox, signals.inbox_changed)
         title_of = ChatReader(stores.log, stores.deleted).title
+        sheets = sheet_source(config)
         return ServiceStores(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
@@ -2436,12 +2438,13 @@ def service_parts(
             artifact_parts(
                 artifact_stores_on(connection, config, clock, redaction),
                 SheetForm(
-                    sheet_source(config).calculator,
+                    sheets.calculator,
                     lambda: today_for_you(folder, clock),
                 ),
                 pages,
                 workbook_reader(config),
                 word_reader(config),
+                ExcelMaker(sheets.calculator, sheets.writer),
             ),
         )
 
@@ -2469,15 +2472,18 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda saved, zone, phone, accounts, skill, places: JobProposals(
-            Path(config.store.dir),
-            saved,
-            zone,
-            phone,
-            accounts,
-            skill,
-            places,
-            clock,
+        job_tools=lambda saved, zone, phone, accounts, skill, page, places: (
+            JobProposals(
+                Path(config.store.dir),
+                saved,
+                zone,
+                phone,
+                accounts,
+                skill,
+                page,
+                places,
+                clock,
+            )
         ),
         clock=clock,
         ids=ids,
@@ -3985,6 +3991,7 @@ def artifact_parts(
     pages: PageLayouts,
     workbooks: WorkbookReader,
     words: WordReader,
+    excel: ExcelMaker,
 ) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type.
 
@@ -4006,6 +4013,7 @@ def artifact_parts(
         {each.type: each for each in forms},
         workbooks,
         words,
+        excel,
         breaks,
     )
 

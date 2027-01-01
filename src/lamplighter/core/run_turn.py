@@ -1,5 +1,6 @@
 """The loop: one call carries a session's run on, pass by pass, from what is saved."""
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
@@ -15,10 +16,15 @@ from lamplighter.core.approval_step import (
     make_way,
     save_answer,
 )
-from lamplighter.core.artifact_tools import with_artifacts
+from lamplighter.core.artifact_tools import (
+    artifact_entries,
+    job_artifact_entries,
+    with_artifacts,
+)
 from lamplighter.core.asking import ASKING_TOOLS, HAND_OVER, with_asking
 from lamplighter.core.asking_checks import Heard
 from lamplighter.core.asking_tools import AskingRead, WithAsking
+from lamplighter.core.attached_sheet import AttachedSheet, attached_sheet
 from lamplighter.core.carried_over import carried_over
 from lamplighter.core.check_step import run_check
 from lamplighter.core.connect_app import (
@@ -35,7 +41,7 @@ from lamplighter.core.connector_grant import (
 from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.decision_mode import decision_mode
-from lamplighter.core.effect_step import settle_effect
+from lamplighter.core.effect_step import nothing_to_change, settle_effect
 from lamplighter.core.files_here import FilesReader, WithFilesHere
 from lamplighter.core.given_addresses import SEARCH_THE_WEB, texts_that_give
 from lamplighter.core.handed_call import HANDED
@@ -164,6 +170,7 @@ from lamplighter.ports import (
     Failure,
     InboxEntry,
     ToolEntry,
+    ToolResult,
     ToolSpec,
     utc_text,
     visible_within,
@@ -282,7 +289,8 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     if spec.for_job and not shadow:
         provided = with_connect_app(provided)
     if spec.artifact_types:
-        provided = with_artifacts(provided, spec.artifact_types)
+        entries = job_artifact_entries if spec.for_job else artifact_entries
+        provided = with_artifacts(provided, entries(spec.artifact_types))
     if spec.kind != "chat" or not spec.asks_you:
         # Only a chat with you changes Lamplighter itself. Anything else may look,
         # what goes on with a change a job put aside too: no message of yours is there.
@@ -759,8 +767,16 @@ async def _tool_move(
         asked = (call, entry)
         return await read_again(session_id, view, asked, live_path(events), spec, deps)
     deps = await _with_the_core_s_tools(view, call, events, listed, spec, deps)
+    into, attached = shown[call.call.name].sheet_into, None
+    if into is not None:
+        attached = await attached_sheet(session_id, view, call, into, spec, deps)
+    if isinstance(attached, ToolResult):
+        entry = shown[call.call.name]
+        return await nothing_to_change(session_id, view, call, entry, attached, deps)
+    if isinstance(attached, Failure):
+        return attached
     return await _decided_with_what_was_said(
-        session_id, view, move, events, shown, spec, deps, mode
+        session_id, view, move, events, shown, spec, deps, mode, attached
     )
 
 
@@ -808,6 +824,7 @@ async def _decided_with_what_was_said(
     spec: RunSpec,
     deps: Deps,
     mode: PermissionMode,
+    attached: AttachedSheet | None,
 ) -> GaveWay | Failure | None:
     # Holds the call, and those after it that may be asked about with it, against
     # what you said and what the run has read, and then decides it.
@@ -827,9 +844,13 @@ async def _decided_with_what_was_said(
             or not_asked_refusal(call, view)
         )
 
-    def with_carried(call: OpenCall, sends: Leaving) -> Leaving:
-        carried = carried_over(call, shown[call.call.name], events, view, spec)
-        return replace(sends, carried_over=carried)
+    async def with_carried(call: OpenCall, sends: Leaving) -> Leaving:
+        told = (call, shown[call.call.name], events, view, spec)
+        if attached is None or call is not move.call:
+            return replace(sends, carried_over=carried_over(*told))
+        # A big sheet takes seconds, and the service goes on meanwhile.
+        found = await asyncio.to_thread(carried_over, *told, attached)
+        return replace(sends, carried_over=found)
 
     sends = await _by_the_jobs_lines(session_id, view, move, shown, events, deps)
     if isinstance(sends, Failure):
@@ -853,13 +874,14 @@ async def _decided_with_what_was_said(
         spec,
         deps,
         mode,
-        with_carried(call, await _leaving(call, events, view, spec, deps)),
+        await with_carried(call, await _leaving(call, events, view, spec, deps)),
         wrong,
         [
-            NextCall(e, shown[e.call.name], slip(e), with_carried(e, Leaving()))
+            NextCall(e, shown[e.call.name], slip(e), await with_carried(e, Leaving()))
             for e in sends.after
         ],
         first or sends.held,
+        attached,
     )
 
 

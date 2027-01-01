@@ -27,6 +27,7 @@ from lamplighter.core import asking_run_spec
 from lamplighter.core.connector_grant import account_tools
 from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import Failure, WebHit, WebHits
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.builtin_kit import PAGE_ADDRESS
 from tests.live.account_worlds import Json, World, as_data, refused
@@ -211,6 +212,7 @@ def connect_with_checks(chat: LiveChat, worlds: ConnectedWorlds) -> SqliteJobSto
         clock=chat.clock,
         account_tools=lambda private: account_tools(sets, private),
         skill_problem=any_skill,
+        page_to_keep=any_page,
         places=no_places,
         asker="private_run",
         starts_here=_starts_here,

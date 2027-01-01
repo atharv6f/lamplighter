@@ -88,6 +88,11 @@ func jobsChangeLines(
             "Check", from: [.line(JobsLine(jobsCheckBefore(draft, before: before)))],
             to: [.line(JobsLine(jobsCardCheck(draft)))])
     }
+    if let page = draft.page {
+        lines.append(jobsCardPage(page))
+    } else if before.keeps != nil, after.keeps == nil {
+        lines.append(JobsCardLine(name: "Keeps up to date", value: .line(JobsLine("Nothing"))))
+    }
     return lines + change("It is") { JobsLine($0.enabled ? "On" : "Paused") }
 }
 

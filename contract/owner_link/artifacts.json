@@ -462,6 +462,56 @@
      "For `went_back`: when the version it put back was saved."
     ]
    ]
+  },
+  "ArtifactJob": {
+   "doc": "The job an artifact is of.",
+   "fields": [
+    [
+     "id",
+     "JobId",
+     "Which job."
+    ],
+    [
+     "name",
+     "string",
+     "Its name."
+    ],
+    [
+     "keeps",
+     "bool",
+     "True when it keeps the artifact up to date. Otherwise one of its runs made it."
+    ]
+   ]
+  },
+  "ListedArtifact": {
+   "doc": "An artifact in the list of everything made.",
+   "fields": [
+    [
+     "artifact",
+     "Artifact",
+     "What it is."
+    ],
+    [
+     "changed_at",
+     "Time",
+     "When its newest version was saved."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The chat or the job's run it was made in. Null once that is deleted."
+    ],
+    [
+     "job",
+     "ArtifactJob?",
+     "Its job, while there is one."
+    ],
+    [
+     "line",
+     "MarkedText?",
+     "For a search, the words in their surroundings. Null when they are in the title."
+    ]
+   ]
   }
  },
  "capability": {
@@ -476,6 +526,10 @@
   "bad_change": {
    "kind": "invalid_input",
    "doc": "The change can't be made. The message says why, in words for the owner."
+  },
+  "look_up_failed": {
+   "kind": "unavailable",
+   "doc": "What filled the sheet couldn't be looked up again, so nothing was changed. The message says why, in words for the owner."
   }
  },
  "method": {
@@ -615,6 +669,60 @@
    "safe_mode": "works",
    "reasons": [
     "bad_change",
+    "changed_since_shown"
+   ]
+  },
+  "artifact.look_up": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "When the rows of a sheet, or of the sheet a page shows, were last looked up in the owner's accounts by a job's run or by `artifact.update_now`.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which sheet or page."
+    ]
+   ],
+   "result": [
+    [
+     "looked_at",
+     "Time?",
+     "When. The oldest, when several look-ups fill it. Null when no run filled it with a look-up, so there is nothing to look up again."
+    ]
+   ]
+  },
+  "artifact.update_now": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Make the last look-ups that filled a sheet, or the sheet a page shows, once more, and write what they find now. Each is the very read a job's run made. No model is asked, and what the owner typed by hand stays. All of it is written, or nothing is.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which sheet or page."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The sheet's version that holds it. The one before, when nothing was new."
+    ],
+    [
+     "changed",
+     "bool",
+     "Whether a row changed."
+    ],
+    [
+     "looked_at",
+     "Time",
+     "When it was looked up."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "look_up_failed",
     "changed_since_shown"
    ]
   },
@@ -841,6 +949,50 @@
    "confirm": "press",
    "safe_mode": "works"
   },
+  "artifact.all": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "Everything Lamplighter made that is not deleted, the newest change first. With words it gives what `search.find` finds, those with the words in the title first.",
+   "params": [
+    [
+     "type",
+     "ArtifactType?",
+     "Only these. Left out, all."
+    ],
+    [
+     "words",
+     "string?",
+     "What to look for, at most 256 characters. Left out, everything."
+    ],
+    [
+     "cursor",
+     "Cursor?",
+     "From the last page's `next`. Left out for the first page."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many. Left out, 200, the most."
+    ]
+   ],
+   "result": [
+    [
+     "artifacts",
+     "[ListedArtifact]",
+     "A page of the list."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts. Null at the end."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `artifacts` collection."
+    ]
+   ]
+  },
   "artifact.list": {
    "kind": "read",
    "needs": "artifacts",
@@ -895,13 +1047,18 @@
      "versions",
      "[ArtifactVersion]",
      "The versions. `artifact.get` gives any of them whole."
+    ],
+    [
+     "rows_stay",
+     "bool",
+     "Whether going back leaves the rows as they are now: so it is with a page, and with a sheet a job keeps up to date. Of such a sheet the versions that changed only rows are left out, but for the newest."
     ]
    ]
   },
   "artifact.go_back": {
    "kind": "act",
    "needs": "artifacts",
-   "doc": "Put an earlier version back exactly, look included, as the artifact's next version. Every version in between is kept, and the title stays.",
+   "doc": "Put an earlier version back exactly, look included, as the artifact's next version. Every version in between is kept, and the title stays. When `artifact.versions` said `rows_stay`, only the layout goes back.",
    "params": [
     [
      "artifact",

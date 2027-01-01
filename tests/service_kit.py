@@ -109,7 +109,7 @@ from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.rollout_kit import override
 from tests.settings_text import GOOD, with_profile
-from tests.sheet_kit import NO_SHEETS
+from tests.sheet_kit import NO_EXCEL, NO_SHEETS
 from tests.stub_tools import StubTools
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import undoing_tooling_for, with_tool_folders
@@ -329,6 +329,7 @@ def served(
                 PageLayouts(CountingIds()),
                 FakeWorkbookReader(),
                 FakeWordReader(),
+                NO_EXCEL,
             ),
         )
 
@@ -348,8 +349,10 @@ def served(
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill, places: JobProposals(
-            folder, saved, zone, phone, accounts, skill, places, clock
+        job_tools=lambda saved, zone, phone, accounts, skill, page, places: (
+            JobProposals(
+                folder, saved, zone, phone, accounts, skill, page, places, clock
+            )
         ),
         clock=clock,
         ids=ids,

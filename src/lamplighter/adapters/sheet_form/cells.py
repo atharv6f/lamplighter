@@ -97,7 +97,10 @@ def _tick(value: bool | int | float | str) -> bool:
         return value
     found = _TICKS.get(str(value).strip().casefold())
     if found is None:
-        raise WrongCell("is no tick. Write true or false.")
+        raise WrongCell(
+            "is no tick. Write true or false, or leave it out when nothing you read"
+            " says which."
+        )
     return found
 
 

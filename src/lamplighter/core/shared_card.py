@@ -84,6 +84,8 @@ def may_share(entry: ToolEntry, decision: Decision) -> bool:
         # How much of a yes a change on an own page takes is known only from its plan.
         and not (entry.standing or entry.own_pages)
         and not (entry.checked_first or entry.saves_first)
+        # Its file is made only in its own turn.
+        and entry.sheet_into is None
     )
 
 

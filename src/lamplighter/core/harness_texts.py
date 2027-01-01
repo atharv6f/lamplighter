@@ -1021,6 +1021,7 @@ def repeated_call_notice(name: str | None) -> str:
 _DOING = {
     "make_artifact": "making the artifact",
     "change_artifact": "changing the artifact",
+    "fill_sheet": "filling the sheet",
     "write_file": "writing the file",
     "edit_file": "editing the file",
 }

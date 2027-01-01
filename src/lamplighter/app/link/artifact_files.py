@@ -8,7 +8,9 @@ from datetime import date
 from lamplighter.app.link.artifacts import artifact_at, tab_in
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.sheets import not_worked_out, owner_day
+from lamplighter.core.artifact_file_name import file_name
 from lamplighter.core.artifact_tabs import tab_holding, types_in
+from lamplighter.core.sheet_excel import EXCEL_ENDING, EXCEL_MEDIA_TYPE
 from lamplighter.ports import ArtifactAt, ArtifactType, Failure
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -19,10 +21,9 @@ from lamplighter.ports.owner_records import (
 
 # Of bytes, which take a third more room as base64. It stays inside one line.
 MOST_PIECE_BYTES = 600_000
-_MOST_NAME_CHARS = 100
 _ENDINGS: Mapping[ArtifactFile, str] = {
     "word": ".docx",
-    "excel": ".xlsx",
+    "excel": EXCEL_ENDING,
     "csv": ".csv",
     "powerpoint": ".pptx",
     "web_page": ".html",
@@ -31,7 +32,7 @@ _ENDINGS: Mapping[ArtifactFile, str] = {
 _OFFICE = "application/vnd.openxmlformats-officedocument."
 MEDIA_TYPES: Mapping[ArtifactFile, str] = {
     "word": _OFFICE + "wordprocessingml.document",
-    "excel": _OFFICE + "spreadsheetml.sheet",
+    "excel": EXCEL_MEDIA_TYPE,
     "csv": "text/csv",
     "powerpoint": _OFFICE + "presentationml.presentation",
     "web_page": "text/html",
@@ -127,17 +128,6 @@ def title_with_tab(at: ArtifactAt, tab: str | None) -> str:
 def file_named(title: str, kind: ArtifactFile) -> str:
     """Give the name of the file of one kind made from an artifact with this title."""
     return file_name(title, _ENDINGS[kind])
-
-
-def file_name(title: str, ending: str) -> str:
-    """Give a file's name made from a title, with nothing in it that names a folder."""
-    plain = "".join(
-        letter if letter.isprintable() and letter not in '/\\:*?"<>|' else " "
-        for letter in title
-    )
-    # A name that starts with a dot is a hidden file.
-    name = " ".join(plain.split()).lstrip(". ")[:_MOST_NAME_CHARS].rstrip(". ")
-    return (name or "Untitled") + ending
 
 
 READS: Mapping[str, ReadHandler] = {"artifact.file": artifact_file}

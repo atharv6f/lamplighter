@@ -5,8 +5,8 @@
 // and Delete. Turning a job back on takes the service's stronger confirmation, and
 // undoing its last change a yes to what comes back. The card of either is drawn
 // under the head; a job that changes while one is up takes the prompt back.
-//
-// What a job makes, such as a table it keeps, will stand where the result does.
+// The page or sheet a job keeps up to date stands over the result, with
+// everything its own page offers.
 
 import Core
 import Design
@@ -234,7 +234,10 @@ struct JobScreen: View {
         }
     }
 
-    private func shown(_ results: JobResultsList, under facts: JobFacts) -> some View {
+    @ViewBuilder private func shown(
+        _ results: JobResultsList, under facts: JobFacts
+    ) -> some View {
+        if let kept = facts.keeps { JobKeptView(kept: kept, context: context) }
         JobResultView(
             results: results, picked: picked, title: facts.headline, job: job, context: context
         ) {

@@ -431,6 +431,66 @@ public struct ArtifactVersion: Codable, Sendable, Equatable {
     }
 }
 
+/// The job an artifact is of.
+public struct ArtifactJob: Codable, Sendable, Equatable {
+    /// Which job.
+    public let id: JobId
+
+    /// Its name.
+    public let name: String
+
+    /// True when it keeps the artifact up to date. Otherwise one of its runs made it.
+    public let keeps: Bool
+
+    /// Makes the record from its fields.
+    public init(id: JobId, name: String, keeps: Bool) {
+        self.id = id
+        self.name = name
+        self.keeps = keeps
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case keeps
+    }
+}
+
+/// An artifact in the list of everything made.
+public struct ListedArtifact: Codable, Sendable, Equatable {
+    /// What it is.
+    public let artifact: Artifact
+
+    /// When its newest version was saved.
+    public let changedAt: Time
+
+    /// The chat or the job's run it was made in. Null once that is deleted.
+    public let session: SessionId?
+
+    /// Its job, while there is one.
+    public let job: ArtifactJob?
+
+    /// For a search, the words in their surroundings. Null when they are in the title.
+    public let line: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(artifact: Artifact, changedAt: Time, session: SessionId? = nil, job: ArtifactJob? = nil, line: MarkedText? = nil) {
+        self.artifact = artifact
+        self.changedAt = changedAt
+        self.session = session
+        self.job = job
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case changedAt = "changed_at"
+        case session
+        case job
+        case line
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.
@@ -3838,6 +3898,10 @@ public struct Job: Codable, Sendable, Equatable {
     /// The chat that set it up. It may be deleted since. Absent for a job set up on the form.
     public let fromChat: SessionId?
 
+    /// The page or sheet its runs keep up to date, which is its own page. The owner may have
+    /// deleted it since.
+    public let keeps: ArtifactId?
+
     /// When it is next due. New email comes at no known time, so a job that only email starts has
     /// none, and so has one that is paused or over.
     public let nextDue: Time?
@@ -3846,7 +3910,7 @@ public struct Job: Codable, Sendable, Equatable {
     public let watch: JobWatch?
 
     /// Makes the record from its fields.
-    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], sends: [JobSend]? = nil, repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil, watch: JobWatch? = nil) {
+    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], sends: [JobSend]? = nil, repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, keeps: ArtifactId? = nil, nextDue: Time? = nil, watch: JobWatch? = nil) {
         self.id = id
         self.jobHash = jobHash
         self.name = name
@@ -3880,6 +3944,7 @@ public struct Job: Codable, Sendable, Equatable {
         self.telling = telling
         self.skill = skill
         self.fromChat = fromChat
+        self.keeps = keeps
         self.nextDue = nextDue
         self.watch = watch
     }
@@ -3918,6 +3983,7 @@ public struct Job: Codable, Sendable, Equatable {
         case telling
         case skill
         case fromChat = "from_chat"
+        case keeps
         case nextDue = "next_due"
         case watch
     }
@@ -4226,6 +4292,10 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// For a change, the job as it is now. Null for a new job.
     public let before: Job?
 
+    /// For a question of a chat, the title of the page or sheet the job would keep up to date from
+    /// then on. Null when that stays as it is, and for a draft made on the form.
+    public let page: String?
+
     /// The drafted check, whole. Null until it is drafted, and for a change that keeps the job's
     /// check.
     public let checkText: MarkedText?
@@ -4256,13 +4326,14 @@ public struct JobDraft: Codable, Sendable, Equatable {
     public let watch: WatchWords?
 
     /// Makes the record from its fields.
-    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], before: Job? = nil, checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, sendsOut: Bool? = nil, level: ConfirmLevel, madeAt: Time, watch: WatchWords? = nil) {
+    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], before: Job? = nil, page: String? = nil, checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, sendsOut: Bool? = nil, level: ConfirmLevel, madeAt: Time, watch: WatchWords? = nil) {
         self.draft = draft
         self.draftHash = draftHash
         self.job = job
         self.replaces = replaces
         self.changed = changed
         self.before = before
+        self.page = page
         self.checkText = checkText
         self.firstLookScript = firstLookScript
         self.planted = planted
@@ -4281,6 +4352,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
         case replaces
         case changed
         case before
+        case page
         case checkText = "check_text"
         case firstLookScript = "first_look_script"
         case planted
@@ -5648,7 +5720,8 @@ public struct ArtifactLink: Codable, Sendable, Equatable {
     /// How many rows a sheet has. Null for anything else.
     public let rows: Int?
 
-    /// When a chat was made or last linked it, or when an artifact last changed.
+    /// When a chat was made or last linked it, when a job began to keep it, or when an artifact
+    /// last changed.
     public let at: Time
 
     /// Makes the record from its fields.

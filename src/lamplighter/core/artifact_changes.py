@@ -142,8 +142,10 @@ async def edits_that_fit(
         edits += done
     if now.parts and not at.parts:
         return Refused(_LEAVES_NOTHING)
+    # One that you emptied yourself is no reason to refuse what is done elsewhere.
+    empty = {t.part_id for t in tabs_of(now) if not tab_view(now, t).parts}
     for tab in tabs_of(at):
-        if not tab_view(at, tab).parts:
+        if tab.part_id not in empty and not tab_view(at, tab).parts:
             return Refused(_LEAVES_A_TAB_EMPTY.format(name=_quoted(tab.name)))
     return Edited(at, tuple(edits), tuple(not_made))
 

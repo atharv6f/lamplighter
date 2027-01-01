@@ -16,8 +16,14 @@ from lamplighter.app.connector_approval import (
     read_copy,
 )
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
-from lamplighter.ports import ConnectorRow, ConnectorServer, definition_hash
-from tests.test_connector_file import HTTP_FILE, SENDS, limits
+from lamplighter.ports import (
+    HANDED_FILE_SCHEMA,
+    ConnectorRow,
+    ConnectorServer,
+    JsonObject,
+    definition_hash,
+)
+from tests.test_connector_file import HTTP_FILE, SENDS, SHEET_INTO, limits
 
 LIST_NOTES: dict[str, Any] = {
     "name": "list_notes",
@@ -749,6 +755,58 @@ def test_a_renamed_argument_takes_only_the_sending_by_itself_away(
     renamed = approved(mapping(tmp_path, text), TOOLS)
     assert isinstance(renamed, ConnectorServer) and renamed.rows[1].sends is None
     assert "notes__add_note" in caplog.text
+
+
+def tool_with(*required: str, **properties: JsonObject) -> dict[str, Any]:
+    """Give the tools with a create_note that takes these too."""
+    schema = CREATE_NOTE["inputSchema"]
+    inner = {**schema["properties"], **properties}
+    needed = [*schema["required"], *required]
+    changed = {**schema, "properties": inner, "required": needed}
+    return {**TOOLS, "create_note": {**CREATE_NOTE, "inputSchema": changed}}
+
+
+WITH_A_SHEET = HTTP_FILE.replace('target = ["title"]', SHEET_INTO)
+
+
+def test_a_model_is_asked_for_a_sheet_and_never_for_the_file(tmp_path: Path) -> None:
+    tools = tool_with("file", file=HANDED_FILE_SCHEMA)
+    found = approved(mapping(tmp_path, WITH_A_SHEET), tools)
+    assert isinstance(found, ConnectorServer), found
+    row = found.rows[1]
+    properties: Any = row.arguments_schema["properties"]
+    assert row.sheet_into == "file"
+    assert "file" not in properties and properties["sheet"]["type"] == "string"
+    assert row.arguments_schema["required"] == ["title", "sheet"]
+
+
+@pytest.mark.parametrize(
+    ("tools", "line"),
+    [
+        (TOOLS, "file does not hold a file that the app made"),
+        (
+            tool_with("file", file={"type": "string"}),
+            "file does not hold a file that the app made",
+        ),
+        (tool_with(file=HANDED_FILE_SCHEMA), "file must be required"),
+        (
+            tool_with("file", file=HANDED_FILE_SCHEMA, sheet={"type": "string"}),
+            "the tool has an argument sheet of its own",
+        ),
+    ],
+    ids=[
+        "no such argument",
+        "a server's own",
+        "left out at will",
+        "a sheet of its own",
+    ],
+)
+def test_a_sheet_s_file_goes_only_where_the_app_s_own_tool_takes_one(
+    tmp_path: Path, tools: dict[str, Any], line: str
+) -> None:
+    assert approved(mapping(tmp_path, WITH_A_SHEET), tools) == (
+        f"connectors/notes.toml: tool add_note.sheet_into: {line}."
+    )
 
 
 def test_a_tool_that_lost_one_of_its_texts_sends_nothing_by_itself(

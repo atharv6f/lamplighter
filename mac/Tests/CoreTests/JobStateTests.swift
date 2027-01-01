@@ -13,9 +13,11 @@ private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
 /// The page's facts for a job, with the runs given as its newest page.
-private func facts(_ job: Job, ran occurrences: [Occurrence] = [], runs: [Run] = []) -> JobFacts? {
+private func facts(
+    _ job: Job, ran occurrences: [Occurrence] = [], runs: [Run] = [], kept: ListedArtifact? = nil
+) -> JobFacts? {
     let page = jobState(
-        job: .loaded(JobGetReturns(job: job, upcoming: [], ifResumed: nil, atPos: 1)),
+        job: .loaded(JobGetReturns(job: job, upcoming: [], ifResumed: nil, kept: kept, atPos: 1)),
         runs: .loaded(PagedList(pages: [JobsMadeUp.page(occurrences, runs: runs)], more: .end)),
         accounts: [], sessions: [:], now: now, zone: london)
     guard case .loaded(let facts, _) = page else { return nil }
@@ -103,6 +105,23 @@ private func title(_ facts: JobFacts?) -> String {
         last("refused", reason: "local_model_down")
             == "Didn't run last time | Not run: the model on this Mac was not running.")
     #expect(last("expired").hasPrefix("Stopped, waiting for your answer | "))
+}
+
+@Test func whatAJobKeepsUpToDateStandsOnItsPageAndOpensWhole() {
+    let id = ArtifactId(rawValue: "a-00000000000a")
+    func kept(madeIn chat: SessionId?) -> ListedArtifact {
+        ListedArtifact(
+            artifact: Artifact(
+                id: id, type: .page, title: "Training log", private: false, outside: false,
+                version: 1),
+            changedAt: Time(text: "2026-12-09T07:00:00Z")!, session: chat)
+    }
+    let job = JobsMadeUp.job("log", ["keeps": .string(id.rawValue)])
+    let chat = SessionId(rawValue: "ses_made_up")
+    #expect(facts(job, kept: kept(madeIn: chat))?.keeps == .there(id, opens: .artifact(chat, id)))
+    #expect(facts(job, kept: kept(madeIn: nil))?.keeps == .there(id, opens: .artifactAlone(id)))
+    #expect(facts(job)?.keeps == .gone)
+    #expect(facts(JobsMadeUp.job("tax"))?.keeps == nil)
 }
 
 @Test func aPausedJobSaysSoAndHasNothingComing() {

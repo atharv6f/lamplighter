@@ -55,7 +55,8 @@ class SendLine:
 
 @dataclass(frozen=True, slots=True)
 class ScheduledJob:
-    """The setup of a job, which only a decision of yours changes.
+    """The setup of a job, which only a decision of yours changes, but for
+    `keeps`.
 
     `starts` say when it runs, all together. Every time and date in it is
     local to `zone`. A run is given the `told` lines in order. `outside` says
@@ -79,12 +80,13 @@ class ScheduledJob:
     says whether a run that passed with nothing to look at again is still
     pushed to you. `skill` is the name of the skill its runs work by, or None.
     `from_chat` is the session of the chat that set it up, or None. That chat
-    may be deleted since. `kept_on` holds the words of `until` that a run said
-    hold, when you chose to keep the job going all the same. `watch` makes the
-    job a check, which has no page and lives in the chat `from_chat`. Its
-    starts, pages, tools and `told` lines are then worked out from it. `sends`
-    are the places it may send to with nobody looking first. Any other change
-    waits for your yes.
+    may be deleted since. `keeps` is the id of the one page or sheet its runs keep up to
+    date, which is the job's own page, or None. A run that makes a page of rows for a
+    job with none sets it too. `kept_on` holds the words of `until` that a run said
+    hold, when you chose to keep the job going all the same. `watch` makes the job a
+    check, which has no page and lives in the chat `from_chat`. Its starts, pages,
+    tools and `told` lines are then worked out from it. `sends` are the places it may
+    send to with nobody looking first. Any other change waits for your yes.
 
     `private` says that it is kept on this Mac: a kept chat set it up, or it
     ran or is to run on a model on this Mac. `sent_out_at` is when you last said
@@ -118,6 +120,7 @@ class ScheduledJob:
     telling: Telling = "always"
     skill: str | None = None
     from_chat: str | None = None
+    keeps: str | None = None
     model: str | None = None
     until: Until | None = None
     paused_at: str | None = None

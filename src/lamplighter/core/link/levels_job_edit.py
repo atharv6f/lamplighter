@@ -38,6 +38,7 @@ PRESS_FIELDS = (
     "until.words",
     "paused_until",
     "ended_at",
+    "keeps",
     "name",
     "model",
     "telling",

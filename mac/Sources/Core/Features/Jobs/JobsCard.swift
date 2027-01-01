@@ -97,6 +97,9 @@ func jobsCardLines(
     lines += jobsCardSends(job.sends, among: accounts).map {
         JobsCardLine(name: "Sends to", value: .line($0))
     }
+    if let page = draft.page {
+        lines.append(jobsCardPage(page))
+    }
     if let addresses = job.firstLook?.addresses, !addresses.isEmpty {
         let pages = addresses.map { JobsLine([.record(RecordText($0, look: .host))]) }
         lines.append(JobsCardLine(name: "Looks first at", value: .line(jobsList(pages))))
@@ -125,6 +128,11 @@ private func jobsCardUnusual(_ draft: JobDraft, models: [Model]) -> [JobsCardLin
         lines.append(JobsCardLine(name: "Check", value: .line(JobsLine(check))))
     }
     return lines
+}
+
+/// The page or sheet its runs keep up to date.
+func jobsCardPage(_ title: String) -> JobsCardLine {
+    JobsCardLine(name: "Keeps up to date", value: .line(JobsLine([.record(RecordText(title))])))
 }
 
 /// The model a job's runs use, by the name the settings show.

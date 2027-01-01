@@ -57,6 +57,7 @@ from tests.live.test_account_questions import SEED, called, final_text
 from tests.live.test_job_endings import GivesWay
 from tests.live.test_keep_one_artifact import BOARD, LETTER
 from tests.page_kit import page_form
+from tests.sheet_kit import NO_EXCEL
 from tests.slides.kit import DECK, MadeUpLayout
 
 RUNS = 3
@@ -195,6 +196,7 @@ async def one_chat(folder: Path, asked: Asked) -> dict[str, object]:
         forms,
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     spec = artifact_run_spec(chat.spec, forms)
     models = chat.recorded()[0]

@@ -267,7 +267,7 @@ private func asked(by step: StepItem, chats: [String: MarkedText]) -> MarkedText
 }
 
 private let artifactTools: Set = [
-    "make_artifact", "read_artifact", "change_artifact", "find_artifacts",
+    "make_artifact", "read_artifact", "change_artifact", "find_artifacts", "fill_sheet",
 ]
 
 private let readChatLabel = "read_chat"

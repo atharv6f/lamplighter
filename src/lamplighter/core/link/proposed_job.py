@@ -41,6 +41,7 @@ def proposed_job(
     if not isinstance(whole, dict):
         return None
     text, check, first_look = (whole.get(key) for key in ("job", "check", "first_look"))
+    page = whole.get("page")
     if not isinstance(text, str) or not _is_script(check):
         return None
     if not _is_script(first_look):
@@ -62,6 +63,7 @@ def proposed_job(
         replaces=None if before is None else before.job_hash,
         changed=changed_names(differences),
         before=before,
+        page=page if isinstance(page, str) else None,
         # A script is shown as the job list shows one: as outside text,
         # whoever wrote it.
         check_text=None

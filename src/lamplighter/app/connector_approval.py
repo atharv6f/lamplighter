@@ -27,7 +27,9 @@ from lamplighter.app.connector_file import (
 from lamplighter.app.json_depth import deeper_than
 from lamplighter.app.schema_refs import inlined
 from lamplighter.core import escaped, problems, unsupported
+from lamplighter.core.attached_sheet import SHEET, asks_for_a_sheet
 from lamplighter.ports import (
+    HANDED_FILE_SCHEMA,
     ConnectorRow,
     ConnectorServer,
     JsonObject,
@@ -222,6 +224,7 @@ def _row(
     _check_whole_rules(schema, (*row.drop, *row.fixed), where)
     _check_fixed(row.fixed, properties, f"{where}.fixed")
     narrowed = _narrowed(schema, (*row.drop, *row.fixed))
+    narrowed = _naming_a_sheet(narrowed, row.sheet_into, f"{where}.sheet_into")
     _bound_lists(narrowed, row.most_items, f"{where}.most_items")
     unknown = unsupported(narrowed)
     if unknown:
@@ -250,7 +253,22 @@ def _row(
         undo=row.undo,
         named_by=row.named_by,
         sends=_sends(row, _properties(narrowed)),
+        sheet_into=row.sheet_into,
     )
+
+
+def _naming_a_sheet(schema: JsonObject, name: str | None, where: str) -> JsonObject:
+    if name is None:
+        return schema
+    # Only a tool of this app's own takes a file by where it is kept, so no
+    # server is ever sent one that it can't read.
+    if _properties(schema).get(name) != HANDED_FILE_SCHEMA:
+        raise _Refused(where, f"{name} does not hold a file that the app made")
+    if name not in _required(schema):
+        raise _Refused(where, f"{name} must be required")
+    if SHEET in _properties(schema):
+        raise _Refused(where, f"the tool has an argument {SHEET} of its own")
+    return asks_for_a_sheet(schema, name)
 
 
 def _sends(row: MappedRow, properties: Mapping[str, Any]) -> SendRule | None:

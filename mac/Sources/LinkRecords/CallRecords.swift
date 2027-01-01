@@ -193,6 +193,94 @@ public struct ArtifactLookReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// When the rows of a sheet, or of the sheet a page shows, were last looked up in the owner's
+/// accounts by a job's run or by `artifact.update_now`.
+public struct ArtifactLookUpParams: Codable, Sendable, Equatable {
+    /// Which sheet or page.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// When the rows of a sheet, or of the sheet a page shows, were last looked up in the owner's
+/// accounts by a job's run or by `artifact.update_now`.
+public struct ArtifactLookUpReturns: Codable, Sendable, Equatable {
+    /// When. The oldest, when several look-ups fill it. Null when no run filled it with a look-up,
+    /// so there is nothing to look up again.
+    public let lookedAt: Time?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(lookedAt: Time? = nil, atPos: Pos) {
+        self.lookedAt = lookedAt
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case lookedAt = "looked_at"
+        case atPos = "at_pos"
+    }
+}
+
+/// Make the last look-ups that filled a sheet, or the sheet a page shows, once more, and write what
+/// they find now. Each is the very read a job's run made. No model is asked, and what the owner
+/// typed by hand stays. All of it is written, or nothing is.
+public struct ArtifactUpdateNowParams: Codable, Sendable, Equatable {
+    /// Which sheet or page.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// Make the last look-ups that filled a sheet, or the sheet a page shows, once more, and write what
+/// they find now. Each is the very read a job's run made. No model is asked, and what the owner
+/// typed by hand stays. All of it is written, or nothing is.
+public struct ArtifactUpdateNowReturns: Codable, Sendable, Equatable {
+    /// The sheet's version that holds it. The one before, when nothing was new.
+    public let version: Int
+
+    /// Whether a row changed.
+    public let changed: Bool
+
+    /// When it was looked up.
+    public let lookedAt: Time
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, changed: Bool, lookedAt: Time, atPos: Pos) {
+        self.version = version
+        self.changed = changed
+        self.lookedAt = lookedAt
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case changed
+        case lookedAt = "looked_at"
+        case atPos = "at_pos"
+    }
+}
+
 /// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
 /// undone are left out first. A deleted artifact is `no_such`.
 public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
@@ -531,6 +619,68 @@ public struct ArtifactCommentDeleteReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Everything Lamplighter made that is not deleted, the newest change first. With words it gives
+/// what `search.find` finds, those with the words in the title first.
+public struct ArtifactAllParams: Codable, Sendable, Equatable {
+    /// Only these. Left out, all.
+    public let type: ArtifactType?
+
+    /// What to look for, at most 256 characters. Left out, everything.
+    public let words: String?
+
+    /// From the last page's `next`. Left out for the first page.
+    public let cursor: Cursor?
+
+    /// How many. Left out, 200, the most.
+    public let limit: Int?
+
+    /// Makes the record from its fields.
+    public init(type: ArtifactType? = nil, words: String? = nil, cursor: Cursor? = nil, limit: Int? = nil) {
+        self.type = type
+        self.words = words
+        self.cursor = cursor
+        self.limit = limit
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case words
+        case cursor
+        case limit
+    }
+}
+
+/// Everything Lamplighter made that is not deleted, the newest change first. With words it gives
+/// what `search.find` finds, those with the words in the title first.
+public struct ArtifactAllReturns: Codable, Sendable, Equatable {
+    /// A page of the list.
+    public let artifacts: [ListedArtifact]
+
+    /// Where the next page starts. Null at the end.
+    public let next: Cursor?
+
+    /// The mark of the `artifacts` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(artifacts: [ListedArtifact], next: Cursor? = nil, rev: Rev, atPos: Pos) {
+        self.artifacts = artifacts
+        self.next = next
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifacts
+        case next
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
 /// The artifacts made in the chats filed in a folder, the newest change first.
 public struct ArtifactListParams: Codable, Sendable, Equatable {
     /// Which folder.
@@ -627,23 +777,31 @@ public struct ArtifactVersionsReturns: Codable, Sendable, Equatable {
     /// The versions. `artifact.get` gives any of them whole.
     public let versions: [ArtifactVersion]
 
+    /// Whether going back leaves the rows as they are now: so it is with a page, and with a sheet a
+    /// job keeps up to date. Of such a sheet the versions that changed only rows are left out, but
+    /// for the newest.
+    public let rowsStay: Bool
+
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(versions: [ArtifactVersion], atPos: Pos) {
+    public init(versions: [ArtifactVersion], rowsStay: Bool, atPos: Pos) {
         self.versions = versions
+        self.rowsStay = rowsStay
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
         case versions
+        case rowsStay = "rows_stay"
         case atPos = "at_pos"
     }
 }
 
 /// Put an earlier version back exactly, look included, as the artifact's next version. Every
-/// version in between is kept, and the title stays.
+/// version in between is kept, and the title stays. When `artifact.versions` said `rows_stay`, only
+/// the layout goes back.
 public struct ArtifactGoBackParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -670,7 +828,8 @@ public struct ArtifactGoBackParams: Codable, Sendable, Equatable {
 }
 
 /// Put an earlier version back exactly, look included, as the artifact's next version. Every
-/// version in between is kept, and the title stays.
+/// version in between is kept, and the title stays. When `artifact.versions` said `rows_stay`, only
+/// the layout goes back.
 public struct ArtifactGoBackReturns: Codable, Sendable, Equatable {
     /// The version that says it again. The one before, when it said that already.
     public let version: Int
@@ -4629,6 +4788,10 @@ public struct JobGetReturns: Codable, Sendable, Equatable {
     /// For a paused job: what turning it back on would do. Null for a job that is on.
     public let ifResumed: ResumeFacts?
 
+    /// The page or sheet it keeps up to date. Null for a job that keeps none, and once that is
+    /// deleted.
+    public let kept: ListedArtifact?
+
     /// The last change of how it is set up, which `job.put_back` takes back. Null when nothing of
     /// it was changed since it was made.
     public let lastChange: JobLastChange?
@@ -4637,10 +4800,11 @@ public struct JobGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(job: Job, upcoming: [DueTime], ifResumed: ResumeFacts? = nil, lastChange: JobLastChange? = nil, atPos: Pos) {
+    public init(job: Job, upcoming: [DueTime], ifResumed: ResumeFacts? = nil, kept: ListedArtifact? = nil, lastChange: JobLastChange? = nil, atPos: Pos) {
         self.job = job
         self.upcoming = upcoming
         self.ifResumed = ifResumed
+        self.kept = kept
         self.lastChange = lastChange
         self.atPos = atPos
     }
@@ -4649,6 +4813,7 @@ public struct JobGetReturns: Codable, Sendable, Equatable {
         case job
         case upcoming
         case ifResumed = "if_resumed"
+        case kept
         case lastChange = "last_change"
         case atPos = "at_pos"
     }
@@ -6255,9 +6420,10 @@ public struct LinkListReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
-/// out and not counted. A page's sheet is left out too when it is kept on this Mac and the page is
-/// not, since the page then has no rows of it. `no_such` when no artifact has the id.
+/// What an artifact was made in, where a page's rows are, the job that keeps it up to date, and
+/// what uses it. A deleted thing is left out and not counted. A page's sheet is left out too when
+/// it is kept on this Mac and the page is not, since the page then has no rows of it. `no_such`
+/// when no artifact has the id.
 public struct ArtifactLinksParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -6272,11 +6438,13 @@ public struct ArtifactLinksParams: Codable, Sendable, Equatable {
     }
 }
 
-/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
-/// out and not counted. A page's sheet is left out too when it is kept on this Mac and the page is
-/// not, since the page then has no rows of it. `no_such` when no artifact has the id.
+/// What an artifact was made in, where a page's rows are, the job that keeps it up to date, and
+/// what uses it. A deleted thing is left out and not counted. A page's sheet is left out too when
+/// it is kept on this Mac and the page is not, since the page then has no rows of it. `no_such`
+/// when no artifact has the id.
 public struct ArtifactLinksReturns: Codable, Sendable, Equatable {
-    /// Those it was made in first, then where its rows are, then what uses it, the newest first.
+    /// Those it was made in first, then where its rows are, then the job that keeps it, then what
+    /// uses it, the newest first.
     public let links: [ArtifactLink]
 
     /// The place in the event log this answer was read at.

@@ -354,3 +354,59 @@ private func line(_ line: JobsLine) -> String {
     }
     #expect(answer.job.until?.words == "version 4.2 is out")
 }
+
+@MainActor @Test func thePictureOfAJobThatKeepsAPageHasThePageAndItsRows() throws {
+    let frame = try screenFixture("Job.keeps").pictureFrame()
+    let loader = frame.source.loader
+    let job = JobId(rawValue: "training-log")
+    let state = jobState(
+        job: loader.state(Calls.jobGet, JobGetParams(job: job)),
+        runs: loader.list(Calls.jobRuns, JobRunsParams(job: job)),
+        accounts: [], sessions: frame.source.store.sessions, now: frame.now(), zone: frame.zone)
+    guard case .loaded(let facts, let results) = state,
+        case .there(let page, opens: .artifact)? = facts.keeps
+    else {
+        Issue.record("The page is \(state)")
+        return
+    }
+    #expect(facts.headline.map { line($0) } == "Rowing yesterday, 45 minutes")
+    #expect(results.shown(nil)?.key != nil)
+    #expect(hasPageAndRows(page, loader))
+}
+
+@MainActor @Test func openingThePageOfThatPictureGoesToAChatThatCanBeRead() throws {
+    let fixture = try screenFixture("Job.keeps")
+    let read = fixture.pictureFrame().source.loader.state(
+        Calls.jobGet, JobGetParams(job: JobId(rawValue: "training-log")))
+    guard case .loaded(let answer) = read else {
+        Issue.record("The job is \(read)")
+        return
+    }
+    let chat = try #require(answer.kept?.session?.rawValue)
+    #expect(fixture.records.timelines[chat]?.isEmpty == false)
+}
+
+@MainActor @Test func thePictureOfTheJobsHasOneThatKeepsAPage() throws {
+    let frame = try screenFixture("Jobs.keeps").pictureFrame()
+    let loader = frame.source.loader
+    let state = jobsListState(
+        list: loader.state(Calls.jobList, JobListParams()),
+        newest: loader.state(Calls.jobNewest, JobNewestParams()),
+        left: [], store: frame.source.store, now: frame.now(), zone: frame.zone)
+    guard case .loaded(let page) = state else {
+        Issue.record("The list is \(state)")
+        return
+    }
+    let kept = page.cards.compactMap(\.keeps)
+    #expect(page.cards.count == 3)
+    #expect(kept.count == 1)
+    #expect(kept.allSatisfy { hasPageAndRows($0, loader) })
+}
+
+@MainActor private func hasPageAndRows(_ page: ArtifactId, _ loader: ReadLoader) -> Bool {
+    let open = OpenArtifact(page, loader: loader)
+    guard case .loaded = loader.state(Calls.artifactGet, open.read),
+        case .loaded = loader.state(Calls.pageRows, PageRowsParams(page: page))
+    else { return false }
+    return true
+}

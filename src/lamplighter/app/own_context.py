@@ -33,6 +33,7 @@ from lamplighter.core import (
     Rate,
     RunSettings,
     SkillEntry,
+    artifact_entries,
     described,
     fixed_rate,
     front_bytes,
@@ -267,7 +268,7 @@ def _listed(
         tools.output_cap_chars,
         offers.site_names,
     )
-    return with_artifacts(listed, ARTIFACT_KINDS)
+    return with_artifacts(listed, artifact_entries(ARTIFACT_KINDS))
 
 
 def _memory_note(memory: MemorySettings) -> str:

@@ -88,6 +88,7 @@ from tests.fake_clock import START, FakeClock
 from tests.kill_kit import Killed
 from tests.mail_start_kit import mail_job
 from tests.model_samples import PROFILE
+from tests.owner_link.no_search import NoArtifacts
 from tests.run_history import History
 from tests.saved_jobs_kit import jobs_saved
 from tests.schedule_kit import paused
@@ -221,6 +222,7 @@ class Jobs:
                 inbox=self.inbox,
                 outbox=self.outbox,
                 log=self.log,
+                artifacts=NoArtifacts(),
                 clock=self.clock,
                 repos=REPOS,
                 local_models=self.local_models,

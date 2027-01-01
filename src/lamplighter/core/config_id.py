@@ -142,9 +142,9 @@ def _hashed_set(granted: GrantedSet) -> object:
 def _hashed_entry(entry: ToolEntry) -> JsonValue:
     # `checked_first` came after ids were first given, so it is hashed only
     # when it is on: the id of settings whose tools are not checked first
-    # stays as it was. So is `sends`, only for a tool that has it. `beside_others`
-    # and `in_work_folder` are never hashed: they change how long a run waits, and
-    # nothing a model is given or a rule reads.
+    # stays as it was. So are `sends` and `sheet_into`, only for a tool that has
+    # them. `beside_others` and `in_work_folder` are never hashed: they change how
+    # long a run waits, and nothing a model is given or a rule reads.
     # The fields of a tool's schema are hashed in their order, since a model reads
     # and writes them in it.
     plain = to_plain(entry)
@@ -156,4 +156,6 @@ def _hashed_entry(entry: ToolEntry) -> JsonValue:
             del plain["checked_first"]
         if entry.sends is None:
             del plain["sends"]
+        if entry.sheet_into is None:
+            del plain["sheet_into"]
     return plain

@@ -1496,6 +1496,7 @@
               "went_back_to": null
             }
           ],
+          "rows_stay": false,
           "at_pos": 120
         }
       }

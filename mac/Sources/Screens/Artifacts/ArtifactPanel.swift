@@ -19,17 +19,26 @@ struct ChatBeside {
     let make: @MainActor (ArtifactType, ShownArtifact) async -> Void
 }
 
+/// What stands at the end of an artifact's bar.
+enum ArtifactBarEnd {
+    /// Closes the artifact.
+    case close(() -> Void)
+    /// Opens it whole, from a page that shows it among other things.
+    case open(() -> Void)
+}
+
 /// An artifact beside its chat.
 struct ArtifactPanel: View {
     /// The most the chat takes beside an artifact, which has the rest.
     static let chatWidth: CGFloat = 420
     /// Narrower than this, too little of a page shows, and none of its title.
-    private static let leastWidth: CGFloat = 400
+    static let leastWidth: CGFloat = 400
 
-    let close: () -> Void
+    let end: ArtifactBarEnd
     @State private var tabs: ArtifactTabs
     @State private var beside: CommentedArtifact
     @State private var versions: EarlierVersions
+    @State private var updating: UpdateNow
     @State private var rename: ArtifactRename
     /// Nil on a source that only reads.
     @State private var sending: ArtifactSending?
@@ -53,9 +62,9 @@ struct ArtifactPanel: View {
     /// `chat` is nil when the artifact stands on a page of its own.
     init(
         artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
-        chat: ChatBeside?, close: @escaping () -> Void
+        chat: ChatBeside?, end: ArtifactBarEnd
     ) {
-        self.close = close
+        self.end = end
         isBesideAChat = chat != nil
         // On the reader of a stopped service nothing can be said either.
         let chat = context.acts == nil ? nil : chat
@@ -84,6 +93,9 @@ struct ArtifactPanel: View {
             versions.show(row)
         }
         _versions = State(initialValue: versions)
+        _updating = State(
+            initialValue: UpdateNow(
+                of: artifact, loader: context.source.loader, acts: context.acts))
         _rename = State(initialValue: ArtifactRename(artifact, acts: context.acts))
         let sending = context.acts.map {
             ArtifactSending(
@@ -130,6 +142,9 @@ struct ArtifactPanel: View {
             }
             VStack(spacing: 0) {
                 ArtifactRenameLines(rename: rename)
+                if versions.shown == nil, let control = updating.control {
+                    UpdateNowAfter(line: updating.line, control: control)
+                }
                 if let sending, let back, versions.shown == nil, case .shown(let shown) = open.state
                 {
                     SendingStrip(
@@ -149,7 +164,6 @@ struct ArtifactPanel: View {
             .overlay(alignment: .leading) { edge }
         }
         .drawsOpenMenu()
-        .needs(width: Self.leastWidth)
         .background(Palette.bg)
         .accessibilityElement(children: .contain)
         .holdingRead(Calls.artifactGet, open.read, in: loader)
@@ -208,6 +222,7 @@ struct ArtifactPanel: View {
         .onDisappear {
             beside.comments.closed(beside.read.artifact)
             rename.cancel()
+            updating.leave()
             sending?.pageClosed()
         }
     }
@@ -270,7 +285,7 @@ struct ArtifactPanel: View {
             HStack(spacing: Space.inCard) {
                 if !isGone, let shown = tabs.newest {
                     ArtifactTitle(title: shown.artifact.title, rename: rename)
-                    if shown.tabs.count < 2, tabs.canChange, versions.shown == nil {
+                    if shown.tabs.count < 2, tabs.canChange, versions.shown == nil, !isInPart {
                         AddTabButton(tabs: tabs).fixedSize()
                     }
                     if context.takesLinks {
@@ -293,8 +308,12 @@ struct ArtifactPanel: View {
                 {
                     FullWindowButton(navigation: context.navigation)
                 }
-                IconButton(
-                    .close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
+                switch end {
+                case .close(let close):
+                    IconButton(
+                        .close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
+                case .open(let open): TextLink(ArtifactWords.open, action: open).fixedSize()
+                }
             }
         }
         .padding(.vertical, Space.related)
@@ -318,31 +337,40 @@ struct ArtifactPanel: View {
         if versions.shown == nil {
             // They are about the newest version.
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
+            if UpdateNow.isFor(shown.type) { UpdateNowButton(updating, context) }
             if let acts, LookMenu.isFor(shown.type) {
                 LookMenu(
                     shown: shown, acts: acts,
                     changed: { [tabs] in await tabs.open.tryAgain() }, begin: chat?.begin)
             }
-            SendOrSaveMenu(
-                groups: groups(of: shown),
-                offers: sending == nil ? [] : SendOffer.offers(for: shown.type),
-                opened: context.local["artifact.send_open"] == .bool(true),
-                apps: shown.type == .document ? opensIn : [],
-                lookIn: SendOffer.offers(in: elsewhere, for: shown.type),
-                look: { place in
-                    guard let copy = elsewhere.first(where: { $0.place == place }) else { return }
-                    sending?.goBack(to: copy)
-                    Task { await back?.look(into: copy) }
-                },
-                send: { place in
-                    Task { await sending?.start(place, version: shown.version) }
-                },
-                make: makes(from: shown))
+            // A job's page has little room, and "Open" leads to all of it.
+            if !isInPart { sendOrSave(shown) }
             CommentsMenu(beside: beside)
         }
         EarlierVersionsMenu(versions: versions, context: context)
         ArtifactMoreMenu(artifact: shown.artifact, rename: rename, context: context)
     }
+
+    private func sendOrSave(_ shown: ShownArtifact) -> some View {
+        SendOrSaveMenu(
+            groups: groups(of: shown),
+            offers: sending == nil ? [] : SendOffer.offers(for: shown.type),
+            opened: context.local["artifact.send_open"] == .bool(true),
+            apps: shown.type == .document ? opensIn : [],
+            lookIn: SendOffer.offers(in: elsewhere, for: shown.type),
+            look: { place in
+                guard let copy = elsewhere.first(where: { $0.place == place }) else { return }
+                sending?.goBack(to: copy)
+                Task { await back?.look(into: copy) }
+            },
+            send: { place in
+                Task { await sending?.start(place, version: shown.version) }
+            },
+            make: makes(from: shown))
+    }
+
+    /// Whether another page shows it among other things.
+    private var isInPart: Bool { if case .open = end { true } else { false } }
 
     /// The copies whose changes come back, but for the one whose line is shown.
     private var elsewhere: [ArtifactSend] {

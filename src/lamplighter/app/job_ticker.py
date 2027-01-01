@@ -69,6 +69,7 @@ from lamplighter.ports import (
     MISSING_CHECK,
     MODEL_HEALTH_SECONDS,
     SIGN_IN_NEEDED,
+    ArtifactLibrary,
     CameBefore,
     CheckRef,
     Clock,
@@ -149,8 +150,8 @@ class JobParts:
     """What the jobs are read from, written to and started through.
 
     `folder` is the store's, which holds the checks folder. `saved` keeps the
-    jobs, `findings` what the looks of the checks among them found, and `repos`
-    are the repositories a job may code in.
+    jobs, `artifacts` has what they keep up to date, `findings` what the looks of
+    the checks among them found, and `repos` are the repositories a job may code in.
     `local_models(own_model)` gives the health checks of the models that a run
     kept on this Mac may call on the config in use, one of which it needs, or
     None when no config is in use. `own_model` is the job's own, or None for
@@ -177,6 +178,7 @@ class JobParts:
     inbox: Inbox
     outbox: Outbox
     log: EventLog
+    artifacts: ArtifactLibrary
     clock: Clock
     findings: FindingStore
     repos: CodeRepos
@@ -454,7 +456,8 @@ class JobTicker:
         if job.watch is not None:
             return await self._looks.before(job)
         parts = self._parts
-        return await came_before(row, JobStores(parts.saved, parts.ledger, parts.log))
+        stores = JobStores(parts.saved, parts.ledger, parts.log, parts.artifacts)
+        return await came_before(row, stores)
 
     def _as_it_starts(self, row: OccurrenceRow) -> OccurrenceRow:
         # One that waited for your sign-in starts later than it was claimed,

@@ -115,7 +115,7 @@ from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import REVISION, in_use, place_of
 from tests.service_table.counted_telegram import CountedTelegram
 from tests.service_table.world import TicksSeen, open_now
-from tests.sheet_kit import NO_SHEETS
+from tests.sheet_kit import NO_EXCEL, NO_SHEETS
 from tests.sim.clock import START
 from tests.sim.faulty_parts import (
     FailingCheck,
@@ -221,6 +221,7 @@ def service_parts(
                 PageLayouts(HexIds()),
                 FakeWorkbookReader(),
                 FakeWordReader(),
+                NO_EXCEL,
             ),
         )
         held.append(built)
@@ -268,15 +269,18 @@ def service_parts(
     parts = ServiceParts(
         models=lambda each: _models(outside, model, each, counter),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill, places: JobProposals(
-            outside.store,
-            saved,
-            zone,
-            phone,
-            accounts,
-            skill,
-            places,
-            clock,
+        job_tools=lambda saved, zone, phone, accounts, skill, page, places: (
+            JobProposals(
+                outside.store,
+                saved,
+                zone,
+                phone,
+                accounts,
+                skill,
+                page,
+                places,
+                clock,
+            )
         ),
         clock=clock,
         ids=outside.ids,

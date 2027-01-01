@@ -19,6 +19,8 @@ from lamplighter.ports import (
     FoundInRun,
     FoundName,
     FoundText,
+    SavedLookUp,
+    YourHand,
 )
 from tests.loop_kit import Loop
 from tests.saved_jobs_kit import NoJobs
@@ -92,6 +94,14 @@ class NoArtifacts:
     async def with_setting(
         self, name: str, value: str, private: bool
     ) -> tuple[ArtifactHead, ...] | Failure:
+        """Give none."""
+        return ()
+
+    async def your_hand(self, artifact_id: str, version: int) -> YourHand | Failure:
+        """Give nothing you did."""
+        return YourHand()
+
+    async def look_ups(self, artifact_id: str) -> tuple[SavedLookUp, ...] | Failure:
         """Give none."""
         return ()
 

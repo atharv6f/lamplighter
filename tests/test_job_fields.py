@@ -354,6 +354,7 @@ FULL = ScheduledJob(
     paused_until="2026-12-20",
     without=("github", "slack"),
     kept_on="The made-up shop closes.",
+    keeps="a-00000000000a",
     sends=(SendLine("notes__find", "C1", "#shop", 2),),
 )
 

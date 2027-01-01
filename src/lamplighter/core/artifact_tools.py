@@ -1,4 +1,4 @@
-"""The four artifact tools as the model is told of them: make, read, change and find.
+"""The artifact tools as the model is told of them: make, read, change, find and fill.
 
 They run in core over the artifact stores, as memory's tools do, and never
 through the tool provider. Each is a read to the policy, so none asks you:
@@ -11,6 +11,8 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 
 from lamplighter.core.artifact_tabs import LONGEST_NAME
+from lamplighter.core.fill_sheet import FILL_SHEET
+from lamplighter.core.fill_sheet import SPEC as FILL_SPEC
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     ArtifactForm,
@@ -27,10 +29,10 @@ READ_ARTIFACT = "read_artifact"
 CHANGE_ARTIFACT = "change_artifact"
 FIND_ARTIFACTS = "find_artifacts"
 ARTIFACT_TOOL_NAMES = frozenset(
-    {MAKE_ARTIFACT, READ_ARTIFACT, CHANGE_ARTIFACT, FIND_ARTIFACTS}
+    {MAKE_ARTIFACT, READ_ARTIFACT, CHANGE_ARTIFACT, FIND_ARTIFACTS, FILL_SHEET}
 )
-# The two that save something, though no row of the effect ledger says so.
-SAVING_ARTIFACT_TOOLS = frozenset({MAKE_ARTIFACT, CHANGE_ARTIFACT})
+# Those that save something, though no row of the effect ledger says so.
+SAVING_ARTIFACT_TOOLS = frozenset({MAKE_ARTIFACT, CHANGE_ARTIFACT, FILL_SHEET})
 # The target every such call is decided on, set by core and never by a tool
 # provider.
 ARTIFACT_TARGET = "artifacts"
@@ -74,6 +76,19 @@ ARTIFACT_KINDS: tuple[ArtifactType, ...] = tuple(_KINDS)
 def artifact_entries(types: Collection[ArtifactType]) -> tuple[ToolEntry, ...]:
     """Give the entries of the four tools, for the types that can be made."""
     ordered: list[ArtifactType] = [name for name in ARTIFACT_KINDS if name in types]
+    return _entries(_change(ordered), _find(), _make(ordered), _read())
+
+
+def job_artifact_entries(types: Collection[ArtifactType]) -> tuple[ToolEntry, ...]:
+    """Give the entries for a job's run, which can fill a sheet with a look-up too.
+
+    Only a job looks the same thing up again, so no chat is told of that one.
+    """
+    fill = _entries(FILL_SPEC) if "sheet" in types else ()
+    return (*artifact_entries(types), *fill)
+
+
+def _entries(*specs: ToolSpec) -> tuple[ToolEntry, ...]:
     return tuple(
         ToolEntry(
             spec=spec,
@@ -86,14 +101,14 @@ def artifact_entries(types: Collection[ArtifactType]) -> tuple[ToolEntry, ...]:
             outside=True,
             seen_by_others=False,
         )
-        for spec in (_change(ordered), _find(), _make(ordered), _read())
+        for spec in specs
     )
 
 
 def with_artifacts(
-    entries: Sequence[ToolEntry], types: Collection[ArtifactType]
+    entries: Sequence[ToolEntry], added: Sequence[ToolEntry]
 ) -> tuple[ToolEntry, ...]:
-    """Give the entries with the four tools, by name.
+    """Give the entries with those of the artifact tools, by name.
 
     Raises ValueError when another tool has one of their names, since a call
     could then reach either one.
@@ -103,8 +118,7 @@ def with_artifacts(
         raise ValueError(
             f"a tool is named {taken[0]}, which artifacts use: rename the tool"
         )
-    added = (*entries, *artifact_entries(types))
-    return tuple(sorted(added, key=lambda entry: entry.spec.name))
+    return tuple(sorted((*entries, *added), key=lambda entry: entry.spec.name))
 
 
 def artifact_run_spec(
@@ -117,9 +131,10 @@ def artifact_run_spec(
     and not carried on under words it did not start with.
     """
     told: JsonObject = {name: form.how_to for name, form in sorted(forms.items())}
+    entries = job_artifact_entries if spec.for_job else artifact_entries
     tools: list[JsonValue] = [
         {"name": each.name, "text": each.description, "takes": each.arguments_schema}
-        for each in (entry.spec for entry in artifact_entries(forms.keys()))
+        for each in (entry.spec for entry in entries(forms.keys()))
     ]
     hashed = json_in_order({"artifacts": spec.config_id, "tools": tools, "told": told})
     config_id = hashlib.sha256(hashed.encode("utf-8")).hexdigest()

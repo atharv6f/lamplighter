@@ -1,8 +1,10 @@
 """The port that reads artifacts, their earlier versions and what they say."""
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Protocol
 
+from lamplighter.ports.artifact_look_up import SavedLookUp
 from lamplighter.ports.artifact_store import ArtifactType, Look
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
@@ -82,6 +84,28 @@ class ArtifactVersion:
 
 
 @dataclass(frozen=True, slots=True)
+class TakenOutRow:
+    """A row you took out: the part it was under, and its cells by their columns."""
+
+    parent: str | None
+    cells: JsonObject
+
+
+@dataclass(frozen=True, slots=True)
+class YourHand:
+    """What you yourself last did to the rows of a sheet, in the app.
+
+    `cells` holds, by the row's id, the columns whose cell you wrote last, each
+    with what stood there before you wrote. An emptied cell is one of them, and
+    None stood in a cell that was empty. `taken_out` are the rows you took out
+    and that are out still.
+    """
+
+    cells: Mapping[str, JsonObject] = field(default_factory=dict[str, JsonObject])
+    taken_out: tuple[TakenOutRow, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class FoundArtifact:
     """An artifact a search found: by its title, or by a part and its words.
 
@@ -110,6 +134,10 @@ class ArtifactLibrary(Protocol):
     - `private` says whether the asker may know of private artifacts.
       Without it, `all` and `find` give what they would give if there were
       none, the `limit` included. Neither gives a deleted one.
+    - `your_hand` counts only what you did in the app, up to that version. What
+      a chat or a job wrote there later is no longer yours. Going back to an
+      earlier version writes no cell of your own: all it changes is as if a run
+      had written it.
     - `with_setting` gives those that have a part now whose setting is that
       text, and leaves out what `all` leaves out.
     - `deleted` gives the deleted ones, private ones too, until each is
@@ -151,6 +179,14 @@ class ArtifactLibrary(Protocol):
 
     async def versions(self, artifact_id: str) -> tuple[ArtifactVersion, ...] | Failure:
         """Give every version, newest first."""
+        ...
+
+    async def your_hand(self, artifact_id: str, version: int) -> YourHand | Failure:
+        """Give what you wrote and took out yourself, as it was at a version."""
+        ...
+
+    async def look_ups(self, artifact_id: str) -> tuple[SavedLookUp, ...] | Failure:
+        """Give what last filled the tables of a sheet, in order, or none."""
         ...
 
     async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:

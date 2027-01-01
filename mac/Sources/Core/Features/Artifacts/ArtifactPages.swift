@@ -16,12 +16,21 @@ public enum ArtifactPages {
         }
     }
 
-    /// The text of the page a still picture of the artifact is taken of, or nil
-    /// when it should have none. A page that keeps its rows in a sheet has
-    /// none: its numbers come from its code, which doesn't run for a picture,
-    /// so it would show the ones the page was written with.
-    public static func pictured(_ shown: ShownArtifact) -> String? {
-        shown.rowsSheet == nil ? text(of: shown) : nil
+    /// The text of a still picture of an artifact, for its card: nothing in
+    /// it can be typed in or dragged. Nil as `text(of:)` gives it.
+    @concurrent public static func still(of shown: ShownArtifact) async -> String? {
+        switch shown.type {
+        case .sheet: SheetPage.text(of: shown.tables, look: shown.look, canWrite: false)
+        case .whiteboard: await BoardDrawing.drawn(shown).page
+        default: text(of: shown)
+        }
+    }
+
+    /// Whether a still picture shows the artifact as it is. A page that keeps
+    /// its rows in a sheet gets its numbers from its code, which doesn't run
+    /// for one, so it would show the ones the page was written with.
+    public static func looksRightStill(_ shown: ShownArtifact) -> Bool {
+        shown.rowsSheet == nil && ArtifactWords.type(shown.type) != nil
     }
 
     /// A page is one part, whose body holds the text as it was written.

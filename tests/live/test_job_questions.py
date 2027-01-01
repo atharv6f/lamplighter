@@ -55,6 +55,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from scripts.made_up_jobs import write_jobs
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
@@ -398,6 +399,7 @@ class JobsPlace:
             clock=chat.clock,
             account_tools=lambda private: self.accounts,
             skill_problem=skill_problem,
+            page_to_keep=any_page,
             places=no_places,
             asker="run",
             starts_here=never_here,
@@ -411,6 +413,7 @@ class JobsPlace:
             lambda: False,
             lambda private: self.accounts,
             skill_problem,
+            any_page,
             no_places,
             chat.clock,
         )

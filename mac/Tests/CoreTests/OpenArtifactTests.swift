@@ -249,12 +249,12 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     }
 }
 
-@Test func aPageWithRowsInASheetHasNoPicture() throws {
+@Test func aPageWithRowsInASheetDoesNotLookRightStill() throws {
     let page = onePage("<p>Miles in all: 0</p>")
-    #expect(ArtifactPages.pictured(try shown(.page, page)) == "<p>Miles in all: 0</p>")
+    #expect(ArtifactPages.looksRightStill(try shown(.page, page)))
     let withRows = page.replacing(
         "\"settings\":{}", with: #""settings":{"rows_in":"a-00000000000b"}"#)
-    #expect(ArtifactPages.pictured(try shown(.page, withRows)) == nil)
+    #expect(!ArtifactPages.looksRightStill(try shown(.page, withRows)))
     // Only its picture goes: it opens as before.
     #expect(ArtifactPages.text(of: try shown(.page, withRows)) != nil)
 }

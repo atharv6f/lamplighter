@@ -16,7 +16,7 @@ from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
-from lamplighter.app.job_tools_parts import JobToolsParts
+from lamplighter.app.job_tools_parts import JobToolsParts, PageToKeep
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry, ServerPlace, YourServer
 from lamplighter.app.own_files import ReadSkill
@@ -523,10 +523,13 @@ def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
         phone: Callable[[], bool],
         accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        page_to_keep: PageToKeep,
         places: FindPlaces,
     ) -> ToolProvider:
         checks.append(skill_problem)
-        return made.parts.job_tools(saved, zone, phone, accounts, skill_problem, places)
+        return made.parts.job_tools(
+            saved, zone, phone, accounts, skill_problem, page_to_keep, places
+        )
 
     parts = dataclasses.replace(made.parts, job_tools=job_tools)
 

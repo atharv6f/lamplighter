@@ -20,6 +20,7 @@ from lamplighter.adapters.sheet_form.problems import (
     as_object,
 )
 from lamplighter.adapters.sheet_form.view import with_view
+from lamplighter.core.row_keys import key_of
 from lamplighter.core.sheet import (
     AMOUNTS,
     CELL_TYPES,
@@ -170,14 +171,6 @@ def place_after(
     if after == FIRST or any(part.part_id == after for part in ahead):
         return 0
     return ids.index(after) + 1 if after in ids else len(ids)
-
-
-def key_of(cells: JsonObject, columns: Iterable[SheetColumn]) -> tuple[str, ...]:
-    """Give what a row is found again by. It is empty when the row has no key."""
-    kept = [cells.get(column.part_id) for column in columns if column.key]
-    if all(cell is None for cell in kept):
-        return ()
-    return tuple("" if cell is None else plain_name(str(cell)) for cell in kept)
 
 
 @dataclass(frozen=True, slots=True)

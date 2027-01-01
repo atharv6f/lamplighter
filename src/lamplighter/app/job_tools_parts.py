@@ -8,6 +8,7 @@ from pathlib import Path
 from lamplighter.app.send_places import FindPlaces
 from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import (
+    ArtifactHead,
     Asker,
     Clock,
     EventLog,
@@ -23,6 +24,8 @@ from lamplighter.ports import (
 
 NO_SUCH_SKILL = "No skill named {name} is in use. The ones in use: {others}."
 
+type PageToKeep = Callable[[str, bool], Awaitable[ArtifactHead | str | Failure]]
+
 
 @dataclass(frozen=True)
 class JobToolsParts:
@@ -31,11 +34,11 @@ class JobToolsParts:
     `folder` is the store's, which holds the checks folder. `saved` keeps the
     jobs. `account_tools(private)` gives the names of the tools of each account
     that a job kept on this Mac may use, or any other, by what the account is
-    called there. `skill_problem`
-    says why no job can work by a skill, or None when one can. `places` looks up
-    the places a job may send to by itself. `asker` is
-    the kind of run the chat has, which says whether it may know of a job
-    kept on this Mac. `starts_here(model)` says whether a job with this model of
+    called there. `skill_problem` says why no job can work by a skill, or None when
+    one can. `page_to_keep(id, private)` gives the artifact that a job is to keep up
+    to date, or says why it can't. `places` looks up the places a job may send to by
+    itself. `asker` is the kind of run the chat has, which says whether it may know of
+    a job kept on this Mac. `starts_here(model)` says whether a job with this model of
     its own, or None for your main one, starts on a model on this Mac now. `models`
     gives the models a job can be given. `phone_paired()` says whether a phone is
     there to get a reply.
@@ -48,6 +51,7 @@ class JobToolsParts:
     clock: Clock
     account_tools: Callable[[bool], Mapping[str, Sequence[str]]]
     skill_problem: Callable[[str], Awaitable[str | Failure | None]]
+    page_to_keep: PageToKeep
     places: FindPlaces
     asker: Asker
     starts_here: Callable[[str | None], Awaitable[bool | Failure]]

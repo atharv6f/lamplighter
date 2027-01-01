@@ -22,6 +22,7 @@ from lamplighter.ports import (
     ToolProvider,
     utc_text,
 )
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.ladder_kit import LOCAL_PROFILE
 from tests.loop_kit import in_memory, in_order
@@ -61,6 +62,7 @@ def job_tool(store: Path, saved: JobStore) -> JobProposals:
         lambda: True,
         lambda private: {},
         any_skill,
+        any_page,
         no_places,
         JumpingPastThreadsClock(),
     )

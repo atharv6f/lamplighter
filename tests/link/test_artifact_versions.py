@@ -9,6 +9,7 @@ from typing import get_args
 import pytest
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
+from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.act_runner import Plan, Written
@@ -16,6 +17,7 @@ from lamplighter.app.link.artifact_change import ChangeParts
 from lamplighter.app.link.artifact_versions import artifact_go_back, artifact_versions
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.readers import ArtifactReader
 from lamplighter.core import artifact_parts
 from lamplighter.ports import (
@@ -23,6 +25,7 @@ from lamplighter.ports import (
     ArtifactType,
     ByYou,
     GoBack,
+    ScheduledJob,
     SetLook,
     SetTitle,
     TakeBack,
@@ -51,8 +54,12 @@ from tests.artifact_kit import (
     text,
 )
 from tests.link.test_notices import context_of
+from tests.no_changes import NoChanges
+from tests.saved_jobs_kit import store_of
+from tests.sheet_kit import NO_EXCEL
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
+from tests.watch_kit import NoFindings
 
 ONE = part_id(1)
 
@@ -64,7 +71,8 @@ def world(tmp_path: Path) -> Iterator[World]:
     opened.connection.close()
 
 
-def context(world: World) -> LinkContext:
+def context(world: World, *jobs: ScheduledJob) -> LinkContext:
+    """Give a link on the made-up artifacts, with these jobs."""
     changes = artifact_parts.ArtifactParts(
         world.store,
         world.library,
@@ -72,9 +80,19 @@ def context(world: World) -> LinkContext:
         {},
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     things = things_with({"artifact": ArtifactReader(world.library)})
-    own = OwnParts([things, ArtifactParts(world.library), ChangeParts(changes)])
+    saved = JobsParts(
+        InMemoryJobLedger(),
+        store_of(*jobs),
+        Path("made-up"),
+        None,
+        InMemoryRolloutLedger(),
+        NoChanges(),
+        NoFindings(),
+    )
+    own = OwnParts([things, ArtifactParts(world.library), ChangeParts(changes), saved])
     log = SqliteEventLog(world.connection, {}, 200_000)
     return dataclasses.replace(context_of(log), own=own)
 

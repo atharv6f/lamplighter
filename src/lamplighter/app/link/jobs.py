@@ -3,6 +3,8 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
+from lamplighter.app.link.all_artifacts import made_in
+from lamplighter.app.link.artifacts import ArtifactParts, artifact_shown
 from lamplighter.app.link.checks_parts import ChecksParts
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.drafts_shown import drafts_shown, job_shown
@@ -17,11 +19,13 @@ from lamplighter.ports import (
     Failure,
     SavedFinding,
     SavedJob,
+    ScheduledJob,
     ThingChange,
     ThingName,
 )
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    ArtifactJob,
     CollectionName,
     Job,
     JobDraft,
@@ -30,6 +34,7 @@ from lamplighter.ports.owner_records import (
     JobLastChange,
     JobListParams,
     JobListReturns,
+    ListedArtifact,
 )
 
 # The next few due times a job shows: as many as a glance takes in, from
@@ -140,6 +145,9 @@ async def job_get(
     shown = await _shown(parts, found, now)
     if isinstance(shown, Failure):
         return shown
+    kept = await _kept_by(context, job)
+    if isinstance(kept, Failure):
+        return kept
     changes = await parts.changes.of(ThingName("job", job.id))
     if isinstance(changes, Failure):
         return changes
@@ -147,8 +155,32 @@ async def job_get(
         job=shown,
         upcoming=upcoming[:_UPCOMING],
         if_resumed=resumed,
+        kept=kept,
         last_change=_last_change(changes, job.zone),
         at_pos=at_pos,
+    )
+
+
+async def _kept_by(
+    context: LinkContext, job: ScheduledJob
+) -> ListedArtifact | None | Failure:
+    """Give the page or sheet the job keeps, or None once you deleted it."""
+    if job.keeps is None:
+        return None
+    head = await context.own.get(ArtifactParts).library.head(job.keeps)
+    if isinstance(head, Failure):
+        return head
+    if head is None or head.deleted_at is not None:
+        return None
+    chat = await made_in(context, head.artifact_id)
+    if isinstance(chat, Failure):
+        return chat
+    return ListedArtifact(
+        artifact=artifact_shown(head),
+        changed_at=head.changed_at,
+        session=chat,
+        job=ArtifactJob(id=job.id, name=job.name, keeps=True),
+        line=None,
     )
 
 

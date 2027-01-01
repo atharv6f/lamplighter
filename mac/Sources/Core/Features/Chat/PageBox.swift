@@ -11,7 +11,7 @@ import Words
 public func pageBoxPrompt(_ route: Route) -> AppWords? {
     switch route {
     case .home, .chat, .chatAround, .chatDetails, .runStep, .runChanges, .runDetails, .undoPlan,
-        .artifact, .artifactAlone, .jobs, .job, .memory, .memoryFact, .skills, .skill:
+        .artifact, .artifactAlone, .artifacts, .jobs, .job, .memory, .memoryFact, .skills, .skill:
         nil
     case .settings(.deleted): PageBoxWords.anything
     case .menuBar, .setUp, .tour, .search: nil

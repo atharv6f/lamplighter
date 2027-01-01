@@ -19,7 +19,9 @@ public enum VersionWords {
     /// Leaves an earlier version, and changes nothing.
     public static let backToLatest: AppWords = ChatWords.backToLatest
     /// Puts the version on the screen back.
-    public static let use: AppWords = "Use this version"
+    static let use: AppWords = "Use this version"
+    /// The same when the rows stay as they are now.
+    static let useLayout: AppWords = "Use this layout"
 
     /// What a version did, under its time. A colon ends it when the words that
     /// were changed follow.

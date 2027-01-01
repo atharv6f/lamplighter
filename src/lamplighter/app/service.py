@@ -58,6 +58,7 @@ from lamplighter.app.job_ticker import JobParts, JobTicker, code_repos, job_spec
 from lamplighter.app.job_tools import tools_on_jobs
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
+    PageToKeep,
     skill_not_in_use,
 )
 from lamplighter.app.joined_compensator import JoinedCompensator
@@ -228,6 +229,7 @@ from lamplighter.core import (
     workspaces_text,
 )
 from lamplighter.core.disk_folders import Places
+from lamplighter.core.kept_artifact import page_to_keep
 from lamplighter.core.link import (
     LEVELS,
     Challenges,
@@ -391,7 +393,8 @@ async def _no_swap() -> Connectors | None:
 
 # Builds the tool that proposes a job, from the store's ledger, your zone,
 # whether a phone is paired, the tools of each account connected now, why no
-# job can work by a skill, and the places a job may send to by itself.
+# job can work by a skill or keep an artifact up to date, and the places a job
+# may send to by itself.
 type JobTools = Callable[
     [
         JobStore,
@@ -399,6 +402,7 @@ type JobTools = Callable[
         Callable[[], bool],
         Callable[[bool], Mapping[str, Sequence[str]]],
         Callable[[str], Awaitable[str | Failure | None]],
+        PageToKeep,
         FindPlaces,
     ],
     ToolProvider,
@@ -551,8 +555,9 @@ class RunningService:
     name, of those the config in use calls, as of the last tick, and
     `models_down` gives each of those that has not answered for three
     ticks, with since when. `tools_in_use()` gives the tools a run started
-    now would have, your accounts' too, or None with no config in use. Only
-    an act that safe mode refuses may ask it.
+    now would have, your accounts' too, or None with no config in use, and
+    `run_parts_in_use()` all that such a run is built from. Only an act that
+    safe mode refuses may ask either.
 
     The workers, the coding they were made with and the connectors of the
     config in use are made after the link is built, and made again later,
@@ -608,6 +613,7 @@ class RunningService:
     model_health: Callable[[], Mapping[str, HealthCheck]]
     models_down: Callable[[], Mapping[str, datetime]]
     tools_in_use: Callable[[], Awaitable[ToolProvider | None | Failure]]
+    run_parts_in_use: Callable[[], Awaitable[ConfigRunParts | None | Failure]]
     end_safe_mode: Callable[[], None]
     act_lock: asyncio.Lock
     phone: PhoneDesk
@@ -791,6 +797,7 @@ def store_tools(
         phone_paired,
         on_jobs.account_tools,
         on_jobs.skill_problem,
+        on_jobs.page_to_keep,
         on_jobs.places,
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"), zone)
@@ -1151,6 +1158,7 @@ class _Service:
             inbox=stores.inbox,
             outbox=stores.outbox,
             log=stores.log,
+            artifacts=self._opened.artifacts.library,
             clock=self._parts.clock,
             repos=code_repos(self._config),
             local_models=self._kept_models,
@@ -1317,6 +1325,7 @@ class _Service:
             model_health=lambda: self._local,
             models_down=self._models_down,
             tools_in_use=self._tools_in_use,
+            run_parts_in_use=self._run_parts_in_use,
             end_safe_mode=self._end_safe_mode,
             act_lock=self._act_lock,
             phone=self._phone,
@@ -2353,6 +2362,7 @@ class _Service:
                     self._connectors.sets, private
                 ),
                 skill_problem=self._skill_problem,
+                page_to_keep=partial(page_to_keep, self._opened.artifacts.library),
                 places=SendPlaces(
                     self._tools_in_use, self._rules_in_use, self._keep_here
                 ).lines,
@@ -2415,13 +2425,16 @@ class _Service:
             return found
         return skill_not_in_use(name, found or frozenset())
 
-    async def _tools_in_use(self) -> ToolProvider | None | Failure:
+    async def _run_parts_in_use(self) -> ConfigRunParts | None | Failure:
         # Of the config's parts and not the newest built, since an account
         # you just connected is in none until they are built again. An act
         # that starts work is refused until the workers are made with them.
         if self._config_parts_of is None:
             raise ValueError("no act may start work before the workers are made")
-        found = await self._of_active(self._config_parts_of)
+        return await self._of_active(self._config_parts_of)
+
+    async def _tools_in_use(self) -> ToolProvider | None | Failure:
+        found = await self._run_parts_in_use()
         return found.deps.tools if isinstance(found, ConfigRunParts) else found
 
     async def _rules_in_use(self) -> Sequence[Rule] | Failure:

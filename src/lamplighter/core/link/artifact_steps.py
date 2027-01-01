@@ -7,6 +7,7 @@ from lamplighter.core.artifact_tools import (
     MAKE_ARTIFACT,
     READ_ARTIFACT,
 )
+from lamplighter.core.fill_sheet import FILL_SHEET
 from lamplighter.ports import JsonObject, JsonValue
 
 # A call with the type alone asks how to write one, and makes nothing.
@@ -15,6 +16,7 @@ _LABELS = {
     READ_ARTIFACT: "read_artifact",
     CHANGE_ARTIFACT: "changed_artifact",
     FIND_ARTIFACTS: "searched_artifacts",
+    FILL_SHEET: "changed_artifact",
 }
 
 

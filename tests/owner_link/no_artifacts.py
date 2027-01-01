@@ -10,6 +10,7 @@ from lamplighter.adapters.sqlite import (
     SqliteArtifactLibrary,
     SqliteArtifactStore,
 )
+from lamplighter.adapters.sqlite.database import ARTIFACTS_LAYOUT, CHANGES_LAYOUT
 from lamplighter.app.chat import Connectors
 from lamplighter.app.link.artifact_change import ChangeParts
 from lamplighter.app.link.artifact_files import FileMakers
@@ -23,6 +24,7 @@ from lamplighter.core import Deleted, Thing, Things
 from lamplighter.core import artifact_parts as core
 from lamplighter.ports import ArtifactSend, Failure, ThingName
 from tests.loop_kit import Loop
+from tests.sheet_kit import NO_EXCEL
 from tests.things_kit import things_with
 
 
@@ -55,6 +57,7 @@ def change_parts(loop: Loop) -> ChangeParts:
             {},
             FakeWorkbookReader(),
             FakeWordReader(),
+            NO_EXCEL,
         )
     )
 
@@ -72,9 +75,15 @@ def file_makers(loop: Loop) -> FileMakers:
 
 
 def artifact_parts(loop: Loop) -> ArtifactParts:
-    """Give the read's parts on a database with nothing in it, which is never read."""
+    """Give the read's parts on a database with no artifact in it."""
     del loop
-    return ArtifactParts(SqliteArtifactLibrary(sqlite3.connect(":memory:")))
+    # The laws read it from more than one thread, one after the other.
+    connection = sqlite3.connect(
+        ":memory:", check_same_thread=False, isolation_level=None
+    )
+    for step in (*CHANGES_LAYOUT, *ARTIFACTS_LAYOUT):
+        connection.execute(step)
+    return ArtifactParts(SqliteArtifactLibrary(connection))
 
 
 class _NoSends:

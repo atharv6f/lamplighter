@@ -55,6 +55,7 @@ ROWS: dict[str, dict[str, tuple[str, bool, str | None]]] = {
         "list_drafts": ("read", False, None),
         "get_draft": ("read", False, None),
         "create_draft": ("compensable", False, "google_api/delete_draft"),
+        "draft_with_sheet": ("compensable", False, "google_api/delete_draft"),
         "send_email": ("external_message", True, None),
         "send_file": ("external_message", True, None),
         "star": ("compensable", False, "unlabel_message"),
@@ -123,6 +124,7 @@ WRITES: dict[
     "drive": {"save_copy": ("google_api/save_copy", {}, set(), ())},
     "gmail": {
         "create_draft": ("create_draft", {}, set(), ("to",)),
+        "draft_with_sheet": ("google_api/draft_with_file", {}, set(), ("to",)),
         "send_email": ("google_api/send_email", {}, set(), ("to",)),
         "send_file": ("google_api/send_file", {}, set(), ("to",)),
         "star": ("label_message", {"labelIds": ["STARRED"]}, set(), ("messageId",)),

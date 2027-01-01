@@ -41,6 +41,7 @@ from lamplighter.app.slides_files import SlidesFiles
 from lamplighter.core import artifact_parts
 from lamplighter.core.artifact_changes import part_ids
 from lamplighter.core.artifact_tabs import tab_view, tabs_of
+from lamplighter.core.sheet_excel import ExcelMaker
 from lamplighter.ports import (
     ArtifactAt,
     Failure,
@@ -195,6 +196,7 @@ def kit(tmp_path: Path) -> Iterator[Kit]:
 
 def context(world: World) -> LinkContext:
     pages = page_form(world.library)
+    excel = ExcelMaker(CALCULATOR, XlsxWorkbooks())
     changes = artifact_parts.ArtifactParts(
         world.store,
         world.library,
@@ -208,8 +210,9 @@ def context(world: World) -> LinkContext:
         },
         FakeWorkbookReader(),
         FakeWordReader(),
+        excel,
     )
-    sheets = SheetFiles(CALCULATOR, XlsxWorkbooks())
+    sheets = SheetFiles(excel)
     word = WordSource(WordDocuments(), AppDiagramLayout(no_places))
     slides = SlidesFiles(OneBySlide(world), PowerPointFile())
     makers = FileMakers(

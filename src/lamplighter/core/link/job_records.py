@@ -102,6 +102,7 @@ def job_record(
         telling=job.telling,
         skill=job.skill,
         from_chat=job.from_chat,
+        keeps=job.keeps,
         next_due=None if due is None else utc_text(due),
         watch=None if job.watch is None else _watch(job.watch, saved, state, found),
     )

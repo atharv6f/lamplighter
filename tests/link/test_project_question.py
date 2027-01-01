@@ -553,6 +553,7 @@ def test_a_question_that_sets_up_a_job_shows_the_job_whole() -> None:
     assert draft.check_text is not None and draft.first_look_script is not None
     assert draft.check_text.text == "grep -q walk out.txt\n"
     assert draft.first_look_script.text == "test -e due\n"
+    assert draft.page is None
     # Never tried on planted answers before it is saved.
     assert (draft.planted, draft.strength, draft.changed) == ((), None, ())
 
@@ -561,12 +562,14 @@ def test_a_question_that_changes_a_job_shows_the_job_as_it_is_too() -> None:
     before = _whole(check=None)["job"]
     assert isinstance(before, str)
     after = before.replace("18:00", "19:30").replace("to walk", "to walk far")
-    question = _question(_asked(Log(), whole={"job": after, "replaces": before}))
+    whole: JsonObject = {"job": after, "replaces": before, "page": "Training log"}
+    question = _question(_asked(Log(), whole=whole))
     draft = question.proposes_job
     assert draft is not None and draft.before is not None
     assert (draft.before.times, draft.job.times) == (("18:00",), ("19:30",))
     assert draft.before.brief.text == "Remind me to walk."
     assert draft.changed == ("brief", "times")
+    assert draft.page == "Training log"
     assert draft.replaces == draft.before.job_hash != draft.job.job_hash
 
 

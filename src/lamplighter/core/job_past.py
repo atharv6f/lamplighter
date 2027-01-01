@@ -19,6 +19,7 @@ from lamplighter.core.job_question import LastQuestion, last_question, question_
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_runs import job_of
 from lamplighter.core.job_words import outcome_words, time_words
+from lamplighter.core.kept_artifact import kept_for_job
 from lamplighter.core.live_path import live_path
 from lamplighter.core.put_aside import PutAside
 from lamplighter.core.session_privacy import private_now, session_is_private
@@ -28,6 +29,7 @@ from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    ArtifactLibrary,
     Asker,
     CameBefore,
     Event,
@@ -60,6 +62,22 @@ MOST_ASIDE = 10
 # hundreds of times at which it ran nothing, which the ledger leaves out, and
 # a chat that is deleted or kept here costs a look at its log.
 _MOST_LOOKED_AT = 50
+_KEEP_IT = (
+    " In this run, put rows that a tool of the user's accounts finds into it with"
+    " fill_sheet, new rows and changed ones alike. It leaves the other rows as they"
+    " are. Use change_artifact only for a row you work out yourself, such as a total"
+    " or a summary. Leave a cell empty when nothing you read says what goes in"
+    " it. Make no new artifact for the rows."
+)
+_KEEPS_PAGE = (
+    "The job keeps the page {page} up to date. It shows the rows of the sheet"
+    " {sheet}." + _KEEP_IT
+)
+_KEEPS_SHEET = "The job keeps the sheet {sheet} up to date." + _KEEP_IT
+_PAGE_GONE = (
+    "The page the job kept up to date can't be opened. Don't make another unless the"
+    " brief asks for one."
+)
 _RAN: tuple[OccurrenceState, ...] = (
     "running",
     "waiting",
@@ -72,11 +90,14 @@ _RAN: tuple[OccurrenceState, ...] = (
 
 @dataclass(frozen=True, slots=True)
 class JobStores:
-    """What a job's past is read from: its setup, its rows and its runs' logs."""
+    """What a job's past is read from: its setup, its rows, its runs, its page."""
 
     saved: JobStore
     ledger: JobLedger
     log: EventLog
+    # None for a run that only shows what it would do: it saves no artifact, so
+    # it isn't told of the one the job keeps.
+    artifacts: ArtifactLibrary | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,11 +150,15 @@ async def came_before(
         *_run_lines(runs, zone),
         *([] if asked is None else _question_lines(asked, zone)),
     ]
+    page = await _page_lines(row, job, stores)
+    if isinstance(page, Failure):
+        return page
     answer = None if asked is None else asked.last.answer
     said = [
         *_answer_lines(answer, zone),
         *_your_lines(runs, answer, zone),
         *_kept_on_lines(job),
+        *page,
     ]
     if not told and not said:
         return None
@@ -447,3 +472,30 @@ def _kept_on_lines(job: ScheduledJob) -> list[str]:
         "A run said that the job is over, and the person chose to keep it going."
         " Go on with it. Don't say again that it is over, and don't ask them to end it."
     ]
+
+
+async def _page_lines(
+    row: OccurrenceRow, job: ScheduledJob, stores: JobStores
+) -> list[str] | Failure:
+    """Name what the job keeps up to date, by its ids alone.
+
+    These lines stand with what you said yourself, and a title may hold words
+    from outside. What is kept is read from the saved job, since the row is
+    older than a page that a run has made since.
+    """
+    if stores.artifacts is None:
+        return []
+    every = await stores.saved.all()
+    if isinstance(every, Failure):
+        return every
+    keeps = next((one.job.keeps for one in every if one.job.id == job.id), None)
+    if keeps is None:
+        return []
+    kept = await kept_for_job(stores.artifacts, replace(job, keeps=keeps), stores.log)
+    if isinstance(kept, Failure):
+        return kept
+    if isinstance(kept, str):
+        return [_PAGE_GONE]
+    if kept.artifact.type == "sheet":
+        return [_KEEPS_SHEET.format(sheet=keeps)]
+    return [_KEEPS_PAGE.format(page=keeps, sheet=kept.sheet.artifact_id)]

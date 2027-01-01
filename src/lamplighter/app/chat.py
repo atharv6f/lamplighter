@@ -53,6 +53,7 @@ from lamplighter.core import (
     TraceProjector,
     TurnParts,
     Wake,
+    artifact_entries,
     asking_run_spec,
     config_id,
     described_for_accounts,
@@ -884,7 +885,7 @@ def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
         config.tools.output_cap_chars,
         offers.site_names,
     )
-    entries = with_artifacts(entries, ARTIFACT_KINDS)
+    entries = with_artifacts(entries, artifact_entries(ARTIFACT_KINDS))
     return {entry.spec.name: entry for entry in entries}
 
 

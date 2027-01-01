@@ -83,6 +83,7 @@ from lamplighter.core import (
     RunSettings,
     ScreenSettings,
     SubRunSettings,
+    artifact_entries,
     check_screen,
     run_tools,
     with_artifacts,
@@ -762,7 +763,7 @@ def _check_rules(behaviour: _Behaviour, own: OwnContext) -> None:
         behaviour.tools.output_cap_chars,
         offers.site_names,
     )
-    entries = with_artifacts(entries, ARTIFACT_KINDS)
+    entries = with_artifacts(entries, artifact_entries(ARTIFACT_KINDS))
     try:
         check_rules(
             behaviour.policy.rules, {entry.spec.name: entry for entry in entries}
