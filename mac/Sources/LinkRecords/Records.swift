@@ -3811,6 +3811,33 @@ public struct ResumeFacts: Codable, Sendable, Equatable {
     }
 }
 
+/// The last change of how a job is set up. A pause and an end are none: they have their own ways
+/// back.
+public struct JobLastChange: Codable, Sendable, Equatable {
+    /// When it was made.
+    public let at: Time
+
+    /// What it changed, by the job's own names for it: `starts`, `told`, `name`, `model`, `skill`,
+    /// `connector_tools`, `sends`, `check` and so on.
+    public let changed: [String]
+
+    /// The run of the chat that asked for it, when one did.
+    public let run: RunId?
+
+    /// Makes the record from its fields.
+    public init(at: Time, changed: [String], run: RunId? = nil) {
+        self.at = at
+        self.changed = changed
+        self.run = run
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case at
+        case changed
+        case run
+    }
+}
+
 /// What the owner fills in for a new job or a change to one. The fields are the brief's.
 public struct JobForm: Codable, Sendable, Equatable {
     /// The job to change. Left out for a new job.
@@ -3979,7 +4006,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// For a change, the names of the fields that differ.
     public let changed: [String]
 
-    /// For a change a chat asked for, the job as it is now. Null for a draft made on the form.
+    /// For a change, the job as it is now. Null for a new job.
     public let before: Job?
 
     /// The drafted check, whole. Null until it is drafted, and for a change that keeps the job's

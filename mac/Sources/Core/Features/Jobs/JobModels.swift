@@ -1,4 +1,4 @@
-// The model a job runs on, as its form shows it: the main model or one of the
+// The model a job runs on, as its form and its page show it: the main model or one of the
 // settings by name. A job kept on this Mac goes on here while it names no
 // model, whatever the main one is. So a paid main model is a choice of its own
 // there, and the line under the choice says what picking it sends.
@@ -26,9 +26,17 @@ public struct JobModels: Sendable, Equatable {
 
 /// The models for this form. None where there is nothing to choose.
 func jobModels(_ values: JobsFormValues, _ sources: ModelSources) -> JobModels? {
+    jobModels(own: values.model, staysHereWithNone: values.goesOnHereWithNoModel, sources)
+}
+
+/// The models for a job that names `own`, or none. `staysHereWithNone` is whether
+/// one that names none goes on here whatever the main model is.
+private func jobModels(
+    own: String?, staysHereWithNone: Bool, _ sources: ModelSources
+) -> JobModels? {
     let models = sources.models
     let main = models.models.first { $0.name == models.main }
-    let goesOnHere = values.goesOnHereWithNoModel && main?.onThisMac == false
+    let goesOnHere = staysHereWithNone && main?.onThisMac == false
     let usual = goesOnHere ? models.models.first { $0.name == models.private } : main
     guard let usual else { return nil }
     let first = JobModelChoice(model: modelShown(usual), own: nil, isMain: !goesOnHere)
@@ -36,7 +44,7 @@ func jobModels(_ values: JobsFormValues, _ sources: ModelSources) -> JobModels? 
         JobModelChoice(model: modelShown($0), own: $0.name, isMain: false)
     }
     let choices = [first] + others
-    let chosen = values.model.map { own in
+    let chosen = own.map { own in
         // A job may name the model that is the usual one by now, or one that the
         // settings no longer have.
         own == usual.name
@@ -56,10 +64,29 @@ extension JobsFormValues {
 }
 
 extension ReadLoader {
+    /// The models of the settings, once they are read, so that a job's card can say
+    /// its model by the name they show.
+    public var ownersModels: [Model] { modelSources?.models.models ?? [] }
+
     /// The models for a job's form. None until they are read, and where there
     /// is nothing to choose.
     public func jobModels(for values: JobsFormValues) -> JobModels? {
         modelSources.flatMap { Core.jobModels(values, $0) }
+    }
+
+    /// The models a job that is set up can be given.
+    public func jobModels(of job: Job) -> JobModels? {
+        modelSources.flatMap {
+            Core.jobModels(own: job.model, staysHereWithNone: job.private, $0)
+        }
+    }
+
+    /// The paid model that reads what the job kept on this Mac, once it is given
+    /// this one. The page says so first, and going on is the owner's yes.
+    public func sentTo(_ job: Job, given choice: JobModelChoice) -> PaidModel? {
+        // With none of its own a kept job goes on here.
+        guard job.private, let own = choice.own else { return nil }
+        return paidModel(own: own)
     }
 
     /// The paid model that reads what was kept on this Mac, once the form is

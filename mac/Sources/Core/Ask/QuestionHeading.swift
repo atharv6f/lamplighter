@@ -9,7 +9,7 @@
 // run and a new skill are named by the argument that holds the name, since
 // their target says "job:" or "skill:" before it. A job is
 // named inside its question, "Keep Evening notes going?" or "Change the
-// job evening-notes?". A label this app has no question for keeps the title
+// job Evening notes?". A label this app has no question for keeps the title
 // the harness wrote.
 
 import LinkRecords

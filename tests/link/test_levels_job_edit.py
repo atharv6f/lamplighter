@@ -63,3 +63,33 @@ def test_one_strong_difference_makes_the_whole_save_strong() -> None:
 
 def test_no_difference_is_done_at_once() -> None:
     assert level_of(ROW, (), {}).level == "none"
+
+
+@pytest.mark.parametrize("field", ["name", "model"])
+def test_what_gives_a_job_no_power_is_a_press(field: str) -> None:
+    assert level(field, None, "another") == "press"
+    assert level(field, "another", None) == "press"
+
+
+def put_back(field: str, before: JsonValue, after: JsonValue) -> str:
+    row = LEVELS["job.put_back"]
+    return level_of(row, (Difference(field, before, after),), {}).level
+
+
+@pytest.mark.parametrize("field", ["brief", "times", "starts", "skill", "check"])
+def test_what_you_had_said_yes_to_comes_back_by_a_press(field: str) -> None:
+    assert put_back(field, "new", "old") == "press"
+    assert level(field, "new", "old") == "strong"
+
+
+@pytest.mark.parametrize("field", ["connector_tools", "sends"])
+def test_what_comes_back_is_strong_when_the_job_reaches_further(field: str) -> None:
+    assert put_back(field, ["a", "b"], ["a"]) == "press"
+    assert put_back(field, ["a"], ["a", "b"]) == "strong"
+    assert put_back(field, None, ["a"]) == "strong"
+
+
+def test_a_looser_mode_or_another_repository_comes_back_only_by_your_touch() -> None:
+    assert put_back("mode", "ask", "auto") == "strong"
+    assert put_back("mode", "auto", "ask") == "press"
+    assert put_back("repo", "garden", "shed") == "strong"

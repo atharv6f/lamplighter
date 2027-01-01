@@ -5284,6 +5284,13 @@
    "wait_hours": 7,
    "zone": "made-up text"
   },
+  "last_change": {
+   "at": "2026-12-09T22:15:04Z",
+   "changed": [
+    "made-up text"
+   ],
+   "run": "made-up RunId"
+  },
   "upcoming": [
    {
     "at": "2026-12-09T22:15:04Z",
@@ -5309,6 +5316,13 @@
  },
  "JobKeepOnReturns": {
   "at_pos": 7
+ },
+ "JobLastChange": {
+  "at": "2026-12-09T22:15:04Z",
+  "changed": [
+   "made-up text"
+  ],
+  "run": "made-up RunId"
  },
  "JobLimits": {
   "cost": 7,
@@ -5743,6 +5757,13 @@
   "until": "made-up text"
  },
  "JobPauseReturns": {
+  "at_pos": 7
+ },
+ "JobPutBackParams": {
+  "job": "made-up JobId",
+  "job_hash": "made-up Hash"
+ },
+ "JobPutBackReturns": {
   "at_pos": 7
  },
  "JobRehearseParams": {
@@ -6216,6 +6237,14 @@
   "server": "made-up text"
  },
  "JobUseAccountReturns": {
+  "at_pos": 7
+ },
+ "JobUseModelParams": {
+  "job": "made-up JobId",
+  "model": "made-up text",
+  "send_out": true
+ },
+ "JobUseModelReturns": {
   "at_pos": 7
  },
  "JobUseParams": {
