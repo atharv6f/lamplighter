@@ -253,10 +253,11 @@ async def _replace(asked: _Asked) -> _Done:
     # Words that are there exactly once can't land in the wrong place, so it
     # doesn't matter that the part has changed since it was read.
     old, new = asked.said("old"), asked.said("new")
-    if old is None and new is None and _names_one_part(asked):
+    if old is None and _is_a_whole_text(asked):
         # A new text for one part, and no words to look for, can only mean write.
         # A model that was refused here sent the same again until its run ended.
-        return await _write(asked)
+        whole = {"text": new, **asked.change}
+        return await _write(replace(asked, change=whole))
     if new is None:
         # A model often gives the new words as `text`, as the other changes take them.
         new = asked.said("text")
@@ -268,9 +269,7 @@ async def _replace(asked: _Asked) -> _Done:
     text = asked.form.written(asked.at, scope)
     count = text.count(old)
     if count == 0 and _in_braces(old) and _in_braces(new):
-        # A table's filter stands among its other fields, with no braces of its own.
-        # A model puts them around it, as around every other text it writes.
-        old, new = old.strip()[1:-1], new.strip()[1:-1]
+        old, new = _without_braces(old), _without_braces(new)
         count = text.count(old)
     if count == 0:
         return _WordsNotFound(_not_in_it(asked, asked.said("old") or ""))
@@ -292,7 +291,16 @@ async def _replace(asked: _Asked) -> _Done:
 
 def _in_braces(text: str) -> bool:
     bare = text.strip()
-    return bare.startswith("{") and bare.endswith("}")
+    return bare.startswith("{") and bare.endswith("}") and bool(bare[1:-1].strip())
+
+
+def _without_braces(text: str) -> str:
+    """Give the fields of an object as they stand among others.
+
+    A table's filter is read in braces of its own, and in the table's text it stands
+    among the other fields without them.
+    """
+    return text.strip()[1:-1] if _in_braces(text) else text
 
 
 def _not_in_it(asked: _Asked, old: str) -> str:
@@ -301,7 +309,8 @@ def _not_in_it(asked: _Asked, old: str) -> str:
     holds = [
         part.part_id
         for part in asked.at.parts
-        if old in asked.form.written(asked.at, (part.part_id,))
+        for text in (asked.form.written(asked.at, (part.part_id,)),)
+        if old in text or _without_braces(old) in text
     ]
     if not holds:
         return (
@@ -350,22 +359,24 @@ def _says_around(text: str, old: str, new: str) -> bool:
 _ABOUT_THE_TABLE = frozenset({"name", "note", "filter", "sort"})
 
 
-def _names_one_part(asked: _Asked) -> bool:
+def _is_a_whole_text(asked: _Asked) -> bool:
     """Say whether a change gives a new text that leaves all other parts alone.
 
     A heading stands for its whole section. A model that gives only the new
     heading would lose the rest, so it is told of write instead. A table is the
     same, but for a text that says only how it is looked at or what it is called:
-    there, what is left out stays. Only a sheet's
-    parts are written this way: "$750" for a sentence with a price in it would
-    take the sentence out.
+    there, what is left out stays. Only a sheet's parts are written this way:
+    "$750" for a sentence with a price in it would take the sentence out.
     """
-    part, text = asked.said("part"), asked.said("text")
-    if part is None or text is None:
+    part, text, new = asked.said("part"), asked.said("text"), asked.said("new")
+    if part is None or (text is None) == (new is None):
+        return False
+    said = _object_in(text or new or "").keys()
+    if text is None and not said:
+        # `new` is meant for a few words, unless it is an object, as write takes it.
         return False
     if view_on(asked.at, part)[0].head.type != "sheet":
         return False
-    said = _object_in(text).keys()
     about_the_table = len(said) > 0 and said <= _ABOUT_THE_TABLE
     return about_the_table or len(asked.form.scope(asked.at, part)) == 1
 

@@ -74,8 +74,7 @@ def view_written(table: SheetTable) -> dict[str, JsonValue]:
 
 def _as_typed(value: JsonValue) -> JsonValue:
     """Give 40.0 as 40, which is how it was written and how it is looked for again."""
-    whole = isinstance(value, float) and value.is_integer()
-    return int(value) if whole else value
+    return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
 def _filters(

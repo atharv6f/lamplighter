@@ -728,12 +728,20 @@ def changed(at: ArtifactAt, change: JsonObject) -> ArtifactAt | None:
 
 
 @pytest.mark.parametrize(
-    ("do", "place"), [("replace", "part"), ("add", "after"), ("add", "part")]
+    ("do", "place", "words"),
+    [
+        ("replace", "part", "text"),
+        ("replace", "part", "new"),
+        ("add", "after", "text"),
+        ("add", "part", "text"),
+    ],
 )
-def test_a_filter_is_taken_however_a_model_gives_it(do: str, place: str) -> None:
+def test_a_filter_is_taken_however_a_model_gives_it(
+    do: str, place: str, words: str
+) -> None:
     at = made(RECEIPTS)
     table = tables(at)[0]
-    now = changed(at, {"do": do, place: table.part_id, "text": FILTER})
+    now = changed(at, {"do": do, place: table.part_id, words: FILTER})
     assert now is not None
     (kept,) = tables(now)[0].filters
     assert (kept.column, kept.low) == (table.ids()["Amount"], 40)
@@ -750,17 +758,27 @@ def test_a_filter_copied_as_it_was_read_is_found() -> None:
     assert isinstance(shown, str)
     line = next(each for each in shown.splitlines() if "looked at" in each)
     for old in (line.partition(": ")[2], FILTER):
-        none: JsonObject = {"do": "replace", "part": table, "old": old}
-        now = changed(looked_at, {**none, "new": '{"filter": []}'})
+        asked_of: JsonObject = {"do": "replace", "part": table, "old": old}
+        now = changed(looked_at, {**asked_of, "new": '{"filter": []}'})
         assert now is not None
         assert tables(now)[0].filters == () and cells(now) == cells(at)
+    # With the last column's id, a model is told where the words are.
+    assert table in line
+    other: JsonObject = {"do": "replace", "part": the(at, "Share"), "old": FILTER}
+    asked: list[JsonObject] = [{**other, "new": '{"filter": []}'}]
+    none = since(looked_at, looked_at)
+    done = run(edits_for({"sheet": FORM}, looked_at, none, asked, ids_from(500)))
+    assert isinstance(done, Refused) and f"They are in {table}" in done.why
 
 
 def test_a_replace_with_a_table_s_rows_is_still_told_of_write() -> None:
     at = made(RECEIPTS)
     some = '{"filter": [], "rows": [{"Where": "Bar"}]}'
-    asked: JsonObject = {"do": "replace", "part": tables(at)[0].part_id, "text": some}
-    assert changed(at, asked) is None
+    asked: JsonObject = {"do": "replace", "part": tables(at)[0].part_id}
+    assert changed(at, {**asked, "text": some}) is None
+    assert changed(at, {**asked, "new": some}) is None
+    assert changed(at, {**asked, "new": "Costs"}) is None
+    assert changed(at, {**asked, "text": FILTER, "new": "filter"}) is None
 
 
 def test_a_row_of_a_table_with_a_column_named_filter_is_a_row() -> None:

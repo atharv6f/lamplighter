@@ -180,7 +180,9 @@ def table_shown(
         said = _json(mark_written(mark, names))
         lines.append(f"{mark.part_id} {said}{_true_in(values, mark)}")
     if table.filters or table.sort is not None:
-        lines.append(f"How its rows are looked at: {_json(view_written(table))}")
+        # With the table's id, or a change names the last column, which stands above.
+        said = _json(view_written(table))
+        lines.append(f"How the rows of {table.part_id} are looked at: {said}")
     lines += _hidden_told(table, seen, this_year)
     lines += _rows_shown(table, values, this_year, first)
     return "\n".join(lines)
