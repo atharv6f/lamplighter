@@ -46,6 +46,7 @@ ASKED = NewComment(
     at_version=1,
     marked=MARKED,
     session_id="s-lunch",
+    written_in_chat=True,
     text="Which bread?",
     by=YOU,
     asker="you",
@@ -78,16 +79,28 @@ def test_a_comment_is_saved_with_its_first_line(world: World) -> None:
     first = CommentLine(1, at, YOU, "waiting", "Which bread?", None)
     assert on(world) == (
         ArtifactComment(
-            FIRST_COMMENT, ARTIFACT, ONE, 1, MARKED, "s-lunch", lines=(first,)
+            FIRST_COMMENT, ARTIFACT, ONE, 1, MARKED, "s-lunch", True, lines=(first,)
         ),
     )
     whole = replace(
-        ASKED, comment_id=SECOND_COMMENT, part_id=None, marked=None, session_id=None
+        ASKED,
+        comment_id=SECOND_COMMENT,
+        part_id=None,
+        marked=None,
+        session_id=None,
+        written_in_chat=False,
     )
     world.clock.wall += timedelta(seconds=1)
     assert run(world.comments.add(whole)) is None
     assert [c.comment_id for c in on(world)] == [FIRST_COMMENT, SECOND_COMMENT]
     assert (on(world)[1].part_id, on(world)[1].marked) == (None, None)
+    assert on(world)[1].written_in_chat is False
+
+
+def test_a_comment_on_a_thing_in_a_page_keeps_where_it_stood(world: World) -> None:
+    thing = MarkedWords("", "Rent", "", at="main > p:nth-of-type(2)")
+    assert run(world.comments.add(replace(ASKED, marked=thing))) is None
+    assert on(world)[0].marked == thing
 
 
 def test_the_same_comment_again_writes_nothing(world: World) -> None:
@@ -99,6 +112,7 @@ def test_the_same_comment_again_writes_nothing(world: World) -> None:
         replace(ASKED, text="Which jam?"),
         replace(ASKED, part_id=TWO),
         replace(ASKED, by=RUN),
+        replace(ASKED, written_in_chat=False),
     ):
         refused = refusal(run(world.comments.add(other)))
         assert refused == ("conflict", "same_comment", ())

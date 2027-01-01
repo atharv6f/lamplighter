@@ -146,7 +146,7 @@ struct PageView: View {
                         if hasRows { shown.openAgain(of: artifact.artifact.id) }
                     }
                     .id(ObjectIdentifier(page))
-                    .overlay { CommentCardsView(beside: comments, context: context) }
+                    .overlay { CommentsOverPage(beside: comments, context: context) }
                     .overlay {
                         NumberCardView(
                             numbers: page.numbers, session: comments.comments.session,

@@ -468,7 +468,7 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
             #expect(await now.walled.opened())
             _ = try await now.walled.call(
                 "mark", of: CommentScript.name,
-                with: #"{"working":[],"changed":["p-000000000001"]}"#)
+                with: PageMarks(changed: ["p-000000000001"]).text)
             let marked = "return document.querySelector('[data-lamplighter]')?.textContent ?? ''"
             #expect(await ask(now.walled.view, marked) == "Version \(version)")
         }
