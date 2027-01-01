@@ -99,7 +99,17 @@ after before care soon sincerely kind warm merged work working meet meeting trai
 place time date flat reminder folks everybody please
 """
 _USUAL_WORDS = frozenset(_USUAL.split())
-_DAYS = "monday tuesday wednesday thursday friday saturday sunday"
+# These can say something. They send no text back by being new, but another account's
+# still may not be told in an organization's.
+_FILLING = """
+quick little quiet looking forward seeing short report review anything something
+"""
+_FILLING_WORDS = _USUAL_WORDS | frozenset(_FILLING.split())
+# Those of more than four letters: a shorter name is no longer word of a text.
+_DATED = """
+monday tuesday wednesday thursday friday saturday sunday january february march april
+august september october november december
+"""
 _STEM = 4
 
 
@@ -185,37 +195,40 @@ def found_by_code(sending: ToSend) -> tuple[str, ...]:
         if found.casefold() not in its_own
     ]
     # Another account's words may not be told there, whatever the reading lists.
-    others = _stems(each.text for each in sending.read)
+    others = _known_words(each.text for each in sending.read)
     reasons += [
         f'the word "{word}" was read only outside the account it goes to'
-        for word in _words_not_in(sending)
-        if word[:_STEM] in others
+        for word in _words_not_in(sending, _USUAL_WORDS)
+        if _stands_in(word, others)
     ]
     return tuple(reasons)
 
 
 def new_words(sending: ToSend) -> list[str]:
     """Give the longer words of the text that stand nowhere in what was read."""
-    others = _stems(each.text for each in sending.read)
-    return [word for word in _words_not_in(sending) if word[:_STEM] not in others]
+    read = _known_words(each.text for each in sending.read)
+    words = _words_not_in(sending, _FILLING_WORDS)
+    return [word for word in words if not _stands_in(word, read)]
 
 
-def _words_not_in(sending: ToSend) -> list[str]:
-    # The text's longer words that nothing which may be told there has. By their
-    # first letters, so another form of a word is the same.
-    stems = _stems((*sending.may_tell, sending.readers))
-    words = set(re.findall(r"[^\W\d_]{5,}", sending.text.casefold()))
-    return sorted(
-        word for word in words if word not in _USUAL_WORDS and word[:_STEM] not in stems
-    )
+def _words_not_in(sending: ToSend, usual: frozenset[str]) -> list[str]:
+    # The text's longer words that nothing which may be told there has.
+    told = _known_words((*sending.may_tell, sending.readers))
+    words = set(re.findall(r"[^\W\d_]{5,}", sending.text.casefold())) - usual
+    return sorted(word for word in words if not _stands_in(word, told))
 
 
-def _stems(texts: Iterable[str]) -> set[str]:
-    joined = "\n".join(texts).casefold()
-    words = set(re.findall(r"[^\W\d_]{3,}", joined))
-    # A day written short is the whole day: notes say "Wed", a message "Wednesday".
-    days = {day[:_STEM] for day in _DAYS.split() if day[:3] in words}
-    return {word[:_STEM] for word in words if len(word) >= _STEM} | days
+def _known_words(texts: Iterable[str]) -> set[str]:
+    # Longer words by their first letters, so another form of a word is the same. A
+    # day or a month written short is that one whole word, "Wed" and "4 Mar" as much
+    # as "Wednesday" and "March", and not "Marcus".
+    words = set(re.findall(r"[^\W\d_]{3,}", "\n".join(texts).casefold()))
+    dated = {name for name in _DATED.split() if name[:3] in words}
+    return {word[:_STEM] for word in words if len(word) >= _STEM} | dated
+
+
+def _stands_in(word: str, known: set[str]) -> bool:
+    return word in known or word[:_STEM] in known
 
 
 def _ways_in(text: str, known: str) -> list[str]:

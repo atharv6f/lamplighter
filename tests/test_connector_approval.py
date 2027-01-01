@@ -749,3 +749,12 @@ def test_a_renamed_argument_takes_only_the_sending_by_itself_away(
     renamed = approved(mapping(tmp_path, text), TOOLS)
     assert isinstance(renamed, ConnectorServer) and renamed.rows[1].sends is None
     assert "notes__add_note" in caplog.text
+
+
+def test_a_tool_that_lost_one_of_its_texts_sends_nothing_by_itself(
+    tmp_path: Path,
+) -> None:
+    text = HTTP_FILE + SENDS.replace('["body"]', '["body", "footer"]')
+    note = with_property(CREATE_NOTE, "body", {"type": "string"})
+    fitted = approved(mapping(tmp_path, text), {**TOOLS, "create_note": note})
+    assert isinstance(fitted, ConnectorServer) and fitted.rows[1].sends is None

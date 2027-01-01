@@ -88,13 +88,20 @@ seen_by_others = false
 target = ["to"]
 undo = { tool = "google_api/delete_draft", from_result = { id = "/id", messageId = "/messageId" }, note = "deletes the draft for good, unless you changed it since" }
 
-# An email that went out can't be taken back, so it always asks.
+# An email that went out can't be taken back, so it asks, but for one that a job
+# sends to an address you agreed to when you set the job up.
 [[tool]]
 name = "send_email"
 server_tool = "google_api/send_email"
 class = "external_message"
 seen_by_others = true
 target = ["to"]
+
+# A job may send a new email to one address you agreed to. One with a copy to
+# somebody, or that answers another, still asks.
+[tool.sends]
+to = "to"
+texts = ["subject", "body"]
 
 [[tool]]
 name = "send_file"
