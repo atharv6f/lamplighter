@@ -53,7 +53,13 @@ from lamplighter.core.heard import (
 )
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
-from lamplighter.core.job_sends import HeldBefore, Sending, held_before, sending_of
+from lamplighter.core.job_sends import (
+    HeldBefore,
+    RunFellShort,
+    Sending,
+    held_before,
+    sending_of,
+)
 from lamplighter.core.live_path import live_path
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
@@ -796,7 +802,7 @@ async def _decided_with_what_was_said(
         return sends
     call, wrong = move.call, slip(move.call)
     entry, first = shown[call.call.name], sends.first
-    unread = first if first is None or first.read is None else None
+    unread = first if isinstance(first, Sending) and first.read is None else None
     if (
         unread is not None
         and wrong is None
@@ -858,7 +864,7 @@ class _Sends:
     # How a line of the job covers the call at hand, or None, and the calls after
     # it that may be asked about in the same question. `held` says why the text of
     # one that no line covers was held earlier.
-    first: Sending | None
+    first: Sending | RunFellShort | None
     after: tuple[OpenCall, ...]
     held: HeldBefore | None = None
 
@@ -875,7 +881,9 @@ async def _by_the_jobs_lines(
     if move.approved is not None:
         return _Sends(None, ())
 
-    async def covered(call: OpenCall) -> Sending | None | Failure:
+    async def covered(
+        call: OpenCall,
+    ) -> Sending | RunFellShort | None | Failure:
         waits, entry = move.messages_waiting, shown[call.call.name]
         return await sending_of(session_id, view, call, entry, events, waits, deps)
 
@@ -888,8 +896,9 @@ async def _by_the_jobs_lines(
         found = await covered(call)
         if isinstance(found, Failure):
             return found
-        if found is not None or held_before(call, shown[call.call.name], events):
-            # A send that a line covers has no place in a question, and one that
+        held_then = held_before(call, shown[call.call.name], events)
+        if isinstance(found, Sending) or held_then:
+            # A send that goes by a line has no place in a question, and one that
             # was held is asked about alone, with the reasons.
             break
         after.append(call)

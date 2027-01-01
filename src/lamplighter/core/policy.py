@@ -57,10 +57,11 @@ PUT_ASIDE = "put_aside"
 # A call the app handed over, which always asks: no rule of yours, and nothing
 # you let run by itself, was said about a press.
 HANDED_CALL = "handed_call"
-# A send that a line of the job covers, as you agreed with one touch at set-up, and
-# one whose text was held when it was read first.
+# A send that a line of the job covers, as you agreed with one touch at set-up, one
+# whose text was held when it was read first, and one after a run that went badly.
 JOB_LINE = "job_line"
 HELD_SEND = "held_send"
+RUN_FELL_SHORT = "run_fell_short"
 # What your yes to a job at its set-up covers in each of its runs, and a read that
 # it does not cover, which the run goes on without: nobody is there to ask.
 JOB_SET_UP = "job_set_up"
@@ -128,6 +129,7 @@ RESERVED_IDS = (
     HANDED_CALL,
     JOB_LINE,
     HELD_SEND,
+    RUN_FELL_SHORT,
     JOB_SET_UP,
     LEFT_OUT,
     SERVER_ASKS,

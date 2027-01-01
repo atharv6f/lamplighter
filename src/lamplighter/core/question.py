@@ -26,6 +26,7 @@ from lamplighter.core.policy import (
     PUT_ASIDE,
     READER_CHANGE,
     REPEATED_CHANGE,
+    RUN_FELL_SHORT,
     SERVER_ASKS,
     STANDING_CHANGE,
     TAINTED_OUTWARD,
@@ -291,6 +292,8 @@ def _why(decision: Decision) -> str:
         return decision.reason
     if decision.rule_id == OWN_PAGE:
         return f"{decision.reason[0].upper()}{decision.reason[1:]}."
+    if decision.rule_id == RUN_FELL_SHORT:
+        return f"This job may send there by itself, but {decision.reason}."
     if decision.rule_id == HELD_SEND:
         # Never so long that a question which fits becomes one that doesn't.
         said = (
