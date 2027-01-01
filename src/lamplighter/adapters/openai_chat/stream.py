@@ -35,6 +35,7 @@ from lamplighter.ports import (
     FailureKind,
     JsonValue,
     ModelEvent,
+    ModelRequest,
     ReasoningEvent,
     ReasoningTextEvent,
     StopEvent,
@@ -42,7 +43,6 @@ from lamplighter.ports import (
     TextEvent,
     ToolCallEvent,
     ToolCallPart,
-    ToolSpec,
     Usage,
     UsageEvent,
 )
@@ -71,6 +71,12 @@ _NO_END = (
     " nothing. Write that text once, or in several calls if it belongs there many times"
 )
 
+# Thinking takes room from the call after it. How much is told only at a reply's end, so
+# it is taken to be as little as its length allows, and a call is never stopped early.
+_MOST_CHARS_PER_TOKEN = 4
+
+_MARKUP: dict[str, JsonValue] = {"model_output": "call_markup"}
+
 type _Kind = Literal["text", "reasoning", "tool_call"]
 
 
@@ -84,7 +90,8 @@ class Reading:
     the token counts. `tags_thoughts` says that its thinking stands in the
     text, between tags. `stops_repeats` says that a call that only repeats itself is
     ended here. A server that counts for money tells its counts last, so a reply
-    ended before that would have no known cost.
+    ended before that would have no known cost. One ended here has no counts either, as
+    one that is cancelled has none, so a run's token limit doesn't see it.
     """
 
     made_by: str
@@ -118,6 +125,7 @@ class _Open:
 
     kind: _Kind
     index: int
+    watch: RepeatWatch
     wire_index: int | None = None
     text: str = ""
     call_id: object = None
@@ -154,22 +162,21 @@ class ReplyAssembler:
         self,
         reading: Reading,
         body: bytes,
-        tools: Sequence[ToolSpec],
+        request: ModelRequest,
         call_markers: Sequence[str],
     ) -> None:
         """Start with nothing received.
 
-        `reading` says how this server's replies are read. `body` is the
-        request's bytes, for made ids. `tools` are the tools the request
-        offered, and `call_markers` are texts only a call in the model's own
-        markup holds. A reply that writes a call in that markup
-        ends as a failure: anywhere in its text when tools were offered, and
+        `reading` says how this server's replies are read. `request` is what was
+        asked, and `body` its bytes, for made ids. `call_markers` are texts only a
+        call in the model's own markup holds. A reply that writes a call in that
+        markup ends as a failure: anywhere in its text when tools were offered, and
         from the start of a line when none were.
         """
         self.finished = False
         self._reading = reading
         self._body = body
-        self._schemas = {tool.name: tool.arguments_schema for tool in tools}
+        self._schemas = {tool.name: tool.arguments_schema for tool in request.tools}
         self._markers = tuple(call_markers)
         self._model: str | None = None
         self._open: _Open | None = None
@@ -178,7 +185,9 @@ class ReplyAssembler:
         self._reply = _Reply()
         self._reason: str | None = None
         self._usage: Usage | None = None
-        self._watch = RepeatWatch()
+        self._max_output = request.max_output
+        # How many characters the thinking and the calls that are closed came to.
+        self._written = 0
 
     def feed(self, event: SseEvent) -> list[ModelEvent]:
         """Take one event of the stream and give the model events it completes."""
@@ -301,12 +310,14 @@ class ReplyAssembler:
         arguments = function.get("arguments")
         if isinstance(arguments, str):
             opened.text += arguments
-            if self._reading.stops_repeats and self._watch.sees_no_end(opened.text):
+            if self._reading.stops_repeats and opened.watch.sees_no_end(opened.text):
                 return [*events, *self._stopped_in(opened)]
         return events
 
     def _stopped_in(self, opened: _Open) -> list[ModelEvent]:
         """End the reply in a call that has no end. The model is told why."""
+        if self._wrote_markup():
+            return self._failed("transient", _MARKUP)
         self._open = None
         self.finished = True
         made = call_id(
@@ -343,11 +354,14 @@ class ReplyAssembler:
     def _start(
         self, kind: _Kind, wire_index: int | None
     ) -> tuple[_Open, list[ModelEvent]]:
+        if self._open:
+            self._written += len(self._open.text)
         events = self._close()
-        self._watch = RepeatWatch()
+        written = self._written + len(self._reply.text)
+        room = self._max_output - written // _MOST_CHARS_PER_TOKEN
         # The index is given when the part opens, so indexes come in order
         # with no gaps whatever closes when.
-        self._open = _Open(kind=kind, index=self._parts, wire_index=wire_index)
+        self._open = _Open(kind, self._parts, RepeatWatch(room), wire_index)
         self._parts += 1
         return self._open, events
 
@@ -397,10 +411,13 @@ class ReplyAssembler:
         self._parts += 1
         return [ReasoningEvent(index=self._parts - 1, part=part)]
 
+    def _wrote_markup(self) -> bool:
+        return wrote_markup(self._reply.text, self._markers, bool(self._schemas))
+
     def _end(self) -> list[ModelEvent]:
         closed = self._close()
-        if wrote_markup(self._reply.text, self._markers, bool(self._schemas)):
-            return self._failed("transient", {"model_output": "call_markup"})
+        if self._wrote_markup():
+            return self._failed("transient", _MARKUP)
         if self._reason == "tool_calls" and self._reply.calls == 0:
             # MLX drops a call it cannot parse and still says it made calls.
             return self._failed("transient", {"model_output": "dropped_calls"})
