@@ -89,7 +89,10 @@ MADE: dict[ArtifactType, tuple[str, str]] = {
 
 @dataclasses.dataclass(frozen=True)
 class Asked:
-    """What you say, the words that must be there after it, and those that must go."""
+    """What you say, the words that must be there after it, and those that must go.
+
+    A | stands between words of which one is enough.
+    """
 
     type: ArtifactType
     text: str
@@ -105,7 +108,8 @@ CASES = (
     Asked(
         "whiteboard",
         "Customers can also send it back. Show that.",
-        ("back",),
+        # "Customer returns it" says the same. Seen in the first two runs.
+        ("back|return",),
         (*_BOXES, "Pack it"),
     ),
     Asked(
@@ -233,7 +237,8 @@ def _forms(world: World) -> dict[ArtifactType, ArtifactForm]:
 
 def _changed(asked: Asked, text: str) -> bool:
     low = text.lower()
-    return all(words.lower() in low for words in asked.there) and not any(
+    there = (words.lower().split("|") for words in asked.there)
+    return all(any(each in low for each in one) for one in there) and not any(
         words.lower() in low for words in asked.gone
     )
 

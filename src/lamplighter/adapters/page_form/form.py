@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from lamplighter.adapters.page_form.how_to import HOW_TO, told
+from lamplighter.adapters.page_form.page_piece import can_be_added_to, is_whole_piece
 from lamplighter.adapters.page_form.page_text import AskedTable, read_page
 from lamplighter.core.page_rows import (
     PAGE,
@@ -48,8 +49,6 @@ _FENCED = re.compile(r"\s*```[a-z]*\n(.*?)\n?```\s*", re.DOTALL)
 # What only a whole file has. A page may be saved without them.
 _WHOLE_FILE = re.compile(r"<(?:!doctype|html)\b", re.IGNORECASE)
 
-# What a page has once. A text with one of these is a page of its own.
-_HEAD_OF_A_PAGE = re.compile(r"<(?:!doctype|html|head|title|body)\b", re.IGNORECASE)
 _END = re.compile(r"(?:</body\s*>\s*)?(?:</html\s*>\s*)?\Z", re.IGNORECASE)
 
 _ONLY_A_PIECE = (
@@ -57,7 +56,7 @@ _ONLY_A_PIECE = (
     " Send the whole page, from its first line to its last."
 )
 _ONE_PART = (
-    "A page is one part, and add puts a piece of HTML at its end. To put something"
+    "A page is one part, and add puts whole HTML elements at its end. To put something"
     " elsewhere or change its style, use replace with words that are there, or write"
     " the whole page."
 )
@@ -99,9 +98,9 @@ class PageForm:
             part.part_id for part in at.parts if part_id in (None, part.part_id)
         )
 
-    def called(self, at: ArtifactAt, name: str) -> None:
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
         """Give nothing: the one part of a page has no other name."""
-        return None
+        return ()
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give nothing: the one part of a page can't go."""
@@ -154,19 +153,20 @@ class PageForm:
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Put a piece of HTML at the end of the page, its only clear place."""
         fenced = _FENCED.fullmatch(text)
-        piece = (text if fenced is None else fenced[1]).strip()
+        piece = text if fenced is None else fenced[1]
+        # A model often closes the page after its piece. The page does that itself.
+        piece = _END.sub("", piece.rstrip()).strip()
         (part,) = at.parts
-        # Anything but tags at the top, such as a rule for the style, would be shown.
-        if (
-            place.after == FIRST
-            or not piece.startswith("<")
-            or _HEAD_OF_A_PAGE.search(piece)
-            or len(piece) > MOST_PAGE_CHARS
-        ):
-            return Unreadable((_ONE_PART,))
         html = _html(part)
         ends = _END.search(html)
         here = len(html) if ends is None else ends.start()
+        if (
+            place.after == FIRST
+            or len(piece) > MOST_PAGE_CHARS
+            or not is_whole_piece(piece)
+            or not can_be_added_to(html[:here])
+        ):
+            return Unreadable((_ONE_PART,))
         whole = f"{html[:here].rstrip()}\n{piece}\n{html[here:]}".rstrip()
         return await self.rewrite(at, (part.part_id,), whole, new_id)
 

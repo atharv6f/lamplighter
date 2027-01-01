@@ -1,89 +1,70 @@
-"""Plain words to add to a whiteboard, read as the boxes and arrows they name.
+"""Plain lines to add to a whiteboard, read as the boxes and arrows they name.
 
-A model on this Mac often adds a box by its words alone, and an arrow as
-`b5 -> b6`. Only a line that can be one thing is read. The rest gives nothing, so
-that the model is told how to write it.
+A model on this Mac often adds a box as `b6: Customer pays` and an arrow as
+`b5 -> b6`. Words alone are never read: they can be a remark, an order or a name.
+Then there is nothing, and the model is told how to write it.
 """
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
-from lamplighter.adapters.board_text import Box, free_key
+from lamplighter.adapters.board_text import Box
 
-_JOINS = re.compile(
-    r"(?:arrow:?\s+)?(?:from\s+)?(?P<start>[^|]+?)\s*(?:-+>|→)\s*(?P<end>[^|]+)",
-    re.IGNORECASE,
-)
-_SAYS_TO = re.compile(
-    r"arrow:?\s+(?:from\s+)?(?P<start>[^|]+?)\s+to\s+(?P<end>[^|]+)", re.IGNORECASE
-)
-_KEYED = re.compile(r"(?P<key>[a-z]\d{1,3})\s*:\s*(?P<words>[^|{}<>]+)")
-# Words that open an order, such as "Add a box for the bill", and not a box's text.
-_ORDER = re.compile(
-    r"(?:an? )?(?:add|arrow|box|connect|draw|insert|join|link|new|note|put)\b",
-    re.IGNORECASE,
-)
-# A box says a thing in a few words. With more marks than these it is something else.
-_PLAIN = re.compile(r"[^\W_][^|{}<>\[\]:;\n→]*")
+_KEYED = re.compile(r"([a-z])\d{1,3}:[^|{}<>→]+")
+_SIGN = re.compile(r"-{1,5}>|→")
 
 
 def pieces_in_words(
     text: str, boxes: Sequence[Box], named: Mapping[str, str]
 ) -> list[Mapping[str, object]] | None:
-    """Give the boxes and arrows that plain words name, or None when it isn't clear.
+    """Give the boxes and arrows that plain lines name, or None when it isn't clear.
 
     `boxes` are on the board already, and `named` gives a box's key by its part id.
     """
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    keys = {**named, **_keys_of(boxes)}
+    names: dict[str, set[str]] = {}
+    for part_id, key in named.items():
+        _name(names, key, part_id)
+    for box in boxes:
+        _name(names, box.key, box.key, box.text)
+    # Another letter is part of the words, as in "q1: plan the launch".
+    letters = {"b", *(box.key[0] for box in boxes)}
     found: list[Mapping[str, object]] = []
-    for line in lines:
-        if said := _KEYED.fullmatch(line):
-            found.append({"id": said["key"], "text": said["words"]})
-            keys[said["key"]] = keys[said["words"].casefold()] = said["key"]
-        elif arrow := _arrow(line, keys):
+    for line in filter(None, map(str.split, text.splitlines())):
+        said = " ".join(line)
+        box = _KEYED.fullmatch(said)
+        if box is not None and box[1] in letters:
+            key, _, words = said.partition(":")
+            found.append({"id": key, "text": words.strip()})
+            _name(names, key, key, words.strip())
+        elif arrow := _arrow(said, names):
             found.append(arrow)
-        elif len(lines) == 1 and _is_a_box(line, keys):
-            found.append({"id": free_key([box.key for box in boxes]), "text": line})
         else:
             return None
     return found or None
 
 
-def _keys_of(boxes: Sequence[Box]) -> dict[str, str]:
-    """Give each box's key by the key and by its words, where only it says them."""
-    said = [box.text.casefold() for box in boxes]
-    words = {box.text.casefold(): box.key for box in boxes}
-    alone = {text: key for text, key in words.items() if said.count(text) == 1}
-    return {**alone, **{box.key: box.key for box in boxes}}
+def _name(names: dict[str, set[str]], key: str, *said: str) -> None:
+    for each in said:
+        names.setdefault(each.casefold(), set()).add(key)
 
 
-def _arrow(line: str, keys: Mapping[str, str]) -> Mapping[str, object] | None:
-    said = _JOINS.fullmatch(line) or _SAYS_TO.fullmatch(line)
-    if said is None:
+def _arrow(line: str, names: Mapping[str, set[str]]) -> Mapping[str, object] | None:
+    """Read `b5 -> b6: yes` or `arrow from b5 to b6`, when each end is one box."""
+    first, _, rest = line.partition(" ")
+    called = first.lower() in ("arrow", "arrow:")
+    ends = _SIGN.split(rest if called else line)
+    if called and len(ends) == 1:
+        ends = rest.split(" to ")
+    if len(ends) != 2:
         return None
-    end, _, words = said["end"].partition(":")
-    ends = [_key(each, keys) for each in (said["start"], end)]
-    if None in ends:
+    start, end = (each.strip() for each in ends)
+    nobody = set[str]()
+    starts = names.get(start.removeprefix("from ").casefold(), nobody)
+    before, _, label = end.partition(":")
+    # A colon can stand in a box's own words, so both readings are looked at.
+    with_label = names.get(before.strip().casefold(), nobody) if label else nobody
+    whole = names.get(end.casefold(), nobody)
+    if len(starts) != 1 or len(whole) + len(with_label) != 1:
         return None
-    arrow = {"from": ends[0], "to": ends[1]}
-    return {**arrow, "text": words.strip()} if words.strip() else arrow
-
-
-def _key(end: str, keys: Mapping[str, str]) -> str | None:
-    end = end.strip().strip('"')
-    return keys.get(end) or keys.get(end.casefold())
-
-
-def _is_a_box(line: str, keys: Iterable[str]) -> bool:
-    """Say whether a line is the words of one new box, and of nothing else.
-
-    One that names a box that is there may ask for an arrow, or for another change.
-    """
-    if _ORDER.match(line) or not _PLAIN.fullmatch(line):
-        return False
-    return not any(
-        re.search(rf"(?<!\w){re.escape(key)}(?!\w)", line, re.IGNORECASE)
-        for key in keys
-        if key
-    )
+    arrow = {"from": next(iter(starts)), "to": next(iter(whole | with_label))}
+    return {**arrow, "text": label.strip()} if with_label else arrow

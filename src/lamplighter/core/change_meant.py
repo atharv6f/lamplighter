@@ -20,7 +20,9 @@ from lamplighter.ports import (
 
 # How a text with parts under it opens: a heading's marks, a tag, or JSON.
 _OPENING = re.compile(r"\s*(?:```json\s*)?(#+(?= )|<\w+|\{)")
-_SHOWN_IDS = re.compile(r',\s*"part": "p-[a-z0-9]{12}"|,\s*"groups": \[[^\]]*\]')
+_SHOWN_ID = re.compile(r', "part": "p-[a-z0-9]{12}"')
+# A name in the list can hold a bracket of its own.
+_REST_OF_LIST = re.compile(r'(?:"(?:[^"\\]|\\.)*"|[^"\]])*+\]')
 _BOX = re.compile(r'"id"\s*:\s*"([^"]+)"')
 _TWO_TEXTS = (
     "{do} takes its words in text alone, and here new says something else. Give all"
@@ -79,8 +81,9 @@ def _id_of(form: ArtifactForm, known: Sequence[ArtifactAt], said: str) -> str:
     for at in known:
         if any(part.part_id == f"p-{said}" for part in at.parts):
             return f"p-{said}"
-        if part_id := form.called(at, said):
-            return part_id
+        if called := form.called(at, said):
+            # Two when it was read are not one now because the other has gone.
+            return called[0] if len(called) == 1 else said
     return said
 
 
@@ -88,15 +91,23 @@ def _as_written(form: ArtifactForm, change: JsonObject) -> JsonObject:
     """Take out the ids that read_artifact shows in a whiteboard's text.
 
     A model copies them with the words it was shown, and the board's own text has
-    none.
+    none, so the words would not be found.
     """
     if form.type != "whiteboard":
         return {}
     return {
-        name: _SHOWN_IDS.sub("", said)
-        for name in ("old", "new", "text")
+        name: _without_ids(said)
+        for name in ("old", "new")
         if isinstance(said := change.get(name), str)
     }
+
+
+def _without_ids(text: str) -> str:
+    """Give a board's text without its parts' ids and the list of its groups."""
+    plain = _SHOWN_ID.sub("", text)
+    before, _, groups = plain.rpartition(',\n"groups": [')
+    rest = _REST_OF_LIST.match(groups) if before else None
+    return plain if rest is None else before + groups[rest.end() :]
 
 
 def _with_text(

@@ -85,9 +85,8 @@ class ArtifactForm(Protocol):
       there. What already is there gets no edit. Text that says nothing is
       `Unreadable`, and never no edits. A type that is always one part, such as
       a page, takes only a piece to put at its end.
-    - `called` gives the one part a model means by another name than its id, such
-      as a box's own id on a whiteboard. A name that two parts could have, or none,
-      gives None.
+    - `called` gives every part a model may mean by a name that is no part's id,
+      such as a box's own id on a whiteboard. Two parts mean that it isn't clear.
     - `faults` says what is wrong with the artifact as it is, in sentences for
       the model, each with the id of its part. It looks only for what code can
       tell for sure.
@@ -121,8 +120,8 @@ class ArtifactForm(Protocol):
         """Give the ids of the parts a change on this part may touch."""
         ...
 
-    def called(self, at: ArtifactAt, name: str) -> str | None:
-        """Give the id of the part with this name, when it has one of its own."""
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
+        """Give the ids of the parts with this name."""
         ...
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:

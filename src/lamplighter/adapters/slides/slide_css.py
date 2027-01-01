@@ -26,7 +26,7 @@ _FONT_OF_THE_LOOK = re.compile(r"var\(\s*--(heading|text)-font\b|^\s*inherit\b",
 _NAME = re.compile(r"[\w-]+")
 _CLASS = re.compile(r"\.([\w-]+)")
 # Such a rule can name a new class and still change what stands outside it.
-_REACHES_OUT = re.compile(r"[+~]|:(not|has|is|where)\b", re.I)
+_REACHES_OUT = re.compile(r"[+~&\[]|:(not|has|is|where)\b", re.I)
 
 
 def clean_css(css: str) -> str:
@@ -82,14 +82,15 @@ def turned(css: str) -> tuple[str, ...]:
 
 
 def only_for_new(css: str, deck: str) -> bool:
-    """Say whether each rule is for a class that the text of the deck never names."""
+    """Say whether each rule is for a class that the text of the deck never names.
+
+    What is left open at the end would reach into the rules that are added later.
+    """
+    *rules, rest = css.split("}")
+    if rest.strip():
+        return False
     used = set(_NAME.findall(deck))
-    picks = [
-        pick
-        for rule in css.split("}")
-        for pick in rule.partition("{")[0].split(",")
-        if pick.strip()
-    ]
+    picks = [pick for rule in rules for pick in rule.partition("{")[0].split(",")]
     return not any(
         _REACHES_OUT.search(pick) or set(_CLASS.findall(pick)) <= used for pick in picks
     )

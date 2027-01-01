@@ -81,8 +81,8 @@ class PlainForm:
                 ids.append(part.part_id)
         return tuple(ids)
 
-    def called(self, at: ArtifactAt, name: str) -> None:
-        return None
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
+        return ()
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         return self.scope(at, part_id)

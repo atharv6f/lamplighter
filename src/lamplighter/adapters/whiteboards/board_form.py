@@ -101,10 +101,10 @@ class WhiteboardForm:
         ids = tuple(part.part_id for part in at.parts)
         return ids if part_id is None or part_id in ids else ()
 
-    def called(self, at: ArtifactAt, name: str) -> str | None:
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
         """Give the part of the box with this key, such as `b5`."""
         part = kept_board(at.parts).boxes.get(name)
-        return None if part is None else part.part_id
+        return () if part is None else (part.part_id,)
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give a part with what is under it. The board itself can't go.

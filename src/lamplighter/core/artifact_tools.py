@@ -245,7 +245,11 @@ def _one_change() -> JsonObject:
                 "maxLength": _MOST_TEXT_CHARS,
                 "description": "The words in their place. Empty takes them out.",
             },
-            "text": _text("The new text, written as in make.", _MOST_TEXT_CHARS),
+            "text": _text(
+                "The new text, written as in make. For a whiteboard or a sheet it is"
+                " JSON.",
+                _MOST_TEXT_CHARS,
+            ),
         },
         "do",
     )

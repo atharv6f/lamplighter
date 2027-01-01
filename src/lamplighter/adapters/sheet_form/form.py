@@ -93,15 +93,14 @@ class SheetForm:
             part.part_id for part in at.parts if row_id in (part.part_id, part.parent)
         )
 
-    def called(self, at: ArtifactAt, name: str) -> str | None:
-        """Give the part a name such as `row Noor` or `column Cost` is of."""
-        found = [
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
+        """Give the parts a name such as `row Noor` or `column Cost` is of."""
+        return tuple(
             part_id
             for table in read_sheet(at.parts)
             for part_id, said in _names_in(table, self.today().year)
             if said.casefold() == name.casefold()
-        ]
-        return found[0] if len(found) == 1 else None
+        )
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give the parts that go with this one: those a change of it may touch."""
@@ -268,8 +267,12 @@ def _names_in(table: SheetTable, this_year: int) -> Iterator[tuple[str, str]]:
         yield column.part_id, f"column {column.name}"
     for number in table.numbers:
         yield number.part_id, f"number {number.name}"
-    for row in table.rows:
-        yield row.part_id, f"row {row_label(table, row, this_year)}"
+    if any(column.key for column in table.columns):
+        for row in table.rows:
+            label = row_label(table, row, this_year)
+            # "row 3" can be the third one as well.
+            if not label.isdigit():
+                yield row.part_id, f"row {label}"
 
 
 def _read(

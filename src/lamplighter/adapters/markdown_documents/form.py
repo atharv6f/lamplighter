@@ -126,9 +126,9 @@ class MarkdownDocuments:
         first = ids.index(part_id)
         return ids[first : _end(at.parts, first)]
 
-    def called(self, at: ArtifactAt, name: str) -> None:
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
         """Give nothing: two parts of a document can say the same."""
-        return None
+        return ()
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give the parts that go with this one: those a change of it may touch."""

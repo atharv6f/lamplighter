@@ -107,9 +107,9 @@ class SlidesForm:
             if part_id is None or part_id in (part.part_id, part.parent)
         )
 
-    def called(self, at: ArtifactAt, name: str) -> None:
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
         """Give nothing: a slide and its boxes have no names but their ids."""
-        return None
+        return ()
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give the parts that go with this one: those a change of it may touch."""
