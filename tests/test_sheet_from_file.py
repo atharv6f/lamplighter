@@ -5,6 +5,7 @@ from typing import Any, cast
 
 import pytest
 
+from lamplighter.core.artifact_tabs import MOST_TABS
 from lamplighter.core.csv_tab import csv_tab
 from lamplighter.core.sheet_from_file import (
     NO_TABLE,
@@ -434,3 +435,95 @@ def test_an_empty_row_in_a_table_of_texts_starts_no_new_one() -> None:
     rows: Rows = (("Tea", "From"), ("Oolong", "Fujian"), (), ("Assam", "India"))
     table, _ = one((*rows, ("Sencha", "Japan")))
     assert [row["Tea"] for row in table["rows"]] == ["Oolong", "Assam", "Sencha"]
+
+
+PAID: Rows = (
+    ("Where", "Kind", "Price"),
+    ("Alma", "Meals", 40),
+    ("Taxi", "Travel", 22),
+    ("Nord", "Meals", 20),
+    ("Total", None, ("=SUM(C2:C4)", 82)),
+)
+
+
+def budget(spent: str = "=SUMIFS(Paid!$C$2:$C$4,Paid!$B$2:$B$4,A{row})") -> Rows:
+    """Give a plan for two kinds, with what was spent worked out in another tab."""
+    return (
+        ("Kind", "Planned", "Spent"),
+        ("Meals", 100, (spent.format(row=2), 60)),
+        ("Travel", 50, (spent.format(row=3), 22)),
+    )
+
+
+def test_each_tab_of_a_file_is_a_tab_with_its_tables() -> None:
+    two = (("Tea", "Cups", None, "Lamp", "Price"), ("Oolong", 3, None, "Desk", 40))
+    note = CellNote(1, 1, "Ask Ann")
+    found = made(ReadTab("Paid", cells(two)), ReadTab("Costs", cells(FLAT), (note,)))
+    assert found.tabs == (("Paid", 2), ("Costs", 1), ("Notes", 1))
+    names = [table["name"] for table in json.loads(found.text)["tables"]]
+    assert names == ["Paid", "Paid 2", "Costs", "Notes"]
+
+
+def test_a_file_with_one_tab_or_too_many_has_none() -> None:
+    assert made(ReadTab("Paid", cells(PAID))).tabs == ()
+    many = [ReadTab(f"Tab {at}", cells(PAID)) for at in range(MOST_TABS + 1)]
+    assert made(*many).tabs == ()
+
+
+def test_a_formula_goes_on_using_the_other_tab() -> None:
+    # The one that is used may come first or last.
+    for order in (("Paid", "Plan"), ("Plan", "Paid")):
+        rows = {"Paid": PAID, "Plan": budget()}
+        found = made(*(ReadTab(name, cells(rows[name])) for name in order))
+        plan = next(t for t in json.loads(found.text)["tables"] if t["name"] == "Plan")
+        assert formulas(plan) == {
+            "Spent": "=SUMIFS([Paid!Price],[Paid!Kind],[Kind])",
+        }
+        assert found.left_out == ()
+
+
+def test_a_total_of_another_tab_is_its_sum() -> None:
+    rows = (*budget("=B{row}"), (), ("Left", None, ("=SUM(B2:B3)-Paid!C5", 68)))
+    plan = tables(ReadTab("Paid", cells(PAID)), ReadTab("Plan", cells(rows)))[1]
+    assert "=SUM([Planned])-SUM([Paid!Price])" in str(plan)
+
+
+@pytest.mark.parametrize(
+    "spent",
+    [
+        # One cell of a row, part of a column, a tab that isn't there, another file,
+        # and a column of texts.
+        "=Paid!C{row}",
+        "=SUM(Paid!$C$2:$C$3)",
+        "=SUM(Bills!$C$2:$C$4)",
+        "=SUM([Book.xlsx]Paid!$C$2:$C$4)",
+        "=SUM(Paid!$A$2:$A$4)",
+    ],
+)
+def test_what_names_cannot_say_of_another_tab_comes_as_its_values(spent: str) -> None:
+    found = made(ReadTab("Paid", cells(PAID)), ReadTab("Plan", cells(budget(spent))))
+    plan = json.loads(found.text)["tables"][1]
+    assert formulas(plan) == {}
+    assert [row["Spent"] for row in plan["rows"]] == [60, 22]
+    assert "Plan the column Spent" in found.left_out[0]
+
+
+def test_a_number_typed_in_another_tab_is_not_copied_into_a_formula() -> None:
+    paid = (("Rate", 2), (), *PAID)
+    plan = budget("=B{row}*Paid!$B$1")
+    found = made(ReadTab("Paid", cells(paid)), ReadTab("Plan", cells(plan)))
+    assert formulas(json.loads(found.text)["tables"][1]) == {}
+    # It would no longer follow the rate, so its values come and that is told.
+    assert "Plan the column Spent" in found.left_out[0]
+
+
+def test_of_two_tabs_that_use_each_other_one_keeps_its_values() -> None:
+    rule = "=SUMIFS({tab}!$B$2:$B$3,{tab}!$A$2:$A$3,A{{row}})"
+    found = made(
+        ReadTab("Plan", cells(budget(rule.format(tab="Paid")))),
+        ReadTab("Paid", cells(budget(rule.format(tab="Plan")))),
+    )
+    first, second = json.loads(found.text)["tables"]
+    assert formulas(first) == {"Spent": "=SUMIFS([Paid!Planned],[Paid!Kind],[Kind])"}
+    assert formulas(second) == {}
+    assert "Paid the column Spent" in found.left_out[0]

@@ -10,6 +10,8 @@ import LinkRecords
 public struct PressedPart: Sendable, Equatable {
     /// The artifact.
     public let artifact: ArtifactId
+    /// The tab it is in. Nil in an artifact without tabs.
+    let tab: PartId?
     /// The version the owner saw.
     public let version: Int
     /// The part.
@@ -46,12 +48,12 @@ public struct PressedPart: Sendable, Equatable {
     static let mostMarked = 2_000
 
     init?(_ said: SaidPress, in shown: ShownArtifact) {
-        if shown.artifact.type == .sheet {
+        if shown.type == .sheet {
             guard let cell = PressedInSheet(said, in: shown.tables) else { return nil }
             self.init(said, on: cell.part, named: cell.name, about: cell.about, in: shown)
             return
         }
-        if shown.artifact.type == .page {
+        if shown.type == .page {
             // It is one part, so the comment names the thing in it that was
             // pressed, or the words marked.
             guard let part = shown.parts.first, said.at != nil || !said.words.isEmpty else {
@@ -76,6 +78,7 @@ public struct PressedPart: Sendable, Equatable {
         in shown: ShownArtifact
     ) {
         artifact = shown.artifact.id
+        tab = shown.tab
         version = shown.version
         self.part = PartId(rawValue: part)
         element = said.part ?? part

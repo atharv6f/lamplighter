@@ -98,15 +98,18 @@ import Observation
     }
 
     /// The open comments on an artifact, from its own list, `saved`, and from
-    /// what the chat knows of already.
-    func cards(on artifact: ArtifactId, from saved: [Comment]) -> CommentCards {
+    /// what the chat knows of already: those whose tab `isHere`.
+    func cards(
+        on artifact: ArtifactId, from saved: [Comment], isHere: (PartId?) -> Bool
+    ) -> CommentCards {
         let ofChat = loader.newestAnswer(Calls.sessionComments, read)?.comments ?? []
         let held = Set(saved.map(\.id))
         // One of the two lists comes first, and a card would blink between them.
         let sooner = ofChat.filter { $0.artifact == artifact && !held.contains($0.id) }
         let sent = notInTheList(held.union(ofChat.map(\.id)))
-            .filter { $0.params.artifact == artifact }
-        return CommentCards(saved + sooner, onTheirWay: sent.compactMap(\.card))
+            .filter { $0.params.artifact == artifact && isHere($0.part.tab) }
+        return CommentCards(
+            (saved + sooner).filter { isHere($0.tab) }, onTheirWay: sent.compactMap(\.card))
     }
 
     /// The owner pressed something in the page of an artifact. A press on
@@ -119,7 +122,7 @@ import Observation
         // Nobody types in a page, and on slides a press on its own button says
         // it. Elsewhere a press may be the start of typing, and words are marked
         // to copy them too: there a button beside the part opens the field.
-        let isForAComment = [.page, .slides].contains(artifact.artifact.type) && said.words.isEmpty
+        let isForAComment = [.page, .slides].contains(artifact.type) && said.words.isEmpty
         if pressed != nil, isForAComment { write() }
     }
 

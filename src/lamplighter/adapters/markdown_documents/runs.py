@@ -8,14 +8,17 @@ ways.
 import re
 from collections.abc import Sequence
 from typing import cast
+from urllib.parse import quote, unquote
 
 from markdown_it.token import Token
 
+from lamplighter.core.sheet_numbers import NUMBER, is_part_id
 from lamplighter.ports import JsonObject, JsonValue
 
 # A run is its text and the marks that are on it: `bold`, `italic`, `strike`
-# and `code` are True, and `link` is an address. A new line inside a part is
-# a line end in the text of a run.
+# and `code` are True, and `link` is an address. `number` is a number of a sheet in
+# another tab, whose words the text follows. A new line inside a part is a line end
+# in the text of a run.
 type Run = dict[str, JsonValue]
 
 _MARKS = {"strong": "bold", "em": "italic", "s": "strike"}
@@ -23,6 +26,9 @@ _TYPED_MARKS = ("bold", "italic", "strike", "code")
 # Models write this in the cells of a table, where a real line end can't be.
 _LINE_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _ENDS = " \t\n"
+_SHEET = "sheet:"
+# What Markdown would read in an address as something else than the letters it is.
+_NOT_ITSELF = re.compile(r"[<>\\]|%(?=[0-9a-fA-F]{2})|&(?=#?\w+;)")
 _ADDRESS = re.compile(r"(?:https?://|mailto:)[^\s<>]+", re.IGNORECASE)
 
 
@@ -37,7 +43,7 @@ def runs_of(tokens: Sequence[Token]) -> list[Run]:
         elif token.type == "link_open":
             marks = _linked(marks, str(token.attrs.get("href", "")))
         elif token.type == "link_close":
-            marks = _switched(marks, "link", on=False)
+            marks = _switched(_switched(marks, "link", on=False), NUMBER, on=False)
         else:
             text, more = _text_of(token)
             runs.append({"text": text, **marks, **more})
@@ -85,6 +91,9 @@ def _switched(marks: Run, name: str, on: bool) -> Run:
 def _linked(marks: Run, address: str) -> Run:
     # Only addresses a browser or a mail program opens. Any other link, such
     # as one to a file, keeps its words and leads nowhere.
+    if address.lower().startswith(_SHEET):
+        # A name may have spaces and other letters, which an address writes as %20.
+        return {**marks, NUMBER: unquote(address[len(_SHEET) :]).strip()}
     if _ADDRESS.fullmatch(address) is None:
         return marks
     return {**marks, "link": address}
@@ -141,6 +150,8 @@ def clean_runs(runs: Sequence[JsonObject]) -> list[Run]:
     for run in runs:
         marks: Run = {name: True for name in _TYPED_MARKS if run.get(name) is True}
         marks = _linked(marks, str(run.get("link") or ""))
+        if is_part_id(str(run.get(NUMBER))):
+            marks[NUMBER] = run[NUMBER]
         found.append(with_bare_line_ends({"text": str(run["text"]), **marks}))
     return _with_no_open_end(tidy(found))
 
@@ -173,7 +184,7 @@ def _spans(runs: Sequence[Run], escaped: bool, open_marks: Sequence[str]) -> str
     while at < len(runs):
         reach = {
             name: _reach(runs, at, name)
-            for name in (*_SIGNS, "link")
+            for name in (*_SIGNS, "link", NUMBER)
             if name in runs[at] and name not in open_marks
         }
         if not reach:
@@ -200,6 +211,9 @@ def _marked(inside: str, name: str, run: Run) -> str:
     if not core:
         return inside
     before, _, after = inside.partition(core)
+    if name == NUMBER:
+        called = _NOT_ITSELF.sub(lambda found: quote(found[0]), str(run[NUMBER]))
+        return f"{before}[{core}](<{_SHEET}{called}>){after}"
     if name == "link":
         link = str(run["link"])
         address = f"<{link}>" if "(" in link or ")" in link else link

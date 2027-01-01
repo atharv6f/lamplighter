@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
+from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.act_runner import Plan, Written
@@ -52,7 +53,8 @@ from tests.look_up_kit import (
     answer,
     session,
 )
-from tests.page_kit import SHEET_ID, SHEETS, make_page, make_sheet
+from tests.page_kit import SHEET_ID, SHEETS, add_a_tab, make_page, make_sheet
+from tests.sheet_kit import NO_EXCEL
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -103,9 +105,10 @@ class Arrow:
             world.store,
             world.library,
             world.comments,
-            {"sheet": SHEETS},
+            {"sheet": SHEETS, "document": MarkdownDocuments()},
             FakeWorkbookReader(),
             FakeWordReader(),
+            NO_EXCEL,
         )
 
         async def reads(private: bool) -> ReadsInUse | None | Failure:
@@ -201,6 +204,15 @@ def test_a_press_looks_the_same_up_and_writes_it(arrow: Arrow, artifact: str) ->
     assert isinstance(versions, tuple)
     assert versions[0].by == ByLamplighter()
     assert arrow.world.now(SHEET_ID).head.outside
+
+
+@pytest.mark.parametrize("artifact", [ARTIFACT, SHEET_ID])
+def test_a_sheet_that_got_a_tab_is_still_looked_up(arrow: Arrow, artifact: str) -> None:
+    arrow.keep(arrow.look_up())
+    add_a_tab(arrow.world)
+    add_a_tab(arrow.world, ARTIFACT)
+    assert arrow.updated(artifact).changed
+    assert arrow.log() == [("Squat", 65), ("Row", None), ("Press", 40)]
 
 
 def test_nothing_new_is_said_and_the_time_moves(arrow: Arrow) -> None:

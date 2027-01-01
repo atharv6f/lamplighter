@@ -13,6 +13,7 @@ from lamplighter.adapters.scripted_model import ScriptedReply
 from lamplighter.core import ArtifactParts, artifact_replies, artifact_run_spec
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
+from lamplighter.core.artifact_replies import FOLLOWS_A_SHEET
 from lamplighter.core.artifact_tools import artifact_entries, with_artifacts
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
@@ -53,6 +54,7 @@ from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
 from tests.page_kit import page_form
 from tests.run_history import SESSION, SPEC, inbound
+from tests.sheet_kit import NO_EXCEL
 
 BRIEF = SubRunBrief("sess-child", "read_pages", "Look.", 10, 60, 1_000, 0, 1, {})
 PLAN = "# Picnic\n\nWe meet at noon.\n\n## Food\n\n- Bread\n- Soup"
@@ -159,7 +161,25 @@ def test_a_sheet_s_numbers_are_told_after_each_save(chat: ArtifactChat) -> None:
     row = next(line.split()[1] for line in made.splitlines() if "Taxi" in line)
     change = {"do": "write", "part": row, "text": '{"Cost": 24}'}
     saved = chat.one(call("change_artifact", id=at, version=1, changes=[change]))
-    assert "- the total of Cost: 54" in saved
+    assert "- the total of Cost: 54" in saved and "Taken out" not in saved
+    change = {"do": "remove", "part": row}
+    saved = chat.one(call("change_artifact", id=at, version=2, changes=[change]))
+    assert "Taken out now:\n- row: Taxi" in saved
+    assert "- the total of Cost: 30" in saved
+
+
+def test_a_document_beside_a_sheet_is_told_how_a_number_follows(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    read = call("read_artifact", id=artifact_id)
+    assert FOLLOWS_A_SHEET not in chat.one(read, session="first")
+    sheet = '{"name": "Costs", "columns": [{"name": "What"}], "rows": []}'
+    add: JsonObject = {"do": "add_tab", "type": "sheet", "name": "Costs", "text": sheet}
+    chat.run(change(artifact_id, 1, add))
+    once, again = chat.run(read, read, session="other")
+    assert FOLLOWS_A_SHEET in plain_text(once)
+    assert FOLLOWS_A_SHEET not in plain_text(again)
 
 
 @pytest.mark.parametrize(
@@ -485,6 +505,10 @@ def test_text_from_outside_marks_what_is_made_and_what_reads_it(
     replaced: JsonObject = {"do": "replace", "old": "free", "new": "hot"}
     (result,) = chat.run(change(artifact_id, 1, replaced), session="fifth")
     assert result["tainted"] is True and "Soup is hot." in plain_text(result)
+    # So may the reason for not making one.
+    nowhere: JsonObject = {"do": "add", "text": "Bring a cup."}
+    (refused,) = chat.run(change(artifact_id, 2, nowhere), session="sixth")
+    assert refused["outside"] is True and refused["tainted"] is True
 
 
 def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
@@ -706,9 +730,8 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
         ({"do": "write", "part": "p-000000000000", "text": "x"}, "No part has the id"),
         ({"do": "write", "part": "Food", "text": "x"}, "no part's id"),
         ({"do": "write"}, "needs text"),
-        ({"do": "add", "text": "x"}, "Give after or before"),
+        ({"do": "add"}, "needs text"),
         ({"do": "add", "after": "last", "before": "first", "text": "x"}, "no part's"),
-        ({"do": "remove"}, "needs part"),
         ({"do": "move", "after": "last"}, "needs part"),
     ],
 )
@@ -722,6 +745,16 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     assert text.startswith("Nothing was changed. Change 2: ") and says in text
     assert result["is_error"] is True and "artifact" not in result
     assert whole(now(chat, artifact_id)) == PLAN
+
+
+def test_a_remove_that_names_nothing_is_told_and_the_rest_is_saved(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    good: JsonObject = {"do": "replace", "old": "noon", "new": "one"}
+    (result,) = chat.run(change(artifact_id, 1, good, {"do": "remove"}))
+    text = str(result["text"])
+    assert "We meet at one." in text and "Change 2: remove needs part." in text
 
 
 @pytest.mark.parametrize(
@@ -989,6 +1022,7 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
         FORMS,
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     with pytest.raises(Killed):
         chat.run(asked)

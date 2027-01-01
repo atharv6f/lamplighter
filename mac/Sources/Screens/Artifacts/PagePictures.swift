@@ -80,7 +80,8 @@ struct PictureSize: Hashable {
             // At the end, since what stands before a page's first line changes
             // how the page is laid out.
             let page = LoadedPage(
-                html + PageShot.noScrollBars, of: shown.artifact.id, version: shown.version,
+                html + PageShot.noScrollBars, of: shown.artifact.id, tab: shown.tab,
+                version: shown.version,
                 in: shown.rowsSheet, loader: loader, acts: nil, timeLimit: .seconds(2))
             return PageShot(page.walled) {
                 await page.opensOutOfSight(size: size.page, within: limit)

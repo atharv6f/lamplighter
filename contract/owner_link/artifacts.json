@@ -48,7 +48,10 @@
     "add": "Puts `text` after or before a part.",
     "remove": "Takes the part out, with what is under it.",
     "move": "Puts the part after or before another.",
-    "arrange": "Lays the part out as `settings` says, such as where a box was dragged to or what was typed in it."
+    "arrange": "Lays the part out as `settings` says, such as where a box was dragged to or what was typed in it.",
+    "add_tab": "Adds a tab of `type`, with `text` in it, or empty when that is left out. It goes last, or after the tab of `after`. An artifact without tabs first gets one for what is in it.",
+    "name_tab": "Gives the tab another name, which no other tab has.",
+    "copy_tab": "Adds a copy of the tab after it. With no part it copies all of an artifact without tabs."
    }
   },
   "CommentState": {
@@ -190,6 +193,26 @@
     ]
    ]
   },
+  "ArtifactTab": {
+   "doc": "A tab of an artifact.",
+   "fields": [
+    [
+     "id",
+     "PartId",
+     "Its id."
+    ],
+    [
+     "name",
+     "string",
+     "What stands on it."
+    ],
+    [
+     "type",
+     "ArtifactType",
+     "What it holds."
+    ]
+   ]
+  },
   "ArtifactChangeAsked": {
    "doc": "One change to an artifact. A part's text is written as its type is written in a chat: a row of a sheet is a JSON object of its cells by their columns' names, with only the cells that change. A row to add is written over the one with its key, unless it has `_new`, which is true.",
    "fields": [
@@ -216,12 +239,12 @@
     [
      "text",
      "string?",
-     "For `write` and `add`: the text."
+     "For `write`, `add` and `add_tab`: the text."
     ],
     [
      "after",
      "string?",
-     "For `add` and `move`: the id of the part to go after, or `first` or `last`."
+     "For `add`, `move` and `add_tab`: the id of the part to go after, or `first` or `last`. In an artifact with tabs, `first` and `last` are the ends of the tab of `part`."
     ],
     [
      "before",
@@ -232,6 +255,16 @@
      "settings",
      "string?",
      "For `arrange`: the settings that change, as the JSON text of an object."
+    ],
+    [
+     "type",
+     "ArtifactType?",
+     "For `add_tab`: what the tab holds."
+    ],
+    [
+     "name",
+     "string?",
+     "For `add_tab`, `name_tab` and `copy_tab`: what stands on the tab. Left out for a new one, it is a name with a number."
     ]
    ]
   },
@@ -312,6 +345,11 @@
      "part",
      "PartId?",
      "The part it is on, which may be gone by now. Null for all of it."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab it is in. Null for an artifact without tabs."
     ],
     [
      "label",
@@ -498,7 +536,7 @@
   "artifact.get": {
    "kind": "read",
    "needs": "artifacts",
-   "doc": "One artifact with its look and its parts, as it is now or as it was at a version. A long one comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact is `no_such`.",
+   "doc": "One artifact with its look and its parts, or those of one of its tabs, as it is now or as it was at a version. A long one comes in pieces: ask again with the `version` and the `tab` of the first answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact is `no_such`.",
    "params": [
     [
      "artifact",
@@ -509,6 +547,11 @@
      "version",
      "int?",
      "The version to give. Left out, the newest."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab to give, by its id. Left out, or when it isn't there, the first one."
     ],
     [
      "offset",
@@ -533,9 +576,19 @@
      "The look at that version."
     ],
     [
+     "tabs",
+     "[ArtifactTab]",
+     "Its tabs at that version, in their order. None when it has no tabs."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab given. Null for an artifact without tabs."
+    ],
+    [
      "parts",
      "string",
-     "A piece of the parts as JSON text. Whole, it is a list in reading order, each part before the parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top), `name`, `settings` and `body`."
+     "A piece of the parts as JSON text. The parts of a tab are given as those of an artifact without tabs. Whole, it is a list in reading order, each part before the parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top), `name`, `settings` and `body`."
     ],
     [
      "next_offset",

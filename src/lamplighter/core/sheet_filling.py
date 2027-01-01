@@ -1,6 +1,7 @@
 """Fills a table of a sheet with what a look-up found, the same way each time."""
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import tzinfo
 from functools import partial
@@ -21,6 +22,7 @@ from lamplighter.ports import (
     AddPart,
     ArtifactAt,
     ArtifactForm,
+    ArtifactType,
     Failure,
     NewPartId,
     SavedLookUp,
@@ -53,7 +55,7 @@ def table_of(at: ArtifactAt, table: str) -> SheetTable | None:
 
 
 async def filled(
-    form: ArtifactForm,
+    forms: Mapping[ArtifactType, ArtifactForm],
     at: ArtifactAt,
     look_up: SavedLookUp,
     answer: str,
@@ -74,9 +76,9 @@ async def filled(
     found = rows_found(answer, look_up, columns, zone)
     if isinstance(found, NotRows):
         return Refused(found.why)
-    edited = await _with_rows(form, at, table, found, new_id)
+    edited = await _with_rows(forms, at, table, found, new_id)
     if isinstance(edited, Edited) and look_up.takes_out_rest:
-        edited = await _without_rest(form, edited, table, found)
+        edited = await _without_rest(forms, edited, table, found)
     if not isinstance(edited, Edited):
         return edited
     return Filled(edited, len(found.rows), found.without_key)
@@ -92,7 +94,7 @@ def _key_problem(table: SheetTable, look_up: SavedLookUp) -> str | None:
 
 
 async def _with_rows(
-    form: ArtifactForm,
+    forms: Mapping[ArtifactType, ArtifactForm],
     at: ArtifactAt,
     table: SheetTable,
     found: FoundRows,
@@ -102,18 +104,21 @@ async def _with_rows(
         return Edited(at, ())
     text = json.dumps({"rows": found.rows}, ensure_ascii=False)
     change = {"do": "add", "after": table.part_id, "text": text}
-    return await edits_for(form, at, since(at, at), [change], new_id)
+    return await edits_for(forms, at, since(at, at), [change], new_id)
 
 
 async def _without_rest(
-    form: ArtifactForm, edited: Edited, table: SheetTable, found: FoundRows
+    forms: Mapping[ArtifactType, ArtifactForm],
+    edited: Edited,
+    table: SheetTable,
+    found: FoundRows,
 ) -> Edited | Refused | Failure:
     """Take the rows out that were not found. One with no key was never found."""
     at = edited.at
     # Read into a table with no rows, each row found gives its key just as the
     # sheet keeps it.
     bare = replace(at, parts=tuple(p for p in at.parts if p.kind != ROW))
-    read = await _with_rows(form, bare, table, found, _made_up_ids(at))
+    read = await _with_rows(forms, bare, table, found, _made_up_ids(at))
     if not isinstance(read, Edited):
         return read
     here = {

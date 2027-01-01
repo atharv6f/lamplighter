@@ -1044,3 +1044,34 @@ def test_a_largest_confirm_word_is_read(tmp_path: Path) -> None:
     found = read(text, tmp_path)
     assert isinstance(found, MappingFile), found
     assert found.confirm is not None and found.confirm.field == "x" * 64
+
+
+SHEET_INTO = 'target = ["title"]\nsheet_into = "file"'
+
+
+def test_a_tool_may_name_the_argument_that_a_sheet_s_file_goes_into(
+    tmp_path: Path,
+) -> None:
+    found = read(HTTP_FILE.replace('target = ["title"]', SHEET_INTO), tmp_path)
+    assert isinstance(found, MappingFile), found
+    assert [row.sheet_into for row in found.rows] == [None, "file"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line"),
+    [
+        ('sheet_into = "file"', "sheet_into = 3", "must be an argument's name"),
+        ('sheet_into = "file"', 'sheet_into = ""', "must be an argument's name"),
+        ('class = "compensable"', 'class = "read"', "a read attaches no sheet"),
+    ],
+)
+def test_where_a_sheet_s_file_goes_is_checked(
+    tmp_path: Path, old: str, new: str, line: str
+) -> None:
+    text = HTTP_FILE.replace('target = ["title"]', SHEET_INTO)
+    assert old in text
+    if "class" in old:
+        text = text.replace(text[text.index("undo = {") :].splitlines()[0], "")
+    assert read(text.replace(old, new), tmp_path) == (
+        f"connectors/notes.toml: tool add_note.sheet_into: {line}."
+    )

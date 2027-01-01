@@ -823,6 +823,7 @@
             "spacing": "normal",
             "corners": 6
           },
+          "tabs": [],
           "parts": "[{\"id\":\"p-00000000000a\",\"kind\":\"page\",\"parent\":null,\"name\":\"\",\"settings\":{\"rows_in\":\"a-000000000002\"},\"body\":{\"html\":\"<title>Training log</title><meta name=\\\"rows\\\" content=\\\"a-000000000002\\\">\\n<style>body{margin:0;padding:36px;background:#fff;color:#2b2d2e;font:15px/1.5 -apple-system,sans-serif}h1{font:400 26px/1.2 Newsreader,serif;margin:0 0 20px}\\n.row{display:grid;grid-template-columns:120px 1fr 80px;align-items:center;padding:12px 0;border-top:1px solid #ecebe7}.bar{height:8px;border-radius:4px;background:#406a77}.day{color:#6c7072}.min{text-align:right}</style>\\n<h1>Training log</h1><div id=\\\"log\\\"></div>\\n<script>\\nasync function draw(){const rows=await lamplighter.rows(\\\"Training\\\");log.innerHTML=\\\"\\\";for(const r of rows){const d=document.createElement(\\\"div\\\");d.className=\\\"row\\\";const day=document.createElement(\\\"span\\\");day.className=\\\"day\\\";day.textContent=r.Class;const bar=document.createElement(\\\"div\\\");bar.className=\\\"bar\\\";bar.style.width=(r.Minutes*1.5)+\\\"%\\\";bar.style.maxWidth=\\\"100%\\\";const m=document.createElement(\\\"span\\\");m.className=\\\"min\\\";m.textContent=r.Minutes+\\\" min\\\";d.append(day,bar,m);log.append(d)}}\\nlamplighter.onChange(draw);draw()</script>\"}}]",
           "next_offset": null,
           "rev": "made-up-1",

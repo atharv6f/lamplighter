@@ -9,11 +9,13 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
 
+from lamplighter.core.artifact_tabs import types_in
 from lamplighter.core.sheet import SheetRow, SheetTable
 from lamplighter.core.sheet_behind import MOST_ROWS_SHOWN, RowBehind
 from lamplighter.core.sheet_shown import shown
 from lamplighter.core.sheet_values import work_out
 from lamplighter.ports import (
+    ArtifactAt,
     ArtifactHead,
     ArtifactPart,
     CellError,
@@ -40,7 +42,20 @@ def sheet_named(parts: Sequence[ArtifactPart]) -> str | None:
     return None
 
 
-def may_hold_rows(page: ArtifactHead, sheet: ArtifactHead | None) -> bool:
+def rows_in(at: ArtifactAt) -> str | None:
+    """Give the id of the artifact with the rows of this one, or None without any.
+
+    A sheet has them itself, and a page in the sheet it names. Any other has them
+    when one of its tabs is a sheet.
+    """
+    named = sheet_named(at.parts)
+    has_own = "sheet" in types_in(at, None)
+    if has_own and (at.head.type == "sheet" or named is None):
+        return at.head.artifact_id
+    return named
+
+
+def may_hold_rows(page: ArtifactHead, sheet: ArtifactAt | None) -> bool:
     """Say whether the rows of the page can be in this artifact.
 
     A page that is not kept on this Mac may go to a model elsewhere, so it gets
@@ -48,9 +63,9 @@ def may_hold_rows(page: ArtifactHead, sheet: ArtifactHead | None) -> bool:
     """
     return (
         sheet is not None
-        and sheet.type == "sheet"
-        and sheet.deleted_at is None
-        and (page.private or not sheet.private)
+        and "sheet" in types_in(sheet, None)
+        and sheet.head.deleted_at is None
+        and (page.private or not sheet.head.private)
     )
 
 

@@ -58,11 +58,11 @@ def sources(hub: Hub, waits: PageLayouts) -> WireSources:
 def test_a_page_waits_only_while_somebody_listens_and_they_are_told() -> None:
     hub, waits = Hub(), PageLayouts(CountingIds("w"), wait_s=0.01)
     assert wire_page_layouts(sources(hub, waits)) is waits
-    alone = asyncio.run(waits.measured(ARTIFACT, 1))
+    alone = asyncio.run(waits.measured(ARTIFACT, 1, None))
     assert isinstance(alone, Failure)
     assert (alone.kind, hub.told) == ("unavailable", [])
     hub.listeners = 1
-    heard = asyncio.run(waits.measured(ARTIFACT, 1))
+    heard = asyncio.run(waits.measured(ARTIFACT, 1, None))
     assert isinstance(heard, Failure)
     # Once when the page starts to wait, and once when it stops.
     assert (heard.kind, hub.told) == ("timeout", [("page_layouts",)] * 2)

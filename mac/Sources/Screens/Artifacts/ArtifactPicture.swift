@@ -63,13 +63,13 @@ struct ArtifactPicture: View {
     private var subject: Subject? {
         guard case .shown(let shown) = open.state else { return nil }
         let mark =
-            shown.artifact.type == .page ? context.source.store.toldMarks["artifacts"] : nil
+            shown.type == .page ? context.source.store.toldMarks["artifacts"] : nil
         return Subject(shown: shown, mark: mark?.rawValue ?? "")
     }
 
     private func takePicture() async {
         guard let subject, let html = await ArtifactPages.still(of: subject.shown) else { return }
-        let type = subject.shown.artifact.type
+        let type = subject.shown.type
         let size = PictureSize.inList(type)
         let taken =
             if type == .page {

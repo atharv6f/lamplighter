@@ -62,6 +62,8 @@ class ToolEntry:
     that comes before some changes. Its keys are a change's `do`, `what` and `to`
     with a space between, or only the first of them, or `do` and `to`. A text may
     hold `{what}` and `{to}`.
+    `sheet_into` says that a call names a sheet, whose Excel file code makes and
+    puts in the argument of this name, or is None.
     """
 
     spec: ToolSpec
@@ -77,6 +79,7 @@ class ToolEntry:
     beside_others: bool = False
     in_work_folder: bool = False
     sends: SendRule | None = None
+    sheet_into: str | None = None
     own_pages: bool = False
     meanings: Mapping[str, str] = MappingProxyType({})
 

@@ -65,10 +65,15 @@ public enum Icon: CaseIterable, Sendable {
     case model
     case other
     case sliders
+    case fullWindow
+    case besideChat
     case hand
     case bell
     case chart
     case shield
+    case slides
+    case webPage
+    case whiteboard
     case briefcase
     case house
     case buildings
@@ -154,10 +159,15 @@ extension Icon {
         case .model: "cpu"
         case .other: "puzzlepiece.extension"
         case .sliders: "slider.horizontal.3"
+        case .fullWindow: "arrow.up.left.and.arrow.down.right"
+        case .besideChat: "arrow.down.right.and.arrow.up.left"
         case .hand: "hand.raised"
         case .bell: "bell"
         case .chart: "chart.bar"
         case .shield: "shield"
+        case .slides: "play.rectangle"
+        case .webPage: "macwindow"
+        case .whiteboard: "rectangle.3.group"
         case .briefcase: "briefcase"
         case .house: "house"
         case .buildings: "building.2"

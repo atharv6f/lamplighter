@@ -18,7 +18,7 @@ from lamplighter.core.kept_artifact import (
 from lamplighter.ports import ArtifactHead, ScheduledJob
 from tests.artifact_kit import ARTIFACT, YOU, World, done, new, open_world, text
 from tests.job_life_kit import VENUE
-from tests.page_kit import SHEET_ID, make_page, make_sheet
+from tests.page_kit import SHEET_ID, add_a_tab, make_page, make_sheet
 from tests.saved_jobs_kit import store_of
 from tests.sqlite.helpers import run
 
@@ -56,6 +56,23 @@ def test_a_page_without_rows_and_other_types_are_not_kept(world: World) -> None:
     other = "a-0000000000cc"
     done(run(world.store.make(new(text(1, "Hm."), artifact_id=other))))
     assert problem(world, other) == NOT_THAT_TYPE.format(id=other, type="document")
+
+
+def test_a_sheet_in_a_tab_is_kept_with_what_it_is_in(world: World) -> None:
+    done(run(world.store.make(new(text(1, "My plan")))))
+    add_a_tab(world, ARTIFACT, "sheet")
+    kept = run(kept_artifact(world.library, ARTIFACT, private=False))
+    assert isinstance(kept, Kept) and kept.sheet.artifact_id == ARTIFACT
+
+
+def test_a_page_goes_on_with_the_sheet_it_names_beside_a_tab_of_its_own(
+    world: World,
+) -> None:
+    make_sheet(world.store)
+    make_page(world.store, world.library)
+    add_a_tab(world, ARTIFACT, "sheet")
+    kept = run(kept_artifact(world.library, ARTIFACT, private=False))
+    assert isinstance(kept, Kept) and kept.sheet.artifact_id == SHEET_ID
 
 
 def test_a_page_whose_sheet_is_gone_is_not_kept(world: World) -> None:

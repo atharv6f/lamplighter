@@ -57,7 +57,10 @@ def _wanted(context: LinkContext) -> tuple[PageLayoutWanted, ...]:
     parts = context.own.find(PageLayouts)
     return tuple(
         PageLayoutWanted(
-            id=each.layout_id, artifact=each.artifact_id, version=each.version
+            id=each.layout_id,
+            artifact=each.artifact_id,
+            version=each.version,
+            tab=each.tab,
         )
         for each in (() if parts is None else parts.wanted())
     )

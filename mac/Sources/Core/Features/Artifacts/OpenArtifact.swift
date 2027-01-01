@@ -1,4 +1,4 @@
-// One artifact while it is open in the app. The loader holds the first piece
+// One artifact, or one tab of it, while it is open in the app. The loader holds the first piece
 // of it, as it holds every screen's read. The pieces after the first, which
 // only a long artifact has, are read here and joined to it.
 
@@ -27,14 +27,19 @@ import Observation
         let saysGone: Bool
     }
 
-    /// The read of its first piece, which its screen holds.
-    public let read: ArtifactGetParams
+    /// The read of its first piece, which its screen holds. An artifact with
+    /// tabs is asked for the tab that is shown, once that is known: the tab
+    /// that comes first may be another one by the next read.
+    public private(set) var read: ArtifactGetParams
     /// The artifact, once every piece is in.
     private var whole: ShownArtifact?
     private var couldNotJoin = false
     /// Whether the service works out the sums of a sheet now, which may take
     /// it some seconds.
     public private(set) var isWorkingOut = false
+    /// Counts how often another tab came in place of the one shown, since that
+    /// one was deleted. Each time its page is another one.
+    public private(set) var otherTabs = 0
     /// Whether it was gone when last asked about. Only an answer that has it
     /// again changes that, so a deleted page doesn't come back on the screen
     /// while a later read is on its way, or when that one fails.
@@ -45,9 +50,12 @@ import Observation
     @ObservationIgnored private var joining:
         (version: Int, pieces: Task<Pieces<ShownArtifact>, Never>)?
 
-    /// The artifact on a source, at a version or as it is now.
-    public init(_ artifact: ArtifactId, version: Int? = nil, loader: ReadLoader) {
-        read = ArtifactGetParams(artifact: artifact, version: version)
+    /// The artifact on a source, at a version or as it is now. With no `tab`
+    /// it is the first one, when there are any.
+    public init(
+        _ artifact: ArtifactId, version: Int? = nil, tab: PartId? = nil, loader: ReadLoader
+    ) {
+        read = ArtifactGetParams(artifact: artifact, version: version, tab: tab)
         self.loader = loader
     }
 
@@ -90,7 +98,11 @@ import Observation
         // The screen went, or asks anew for a later answer.
         guard !Task.isCancelled else { return }
         switch pieces {
-        case .joined(let shown): whole = shown
+        case .joined(let shown):
+            if let tab = whole?.tab, tab != shown.tab { otherTabs += 1 }
+            whole = shown
+            read = ArtifactGetParams(
+                artifact: read.artifact, version: read.version, tab: shown.tab)
         case .gone: drop()
         case .failed: couldNotJoin = true
         }
@@ -101,7 +113,7 @@ import Observation
     /// the service seconds each time.
     private func joined(startingWith first: ArtifactGetReturns) async -> Pieces<ShownArtifact> {
         // One that came whole is there at once, with no moment of an empty bar.
-        guard first.artifact.type == .sheet || first.nextOffset != nil else {
+        guard first.typeShown == .sheet || first.nextOffset != nil else {
             return await ArtifactPieces.all(startingWith: first, loader: loader)
         }
         if let joining, joining.version == first.version {
@@ -113,7 +125,7 @@ import Observation
             await ArtifactPieces.all(startingWith: first, loader: loader)
         }
         joining = (first.version, pieces)
-        isWorkingOut = first.artifact.type == .sheet
+        isWorkingOut = first.typeShown == .sheet
         let whole = await withTaskCancellationHandler {
             await pieces.value
         } onCancel: {

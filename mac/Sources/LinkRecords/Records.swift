@@ -112,6 +112,31 @@ public struct Artifact: Codable, Sendable, Equatable {
     }
 }
 
+/// A tab of an artifact.
+public struct ArtifactTab: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: PartId
+
+    /// What stands on it.
+    public let name: String
+
+    /// What it holds.
+    public let type: ArtifactType
+
+    /// Makes the record from its fields.
+    public init(id: PartId, name: String, type: ArtifactType) {
+        self.id = id
+        self.name = name
+        self.type = type
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case type
+    }
+}
+
 /// One change to an artifact. A part's text is written as its type is written in a chat: a row of a
 /// sheet is a JSON object of its cells by their columns' names, with only the cells that change. A
 /// row to add is written over the one with its key, unless it has `_new`, which is true.
@@ -128,10 +153,11 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
     /// For `replace`: the words in their place. Empty takes them out.
     public let new: String?
 
-    /// For `write` and `add`: the text.
+    /// For `write`, `add` and `add_tab`: the text.
     public let text: String?
 
-    /// For `add` and `move`: the id of the part to go after, or `first` or `last`.
+    /// For `add`, `move` and `add_tab`: the id of the part to go after, or `first` or `last`. In an
+    /// artifact with tabs, `first` and `last` are the ends of the tab of `part`.
     public let after: String?
 
     /// For `add` and `move`: the id of the part to go before.
@@ -140,8 +166,15 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
     /// For `arrange`: the settings that change, as the JSON text of an object.
     public let settings: String?
 
+    /// For `add_tab`: what the tab holds.
+    public let type: ArtifactType?
+
+    /// For `add_tab`, `name_tab` and `copy_tab`: what stands on the tab. Left out for a new one, it
+    /// is a name with a number.
+    public let name: String?
+
     /// Makes the record from its fields.
-    public init(kind: ArtifactChangeKind, part: String? = nil, old: String? = nil, new: String? = nil, text: String? = nil, after: String? = nil, before: String? = nil, settings: String? = nil) {
+    public init(kind: ArtifactChangeKind, part: String? = nil, old: String? = nil, new: String? = nil, text: String? = nil, after: String? = nil, before: String? = nil, settings: String? = nil, type: ArtifactType? = nil, name: String? = nil) {
         self.kind = kind
         self.part = part
         self.old = old
@@ -150,6 +183,8 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
         self.after = after
         self.before = before
         self.settings = settings
+        self.type = type
+        self.name = name
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -161,6 +196,8 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
         case after
         case before
         case settings
+        case type
+        case name
     }
 }
 
@@ -248,6 +285,9 @@ public struct Comment: Codable, Sendable, Equatable {
     /// The part it is on, which may be gone by now. Null for all of it.
     public let part: PartId?
 
+    /// The tab it is in. Null for an artifact without tabs.
+    public let tab: PartId?
+
     /// A few words that name the part, such as its heading. Null for all of it, and while the
     /// service is down.
     public let label: String?
@@ -272,10 +312,11 @@ public struct Comment: Codable, Sendable, Equatable {
     public let lines: [CommentLine]
 
     /// Makes the record from its fields.
-    public init(id: CommentId, artifact: ArtifactId, part: PartId? = nil, label: String? = nil, marked: MarkedWords? = nil, session: SessionId? = nil, writtenInChat: Bool, changed: Bool, parts: [PartId], lines: [CommentLine]) {
+    public init(id: CommentId, artifact: ArtifactId, part: PartId? = nil, tab: PartId? = nil, label: String? = nil, marked: MarkedWords? = nil, session: SessionId? = nil, writtenInChat: Bool, changed: Bool, parts: [PartId], lines: [CommentLine]) {
         self.id = id
         self.artifact = artifact
         self.part = part
+        self.tab = tab
         self.label = label
         self.marked = marked
         self.session = session
@@ -289,6 +330,7 @@ public struct Comment: Codable, Sendable, Equatable {
         case id
         case artifact
         case part
+        case tab
         case label
         case marked
         case session
@@ -2574,14 +2616,19 @@ public struct DocumentRun: Codable, Sendable, Equatable {
     /// The web page or mail address they lead to. Any other address is left out.
     public let link: String?
 
+    /// What they follow in a sheet of another tab: the id of a number above a table, or of a column
+    /// with a total. The sheet then says what they are.
+    public let number: String?
+
     /// Makes the record from its fields.
-    public init(text: String, bold: Bool? = nil, italic: Bool? = nil, strike: Bool? = nil, code: Bool? = nil, link: String? = nil) {
+    public init(text: String, bold: Bool? = nil, italic: Bool? = nil, strike: Bool? = nil, code: Bool? = nil, link: String? = nil, number: String? = nil) {
         self.text = text
         self.bold = bold
         self.italic = italic
         self.strike = strike
         self.code = code
         self.link = link
+        self.number = number
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2591,6 +2638,7 @@ public struct DocumentRun: Codable, Sendable, Equatable {
         case strike
         case code
         case link
+        case number
     }
 }
 
@@ -6324,17 +6372,22 @@ public struct PageLayoutWanted: Codable, Sendable, Equatable {
     /// The version to lay out.
     public let version: Int
 
+    /// The tab to lay out. Null when the artifact has no tabs.
+    public let tab: PartId?
+
     /// Makes the record from its fields.
-    public init(id: PageLayoutId, artifact: ArtifactId, version: Int) {
+    public init(id: PageLayoutId, artifact: ArtifactId, version: Int, tab: PartId? = nil) {
         self.id = id
         self.artifact = artifact
         self.version = version
+        self.tab = tab
     }
 
     private enum CodingKeys: String, CodingKey {
         case id
         case artifact
         case version
+        case tab
     }
 }
 
@@ -8407,8 +8460,11 @@ public struct ArtifactSend: Codable, Sendable, Equatable {
     /// back.
     public let file: SentFile?
 
+    /// The tab it is a copy of. Null when the artifact had no tabs.
+    public let tab: PartId?
+
     /// Makes the record from its fields.
-    public init(id: SendId, version: Int, place: SendPlace, at: Time, session: SessionId? = nil, state: SendState, account: String? = nil, to: MarkedText? = nil, link: String? = nil, effect: EffectId? = nil, canUndo: Bool, whyNot: MarkedText? = nil, file: SentFile? = nil) {
+    public init(id: SendId, version: Int, place: SendPlace, at: Time, session: SessionId? = nil, state: SendState, account: String? = nil, to: MarkedText? = nil, link: String? = nil, effect: EffectId? = nil, canUndo: Bool, whyNot: MarkedText? = nil, file: SentFile? = nil, tab: PartId? = nil) {
         self.id = id
         self.version = version
         self.place = place
@@ -8422,6 +8478,7 @@ public struct ArtifactSend: Codable, Sendable, Equatable {
         self.canUndo = canUndo
         self.whyNot = whyNot
         self.file = file
+        self.tab = tab
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -8438,6 +8495,7 @@ public struct ArtifactSend: Codable, Sendable, Equatable {
         case canUndo = "can_undo"
         case whyNot = "why_not"
         case file
+        case tab
     }
 }
 
@@ -9083,6 +9141,31 @@ public struct RowsCameFrom: Codable, Sendable, Equatable {
         case kind
         case count
         case titles
+    }
+}
+
+/// Something that cells of a column say, to choose rows by.
+public struct ColumnChoice: Codable, Sendable, Equatable {
+    /// What they say. Empty for the empty ones.
+    public let words: String
+
+    /// How many rows say it, of those the other columns' filters show.
+    public let count: Int
+
+    /// Whether the column's filter shows the rows that say it. All are on without one.
+    public let on: Bool
+
+    /// Makes the record from its fields.
+    public init(words: String, count: Int, on: Bool) {
+        self.words = words
+        self.count = count
+        self.on = on
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case words
+        case count
+        case on
     }
 }
 

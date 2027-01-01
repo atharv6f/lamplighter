@@ -85,11 +85,12 @@ class Editing:
             self.end_one(each, went_with if each == part_id else went_with or part_id)
 
     def finish(self) -> Failure | None:
-        """Settle what the edits left: places taken twice, lost parts, rows' words."""
+        """Settle what the edits left: lost parts, places taken twice, rows' words."""
         written = self.rows.changed_in(self.rows.version)
         lost = self._lost(written)
-        if lost:
-            return clash(lost)
+        apart = lost or self.rows.in_no_tab()
+        if apart:
+            return clash(apart)
         for part_id in written:
             self._leave_taken_place(part_id)
         for parent in self.columns_changed:

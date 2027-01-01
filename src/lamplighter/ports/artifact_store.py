@@ -16,11 +16,12 @@ from lamplighter.ports.thing_name import ThingName
 type ArtifactType = Literal["document", "slides", "sheet", "page", "whiteboard"]
 type Spacing = Literal["tight", "normal", "airy"]
 
-# The two kinds of part the store itself knows. A row's body holds its
-# cells, by the id of the column each is in. A row and its columns sit
-# under the same part.
+# The kinds of part the store itself knows. A row's body holds its cells, by the id
+# of the column each is in. A row and its columns sit under the same part. A tab
+# holds an artifact of its own, and stands at the top, where then are only tabs.
 ROW = "row"
 COLUMN = "column"
+TAB = "tab"
 
 # Where a part goes when it is not put right after another one.
 FIRST = "first"
@@ -260,6 +261,9 @@ class ArtifactStore(Protocol):
       `conflict` with `detail["check"]` `part_changed`, and `detail["parts"]`
       names the parts. Cells of a row are compared one by one. Edits of
       other parts never clash. Edits of one save see each other.
+    - At the top are only tabs or none. A save that would leave a tab beside
+      another part is the same `conflict`, and names the parts that would be in
+      no tab: the artifact got its tabs, or the parts, after the writer read it.
     - Taking a part out counts what was changed or added under it since,
       and so does going back for each part it would change. A column that
       goes, or moves to another list, counts the cells written in it since.

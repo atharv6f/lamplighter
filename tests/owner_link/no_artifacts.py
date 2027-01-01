@@ -24,6 +24,7 @@ from lamplighter.core import Deleted, Thing, Things
 from lamplighter.core import artifact_parts as core
 from lamplighter.ports import ArtifactSend, Failure, ThingName
 from tests.loop_kit import Loop
+from tests.sheet_kit import NO_EXCEL
 from tests.things_kit import things_with
 
 
@@ -56,6 +57,7 @@ def change_parts(loop: Loop) -> ChangeParts:
             {},
             FakeWorkbookReader(),
             FakeWordReader(),
+            NO_EXCEL,
         )
     )
 

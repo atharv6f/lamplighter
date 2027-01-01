@@ -7,7 +7,7 @@ back is about how it looks. So there only the layout goes back.
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.page_rows import SHEET_SETTING, sheet_named
+from lamplighter.core.page_rows import SHEET_SETTING, rows_in, sheet_named
 from lamplighter.core.sheet import read_sheet
 from lamplighter.ports import (
     ArtifactAt,
@@ -50,14 +50,17 @@ async def go_back(
     of the change, so all of this can run again after a kill.
     """
     stays = await rows_stay(library, jobs, head)
+    own = await _has_own_rows(library, head)
     if isinstance(stays, Failure):
         return stays
+    if isinstance(own, Failure):
+        return own
     # A page changed since you looked is refused, so its sheet is left alone.
-    sheet = stays and head.type == "page" and head.version == read_at
+    sheet = stays and not own and head.version == read_at
     went = await _sheet_went_back(library, head, to, put_back) if sheet else False
     if isinstance(went, Failure):
         return went
-    only_layout = stays and head.type == "sheet"
+    only_layout = stays and own
     edit = GoBackLayout(to, read_at) if only_layout else GoBack(to, read_at)
     saved = await put_back(head.artifact_id, edit)
     if isinstance(saved, Failure):
@@ -71,16 +74,19 @@ async def rows_stay(
 ) -> bool | Failure:
     """Say whether going back leaves the rows as they are now.
 
-    A page's rows are never in it. A sheet's stay when a job keeps the sheet up
-    to date, or a page that shows it.
+    A page's rows are in a sheet, which may be a tab beside it. A sheet's stay when
+    a job keeps the sheet up to date, or a page that shows it.
     """
-    if head.type == "page":
-        at = await library.get(head.artifact_id)
-        if isinstance(at, Failure):
-            return at
-        return at is not None and sheet_named(at.parts) is not None
+    at = await library.get(head.artifact_id)
+    if isinstance(at, Failure):
+        return at
+    named = None if at is None else rows_in(at)
+    if at is None or named is None:
+        return False
+    if named != head.artifact_id or sheet_named(at.parts) == named:
+        return True
     kept = {job.keeps for job in jobs if job.keeps is not None}
-    if head.type != "sheet" or not kept:
+    if not kept:
         return False
     if head.artifact_id in kept:
         return True
@@ -88,6 +94,13 @@ async def rows_stay(
     if isinstance(pages, Failure):
         return pages
     return any(page.artifact_id in kept for page in pages)
+
+
+async def _has_own_rows(library: ArtifactLibrary, head: ArtifactHead) -> bool | Failure:
+    at = await library.get(head.artifact_id)
+    if isinstance(at, Failure):
+        return at
+    return at is not None and rows_in(at) == head.artifact_id
 
 
 def layouts_only(versions: Sequence[ArtifactVersion]) -> tuple[ArtifactVersion, ...]:
@@ -113,7 +126,7 @@ async def _sheet_went_back(
         return then
     # Of a version that isn't there the store says so.
     sheet_id = None if then is None else sheet_named(then.parts)
-    if sheet_id is None:
+    if sheet_id is None or sheet_id == page.artifact_id:
         return False
     now = await library.get(sheet_id)
     before = await _as_it_was_for(library, page.artifact_id, to, sheet_id)

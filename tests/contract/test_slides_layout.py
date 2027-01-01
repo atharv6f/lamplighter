@@ -88,11 +88,11 @@ MEASURED: dict[str, Any] = {
 def read(measured: object) -> LaidOutSlides | Failure:
     """Give the layout of an answer the app sent as this."""
 
-    async def answer(artifact_id: str, version: int) -> str:
+    async def answer(artifact_id: str, version: int, tab: str | None) -> str:
         assert (artifact_id, version) == (ARTIFACT, 3)
         return measured if isinstance(measured, str) else json.dumps(measured)
 
-    return run(AppSlidesLayout(answer).lay_out(ARTIFACT, 3))
+    return run(AppSlidesLayout(answer).lay_out(ARTIFACT, 3, None))
 
 
 def test_every_kind_of_thing_on_a_slide_is_read() -> None:
@@ -192,10 +192,10 @@ def test_what_is_no_layout_at_all_is_a_failure(text: str) -> None:
 def test_a_failure_of_the_road_is_passed_on() -> None:
     closed = Failure("unavailable", "none", "The app is closed.", "made_up")
 
-    async def no_answer(artifact_id: str, version: int) -> Failure:
+    async def no_answer(artifact_id: str, version: int, tab: str | None) -> Failure:
         return closed
 
-    assert run(AppSlidesLayout(no_answer).lay_out(ARTIFACT, 3)) == closed
+    assert run(AppSlidesLayout(no_answer).lay_out(ARTIFACT, 3, None)) == closed
 
 
 def test_a_size_no_file_can_hold_is_made_the_largest_one() -> None:

@@ -48,13 +48,17 @@ class ArtifactPart:
 class ArtifactAt:
     """An artifact at one version: its look, and its parts in reading order.
 
-    Each part comes before the parts under it. `head` is as it is now.
+    Each part comes before the parts under it. `head` is as it is now. `tab` is None
+    for all of it. For what one of its tabs holds alone, it is that tab's id, and
+    `others` are the parts of the other tabs, which a formula of it may use.
     """
 
     head: ArtifactHead
     version: int
     look: Look
     parts: tuple[ArtifactPart, ...]
+    tab: str | None = None
+    others: tuple[ArtifactPart, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

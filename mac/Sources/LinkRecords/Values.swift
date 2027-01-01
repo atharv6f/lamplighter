@@ -108,8 +108,18 @@ public struct ArtifactChangeKind: RawRepresentable, Codable, Sendable, Hashable 
     /// in it.
     public static let arrange = ArtifactChangeKind(rawValue: "arrange")
 
+    /// Adds a tab of `type`, with `text` in it, or empty when that is left out. It goes last, or
+    /// after the tab of `after`. An artifact without tabs first gets one for what is in it.
+    public static let addTab = ArtifactChangeKind(rawValue: "add_tab")
+
+    /// Gives the tab another name, which no other tab has.
+    public static let nameTab = ArtifactChangeKind(rawValue: "name_tab")
+
+    /// Adds a copy of the tab after it. With no part it copies all of an artifact without tabs.
+    public static let copyTab = ArtifactChangeKind(rawValue: "copy_tab")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move, ArtifactChangeKind.arrange]
+    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move, ArtifactChangeKind.arrange, ArtifactChangeKind.addTab, ArtifactChangeKind.nameTab, ArtifactChangeKind.copyTab]
 }
 
 /// Where a comment stands after one of its lines.

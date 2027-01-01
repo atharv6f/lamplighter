@@ -3,16 +3,21 @@
 import asyncio
 import re
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import fake_workbook
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.core.artifact_replies import NO_FILE, TEXT_OR_FILE
+from lamplighter.core.artifact_tabs import tab_view, tabs_of
 from lamplighter.core.file_into_document import NOT_WORD
 from lamplighter.core.kept_file import keep_file
 from lamplighter.core.sheet import SheetTable, read_sheet
+from lamplighter.core.sheet_beside import tables_of
 from lamplighter.core.sheet_from_file import NO_TABLE
+from lamplighter.core.sheet_values import TableValues, work_out
 from lamplighter.ports import ArtifactAt, AttachedFile, JsonValue, ToolCallPart
 from tests.artifact_chat import FORMS, ArtifactChat, call, open_chat, plain_text
 from tests.file_readers import FAKE_READERS
@@ -155,3 +160,37 @@ def test_a_file_that_is_gone_makes_nothing(chat: ArtifactChat) -> None:
     del chat.loop.blobs.by_hash[file.original.sha256]
     (result,) = chat.run(from_file(), files=[file])
     assert result["is_error"] is True and sheets(chat) == []
+
+
+def test_an_excel_file_with_tabs_has_them_here_too(chat: ArtifactChat) -> None:
+    paid: list[list[object]] = [
+        ["Kind", "Price"],
+        ["Meals", 40],
+        ["Travel", 22],
+        ["Meals", 20],
+    ]
+    spent = "=SUMIFS(Paid!$B$2:$B$4,Paid!$A$2:$A$4,A{row})"
+    plan: list[list[object]] = [
+        ["Kind", "Planned", "Spent"],
+        *(
+            [kind, 100, spent.format(row=at)]
+            for at, kind in ((2, "Meals"), (3, "Travel"))
+        ),
+    ]
+    data = fake_workbook(("Plan", plan), ("Paid", paid))
+    (result,) = chat.run(from_file(), files=[added(chat, data, "January.xlsx")])
+    (sheet,) = sheets(chat)
+    assert [(tab.name, tab.type) for tab in tabs_of(sheet)] == [
+        ("Plan", "sheet"),
+        ("Paid", "sheet"),
+    ]
+    said = plain_text(result)
+    assert "Every row of January.xlsx is in it." in said
+
+    first, _ = tabs_of(sheet)
+    (table_there,) = tables_of(tab_view(sheet, first))
+    values = asyncio.run(
+        work_out(IronCalcCalculator(()), table_there, date(2026, 1, 5))
+    )
+    assert isinstance(values, TableValues)
+    assert [row[2] for row in values.rows] == [60, 22]

@@ -286,6 +286,7 @@ TABLES = (
             "place",
             "made_at",
             "session_id",
+            "tab",
         ),
     ),
     Table(

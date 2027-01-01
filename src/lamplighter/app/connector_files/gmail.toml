@@ -6,7 +6,7 @@ v = 1
 [server]
 service = "gmail"
 transport = "http"
-# This address has no tool that sends or deletes. The two rows below that
+# This address has no tool that sends or deletes. The three rows below that
 # need one name a tool of `google_api`, which this app makes itself on
 # Google's web API with the same sign-in.
 url = "https://gmailmcp.googleapis.com/mcp/v1self"
@@ -86,6 +86,17 @@ name = "create_draft"
 class = "compensable"
 seen_by_others = false
 target = ["to"]
+undo = { tool = "google_api/delete_draft", from_result = { id = "/id", messageId = "/messageId" }, note = "deletes the draft for good, unless you changed it since" }
+
+# The same with a sheet attached: the model names the sheet, and the app makes the
+# Excel file and puts it in `file`.
+[[tool]]
+name = "draft_with_sheet"
+server_tool = "google_api/draft_with_file"
+class = "compensable"
+seen_by_others = false
+target = ["to"]
+sheet_into = "file"
 undo = { tool = "google_api/delete_draft", from_result = { id = "/id", messageId = "/messageId" }, note = "deletes the draft for good, unless you changed it since" }
 
 # An email that went out can't be taken back, so it asks, but for one that a job

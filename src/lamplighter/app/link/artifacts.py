@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import FolderParts, folder_row
 from lamplighter.core import Deleted, Things
+from lamplighter.core.artifact_tabs import tab_view, tabs_of
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactHead,
@@ -29,6 +30,7 @@ from lamplighter.ports.owner_records import (
     ArtifactLook,
     ArtifactOfChatParams,
     ArtifactOfChatReturns,
+    ArtifactTab,
     FolderArtifact,
 )
 
@@ -38,6 +40,7 @@ from lamplighter.ports.owner_records import (
 MOST_PIECE_CHARS = 250_000
 
 NONE_THERE = "No artifact has that id."
+_NO_TAB = "There is no such tab. In an artifact with tabs, name one."
 _NO_VERSION = "The artifact has no such version."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the parts."
 
@@ -67,15 +70,21 @@ async def artifact_get(
     found = await _read(library, params.artifact, params.version)
     if isinstance(found, Refusal | Failure):
         return found
+    head, tabs = found.head, tabs_of(found)
+    if tabs:
+        asked = (tab for tab in tabs if tab.part_id == params.tab)
+        found = tab_view(found, next(asked, tabs[0]))
     text = _parts_text(found.parts)
     offset = params.offset or 0
     if not 0 <= offset <= len(text):
         return refusal("bad_request", _OFFSET_OUTSIDE)
     end = offset + MOST_PIECE_CHARS
     return ArtifactGetReturns(
-        artifact=artifact_shown(found.head),
+        artifact=artifact_shown(head),
         version=found.version,
         look=_look_shown(found.look),
+        tabs=tuple(ArtifactTab(id=t.part_id, name=t.name, type=t.type) for t in tabs),
+        tab=found.tab,
         parts=text[offset:end],
         next_offset=end if end < len(text) else None,
         rev=rev,
@@ -91,6 +100,23 @@ async def artifact_at(
     if refused is not None:
         return refused
     return await _read(context.own.get(ArtifactParts).library, artifact, version)
+
+
+async def tab_at(
+    context: LinkContext, artifact: str, version: int | None, tab: str | None
+) -> ArtifactAt | Refusal | Failure:
+    """Give what one tab holds, or all of an artifact that has no tabs."""
+    at = await artifact_at(context, artifact, version)
+    return at if isinstance(at, Refusal | Failure) else tab_in(at, tab)
+
+
+def tab_in(at: ArtifactAt, tab: str | None) -> ArtifactAt | Refusal:
+    """Give what the tab holds, or all of an artifact that has no tabs."""
+    tabs = tabs_of(at)
+    if not tabs and tab is None:
+        return at
+    found = next((each for each in tabs if each.part_id == tab), None)
+    return refusal("no_such", _NO_TAB) if found is None else tab_view(at, found)
 
 
 async def unseen(context: LinkContext, artifact: str) -> Refusal | Failure | None:

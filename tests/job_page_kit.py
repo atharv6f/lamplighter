@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader, ScriptedReply
+from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.core import ArtifactParts, RunSpec, Turned, artifact_run_spec
 from lamplighter.ports import (
     ArtifactForm,
@@ -24,6 +25,7 @@ from tests.job_life_kit import VENUE, JobLife, JumpingClock, ends, says
 from tests.model_by_request import ModelByRequest
 from tests.page_kit import LOG, SHEET_ID, SHEETS, make_page, make_sheet, page_form
 from tests.run_history import SPEC, inbound
+from tests.sheet_kit import NO_EXCEL
 
 
 class JobPage(JobLife):
@@ -45,6 +47,7 @@ class JobPage(JobLife):
         self.forms: dict[ArtifactType, ArtifactForm] = {
             "sheet": SHEETS,
             "page": page_form(library),
+            "document": MarkdownDocuments(),
         }
         self.loop.artifacts = ArtifactParts(
             self.world.store,
@@ -53,6 +56,7 @@ class JobPage(JobLife):
             self.forms,
             FakeWorkbookReader(),
             FakeWordReader(),
+            NO_EXCEL,
         )
         self.stores = dataclasses.replace(self.stores, artifacts=library)
 

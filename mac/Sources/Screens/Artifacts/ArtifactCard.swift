@@ -94,7 +94,8 @@ struct ArtifactCard: View {
                     if hasPicture { top }
                     ArtifactCaption(
                         title: shown.artifact.title,
-                        type: ArtifactWords.type(shown.artifact.type))
+                        type: shown.namedTab == nil
+                            ? ArtifactWords.type(shown.type) : TabWords.count(shown.tabs.count))
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Radius.large))
             }
@@ -107,7 +108,7 @@ struct ArtifactCard: View {
                 return picture = nil
             }
             let taken = await PagePictures.shared.picture(
-                of: PageFonts.added(to: html, look: shown.look), .inChat(shown.artifact.type))
+                of: PageFonts.added(to: html, look: shown.look), .inChat(shown.type))
             if !Task.isCancelled { picture = taken }
         }
     }

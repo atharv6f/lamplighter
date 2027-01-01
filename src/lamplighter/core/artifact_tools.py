@@ -10,6 +10,7 @@ import hashlib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 
+from lamplighter.core.artifact_tabs import LONGEST_NAME
 from lamplighter.core.fill_sheet import FILL_SHEET
 from lamplighter.core.fill_sheet import SPEC as FILL_SPEC
 from lamplighter.core.run_spec import RunSpec
@@ -75,7 +76,7 @@ ARTIFACT_KINDS: tuple[ArtifactType, ...] = tuple(_KINDS)
 def artifact_entries(types: Collection[ArtifactType]) -> tuple[ToolEntry, ...]:
     """Give the entries of the four tools, for the types that can be made."""
     ordered: list[ArtifactType] = [name for name in ARTIFACT_KINDS if name in types]
-    return _entries(_change(), _find(), _make(ordered), _read())
+    return _entries(_change(ordered), _find(), _make(ordered), _read())
 
 
 def job_artifact_entries(types: Collection[ArtifactType]) -> tuple[ToolEntry, ...]:
@@ -191,7 +192,7 @@ def _read() -> ToolSpec:
     )
 
 
-def _change() -> ToolSpec:
+def _change(types: Sequence[ArtifactType]) -> ToolSpec:
     return ToolSpec(
         name=CHANGE_ARTIFACT,
         description=(
@@ -223,7 +224,7 @@ def _change() -> ToolSpec:
                 "changes": {
                     "type": "array",
                     "maxItems": MOST_CHANGES,
-                    "items": _one_change(),
+                    "items": _one_change(types),
                 },
                 "title": _text("A new title.", _MOST_TITLE_CHARS),
                 "look": _look(),
@@ -234,33 +235,52 @@ def _change() -> ToolSpec:
     )
 
 
-def _one_change() -> JsonObject:
+# What can be done with a whole tab alone.
+_ON_TABS = ("add_tab", "copy_tab", "name_tab")
+
+
+def _one_change(types: Sequence[ArtifactType]) -> JsonObject:
     return _object(
         {
             "do": {
                 "type": "string",
-                "enum": ["replace", "write", "add", "remove", "move"],
+                "enum": ["replace", "write", "add", "remove", "move", *_ON_TABS],
                 "description": (
                     "replace: put new in place of old, words that are there exactly"
                     " once. write: write a part anew as text; a heading stands for its"
                     " whole section, and no part for everything. add: put text after"
                     " or before a part, and after a heading is after its section."
                     " remove: take a part out, a heading with its section. move: put a"
-                    " part after or before another."
+                    " part after or before another. add_tab: put one more tab beside"
+                    " what is there, with type, name and text; a tab can be of any"
+                    " type. copy_tab: the tab in part once more. name_tab: give the"
+                    " tab in part another name. remove and move take a tab too."
                 ),
             },
             "part": _part("The part to change."),
             # Before the texts: a model writes the fields in this order, and
             # one that had written a place never went back to the text.
-            "after": _part("A part's id, first or last."),
+            "after": _part(
+                "A part's id, first or last. With no place, what is new goes last."
+            ),
             "before": _part("A part's id."),
+            "type": {
+                "type": "string",
+                "enum": list(types),
+                "description": "What a new tab holds.",
+            },
+            "name": _text("What stands on the tab.", LONGEST_NAME),
             "old": _text("The words now, copied exactly.", _MOST_TEXT_CHARS),
             "new": {
                 "type": "string",
                 "maxLength": _MOST_TEXT_CHARS,
                 "description": "The words in their place. Empty takes them out.",
             },
-            "text": _text("The new text, written as in make.", _MOST_TEXT_CHARS),
+            "text": _text(
+                "The new text, written as in make. For a whiteboard or a sheet it is"
+                " JSON.",
+                _MOST_TEXT_CHARS,
+            ),
         },
         "do",
     )

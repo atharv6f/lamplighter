@@ -68,6 +68,9 @@ from lamplighter.ports import (
 MOST_SHOWN_CHARS = 24_000
 
 
+_BLANK = "<style></style><section><h1>Title</h1></section>"
+
+
 @dataclass(frozen=True, slots=True)
 class _SavedSlide:
     part: ArtifactPart
@@ -91,11 +94,20 @@ class SlidesForm:
         """What a model is told of how to write slides."""
         return HOW_TO
 
-    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
+    def read(
+        self, text: str, new_id: NewPartId, others: Sequence[ArtifactPart] = ()
+    ) -> tuple[AddPart, ...] | Unreadable:
         """Give the style and the slides the text makes."""
         deck = read_deck(text)
         if isinstance(deck, NotSlides):
             return Unreadable(deck.wrong)
+        slides = (_slide_draft(each) for each in deck.slides)
+        return added((_style_draft(deck.css), *slides), None, LAST, new_id)
+
+    def blank(self, new_id: NewPartId) -> tuple[AddPart, ...]:
+        """Give one slide with a title to write over."""
+        deck = read_deck(_BLANK)
+        assert not isinstance(deck, NotSlides), "The first slide can't be read."
         slides = (_slide_draft(each) for each in deck.slides)
         return added((_style_draft(deck.css), *slides), None, LAST, new_id)
 
@@ -106,6 +118,10 @@ class SlidesForm:
             for part in at.parts
             if part_id is None or part_id in (part.part_id, part.parent)
         )
+
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
+        """Give nothing: a slide and its boxes have no names but their ids."""
+        return ()
 
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         """Give the parts that go with this one: those a change of it may touch."""
@@ -122,7 +138,7 @@ class SlidesForm:
         if part_id is not None or len(whole) <= MOST_SHOWN_CHARS:
             return whole
         lines = [
-            f"{part.part_id} {self.word(part)}: {self.label(at, part.part_id)}"
+            f"{part.part_id} {self.word(at, part)}: {self.label(at, part.part_id)}"
             for part in at.parts
             if part.parent is None
         ]
@@ -168,12 +184,13 @@ class SlidesForm:
                 return Unreadable(rules.wrong)
             if rules is not None:
                 return _with_rules(at, rules)
-            slides = read_slides(text)
-            if isinstance(slides, NotSlides):
-                return Unreadable(slides.wrong)
-            drafts = [_slide_draft(each) for each in slides]
+            more = read_slides(text, self.written(at, self.scope(at, None)))
+            if isinstance(more, NotSlides):
+                return Unreadable(more.wrong)
+            drafts = [_slide_draft(each) for each in more.slides]
             after = _front(at) if place.after == FIRST else place.after
-            return added(drafts, None, after, new_id)
+            styled = _with_rules(at, more.css) if more.css else ()
+            return (*styled, *added(drafts, None, after, new_id))
         for part in at.parts:
             if part.part_id == place.parent and part.kind == SLIDE:
                 saved = _saved_slide(at, part)
@@ -184,7 +201,11 @@ class SlidesForm:
         return Unreadable(("Only a slide holds boxes. Name a slide to add one to.",))
 
     def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+        self,
+        at: ArtifactAt,
+        part: ArtifactPart,
+        asked: JsonObject,
+        new_id: NewPartId,
     ) -> tuple[ArtifactEdit, ...] | None:
         """Give the edits for a box, or a card round some, changed with the mouse."""
         hand, slide = read_by_hand(asked), _parent_of(at, part)
@@ -208,9 +229,16 @@ class SlidesForm:
             return ()
         return (ShapePart(slide.part_id, at.version, slide.name, settings),)
 
-    def word(self, part: ArtifactPart) -> str:
+    def word(self, at: ArtifactAt, part: ArtifactPart) -> str:
         """Give the plain word for a part: slide, style, or what the box is."""
         return part.kind if part.kind in (STYLE, SLIDE) else _box(part).kind
+
+    def words(self, part: ArtifactPart) -> str:
+        """Give what the part says, for the search."""
+        if part.kind == STYLE:
+            return ""
+        notes = part.body.get("notes")
+        return str(notes) if part.kind == SLIDE else words_of(_box(part).tag)
 
     def label(self, at: ArtifactAt, part_id: str) -> str:
         """Give a slide's number and heading, or a box's first words."""
@@ -247,7 +275,7 @@ class SlidesForm:
                 found += [f"{part.part_id}: {each}" for each in box_faults(box)]
             css = "; ".join(each.get("style") for each in styled.every())
             found += [f"{part.part_id}: {each}" for each in turned(css)]
-        laid_out = await self.layout.lay_out(at.head.artifact_id, at.version)
+        laid_out = await self.layout.lay_out(at.head.artifact_id, at.version, at.tab)
         if isinstance(laid_out, Failure):
             # What is known to be wrong is worth more than "not checked".
             return tuple(found) if found else laid_out

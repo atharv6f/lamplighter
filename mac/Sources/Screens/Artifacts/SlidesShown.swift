@@ -4,6 +4,7 @@
 import AppKit
 import Core
 import Design
+import LinkRecords
 import Observation
 import SwiftUI
 import Words
@@ -15,6 +16,18 @@ import Words
 
     /// The page the slides are in.
     @ObservationIgnored var page = WalledPage()
+    /// The tab they are in, and the slide that was shown last in each.
+    @ObservationIgnored private var tab: PartId?
+    @ObservationIgnored private var last: [PartId?: Int] = [:]
+
+    /// The slides of a tab go into a new page. They start where they were
+    /// left.
+    func begin(in page: WalledPage, of tab: PartId?) {
+        self.page = page
+        self.tab = tab
+        turned = nil
+        if let slide = last[tab], slide > 1 { Task { await show(slide) } }
+    }
 
     /// The scripts that draw the slides, and tell this which one is shown.
     var scripts: [PageScript] {
@@ -30,6 +43,7 @@ import Words
     private func hear(_ said: String) {
         guard let turned = SlidesTurned(said) else { return }
         self.turned = turned
+        last[tab] = turned.slide
     }
 }
 

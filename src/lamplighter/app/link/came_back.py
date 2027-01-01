@@ -14,10 +14,11 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.artifact_change import ChangeParts, save_yours
 from lamplighter.app.link.artifact_files import MEDIA_TYPES
 from lamplighter.app.link.artifact_sends import agreed_file, seen_send, where_sent
-from lamplighter.app.link.artifacts import artifact_at
+from lamplighter.app.link.artifacts import artifact_at, tab_in
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.core.artifact_changes import Edited, part_ids
 from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_tabs import into_tab, tab_holding, tabs_of
 from lamplighter.core.link import marked
 from lamplighter.core.returned_changes import (
     FilePart,
@@ -50,6 +51,7 @@ _MOST_WORDS = 4_000
 _LEAD = 60
 
 _NOTHING_BACK = "Changes to this copy don't come back."
+_TAB_GONE = "The tab this is a copy of isn't there any more."
 _NOT_HERE = "The file isn't here any more. Look again."
 _NOT_THERE = "The copy isn't in Google Drive."
 _NO_ACCOUNT = "The Google Drive account this copy is in isn't connected."
@@ -74,6 +76,14 @@ class _File:
     changed_at: str | None = None
 
 
+@dataclass(frozen=True)
+class _Compared:
+    """What came back, against `text`: the artifact as it is now, or the copy's tab."""
+
+    returned: Returned
+    text: ArtifactAt
+
+
 async def artifact_came_back(
     context: LinkContext, params: records.ArtifactCameBackParams
 ) -> records.ArtifactCameBackReturns | Refusal | Failure:
@@ -92,9 +102,10 @@ async def artifact_came_back(
     now = await artifact_at(context, send.artifact_id, None)
     if isinstance(now, Refusal | Failure):
         return now
-    returned = await _compared(context, send, came.data, now)
-    if isinstance(returned, Refusal | Failure):
-        return returned
+    compared = await _compared(context, send, came.data, now)
+    if isinstance(compared, Refusal | Failure):
+        return compared
+    returned = compared.returned
     if len(returned.changes) > MOST_CHANGES:
         return refusal("not_brought_back", _TOO_MANY)
     if returned.changes and params.file is None:
@@ -137,19 +148,21 @@ async def artifact_settle(
         now = await artifact_at(context, send.artifact_id, params.version)
         if isinstance(now, Refusal | Failure):
             return now
-        returned = await _compared(context, send, came.data, now)
-        if isinstance(returned, Refusal | Failure):
-            return returned
+        compared = await _compared(context, send, came.data, now)
+        if isinstance(compared, Refusal | Failure):
+            return compared
+        returned = compared.returned
         chosen = frozenset(params.take)
         if not chosen <= {each.change_id for each in returned.changes}:
             return refusal("bad_request", _OTHER_CHANGES)
         ids = part_ids(lambda count: artifact_part_id_for(params.request_id, count))
-        taken = taken_in(returned, chosen, now, ids)
+        taken = taken_in(returned, chosen, compared.text, ids)
+        edits = into_tab(taken.edits, compared.text.tab)
         version: int | Refusal | Failure = now.version
-        if taken.edits:
+        if edits:
             version = await save_yours(
                 context.own.get(ChangeParts).artifacts,
-                Edited(with_edits(now, taken.edits), taken.edits),
+                Edited(with_edits(now, edits), edits),
                 params.request_id,
                 client,
                 outside=_writer(send) == "outside",
@@ -231,7 +244,7 @@ def _not_read(failure: Failure) -> Refusal:
 
 async def _compared(
     context: LinkContext, send: ArtifactSend, data: bytes, now: ArtifactAt
-) -> Returned | Refusal | Failure:
+) -> _Compared | Refusal | Failure:
     """Compare a file that came back with the one that was last agreed on."""
     parts = _parts(context)
     agreed = agreed_file(send)
@@ -240,6 +253,10 @@ async def _compared(
     then = await artifact_at(context, send.artifact_id, version)
     if isinstance(then, Refusal | Failure):
         return then
+    known = _parts_known(send, then)
+    then, text = _text_of(send, then, known), _text_of(send, now, known)
+    if isinstance(then, Refusal) or isinstance(text, Refusal):
+        return refusal("no_such", _TAB_GONE)
     before = await parts.blobs.get(agreed.file)
     if isinstance(before, Failure):
         return before
@@ -253,13 +270,35 @@ async def _compared(
         # A newer reader may split the text of a settled file in another way.
         ids = went.part_ids
     # A long text takes a while to compare, and the service goes on meanwhile.
-    return await asyncio.to_thread(
+    returned = await asyncio.to_thread(
         returned_changes,
         tuple(map(FilePart, went.parts, ids)),
         tuple(zip(came.parts, came.part_ids, strict=True)),
         then,
-        now,
+        text,
     )
+    return _Compared(returned, text)
+
+
+def _parts_known(send: ArtifactSend, then: ArtifactAt) -> tuple[str, ...]:
+    """Give the parts that the copy was last known to have."""
+    if send.settled is None:
+        return tuple(part.part_id for part in then.parts)
+    return tuple(each for each in send.settled.part_ids if each is not None)
+
+
+def _text_of(
+    send: ArtifactSend, at: ArtifactAt, known: tuple[str, ...]
+) -> ArtifactAt | Refusal:
+    """Give what the copy is of: its tab, or all of an artifact without tabs.
+
+    One that got its tabs after the copy was made has the text in one of them.
+    """
+    tab = send.tab
+    if tab is None and tabs_of(at):
+        holding = (tab_holding(at, each) for each in known)
+        tab = next((each.part_id for each in holding if each is not None), None)
+    return tab_in(at, tab)
 
 
 # --- what you are shown

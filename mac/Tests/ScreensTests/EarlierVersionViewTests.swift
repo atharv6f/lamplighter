@@ -30,7 +30,8 @@ private func document(_ words: String, version: Int) -> Json {
             "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
             "spacing": .string("normal"), "corners": .int(6),
         ]),
-        "parts": .string(parts), "next_offset": .null, "rev": .string("0"), "at_pos": .int(1),
+        "tabs": .array([]), "parts": .string(parts), "next_offset": .null, "rev": .string("0"),
+        "at_pos": .int(1),
     ])
 }
 

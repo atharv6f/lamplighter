@@ -56,6 +56,7 @@ from tests.artifact_kit import (
 from tests.link.test_notices import context_of
 from tests.no_changes import NoChanges
 from tests.saved_jobs_kit import store_of
+from tests.sheet_kit import NO_EXCEL
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -78,6 +79,7 @@ def context(world: World, *jobs: ScheduledJob) -> LinkContext:
         {},
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     things = things_with({"artifact": ArtifactReader(world.library)})
     saved = JobsParts(

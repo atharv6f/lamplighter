@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core import job_run_spec
+from lamplighter.core.artifact_tabs import tabs_of
 from lamplighter.core.page_rows import may_hold_rows
 from lamplighter.ports import (
     RUN_STARTED,
@@ -30,7 +31,7 @@ from tests.dying_artifact_store import DiesOnce
 from tests.job_life_kit import ends, says
 from tests.job_page_kit import JobPage, deleted, make_call, one_call, squat
 from tests.kill_kit import Killed
-from tests.page_kit import LOG, SHEET_ID
+from tests.page_kit import LOG, SHEET_ID, add_a_tab
 from tests.sqlite.helpers import run
 
 
@@ -241,6 +242,59 @@ def test_a_chat_puts_only_the_layout_of_a_kept_sheet_back(page: JobPage) -> None
     assert page.rows()[0]["Weight"] == 70
 
 
+# --- a sheet or a page that you gave another tab
+
+PRESS: JsonObject = {"Day": "2026-01-12", "Exercise": "Press", "Weight": 40}
+
+
+def test_a_run_goes_on_with_a_sheet_that_got_a_tab(page: JobPage) -> None:
+    correct(page, 0, "Weight", 70)
+    add_a_tab(page.world)
+    add_a_tab(page.world, ARTIFACT)
+    said = page.said(page.changing(page.add(squat(61), PRESS)))
+    assert "70, where you would have put 61" in said
+    assert [(r["Exercise"], r.get("Weight")) for r in page.rows()] == [
+        ("Squat", 70),
+        ("Row", None),
+        ("Press", 40),
+    ]
+
+
+def test_a_run_adds_no_tab_and_writes_in_no_other(page: JobPage) -> None:
+    add_a_tab(page.world)
+    notes = page.world.now(SHEET_ID).parts[-1]
+    assert notes.kind == "tab"
+    before = page.world.now(SHEET_ID)
+    for asked in (
+        {"do": "add_tab", "type": "document", "name": "More", "text": "Plums"},
+        {"do": "add", "after": notes.part_id, "text": "Plums"},
+        {"do": "remove", "part": notes.part_id},
+    ):
+        assert replies.ROWS_ONLY in page.said(page.changing(asked))
+    assert page.world.now(SHEET_ID) == before
+
+
+def test_the_rows_stay_when_the_tab_is_put_back_out(page: JobPage) -> None:
+    add_a_tab(page.world)
+    page.said(page.changing(page.add(PRESS)))
+    row = page.run(ends(), says("Done."))
+    asked = ToolCallPart(
+        "c1", "change_artifact", {"id": SHEET_ID, "version": 3, "back_to": 1}
+    )
+    page.ask(row, "Put it back as it was.", asked)
+    assert replies.LAYOUT_BACK.format(to=1) in plain_text(page.results(row)[-1])
+    assert [r["Exercise"] for r in page.rows()] == ["Squat", "Row", "Press"]
+    assert not tabs_of(page.world.now(SHEET_ID))
+
+
+def test_a_row_left_as_yours_is_not_said_to_be_taken_out(page: JobPage) -> None:
+    correct(page, 0, "Weight", 70)
+    out = ({"do": "remove", "part": page.row_id(n)} for n in (0, 1))
+    said = page.said(page.changing(*out))
+    assert "not taken out" in said and [r["Weight"] for r in page.rows()] == [70]
+    assert said.count("- row: ") == 1, said
+
+
 # --- a kill between the save and its result
 
 
@@ -300,7 +354,7 @@ def test_a_page_is_kept_here_with_the_first_row_written_here(here: JobPage) -> N
     assert kept_here(here) == (True, True)
     assert here.world.now().version == 1, "the page itself didn't change"
     head = here.world.now().head
-    assert may_hold_rows(head, here.world.now(SHEET_ID).head), "it stands empty"
+    assert may_hold_rows(head, here.world.now(SHEET_ID)), "it stands empty"
 
 
 def test_a_job_sent_out_goes_on_with_its_page(here: JobPage) -> None:

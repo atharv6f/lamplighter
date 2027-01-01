@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, tzinfo
 from functools import partial
+from typing import cast
 
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core.artifact_changes import (
@@ -32,7 +33,9 @@ from lamplighter.core.artifact_looks import (
     look_with,
     new_look_faults,
 )
+from lamplighter.core.artifact_opening import head_for, named, refusal_of
 from lamplighter.core.artifact_parts import ArtifactParts
+from lamplighter.core.artifact_tabs import in_tabs, types_in
 from lamplighter.core.artifact_tools import (
     CHANGE_ARTIFACT,
     FIND_ARTIFACTS,
@@ -59,6 +62,7 @@ from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import CallRecord, OpenCall, RunView
 from lamplighter.core.sheet_from_file import SheetText
+from lamplighter.core.tabbed_form import TabbedForm
 from lamplighter.core.tool_step import tool_payload
 from lamplighter.core.your_words import tainted_at
 from lamplighter.ports import (
@@ -67,6 +71,7 @@ from lamplighter.ports import (
     ArtifactEdit,
     ArtifactForm,
     ArtifactHead,
+    ArtifactType,
     AttachedFile,
     BlobStore,
     ByRun,
@@ -76,7 +81,6 @@ from lamplighter.ports import (
     GoBackLayout,
     JsonObject,
     JsonValue,
-    LeftOut,
     Look,
     NewArtifact,
     SavedLookUp,
@@ -90,7 +94,6 @@ from lamplighter.ports import (
     artifact_id_for,
     artifact_part_id_for,
     effect_key,
-    is_artifact_id,
     run_asker,
 )
 
@@ -274,77 +277,36 @@ def _told(text: str, outside: bool = False) -> ToolResult:
     return ToolResult(text, is_error=False, effect="none", clean=not outside)
 
 
-async def _hidden(work: _Call, head: ArtifactHead) -> ToolResult | Failure:
-    """Give the answer for one the run may not read. Its name is for you alone.
-
-    The model is told what it would be told of one that never was, but for one
-    whose id the chat has already.
-    """
-    has_id = await _has_id_of(work, head)
-    if isinstance(has_id, Failure):
-        return has_id
-    why = replies.CLOSED_SINCE if has_id else replies.NO_SUCH
-    return replace(_no(why.format(id=head.artifact_id)), left_out=_named([head]))
-
-
-async def _has_id_of(work: _Call, head: ArtifactHead) -> bool | Failure:
-    """Say whether the chat wrote in the artifact, or you let it read it once."""
-    if ("artifact", head.artifact_id) in work.view.sent_out:
-        return True
-    versions = await work.artifacts.library.versions(head.artifact_id)
-    if isinstance(versions, Failure):
-        return versions
-    return any(
-        isinstance(each.by, ByRun) and each.by.session_id == work.session_id
-        for each in versions
-    )
-
-
-def _named(heads: Sequence[ArtifactHead]) -> tuple[LeftOut, ...]:
-    return tuple(LeftOut("artifact", each.artifact_id, each.title) for each in heads)
-
-
-def _no(text: str) -> ToolResult:
-    # Every such text is the harness's own, but for words the model itself
-    # just sent and the ids it asked for.
-    return ToolResult(text, is_error=True, effect="none", clean=True, refused=True)
-
-
 def _not_there(text: str) -> ToolResult:
     # Not a refusal: what the next read asks for may be there.
     return ToolResult(text, is_error=True, effect="none", clean=True)
 
 
 async def _head(work: _Call) -> ArtifactHead | ToolResult | Failure:
-    """Give what the call's artifact is, or the answer for one it can't have.
-
-    One kept on this Mac looks to a run on another model as if it had never
-    been made, unless its chat has the id.
-    """
+    """Give what the call's artifact is, or the answer for one it can't have."""
     artifact_id = work.said("id") or ""
-    if not is_artifact_id(artifact_id):
-        return _no(replies.MADE_UP_ID.format(id=artifact_id))
-    head = await work.artifacts.library.head(artifact_id)
-    if isinstance(head, Failure):
-        return head
-    if head is None:
-        return _no(replies.NO_SUCH.format(id=artifact_id))
-    known = await _may_read(work, head)
-    if isinstance(known, Failure):
-        return known
-    if head.deleted_at is not None:
-        # The name of a deleted one is not shown, so it is not left out by name.
-        gone = replies.DELETED if known else replies.NO_SUCH
-        return _no(gone.format(id=artifact_id))
-    return head if known else await _hidden(work, head)
+    if _is_the_jobs(work, artifact_id):
+        # Your yes to the job was for what it keeps up to date too.
+        head = await work.artifacts.library.head(artifact_id)
+        if head is not None and (isinstance(head, Failure) or head.deleted_at is None):
+            return head
+    return await head_for(work.artifacts, artifact_id, _reader(work), work.log)
+
+
+def _reader(work: _Call) -> ArtifactReader:
+    return ArtifactReader(work.session_id, work.private, work.view.sent_out)
+
+
+def _is_the_jobs(work: _Call, artifact_id: str) -> bool:
+    """Say whether the run's job keeps this up to date."""
+    kept = None if work.job is None else work.job.kept
+    return kept is not None and kept.holds(artifact_id)
 
 
 async def _may_read(work: _Call, head: ArtifactHead) -> bool | Failure:
-    kept = None if work.job is None else work.job.kept
-    if kept is not None and kept.holds(head.artifact_id):
+    if _is_the_jobs(work, head.artifact_id):
         return True
-    reader = ArtifactReader(work.session_id, work.private, work.view.sent_out)
-    return await may_know_artifact(work.artifacts, head, reader, work.log)
+    return await may_know_artifact(work.artifacts, head, _reader(work), work.log)
 
 
 async def _opened(
@@ -354,10 +316,9 @@ async def _opened(
     head = await _head(work)
     if not isinstance(head, ArtifactHead):
         return head
-    form = work.artifacts.forms.get(head.type)
-    if form is None:
-        return _no(replies.NO_FORM.format(type=head.type))
-    return head, form
+    if head.type not in work.artifacts.forms:
+        return refusal_of(replies.NO_FORM.format(type=head.type))
+    return head, TabbedForm(work.artifacts.forms, head.type)
 
 
 # --- make
@@ -472,7 +433,10 @@ async def _make_from_file(work: _Call, form: ArtifactForm) -> _Did:
         return _not_made(made)
     title = work.said("title") or file_title(file)
     told = replies.from_file_text(form.type, file.name, made.left_out)
-    told += _rules(work, form)
+    told += _rules(work, form.type)
+    if isinstance(made, SheetText) and made.tabs:
+        # A file with several tabs is one here too.
+        return await _make_of(work, form, title, made.text, told, made.tabs)
     return await _make_of(work, form, title, made.text, told)
 
 
@@ -485,17 +449,29 @@ async def _text_of(
 
 
 async def _make_of(
-    work: _Call, form: ArtifactForm, title: str, text: str, told: str = ""
+    work: _Call,
+    form: ArtifactForm,
+    title: str,
+    text: str,
+    told: str = "",
+    tabs: Sequence[tuple[str, int]] = (),
 ) -> _Did:
-    """Make an artifact of its text. `told`, of a file, is said after what was saved."""
+    """Make an artifact of its text. `told`, of a file, is said after what was saved.
+
+    `tabs` has the tabs of a file with several, as `in_tabs` takes them.
+    """
     look = _look(PLAIN, work)
     if isinstance(look, str):
         return _not_made(look)
     # The text of a long file takes seconds, in which the service must do other
     # things.
-    parts = await asyncio.to_thread(form.read, text, part_ids(work.part_id))
+    new_id = part_ids(work.part_id)
+    parts = await asyncio.to_thread(form.read, text, new_id)
     if isinstance(parts, Unreadable):
         return _not_made("\n".join(parts.problems))
+    if tabs:
+        parts = in_tabs(parts, tabs, form.type, new_id)
+        form = TabbedForm(work.artifacts.forms, form.type)
     artifact_id = artifact_id_for(work.key)
     new = NewArtifact(
         artifact_id=artifact_id,
@@ -528,7 +504,7 @@ async def _keep(work: _Call, form: ArtifactForm, artifact_id: str) -> str | Fail
 
 
 def _not_made(why: str) -> _Did:
-    return _Did(_no(replies.refused(why, replies.NOTHING_MADE)))
+    return _Did(refusal_of(replies.refused(why, replies.NOTHING_MADE)))
 
 
 def _look(look: Look, work: _Call) -> Look | str:
@@ -558,6 +534,7 @@ class _Change:
 
     head: ArtifactHead
     form: ArtifactForm
+    before: ArtifactAt
     apart: Since
     edited: Edited
     yours: tuple[KeptYours, ...]
@@ -603,7 +580,7 @@ async def _keep_pages_of(work: _Call, head: ArtifactHead) -> Failure | None:
     A page that isn't kept gets no rows of a sheet that is, so the page would
     stand empty from the first row that a model on this Mac wrote.
     """
-    if head.type != "sheet" or head.private or not work.private:
+    if head.private or not work.private:
         return None
     library, sheet_id = work.artifacts.library, head.artifact_id
     pages = await library.with_setting(SHEET_SETTING, sheet_id, private=False)
@@ -627,7 +604,8 @@ async def _keep_pages_of(work: _Call, head: ArtifactHead) -> Failure | None:
 async def _saved_change(work: _Call, change: _Change, saved: SavedVersion) -> _Did:
     """Say what was saved, and what of yours was left as it was."""
     yours = change.yours
-    aside = replies.Aside(sorted(change.apart.changed), change.edited.not_made)
+    gone = replies.taken_out(change.before, change.edited.at, change.form)
+    aside = replies.Aside(sorted(change.apart.changed), change.edited.not_made, gone)
     told = "\n".join(filter(None, (change.told, replies.kept_yours_text(yours))))
     artifact_id = change.head.artifact_id
     did = await _saved(
@@ -652,7 +630,7 @@ async def _worked_out(work: _Call, kept: JsonObject) -> _Change | _Did:
     now, apart = read
     look_ups, told = tuple[SavedLookUp, ...](), ""
     if work.name == FILL_SHEET:
-        fill = await _fill(work, form, now)
+        fill = await _fill(work, now)
         if isinstance(fill, SheetFill):
             look_ups, told = (fill.look_up,), replies.filled_text(fill.filled)
         edited = fill.filled.edited if isinstance(fill, SheetFill) else fill
@@ -665,9 +643,11 @@ async def _worked_out(work: _Call, kept: JsonObject) -> _Change | _Did:
     if isinstance(edited, Failure):
         return _failed(edited, replies.NOTHING_CHANGED)
     if isinstance(edited, Refused):
-        return _not_changed(edited.why)
+        # Why it was refused can name a column, which may be a stranger's words.
+        refused = refusal_of(replies.refused(edited.why, replies.NOTHING_CHANGED))
+        return _Did(replace(refused, clean=not head.outside))
     allowed, yours = edited
-    return _Change(head, form, apart, allowed, yours, look_ups, told)
+    return _Change(head, form, now, apart, allowed, yours, look_ups, told)
 
 
 def _asks_for_more_than_rows(work: _Call, now: ArtifactAt) -> bool:
@@ -682,15 +662,15 @@ def _asks_for_more_than_rows(work: _Call, now: ArtifactAt) -> bool:
     return _look(now.look, work) != now.look
 
 
-async def _fill(
-    work: _Call, form: ArtifactForm, now: ArtifactAt
-) -> SheetFill | Refused | Failure:
+async def _fill(work: _Call, now: ArtifactAt) -> SheetFill | Refused | Failure:
     """Work out what the named look-up of the run changes in the sheet."""
     kept = await work.artifacts.library.look_ups(now.head.artifact_id)
     if isinstance(kept, Failure):
         return kept
     call = FillCall(work.by.session_id, work.arguments, work.log, work.blobs, kept)
-    return await sheet_fill(call, form, now, work.zone, part_ids(work.part_id))
+    return await sheet_fill(
+        call, work.artifacts.forms, now, work.zone, part_ids(work.part_id)
+    )
 
 
 def _nothing_left(change: _Change) -> _Did:
@@ -718,17 +698,17 @@ async def _allowed(
     """
     if kept.get(_ROWS_ONLY) and not changes_only_rows(edited.edits, now):
         return Refused(replies.ROWS_ONLY)
-    if work.job is None or now.head.type != "sheet":
+    if work.job is None or "sheet" not in types_in(now, None):
         return edited, ()
     hand = await work.artifacts.library.your_hand(now.head.artifact_id, now.version)
     if isinstance(hand, Failure):
         return hand
     left = left_as_yours(edited.edits, now, hand)
-    return replace(edited, edits=left.edits), left.kept
+    return replace(edited, at=with_edits(now, left.edits), edits=left.edits), left.kept
 
 
 def _not_changed(why: str) -> _Did:
-    return _Did(_no(replies.refused(why, replies.NOTHING_CHANGED)))
+    return _Did(refusal_of(replies.refused(why, replies.NOTHING_CHANGED)))
 
 
 async def _versions(
@@ -776,16 +756,34 @@ async def _edited(
         return Refused(replies.look_refused(faults))
     if look != now.look:
         edits.append(SetLook(now.version, look))
+    changes_asked = [each for each in asked if isinstance(each, dict)]
+    if how := _how_to_write_tabs(work, changes_asked):
+        return Refused(how)
     done = await edits_that_fit(
-        form,
+        work.artifacts.forms,
         with_edits(now, edits),
         apart,
-        [each for each in asked if isinstance(each, dict)],
+        changes_asked,
         part_ids(work.part_id),
     )
     if isinstance(done, Edited):
         return replace(done, edits=(*edits, *done.edits))
     return done
+
+
+def _how_to_write_tabs(work: _Call, changes: Sequence[JsonObject]) -> str:
+    """Tell how to write a tab that is asked for without its text, as `make` does.
+
+    The app adds one with nothing in it, for you to type in. A model that did
+    would leave you an empty tab.
+    """
+    asked = [
+        work.artifacts.forms.get(cast(ArtifactType, each.get("type")))
+        for each in changes
+        if each.get("do") == "add_tab" and "text" not in each
+    ]
+    told = [replies.HOW.format(how=form.how_to) for form in asked if form]
+    return "\n\n".join((*told, replies.ADD_IT_NOW)) if told else ""
 
 
 async def _renamed(
@@ -856,9 +854,9 @@ def _failed(failure: Failure, nothing: str) -> _Did:
     # The store names what a model can put right, such as a part too large. A
     # part changed since the read is told in words that say what to do.
     if (failure.detail or {}).get("check") == "part_changed":
-        return _Did(_no(replies.refused(replies.CHANGED_MEANWHILE, nothing)))
+        return _Did(refusal_of(replies.refused(replies.CHANGED_MEANWHILE, nothing)))
     if failure.kind in ("invalid_input", "too_large"):
-        return _Did(_no(replies.refused(failure.message, nothing)))
+        return _Did(refusal_of(replies.refused(failure.message, nothing)))
     return _Did(failure)
 
 
@@ -911,8 +909,12 @@ def _read_again(
 ) -> str:
     """Ask for a second reading of a text the first time a run writes much of one."""
     view, head = work.view, at.head
-    text = form.written(at, parts)
-    if head.type not in replies.READ_TWICE or len(text) < _MUCH:
+    # Of an artifact with tabs, only what stands in tabs of these types.
+    twice = [
+        part for part in parts if replies.READ_TWICE.issuperset(types_in(at, part))
+    ]
+    text = form.written(at, twice) if twice else ""
+    if len(text) < _MUCH:
         return ""
     if replies.was_read_again(_saving(view), head.artifact_id):
         return ""
@@ -966,7 +968,8 @@ async def _read(work: _Call) -> ToolResult | Failure:
     earlier = "" if part is not None else await _earlier(work, at)
     if isinstance(earlier, Failure):
         return earlier
-    text = f"{replies.headed(at)}{earlier}\n\n{shown}{_rules(work, form)}"
+    rules = _rules(work, *types_in(at, part)) + _how_to_follow(work, at)
+    text = f"{replies.headed(at)}{earlier}\n\n{shown}{rules}"
     return _told(text, at.head.outside)
 
 
@@ -979,13 +982,24 @@ async def _earlier(work: _Call, at: ArtifactAt) -> str | Failure:
     return replies.earlier_text(before, work.zone)
 
 
-def _rules(work: _Call, form: ArtifactForm) -> str:
-    """Give the rules for a type that needs them, once in a run."""
-    if form.type not in replies.TOLD_WITH_READING:
+def _rules(work: _Call, *types: ArtifactType) -> str:
+    """Give the rules for the types that need them, once in a run."""
+    told = ""
+    for each in dict.fromkeys(types):
+        how = work.artifacts.forms[each].how_to
+        if each in replies.TOLD_WITH_READING and not replies.was_told(
+            work.view.calls, how
+        ):
+            told += f"\n\n{replies.HOW_IT_IS_WRITTEN}\n{how}"
+    return told
+
+
+def _how_to_follow(work: _Call, at: ArtifactAt) -> str:
+    """Tell once in a run how a document's number follows the sheet beside it."""
+    told = replies.FOLLOWS_A_SHEET
+    if not {"document", "sheet"} <= set(types_in(at, None)):
         return ""
-    if replies.was_told(work.view.calls, form.how_to):
-        return ""
-    return f"\n\n{replies.HOW_IT_IS_WRITTEN}\n{form.how_to}"
+    return "" if replies.was_told(work.view.calls, told) else f"\n\n{told}"
 
 
 async def _find(work: _Call) -> ToolResult | Failure:
@@ -1005,7 +1019,7 @@ async def _newest(work: _Call) -> ToolResult | Failure:
         return hidden
     shown = [each for each in every if each not in hidden][:_MOST_FOUND]
     told = _told(replies.heads_text(shown), any(each.outside for each in shown))
-    return replace(told, left_out=_named(hidden[:_MOST_FOUND]))
+    return replace(told, left_out=named(hidden[:_MOST_FOUND]))
 
 
 async def _holding(work: _Call, words: str) -> ToolResult | Failure:
@@ -1024,7 +1038,7 @@ async def _holding(work: _Call, words: str) -> ToolResult | Failure:
     own = [e for e in every if e not in found and e.head.private]
     hits = (*found, *(each for each in own if each.head not in hidden))[:_MOST_FOUND]
     told = _told(replies.found_text(hits), any(each.head.outside for each in hits))
-    return replace(told, left_out=_named(hidden))
+    return replace(told, left_out=named(hidden))
 
 
 async def _hidden_among(

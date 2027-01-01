@@ -86,6 +86,26 @@
      "The titles of the first ones, 50 at most. An email's is its subject."
     ]
    ]
+  },
+  "ColumnChoice": {
+   "doc": "Something that cells of a column say, to choose rows by.",
+   "fields": [
+    [
+     "words",
+     "string",
+     "What they say. Empty for the empty ones."
+    ],
+    [
+     "count",
+     "int",
+     "How many rows say it, of those the other columns' filters show."
+    ],
+    [
+     "on",
+     "bool",
+     "Whether the column's filter shows the rows that say it. All are on without one."
+    ]
+   ]
   }
  },
  "reason": {
@@ -98,7 +118,7 @@
   "sheet.values": {
    "kind": "read",
    "needs": "artifacts",
-   "doc": "What each cell, total and number of a sheet shows, worked out now. It comes in pieces as `artifact.get` does. `no_such` when the artifact is no sheet.",
+   "doc": "What each cell, total and number of a sheet shows, worked out now. It comes in pieces as `artifact.get` does. `no_such` when the artifact or the tab is no sheet.",
    "params": [
     [
      "artifact",
@@ -109,6 +129,11 @@
      "version",
      "int?",
      "The version to show. Left out, the newest."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab it is in, by its id. Left out when the artifact has no tabs."
     ],
     [
      "offset",
@@ -125,7 +150,7 @@
     [
      "tables",
      "string",
-     "A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`, `note`, `columns`, `numbers`, `rows`, `rows_left`, how many rows are not in it, and `why_not`: null, or why its formulas couldn't be worked out, in words for the owner. What was typed is there then, and every other value is `wrong`. A column has `id`, `name`, `type`, `choices`, `right` (whether it stands on the right), `worked` (whether a formula fills it) and `total` (null, or a value). A number has `id`, `name` and `value`, which is a value too. A row has `id` and `cells`, a value for each column. A value has `text`, `wrong` when its formula has no answer, and `day` when it is one, as 2026-01-31."
+     "A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`, `note`, `columns`, `numbers`, `marks`, `rows`, `rows_left`, how many of the rows that show are not in it, `rows_hidden`, how many its filters hide, `sort` (null, or `column` and `down`) and `why_not`: null, or why its formulas couldn't be worked out, in words for the owner. What was typed is there then, and every other value is `wrong`. A column has `id`, `name`, `type`, `choices`, `right` (whether it stands on the right), `worked` (whether a formula fills it), `filter` and `total` (null, or a value, with `of`, what all rows come to, when some are hidden). A filter is null, or has one of `is` (the words a cell may say), `during` (today, this week, before this week, this month or this year) and `from` and `to`, each null or a `value` and its `text`. The rows are those that show, in the order of `sort`. A number has `id`, `name` and `value`, which is a value too. A mark colors the rows its formula is true in, and has `id`, `name`, which says what the color means, and `color`: yellow, orange, red, green or blue. A row has `id`, `cells`, a value for each column, `mark` (null, or the color the row is shown in) and `own_mark` (whether the row itself says its color, or that no mark may color it). A value has `text`, `wrong` when its formula has no answer, and `day` when it is one, as 2026-01-31."
     ],
     [
      "next_offset",
@@ -175,6 +200,53 @@
      "came_from",
      "[RowsCameFrom]",
      "Where its rows came from. Empty when nothing says so."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab the number is in. Null for an artifact without tabs."
+    ],
+    [
+     "other_tabs",
+     "[PartId]",
+     "The other tabs whose rows it counts."
+    ]
+   ],
+   "reasons": [
+    "not_worked_out"
+   ]
+  },
+  "sheet.choices": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "What the cells of a column of a sheet say, each once, to choose which rows show. Empty for amounts and days, which are chosen by from and to. `no_such` when the artifact is no sheet, or has no such column.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which sheet."
+    ],
+    [
+     "version",
+     "int?",
+     "The version that is shown. Left out, the newest."
+    ],
+    [
+     "column",
+     "string",
+     "The column's id."
+    ]
+   ],
+   "result": [
+    [
+     "choices",
+     "[ColumnChoice]",
+     "In the order of the alphabet, 1,000 at most."
+    ],
+    [
+     "more",
+     "int",
+     "How many are left out."
     ]
    ],
    "reasons": [
@@ -184,7 +256,7 @@
   "artifact.file": {
    "kind": "read",
    "needs": "artifacts",
-   "doc": "An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the bytes. `no_such` when an artifact of its type can't be made into such a file.",
+   "doc": "An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the bytes. `no_such` when what is in it can't be made into such a file.",
    "params": [
     [
      "artifact",
@@ -195,6 +267,11 @@
      "version",
      "int?",
      "The version to make the file from. Left out, the newest."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "One tab alone, by its id. Left out, every tab that such a file can hold."
     ],
     [
      "as",

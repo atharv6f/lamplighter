@@ -8,7 +8,7 @@ formula is left alone, since one that is nearly the same gives a wrong number.
 
 import re
 from bisect import bisect_left, bisect_right
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from lamplighter.core.sheet_formula import (
@@ -88,7 +88,8 @@ class Area:
     column of the tab, every row with something in it, in order. `known` holds
     what stands for a cell outside the rows: a number, or a formula in columns'
     names. `header` is the row their names stand in, when they are texts, which
-    no sum counts.
+    no sum counts. `elsewhere` has the tables of the other tabs by the tab's name in
+    small letters, each with what a formula calls it.
     """
 
     columns: Mapping[int, str]
@@ -97,14 +98,21 @@ class Area:
     filled: Mapping[int, Sequence[int]]
     tables: Sequence[NamedTable] = ()
     known: Mapping[Place, str] = field(default_factory=dict[Place, str])
+    elsewhere: "Mapping[str, Sequence[tuple[str, Area]]]" = field(
+        default_factory=dict[str, "Sequence[tuple[str, Area]]"]
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class InNames:
-    """A formula in columns' names, and the places it has the values of in it."""
+    """A formula in columns' names, and the places it has the values of in it.
+
+    `tables` are the tables of other tabs it uses, by what it calls them.
+    """
 
     text: str
     used: tuple[Place, ...]
+    tables: frozenset[str] = frozenset()
 
 
 @dataclass(slots=True)
@@ -112,12 +120,15 @@ class _Said:
     """What a rewritten formula names: columns in order, each whole or one cell.
 
     `used` are the places outside the rows that something was put in for, and
-    `spans` the first and last row of each area that was named.
+    `spans` the first and last row of each area that was named. `beside` are the
+    columns of other tabs' `tables` that it uses, each name by itself.
     """
 
     whole: list[bool] = field(default_factory=list[bool])
     used: list[Place] = field(default_factory=list[Place])
     spans: set[tuple[int, int]] = field(default_factory=set[tuple[int, int]])
+    beside: dict[str, str] = field(default_factory=dict[str, str])
+    tables: set[str] = field(default_factory=set[str])
 
 
 def same_in_each_row(formula: str, row: int) -> str:
@@ -165,19 +176,26 @@ def in_names(formula: str, area: Area, row: int | None) -> InNames | None:
     except _NotSaid:
         return None
     names = {name: name for name in area.columns.values()}
-    tree = read_formula(text, names, row is not None)
+    tree = read_formula(text, names, row is not None, said.beside)
     if isinstance(tree, BadFormula):
         return None
     # `SUM(B2)` of one cell and `SUM([Price])` of all look alike once named.
     if [named.whole for named in columns_in(tree)] != said.whole:
         return None
-    return InNames(_shorter(text, tree, names, row is not None), tuple(said.used))
+    short = _shorter(text, tree, names, row is not None, said.beside)
+    return InNames(short, tuple(said.used), frozenset(said.tables))
 
 
-def _shorter(text: str, tree: Node, names: Mapping[str, str], in_row: bool) -> str:
+def _shorter(
+    text: str,
+    tree: Node,
+    names: Mapping[str, str],
+    in_row: bool,
+    beside: Mapping[str, str],
+) -> str:
     """Write `[Price]` for `[@Price]` where that still means the row's own."""
     short = text.replace("[@", "[")
-    again = read_formula(short, names, in_row)
+    again = read_formula(short, names, in_row, beside)
     same = not isinstance(again, BadFormula) and _meaning(again) == _meaning(tree)
     return short if same else text
 
@@ -199,8 +217,10 @@ def _rewritten(formula: str, area: Area, row: int | None, said: _Said) -> str:
     }
     exact = not (functions & _TAKES_COLUMNS) <= _PASS_OVER_EMPTY
     out: list[str] = []
-    for kind, text in tokens:
+    for tab, kind, text in _with_tabs(tokens):
         match kind:
+            case _ if tab is not None:
+                out.append(_elsewhere(tab, kind, text, area, exact, said))
             case "cell":
                 out.append(_cell(text, area, row, said))
             case "area":
@@ -210,8 +230,6 @@ def _rewritten(formula: str, area: Area, row: int | None, said: _Said) -> str:
                 out.append(_whole(first, last, 1, _LAST_ROW, area, exact, said))
             case "in_table":
                 out.append(_in_table(text, area, row, said))
-            case "other_tab":
-                raise _NotSaid
             case "name":
                 out.append(_function(text))
             case "sign" if text in "[]{}#@!:;":
@@ -221,6 +239,51 @@ def _rewritten(formula: str, area: Area, row: int | None, said: _Said) -> str:
     if functions & _ROW_BY_ROW and len(said.spans) > 1:
         raise _NotSaid
     return "".join(out)
+
+
+def _with_tabs(
+    tokens: Iterable[tuple[str, str]],
+) -> Iterator[tuple[str | None, str, str]]:
+    """Give each token with the tab that is named before it, in small letters."""
+    left = iter(tokens)
+    for kind, text in left:
+        if kind == "other_tab":
+            tab = text[:-1].strip("'").replace("''", "'").casefold()
+            after = next(left, ("", ""))
+            yield tab, after[0], after[1]
+        else:
+            yield None, kind, text
+
+
+def _elsewhere(
+    tab: str, kind: str, text: str, area: Area, exact: bool, said: _Said
+) -> str:
+    """Name a whole column of a table in another tab, or a sum that is in that tab."""
+    for table, other in area.elsewhere.get(tab, ()):
+        there = _Said()
+        try:
+            match kind:
+                case "area":
+                    found = _area(text, other, None, exact, there)
+                case "columns":
+                    first, last = text.replace("$", "").split(":")
+                    found = _whole(first, last, 1, _LAST_ROW, other, exact, there)
+                case "cell":
+                    found = _cell(text, other, None, there)
+                case _:
+                    raise _NotSaid
+        except _NotSaid:
+            continue
+        # A typed number there is one a person changes there, so it isn't copied.
+        if "[" not in found:
+            raise _NotSaid
+        said.whole += there.whole
+        said.spans |= there.spans
+        said.tables.add(table)
+        names = [*other.columns.values()]
+        said.beside |= {f"{table}!{name}": f"{table}!{name}" for name in names}
+        return found.replace("[", f"[{table}!")
+    raise _NotSaid
 
 
 def _function(name: str) -> str:

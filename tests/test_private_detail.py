@@ -1,11 +1,16 @@
 """The shapes of a private detail, and when a call would send one you never typed."""
 
+import time
+
 import pytest
 
 from lamplighter.core.private_detail import (
     DetailKind,
     PrivateDetail,
+    carried_details,
     details_in,
+    held_in,
+    parts_of_details,
     unshared_details,
 )
 
@@ -140,3 +145,45 @@ def test_a_card_and_a_key_are_named_without_their_words() -> None:
         assert found.kind == kind
         assert not found.may_be_sent
         assert text not in found.in_words()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{EMAIL}, {PHONE}, {STREET}, Reno, {CARD} and {KEY}",
+        "PRIYA RAMAN EXAMPLE COM",
+        "4155550134 and 4242424242424242",
+        "1820 larkspur, by the lake",
+        "priya.raman says hello",
+        "19 Willow Bend Rd, Reno",
+        "nothing at all",
+        "",
+    ],
+)
+def test_a_text_is_gone_through_once_for_many_details(text: str) -> None:
+    all_of_them = (
+        f"{EMAIL} {PHONE} {STREET}, Reno {CARD} {KEY} 19 Willow Bend Road, Reno"
+    )
+    details = (*details_in(all_of_them), *parts_of_details(all_of_them))
+    assert held_in(text, details) == {each for each in details if each.is_in(text)}
+
+
+def test_what_is_carried_is_named_once_and_only_when_a_private_text_has_it() -> None:
+    sent = f"{EMAIL} {PHONE} someone@example.org and mira@example.org"
+    private = [f"From {EMAIL}, call 4155550134", "mira@example.org"]
+    carried = carried_details(sent, ["You typed mira@example.org"], private)
+    assert [each.text for each in carried] == [EMAIL, PHONE]
+
+
+def test_a_card_and_each_kind_come_before_a_second_of_any() -> None:
+    more = "grant.hollis@example.com"
+    sent = f"{EMAIL} {more} {PHONE} {CARD}"
+    carried = carried_details(sent, [], [sent])
+    assert [each.text for each in carried] == [CARD, EMAIL, PHONE, more]
+
+
+def test_thousands_of_details_are_looked_for_in_seconds() -> None:
+    people = " ".join(f"guest{number}.lee@example.com" for number in range(5_000))
+    began = time.monotonic()
+    assert list(carried_details(people, [people], [people])) == []
+    assert time.monotonic() - began < 5

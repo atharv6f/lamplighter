@@ -6,7 +6,8 @@ writes only rows can't break what you arranged.
 
 from dataclasses import dataclass, replace
 
-from lamplighter.core.page_rows import may_hold_rows, sheet_named
+from lamplighter.core.artifact_tabs import types_in
+from lamplighter.core.page_rows import may_hold_rows, rows_in
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.ports import (
     ArtifactHead,
@@ -65,17 +66,17 @@ async def kept_artifact(
         or not may_know(run_asker(private), at.head.private)
     ):
         return NO_SUCH.format(id=artifact_id)
-    if at.head.type == "sheet":
+    named = rows_in(at)
+    if named == artifact_id:
         return Kept(at.head, at.head)
-    if at.head.type != "page":
+    if "page" not in types_in(at, None):
         return NOT_THAT_TYPE.format(id=artifact_id, type=at.head.type)
-    named = sheet_named(at.parts)
-    sheet = None if named is None else await library.head(named)
+    sheet = None if named is None else await library.get(named)
     if isinstance(sheet, Failure):
         return sheet
     if sheet is None or not may_hold_rows(at.head, sheet):
         return NO_ROWS.format(id=artifact_id)
-    return Kept(at.head, sheet)
+    return Kept(at.head, sheet.head)
 
 
 async def kept_for_job(

@@ -126,6 +126,10 @@ struct ChatView: View {
             .onChange(of: chat.model.own.adding.isGiven) {
                 Task { await chat.model.own.added() }
             }
+            .onChange(of: waitsOn) { _, entry in
+                // Its card is in the chat, which may be out of sight.
+                if entry != nil { context.navigation.showChat() }
+            }
             .onChange(of: around) { if around == nil { toldToEnd += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
@@ -143,6 +147,15 @@ struct ChatView: View {
             .environment(\.chatParts, parts)
             .takesFiles(chat.attachments)
             .opensImages(from: context.source.imageFiles)
+    }
+
+    /// What this chat needs the owner for now.
+    private var waitsOn: String? {
+        guard
+            case .waits(let entry)? = needsYouHere(
+                .chat(chat.session), store: context.source.store, now: context.now())
+        else { return nil }
+        return entry.id
     }
 
     /// Whether older pages are needed to know what comes before a changed
@@ -210,7 +223,8 @@ struct ChatView: View {
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
             follows: state.stretch == nil && !state.isEarlierVersion,
             toEndWords: ChatWords.goToNewest,
-            columnWidth: artifact == nil ? nil : ArtifactPanel.chatWidth
+            columnWidth: artifact == nil ? nil : ArtifactPanel.chatWidth,
+            showsChat: !context.navigation.fillsWindow
         ) {
             ChatTitle(name: state.title, session: state.session, context: context)
         } note: {
@@ -372,6 +386,7 @@ extension ChatView {
     /// An earlier version of the chat has no message box, so words put there
     /// by a panel would not be seen.
     fileprivate func showMessageBox(_ state: ChatState) {
+        context.navigation.showChat()
         guard state.isEarlierVersion else { return }
         state.stretch == nil ? showLatest() : goToNewest()
     }

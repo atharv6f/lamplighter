@@ -31,11 +31,11 @@ MEASURED: dict[str, Any] = {
 
 
 def read(measured: object) -> Mapping[str, LaidOutDiagram] | Failure:
-    async def answer(artifact_id: str, version: int) -> str:
+    async def answer(artifact_id: str, version: int, tab: str | None) -> str:
         assert (artifact_id, version) == (ARTIFACT, 3)
         return measured if isinstance(measured, str) else json.dumps(measured)
 
-    return run(AppDiagramLayout(answer).lay_out(ARTIFACT, 3))
+    return run(AppDiagramLayout(answer).lay_out(ARTIFACT, 3, None))
 
 
 def test_a_box_and_an_arrow_are_read() -> None:
@@ -103,7 +103,7 @@ def test_what_is_no_layout_at_all_is_refused(whole: str) -> None:
 def test_why_there_is_none_is_passed_on() -> None:
     closed = Failure("unavailable", "none", "Closed.", "made_up")
 
-    async def no_answer(artifact_id: str, version: int) -> Failure:
+    async def no_answer(artifact_id: str, version: int, tab: str | None) -> Failure:
         return closed
 
-    assert run(AppDiagramLayout(no_answer).lay_out(ARTIFACT, 3)) == closed
+    assert run(AppDiagramLayout(no_answer).lay_out(ARTIFACT, 3, None)) == closed

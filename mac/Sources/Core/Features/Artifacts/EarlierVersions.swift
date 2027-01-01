@@ -25,8 +25,8 @@ public typealias GoBackControl = ActControl<ArtifactGoBackParams, ArtifactGoBack
     public struct Shown: Sendable {
         /// Which it is.
         public let version: ArtifactVersion
-        /// Its page, read like the newest one's.
-        public let open: OpenArtifact
+        /// Its tabs, read like the newest one's.
+        public let tabs: ArtifactTabs
         /// Puts it back. Nil on a source that only reads.
         public let goingBack: GoBackControl?
     }
@@ -45,17 +45,21 @@ public typealias GoBackControl = ActControl<ArtifactGoBackParams, ArtifactGoBack
 
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner?
+    /// The tab that is shown of the newest version.
+    @ObservationIgnored private let tab: @MainActor () -> PartId?
     /// Reads the artifact again.
     @ObservationIgnored private let readAgain: @MainActor () async -> Void
 
     /// The versions of an artifact of a source.
     public init(
         of artifact: ArtifactId, loader: ReadLoader, acts: ActRunner?,
+        tab: @escaping @MainActor () -> PartId? = { nil },
         readAgain: @escaping @MainActor () async -> Void
     ) {
         read = ArtifactVersionsParams(artifact: artifact)
         self.loader = loader
         self.acts = acts
+        self.tab = tab
         self.readAgain = readAgain
     }
 
@@ -94,7 +98,8 @@ public typealias GoBackControl = ActControl<ArtifactGoBackParams, ArtifactGoBack
         seeNewest()
         shown = Shown(
             version: row.version,
-            open: OpenArtifact(read.artifact, version: row.version.version, loader: loader),
+            tabs: ArtifactTabs(
+                read.artifact, version: row.version.version, tab: tab(), loader: loader, acts: nil),
             goingBack: acts?.control(for: Calls.artifactGoBack))
     }
 

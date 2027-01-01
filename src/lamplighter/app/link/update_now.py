@@ -23,8 +23,9 @@ from lamplighter.core.artifact_changes import Edited, Refused, part_ids
 from lamplighter.core.artifact_edits import edited_parts
 from lamplighter.core.left_as_yours import left_as_yours
 from lamplighter.core.look_up_again import Answered, NoAnswer, ReadsInUse, look_up_again
-from lamplighter.core.page_rows import may_hold_rows, sheet_named
+from lamplighter.core.page_rows import may_hold_rows, rows_in
 from lamplighter.core.sheet_filling import filled
+from lamplighter.core.tabbed_form import TabbedForm
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactChange,
@@ -92,15 +93,15 @@ async def _sheet_of(
 ) -> ArtifactAt | None | Refusal | Failure:
     """Give the sheet itself, or the one with the page's rows, or None for others."""
     at = await artifact_at(context, artifact, None)
-    if isinstance(at, Refusal | Failure) or at.head.type == "sheet":
+    if isinstance(at, Refusal | Failure):
         return at
-    named = sheet_named(at.parts)
-    if named is None:
-        return None
+    named = rows_in(at)
+    if named is None or named == artifact:
+        return None if named is None else at
     sheet = await artifact_at(context, named, None)
     if isinstance(sheet, Failure):
         return sheet
-    if isinstance(sheet, Refusal) or not may_hold_rows(at.head, sheet.head):
+    if isinstance(sheet, Refusal) or not may_hold_rows(at.head, sheet):
         return None
     return sheet
 
@@ -211,12 +212,12 @@ async def _edits(
     context: LinkContext, request_id: str, sheet: ArtifactAt, found: _Found
 ) -> tuple[ArtifactEdit, ...] | Refusal | Failure:
     """Give all that the answers change, but for what you decided by hand."""
-    form = context.own.get(ChangeParts).artifacts.forms["sheet"]
+    forms = context.own.get(ChangeParts).artifacts.forms
     zone = context.own.get(UpdateParts).zone()
     new_id = part_ids(lambda count: artifact_part_id_for(request_id, count))
     edited = Edited(sheet, ())
     for look_up, answer in zip(found.look_ups, found.answers, strict=True):
-        done = await filled(form, edited.at, look_up, answer.text, zone, new_id)
+        done = await filled(forms, edited.at, look_up, answer.text, zone, new_id)
         if isinstance(done, Refused):
             return refusal("look_up_failed", _NOT_AS_BEFORE)
         if isinstance(done, Failure):
@@ -238,7 +239,7 @@ async def _save(
     look_ups: tuple[SavedLookUp, ...],
 ) -> SavedVersion | Failure:
     artifacts = context.own.get(ChangeParts).artifacts
-    form = artifacts.forms["sheet"]
+    form = TabbedForm(artifacts.forms, sheet.head.type)
     return await artifacts.store.save(
         ArtifactChange(
             artifact_id=sheet.head.artifact_id,

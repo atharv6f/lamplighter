@@ -6,11 +6,13 @@ is in what a read tool gave. Code makes the rows, and the app can look the same 
 again when you press the round arrow, with no model.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import tzinfo
 
 from lamplighter.core.accounts import is_connector_name
 from lamplighter.core.artifact_changes import Refused
+from lamplighter.core.artifact_tabs import types_in
 from lamplighter.core.last_answer import LastAnswer, last_answer
 from lamplighter.core.look_up_rows import names_not_there
 from lamplighter.core.page_rows import sheet_named
@@ -21,6 +23,7 @@ from lamplighter.ports import (
     MOST_LOOK_UPS,
     ArtifactAt,
     ArtifactForm,
+    ArtifactType,
     BlobStore,
     EventLog,
     Failure,
@@ -166,7 +169,7 @@ class FillCall:
 
 async def sheet_fill(
     call: FillCall,
-    form: ArtifactForm,
+    forms: Mapping[ArtifactType, ArtifactForm],
     at: ArtifactAt,
     zone: tzinfo,
     new_id: NewPartId,
@@ -196,12 +199,12 @@ async def sheet_fill(
         return Refused(TAKES_EACH_OTHERS)
     if wrong := names_not_there(answer.text, look_up):
         return Refused(wrong)
-    done = await filled(form, at, look_up, answer.text, zone, new_id)
+    done = await filled(forms, at, look_up, answer.text, zone, new_id)
     return SheetFill(done, look_up) if isinstance(done, Filled) else done
 
 
 def _table(arguments: JsonObject, at: ArtifactAt) -> SheetTable | Refused:
-    if at.head.type != "sheet":
+    if "sheet" not in types_in(at, None):
         named = sheet_named(at.parts)
         return Refused(
             NOT_A_SHEET.format(

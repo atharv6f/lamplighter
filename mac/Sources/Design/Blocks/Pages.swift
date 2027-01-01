@@ -261,6 +261,7 @@ public struct ChatPage<
     let follows: Bool
     let toEndWords: AppWords
     let columnWidth: CGFloat?
+    let showsChat: Bool
     /// The height the page is given, and what the band takes of it.
     @State private var given: CGFloat? = nil
     @State private var bandHeight: CGFloat = 0
@@ -276,13 +277,14 @@ public struct ChatPage<
     /// false while the page shows a part of the talk instead, such as the
     /// part around a search hit. `columnWidth` is the most the chat takes, for a
     /// panel that is to have the rest; with none, the chat has all that the
-    /// panel leaves.
+    /// panel leaves. `showsChat` is false while the panel has the whole page.
     public init(
         scroll: ScrollViewProxy? = nil,
         toEnd: Int = 0,
         follows: Bool = true,
         toEndWords: AppWords,
         columnWidth: CGFloat? = nil,
+        showsChat: Bool = true,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -305,6 +307,7 @@ public struct ChatPage<
         self.follows = follows
         self.toEndWords = toEndWords
         self.columnWidth = columnWidth
+        self.showsChat = showsChat
     }
 
     /// The band, then the chat's column beside the panel.
@@ -332,17 +335,21 @@ public struct ChatPage<
                 bandHeight = $0
             }
             GivesWayRow {
-                VStack(spacing: 0) {
-                    // Above the talk, so a menu opened from the head's
-                    // controls is drawn over the rows rather than under them.
-                    head.zIndex(1)
-                    talkColumn
-                    composerColumn
-                }
-                .frame(maxWidth: columnWidth)
+                if showsChat { chatColumn }
                 panel
             }
         }
+    }
+
+    private var chatColumn: some View {
+        VStack(spacing: 0) {
+            // Above the talk, so a menu opened from the head's
+            // controls is drawn over the rows rather than under them.
+            head.zIndex(1)
+            talkColumn
+            composerColumn
+        }
+        .frame(maxWidth: columnWidth)
     }
 
     private var head: some View {

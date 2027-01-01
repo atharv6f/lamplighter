@@ -5,10 +5,12 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from lamplighter.core.sheet import (
+    MARK,
     NUMBER,
     TABLE,
     SheetTable,
     column_settings,
+    mark_settings,
     number_settings,
     row_settings,
     table_settings,
@@ -30,7 +32,7 @@ from lamplighter.ports import (
 
 @dataclass(frozen=True, slots=True)
 class _Thing:
-    """A table, or a column, a number or a row of one, as the store keeps it."""
+    """A table, or a part under one, as the store keeps it."""
 
     part_id: str
     kind: str
@@ -50,7 +52,7 @@ def table_edits(
     before = {table.part_id: _lists_of(table) for table in old}
     edits = list(_edits_of(_tables(old), _tables(new), read_at))
     for table in new:
-        there = before.get(table.part_id, ((), (), ()))
+        there = before.get(table.part_id, ((), (), (), ()))
         # The columns go first, since the rows' cells name them.
         for was, now in zip(there, _lists_of(table), strict=True):
             edits += _edits_of(was, now, read_at)
@@ -65,7 +67,7 @@ def _tables(tables: Sequence[SheetTable]) -> tuple[_Thing, ...]:
 
 
 def _lists_of(table: SheetTable) -> tuple[tuple[_Thing, ...], ...]:
-    """Give the columns, the numbers and the rows of a table."""
+    """Give the columns, the numbers, the marks and the rows of a table."""
     parent = table.part_id
     ids = [column.part_id for column in table.columns]
     return (
@@ -78,11 +80,15 @@ def _lists_of(table: SheetTable) -> tuple[tuple[_Thing, ...], ...]:
             for each in table.numbers
         ),
         tuple(
+            _Thing(each.part_id, MARK, parent, each.name, mark_settings(each))
+            for each in table.marks
+        ),
+        tuple(
             _Thing(
                 row.part_id,
                 ROW,
                 parent,
-                settings=row_settings(row.source),
+                settings=row_settings(row),
                 cells={key: row.cells.get(key) for key in ids},
             )
             for row in table.rows
