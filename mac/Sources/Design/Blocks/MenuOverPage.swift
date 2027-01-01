@@ -24,9 +24,7 @@ extension View {
         }
     }
 
-    /// Draws the menu that a control in this view has open. It is for the
-    /// page's scroll view, not for what scrolls in it: the scroll view is as
-    /// tall as the part in sight, which the menu's foot must stay in.
+    /// Draws the menu that a control in this view has open.
     func drawsOpenMenu() -> some View {
         overlayPreferenceValue(OpenMenuKey.self) { open in
             if let open {
@@ -35,7 +33,7 @@ extension View {
                     let atLeft = open.edge == .leading
                     let sides = Space.related
                     let width = page.size.width
-                    let seen = page.frame(in: .local)
+                    let seen = page.bounds(of: .scrollView) ?? page.frame(in: .local)
                     ZStack(alignment: .topLeading) {
                         Color.clear.allowsHitTesting(false)
                         open.menu

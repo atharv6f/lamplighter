@@ -235,8 +235,8 @@ private struct PageColumn<Content: View>: View {
                 .padding(.top, width.aboveTitle)
                 .padding(.horizontal, Space.parts)
                 .padding(.bottom, Space.page + Space.parts)
+                .drawsOpenMenu()
         }
-        .drawsOpenMenu()
     }
 }
 
@@ -595,9 +595,9 @@ public struct HomeCentre<Banner: View, Content: View>: View {
                         .padding(.vertical, Space.parts)
                         .padding(.horizontal, Space.parts)
                         .frame(maxWidth: .infinity, minHeight: room.size.height)
+                        .drawsOpenMenu()
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .drawsOpenMenu()
             }
         }
         .background(Palette.bg)
