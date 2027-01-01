@@ -21,6 +21,7 @@ from lamplighter.core.link.session_fold import (
     session_mode,
 )
 from lamplighter.core.mode_in_force import as_mode, looser, mode_change
+from lamplighter.core.session_answering import chat_answering
 from lamplighter.core.session_model import chat_model
 from lamplighter.core.session_privacy import is_sent_out, privacy_change
 from lamplighter.core.sign_in_wait import ENDS_THE_NEED, servers_of
@@ -76,6 +77,8 @@ def session_started(fold: SessionFold, event: Event) -> Folded | None:
         mode=session_mode(started),
         folder=fold.filed,
         model=fold.chosen_model,
+        thinking=fold.chosen_thinking,
+        answers=fold.chosen_answers,
         job=fold.outside.job,
         parent=parent,
         started_at=event.at,
@@ -168,6 +171,30 @@ def chat_model_set(fold: SessionFold, event: Event) -> Folded | None:
     if chosen.session is None:
         return Folded(chosen, (), True)
     session = replace(chosen.session, model=found.name)
+    change = records.SessionChange(session=session)
+    return Folded(replace(chosen, session=session), (change,), True)
+
+
+def chat_answering_set(fold: SessionFold, event: Event) -> Folded | None:
+    """Give the chat how much its model thinks and how long its answers are.
+
+    What was set before the chat began is kept for its first event.
+    """
+    found = chat_answering(event.payload, fold.session_id)
+    if found is None:
+        return None
+    chosen = replace(
+        fold,
+        chosen_thinking=found.thinking or fold.chosen_thinking,
+        chosen_answers=found.answers or fold.chosen_answers,
+    )
+    if chosen.session is None:
+        return Folded(chosen, (), True)
+    session = replace(
+        chosen.session,
+        thinking=chosen.chosen_thinking,
+        answers=chosen.chosen_answers,
+    )
     change = records.SessionChange(session=session)
     return Folded(replace(chosen, session=session), (change,), True)
 
@@ -290,6 +317,8 @@ def waiting_session(
         mode=side.changed_mode or default_mode,
         folder=side.filed,
         model=side.chosen_model,
+        thinking=side.chosen_thinking,
+        answers=side.chosen_answers,
         job=side.outside.job,
         workspace=row.workspace.workspace_id if row.workspace is not None else None,
         parent=parent,

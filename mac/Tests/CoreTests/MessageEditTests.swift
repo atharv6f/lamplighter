@@ -1,6 +1,7 @@
 // The owner changes a message in an open chat: the box holds what they
 // wrote, sending it stands in for the old message at once, a refusal leaves
-// the old one with the box open, and the arrows show the version before.
+// the old one with the box open, and the arrows show the version before. One
+// that no run has read yet is taken back instead.
 
 import Foundation
 import LinkRecords
@@ -18,17 +19,18 @@ private let paper = MessageFile(
     pages: 2, pictures: 0)
 
 /// An open chat of two exchanges on a source whose service the test plays.
-@MainActor private final class EditRig {
+@MainActor final class EditRig {
     let transport = PipeTransport(listeningOn: [loaderSocket])
     let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
     let source: Source
     let chat: OpenChat
+    let runner: ActRunner
 
     init() throws {
         source = Source(
             role: LinkRole(rawValue: "service"), transport: transport, clock: clock,
             log: LogList(), appVersion: "0.0.1")
-        let runner = ActRunner(
+        runner = ActRunner(
             client: source.client, ids: CountingIds(), clock: clock, log: LogList(),
             presence: ScriptedPresence(), signer: KeysInMemory(), maySend: { _ in true })
         source.store.applyRead(
@@ -234,7 +236,7 @@ private func sendOut(_ call: [String: Json]) -> Json? {
 }
 
 /// The next call of this name. Reads the page makes of its own are passed over.
-private func sentCall(_ farEnd: PipeFarEnd, _ method: String) async -> [String: Json] {
+func sentCall(_ farEnd: PipeFarEnd, _ method: String) async -> [String: Json] {
     while true {
         let call = await sentCall(farEnd)
         if call["method"] == .string(method) || Task.isCancelled { return call }
@@ -310,4 +312,73 @@ func wordsWhoseMessageIsGoneGoToTheComposer(typed: String, draft: String) async 
     #expect(rig.state?.missesReplaced == false && rig.state?.earlier == true)
     #expect(rig.chat.timeline.oldest == "m1")
     #expect(rig.row("m3")?.versions?.number == 2)
+}
+
+/// A message sent while the run works, which it has not read yet.
+@MainActor private func waits(_ message: String, in rig: EditRig) throws {
+    guard case .message(let item) = try chatRecord(message) as Item else { return }
+    let working: Session = try chatRecord(sessionJSON(state: "working", run: "r2"))
+    rig.source.store.applyRead(SessionGetReturns(session: working, atPos: 101))
+    rig.source.store.waiting = [WaitingMessage(session: working, message: item)]
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1)), arguments: [("", "Honey?"), ("Half", "Honey?\n\nHalf")])
+func aWaitingMessageIsTakenBackIntoTheMessageBox(typed: String, draft: String) async throws {
+    let rig = try EditRig()
+    let farEnd = await rig.connect(["link", "sessions", "safe_mode_messages"])
+    try waits(messageJSON("m3", "Honey?", run: nil, images: [photo]), in: rig)
+    #expect(rig.row("m3")?.moment == .next(RunId(rawValue: "r2")))
+    #expect(rig.row("m3")?.canTakeBack == true && rig.row("m2")?.canTakeBack == false)
+    rig.chat.draft = typed
+    let waiting = MessageTakeBack(id("m3"), in: rig.chat, acts: rig.runner)
+    async let changed = waiting.change()
+    let call = await sentCall(farEnd, "session.take_back")
+    guard case .object(let params) = call["params"] else { return }
+    #expect(params["message"] == .string("m3"))
+    // The words are in one place at a time, or they could be sent twice.
+    #expect(rig.chat.draft == typed)
+    // A run that ends meanwhile takes the message out of the inbox's list.
+    rig.source.store.waiting = []
+    await farEnd.write(resultLine(callNumber(call), SessionTakeBackReturns(atPos: 102)))
+    #expect(await changed)
+    #expect(rig.chat.draft == draft)
+    #expect(rig.chat.attachments?.all.map(\.image) == [photo])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aMessageTheRunReadFirstStaysAndItsWordsToo()
+    async throws
+{
+    let rig = try EditRig()
+    let farEnd = await rig.connect(["link", "sessions", "safe_mode_messages"])
+    try waits(messageJSON("m3", "Honey?", run: nil), in: rig)
+    let waiting = MessageTakeBack(id("m3"), in: rig.chat, acts: rig.runner)
+    async let changed = waiting.change()
+    let call = await sentCall(farEnd, "session.take_back")
+    await farEnd.write(
+        refusalLine(callNumber(call), madeUpRefusal("already_running", kind: .invalidInput)))
+    #expect(await changed == false)
+    #expect(rig.chat.draft.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRemovedMessageGoesNowhereElse() async throws {
+    let rig = try EditRig()
+    let farEnd = await rig.connect(["link", "sessions", "safe_mode_messages"])
+    try waits(messageJSON("m3", "Honey?", run: nil), in: rig)
+    let waiting = MessageTakeBack(id("m3"), in: rig.chat, acts: rig.runner)
+    async let removed: Void = waiting.remove()
+    let call = await sentCall(farEnd, "session.take_back")
+    await farEnd.write(resultLine(callNumber(call), SessionTakeBackReturns(atPos: 102)))
+    await removed
+    #expect(rig.chat.draft.isEmpty)
+    // The record says that it was taken back, and the chat shows it no more.
+    try rig.holds([messageJSON("m3", "Honey?", run: nil, takenBack: true)], at: 103)
+    #expect(rig.row("m3") == nil)
+}
+
+@MainActor @Test func oneThatStandsInForAnotherIsNotTakenBack() throws {
+    let rig = try EditRig()
+    try waits(messageJSON("m3", "Honey?", run: nil, replaces: "m2"), in: rig)
+    #expect(rig.row("m3")?.canTakeBack == false)
+    #expect(rig.row("m3")?.moment == .waiting(nil))
 }

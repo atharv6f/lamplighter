@@ -22,6 +22,7 @@ from lamplighter.ports import (
     Failure,
     ModelEvent,
     ReasoningEvent,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -95,6 +96,7 @@ class ReplyAssembler:
         if isinstance(thinking, str) and thinking:
             events += self._into("reasoning")
             self._thinking += thinking
+            events.append(ReasoningTextEvent(index=self._parts - 1, text=thinking))
         text = message.get("content")
         if isinstance(text, str) and text:
             events += self._into("text")

@@ -245,5 +245,5 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     #expect(names.count == Set(names).count)
     #expect(Set(names).isSubset(of: reads))
     #expect(Set(names).intersection(collectionRows.map(\.read)) == ["model.list"])
-    #expect(names.count == 38)
+    #expect(names.count == 39)
 }

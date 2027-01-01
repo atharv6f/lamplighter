@@ -10,8 +10,14 @@ from lamplighter.adapters.openai_chat.parts import (
     THINKING,
     reasoning_part,
     signature_part,
+    summary_part,
 )
-from lamplighter.adapters.openai_chat.swallowed import give_back_swallowed
+from lamplighter.adapters.openai_chat.swallowed import (
+    as_it_ended,
+    give_back_swallowed,
+    runs_into_a_call,
+)
+from lamplighter.adapters.openai_chat.thought_tags import ThoughtTags, Told
 from lamplighter.adapters.sse import SseEvent
 from lamplighter.adapters.wire_calls import call_id, tool_call_part, wrote_markup
 from lamplighter.adapters.wire_json import (
@@ -29,6 +35,7 @@ from lamplighter.ports import (
     JsonValue,
     ModelEvent,
     ReasoningEvent,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -57,6 +64,7 @@ _NO_INDEX = "a tool call piece had no index"
 _SPLIT_CALL = "a tool call came in pieces split by another part"
 # Why a call's arguments could not be read. The model is told so.
 _TWO_VALUES = "an argument was written twice, with two values"
+_RAN_ON = "a text in it was not ended before the next call began"
 
 type _Kind = Literal["text", "reasoning", "tool_call"]
 
@@ -68,7 +76,8 @@ class Reading:
     `made_by` is the adapter's name, for reasoning parts, and `model` the
     model asked for. `failure` builds a failure of the adapter, and
     `failure_for_error` the one for an error inside a stream. `usage` reads
-    the token counts.
+    the token counts. `tags_thoughts` says that its thinking stands in the
+    text, between tags.
     """
 
     made_by: str
@@ -76,6 +85,7 @@ class Reading:
     failure: Callable[[FailureKind, dict[str, JsonValue]], Failure]
     failure_for_error: Callable[[object], Failure]
     usage: Callable[[dict[str, Any]], Usage]
+    tags_thoughts: bool = False
 
 
 def local_reading(model: str) -> Reading:
@@ -155,6 +165,7 @@ class ReplyAssembler:
         self._model: str | None = None
         self._open: _Open | None = None
         self._parts = 0
+        self._tags = ThoughtTags() if reading.tags_thoughts else None
         self._reply = _Reply()
         self._reason: str | None = None
         self._usage: Usage | None = None
@@ -208,7 +219,7 @@ class ReplyAssembler:
         reason = choice.get("finish_reason")
         if isinstance(reason, str):
             self._reason = reason
-            events += self._close()
+            events += [*self._kept_back(), *self._close()]
         return events
 
     def _delta(self, delta: dict[str, Any]) -> list[ModelEvent]:
@@ -224,9 +235,30 @@ class ReplyAssembler:
                     events += self._thought(THINKING, as_object(thought).get("text"))
                 events += self._said(piece.get("text"))
         else:
-            events += self._said(content)
-        for call in list_or_empty(delta.get("tool_calls")):
+            events += self._content(content)
+        calls = list_or_empty(delta.get("tool_calls"))
+        if calls:
+            events += self._kept_back()
+        for call in calls:
             events += self._call_piece(as_object(call))
+        return events
+
+    def _content(self, text: object) -> list[ModelEvent]:
+        if self._tags is None or not isinstance(text, str):
+            return self._said(text)
+        return self._told(self._tags.split(text))
+
+    def _kept_back(self) -> list[ModelEvent]:
+        """Give the end of a tagged text, once something else follows it."""
+        return [] if self._tags is None else self._told(self._tags.rest())
+
+    def _told(self, pieces: Sequence[Told]) -> list[ModelEvent]:
+        events: list[ModelEvent] = []
+        for kind, piece in pieces:
+            if kind == "text":
+                events += self._said(piece)
+            else:
+                events += self._thought("", piece)
         return events
 
     def _thought(self, field: str, text: object) -> list[ModelEvent]:
@@ -235,7 +267,7 @@ class ReplyAssembler:
         opened, events = self._into("reasoning")
         opened.text += text
         opened.field = field
-        return events
+        return [*events, ReasoningTextEvent(index=opened.index, text=text)]
 
     def _said(self, text: object) -> list[ModelEvent]:
         if not isinstance(text, str) or not text:
@@ -299,7 +331,13 @@ class ReplyAssembler:
             # A text part's pieces went out as they came.
             return []
         if opened.kind == "reasoning":
-            part = reasoning_part(self._reading.made_by, opened.text, opened.field)
+            made_by = self._reading.made_by
+            # No field means that it stood in the text, between tags.
+            part = (
+                reasoning_part(made_by, opened.text, opened.field)
+                if opened.field
+                else summary_part(made_by, opened.text)
+            )
             return [ReasoningEvent(index=opened.index, part=part)]
         reply = self._reply
         reply.calls += 1
@@ -316,9 +354,12 @@ class ReplyAssembler:
         schema = self._schemas.get(call.name)
         if schema is None or call.arguments is None:
             return call
-        arguments = give_back_swallowed(call.arguments, schema)
+        came = as_it_ended(call.name, text) or call.arguments
+        arguments = give_back_swallowed(came, schema)
         if arguments is None:
             return ToolCallPart(call.id, call.name, None, text, _TWO_VALUES)
+        if runs_into_a_call(arguments, self._schemas):
+            return ToolCallPart(call.id, call.name, None, text, _RAN_ON)
         return replace(call, arguments=arguments)
 
     def _signed(self, made: str, opened: _Open) -> list[ModelEvent]:

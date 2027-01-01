@@ -34,6 +34,19 @@ public enum ArtifactWords {
         }
     }
 
+    /// Under its title on the card of an answer that changed it, in the words
+    /// of the step that did: "Changed a sheet".
+    public static func changed(_ type: ArtifactType) -> AppWords {
+        artifactPhrases["changed_" + type.rawValue]?.doneOne ?? "Changed"
+    }
+    /// The button on that card.
+    public static let open: AppWords = "Open"
+
+    /// At the head of a chat that made some: "3 artifacts".
+    public static func count(_ artifacts: Int) -> AppWords {
+        countWords(artifacts) + (artifacts == 1 ? " artifact" : " artifacts")
+    }
+
     /// What was typed isn't saved, since the same place was changed elsewhere.
     static let changedWhileTyping: AppWords =
         "This changed while you were typing. Your words are still here, but not saved yet."
