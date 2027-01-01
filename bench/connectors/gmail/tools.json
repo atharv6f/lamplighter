@@ -304,5 +304,82 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "google_api/send_file",
+    "description": "Send an email with a file from this account.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses, with no names.",
+          "minItems": 1
+        },
+        "cc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "bcc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "subject": {
+          "type": "string",
+          "description": "One line."
+        },
+        "body": {
+          "type": "string"
+        },
+        "file": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "media_type": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "name",
+            "size",
+            "sha256",
+            "media_type"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "to",
+        "subject",
+        "body",
+        "file"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

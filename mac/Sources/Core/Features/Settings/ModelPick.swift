@@ -1,10 +1,9 @@
-// The one list of models, as the owner picks from it: the models of each
-// account, then those on this Mac. The Models page opens it for the main model
-// and for the backup, and the menu beside the send button for one chat.
+// The one list of models, as the owner picks from it: those on this Mac, then
+// the models of each account. The Models page opens it for the main model and
+// for the backup, and the menu beside the send button for one chat.
 //
-// An account can offer hundreds of models. Until the owner types, each shows
-// its newest few, and the menu only the ones in use. What is typed looks
-// through all of them.
+// An account can offer hundreds of models. All of them are there to scroll to,
+// and what is typed looks through them.
 
 import Foundation
 import LinkRecords
@@ -90,11 +89,7 @@ func modelPickList(for use: ModelUse, from sources: ModelSources, typed: String)
     let chosen = sources.models.model(for: use)
     // The main model cannot be its own backup.
     let left = use == .backup ? sources.models.main : nil
-    let groups = (accountGroups(sources) + [onThisMacGroup(sources)]).map { group in
-        Offers(
-            title: group.title, text: group.text, account: group.account,
-            models: group.models.filter { $0.inSettings == nil || $0.inSettings != left })
-    }
+    let groups = everyGroup(sources).map { $0.leaving(out: left.map { [$0] } ?? []) }
     let words = typed.lowercased().split(separator: " ")
     let shown = groups.compactMap { $0.shown(words: words, chosen: chosen) }
     let none = ModelPickRow(
@@ -105,23 +100,28 @@ func modelPickList(for use: ModelUse, from sources: ModelSources, typed: String)
         isLong: groups.reduce(0) { $0 + $1.models.count } > longestWithoutSearch)
 }
 
-/// The few models a menu shows until the owner types: the main one, the
-/// backup, the one in use, those of the newest chats, then any other the
-/// settings name.
-func fewModels(chosen: String, recent: [String], _ sources: ModelSources) -> ModelPickList {
-    let groups = accountGroups(sources) + [onThisMacGroup(sources)]
+/// Every model, for the menu beside the send button: those the owner uses
+/// most, then the others of this Mac and of each account. `mostUsed` has the
+/// names of models in the settings, the most used first.
+func answerModels(chosen: String, mostUsed: [String], _ sources: ModelSources) -> ModelPickList {
+    let groups = everyGroup(sources)
     let offers = groups.flatMap { group in group.models.map { (group: group, model: $0) } }
     let models = sources.models
+    let offered = Set(offers.compactMap(\.model.inSettings))
+    // One in use is shown also while it would not answer.
+    let inUse = [chosen, models.main, models.backup]
+    let shown = models.models.filter { $0.canAnswer || inUse.contains($0.name) }.map(\.name)
     var names: [String] = []
-    for name in [models.main, models.backup, chosen] + recent + models.models.map(\.name) {
-        guard let name, !names.contains(name), names.count < newestShown else { continue }
-        let isInUse = name == chosen || name == models.main || name == models.backup
-        guard isInUse || models.models.contains(where: { $0.name == name && $0.canAnswer })
+    // The main model and its backup are there for someone with no chats yet.
+    for name in mostUsed + [models.main, models.backup].compactMap(\.self) {
+        guard names.count < mostUsedShown, shown.contains(name), !names.contains(name)
         else { continue }
         names.append(name)
     }
-    let rows = names.compactMap { name -> ModelPickRow? in
-        guard let model = models.models.first(where: { $0.name == name }) else { return nil }
+    // One that only the settings name would be nowhere else.
+    names += shown.filter { !names.contains($0) && !offered.contains($0) }
+    let first = names.compactMap { name -> ModelPickRow? in
+        guard let model = models.listed(name) else { return nil }
         let offer = offers.first { $0.model.inSettings == name }
         let label = offer?.model.label ?? model.shownName
         let isShared = offers.filter { $0.model.label == label }.count > 1
@@ -132,8 +132,11 @@ func fewModels(chosen: String, recent: [String], _ sources: ModelSources) -> Mod
             away: offer?.model.away ?? (model.onThisMac ? sources.whyAway(model) : nil),
             weak: offer?.model.weak, isChosen: name == chosen, pick: .named(name))
     }
+    let others = groups.compactMap { group in
+        group.leaving(out: names).shown(words: [], chosen: chosen)
+    }
     return ModelPickList(
-        groups: rows.isEmpty ? [] : [ModelPickGroup(title: nil, rows: rows)],
+        groups: (first.isEmpty ? [] : [ModelPickGroup(title: nil, rows: first)]) + others,
         isLong: offers.count > longestWithoutSearch)
 }
 
@@ -155,8 +158,8 @@ func modelsOnThisMac(_ sources: ModelSources) -> [ModelPickRow] {
 
 /// A list of this many models is read at a glance.
 private let longestWithoutSearch = 4
-/// How many of an account's models show until the owner types.
-private let newestShown = 5
+/// How many models the menu has over the others, for being used most.
+private let mostUsedShown = 5
 
 /// One model that can be picked, before it is known which are shown.
 private struct Offer {
@@ -183,31 +186,37 @@ private struct Offers {
     var account: String?
     let models: [Offer]
 
-    /// What is drawn of them: every one that holds each word typed, or, with
-    /// nothing typed, an account's newest few and the one in use. Nil for
+    /// The same without these models of the settings.
+    func leaving(out names: [String]) -> Offers {
+        Offers(
+            title: title, text: text, account: account,
+            models: models.filter { model in
+                model.inSettings.map { !names.contains($0) } ?? true
+            })
+    }
+
+    /// What is drawn of them: every one that holds each word typed. Nil for
     /// none.
     func shown(words: [Substring], chosen: String?) -> ModelPickGroup? {
-        let shown: [Offer]
-        if words.isEmpty {
-            shown = models.enumerated().filter { index, model in
-                account == nil || index < newestShown
-                    || model.inSettings != nil && model.inSettings == chosen
-            }.map(\.element)
-        } else {
-            shown = models.filter { model in
-                let text = "\(model.label) \(self.text)".lowercased()
-                return words.allSatisfy(text.contains)
-            }
+        let shown = models.filter { model in
+            let text = "\(model.label) \(self.text)".lowercased()
+            return words.allSatisfy(text.contains)
         }
         return shown.isEmpty
             ? nil : ModelPickGroup(title: title, rows: shown.map { $0.row(chosen: chosen) })
     }
 }
 
+/// The groups, in the order they are drawn. This Mac's few models come before
+/// an account's many.
+private func everyGroup(_ sources: ModelSources) -> [Offers] {
+    [onThisMacGroup(sources)] + accountGroups(sources)
+}
+
 private func accountGroups(_ sources: ModelSources) -> [Offers] {
     sources.providers.map { provider in
         Offers(
-            title: provider.isPlan ? .words(ModelPickWords.plan) : provider.title,
+            title: provider.titleInList,
             text: "\(provider.label) \(provider.isPlan ? ChatGptPlan.company.text : "")",
             account: provider.name,
             models: provider.models.map { model in
@@ -241,6 +250,11 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     return Offers(
         title: .words(ModelPickWords.onThisMac), text: ModelPickWords.onThisMac.text,
         models: found + others + coming)
+}
+
+extension ModelProvider {
+    /// Its title in a list, where the plan stands beside the same company's key.
+    var titleInList: AccountTitle { isPlan ? .words(ModelPickWords.plan) : title }
 }
 
 extension AppModel {

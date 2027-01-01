@@ -376,6 +376,7 @@ public struct ChatPage<
         ScrollView {
             VStack(alignment: .leading, spacing: Space.cards) { talk }
                 .id(WholeTalk())
+                .drawsOpenMenu()
                 .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.top, Space.cards)

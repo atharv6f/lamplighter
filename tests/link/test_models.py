@@ -153,6 +153,30 @@ def test_a_model_is_listed_with_the_words_for_how_much_it_can_think(
     assert words == {"frontier": ("normal", "deep"), "local": ()}
 
 
+def test_a_model_added_before_there_were_levels_is_listed_with_them(
+    tmp_path: Path,
+) -> None:
+    weights = (
+        'weights_dir = "~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M"\n'
+        'weights_from = { repo = "made-up/Qwen4-35B-A3B-GGUF", revision = "'
+        + "a" * 40
+        + '", files = ["m.gguf"] }\ncount ='
+    )
+    text = with_local().replace("made-up-1", "claude-opus-5-5")
+    link = link_on(tmp_path, text.replace("count =", weights, 1))
+    found = listed(link)
+    words = {model.name: model.thinking for model in found.models}
+    # The one on this Mac is told by its weights, which only the settings name.
+    assert words == {
+        "frontier": ("quick", "normal", "deep", "max"),
+        "local": ("quick", "normal", "deep"),
+    }
+    # A draft that does not load says nothing of where it is kept.
+    (tmp_path / "settings" / "settings.toml").write_text("made up")
+    words = {model.name: model.thinking for model in listed(link).models}
+    assert words["local"] == () and len(words["frontier"]) == 4
+
+
 def test_a_paid_model_is_listed_with_its_key_and_the_routes(tmp_path: Path) -> None:
     found = listed(link_on(tmp_path))
     (model,) = found.models
@@ -176,6 +200,7 @@ def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
     assert local.weights_hash == "0" * 64 and local.key_set is None
     assert frontier.key_set is False
     assert (frontier.images, local.images) == (True, False)
+    assert (frontier.window, local.window) == (None, 65_536)
     # The private route always stays on this Mac, so only the other counts.
     assert found.routes == {"private": ("local",), "default": ("frontier",)}
     assert found.choice == "paid_only"

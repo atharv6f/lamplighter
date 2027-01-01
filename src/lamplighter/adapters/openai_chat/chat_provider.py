@@ -10,7 +10,8 @@ class ChatProvider:
     """One provider of the chat completions format, and what only it asks for.
 
     `name` is the adapter's name in a profile, on reasoning parts and on
-    failures. `label` is the name a person knows it by. The other two are
+    failures. `label` is the name a person knows it by. `tags_thoughts` says it
+    gives thinking only when asked, inside the text. The other two are
     fields a request carries:
 
     - `unsigned_turn` on a turn with tool calls whose thinking this provider
@@ -20,6 +21,7 @@ class ChatProvider:
 
     name: str
     label: str
+    tags_thoughts: bool = False
     unsigned_turn: JsonObject = field(default_factory=dict[str, JsonValue])
     unsigned_call: JsonObject = field(default_factory=dict[str, JsonValue])
 
@@ -27,6 +29,7 @@ class ChatProvider:
 GOOGLE = ChatProvider(
     name="google",
     label="Google",
+    tags_thoughts=True,
     # Gemini 3 signs its calls and refuses a turn whose first call has no
     # signature. This one is what Google gives for a call it did not make:
     # https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures

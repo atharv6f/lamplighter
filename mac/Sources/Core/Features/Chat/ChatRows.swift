@@ -46,6 +46,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case keepGoing(KeepGoingRow)
     /// A job set up in the chat, which goes on by itself now.
     case keptJob(KeptJobRow)
+    /// A job changed in the chat.
+    case changedJob(ChangedJobRow)
 
     /// The row's id, from the id of what it shows.
     public var id: String {
@@ -55,7 +57,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
-        case .artifact(let row): "artifact:" + row.id.rawValue
+        case .artifact(let row):
+            "artifact:" + row.id.rawValue + (row.changedBy.map { ":" + $0.id } ?? "")
         case .work(let row): "work:" + row.id.rawValue
         case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _), .connected(let id, _): "line:" + id.rawValue
@@ -66,6 +69,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .ownPages(let row): "pages:" + row.run.rawValue
         case .keepGoing(let row): "offer:" + row.id.rawValue
         case .keptJob(let row): "kept:" + row.id.rawValue
+        case .changedJob(let row): "changed:" + row.id.rawValue
         }
     }
 
@@ -81,7 +85,9 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .use(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob, .ownPages: false
+        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob, .changedJob,
+            .ownPages:
+            false
         }
     }
 
@@ -134,6 +140,22 @@ public struct ArtifactRow: Sendable, Equatable {
     /// The title it was made with, when this chat made it. It names one that
     /// is gone.
     public let madeAs: MarkedText?
+    /// What changed it, when the card stands under that and not under the run
+    /// that made it. Nil on the card of that run, which has a picture.
+    public let changedBy: ArtifactChange?
+}
+
+/// What changed an artifact that was there already.
+public enum ArtifactChange: Sendable, Equatable {
+    case run(RunId)
+    case comment(CommentId)
+
+    var id: String {
+        switch self {
+        case .run(let run): run.rawValue
+        case .comment(let comment): comment.rawValue
+        }
+    }
 }
 
 /// A reply, with what the service said of how it was sent, or what the model
@@ -248,6 +270,8 @@ struct ChatRowsInput: Sendable {
     let holdsStart: Bool
     /// The call the session's model is writing in, as last told.
     var writing: WritingCall? = nil
+    /// The call the session's model thinks in, as last told.
+    var thinking: WritingCall? = nil
     /// Whether the chat waits for its model to download. Then nothing works,
     /// and no line says that something does.
     var waitsForModel = false
@@ -279,8 +303,6 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var firstRowOfRun: [RunId: Int] = [:]
     var steps: [StepItem] = []
     var said: Set<ItemId> = []
-    /// The artifacts whose card stands already.
-    var carded: Set<ArtifactId> = []
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
@@ -322,16 +344,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             endSteps(atWork: run.state != .ended)
-            // An artifact has one card in a chat, under the first run that
-            // saved it. The card shows it as it is now, so a second one under
-            // each later change would show the same.
-            for step in ofRuns.steps[id] ?? [] {
-                guard let artifact = step.artifact, carded.insert(artifact).inserted else {
-                    continue
-                }
-                rows.append(
-                    .artifact(ArtifactRow(id: artifact, madeAs: step.askedFor)))
-            }
+            rows += artifactRows(of: ofRuns.steps[id] ?? [], in: id)
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
             if run.state == .ended { rows += kept[id] ?? [] }
@@ -343,6 +356,26 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         rows.append(messageRow(message, input: input, needed: needed))
     }
     return rows + input.sends.map { .message($0) } + keepGoingRow(input)
+}
+
+extension StepItem {
+    /// Whether the step made its artifact, rather than changed one.
+    fileprivate var madeAnArtifact: Bool { label.hasPrefix("made_") }
+}
+
+/// The cards of what a run made or changed, one for each artifact. One that
+/// the run only changed has a low card without a picture: a card shows its
+/// artifact as it is now, so a second picture would show the same as the first.
+private func artifactRows(of steps: [StepItem], in run: RunId) -> [ChatRow] {
+    var carded: Set<ArtifactId> = []
+    return steps.compactMap { step in
+        guard let artifact = step.artifact, carded.insert(artifact).inserted else { return nil }
+        // What a run makes and then changes was first made.
+        return .artifact(
+            step.madeAnArtifact
+                ? ArtifactRow(id: artifact, madeAs: step.askedFor, changedBy: nil)
+                : ArtifactRow(id: artifact, madeAs: nil, changedBy: .run(run)))
+    }
 }
 
 /// Adds a run's reply under what is drawn of the run: only what the model

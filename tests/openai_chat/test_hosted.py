@@ -16,12 +16,14 @@ from lamplighter.adapters.openai_chat import (
 )
 from lamplighter.core import fold_reply
 from lamplighter.ports import (
+    Effort,
     ErrorEvent,
     Failure,
     Message,
     ModelEvent,
     ModelRequest,
     ReasoningPart,
+    ReasoningTextEvent,
     Secret,
     TextPart,
     ToolCallPart,
@@ -46,6 +48,7 @@ SIGNED = {"google": {"thought_signature": "made-up-signature"}}
 UNSIGNED = {"google": {"thought_signature": "skip_thought_signature_validator"}}
 READ = {"name": "read_file", "arguments": '{"path": "a"}'}
 CALL = ToolCallPart(id="c1", name="read_file", arguments={"path": "a"})
+TOLD_CALL = {"index": 0, "id": "c1", "function": READ}
 SECOND = ToolCallPart(id="c2", name="read_file", arguments={"path": "b"})
 
 
@@ -121,9 +124,66 @@ def test_a_prompt_cannot_be_counted_and_a_wrong_request_is_said_first() -> None:
 
 
 def test_an_effort_is_sent_as_its_word_and_nothing_when_there_is_none() -> None:
-    assert "reasoning_effort" not in sent(GOOGLE, ask())
+    assert "reasoning_effort" not in sent(OTHER, ask())
     deep = dataclasses.replace(ask(), effort="high")
-    assert sent(GOOGLE, deep)["reasoning_effort"] == "high"
+    body = sent(OTHER, deep)
+    assert body["reasoning_effort"] == "high"
+    assert "extra_body" not in body
+
+
+def test_google_is_asked_for_its_thoughts_with_how_hard_to_think_beside_it() -> None:
+    def asked(effort: Effort | None) -> tuple[Any, Any]:
+        body = sent(GOOGLE, dataclasses.replace(ask(), effort=effort))
+        thinking = body.get("extra_body", {}).get("google", {}).get("thinking_config")
+        return thinking, body.get("reasoning_effort")
+
+    # Google refuses a call that says how hard to think in both ways.
+    assert asked(None) == ({"include_thoughts": True}, None)
+    assert asked("high") == ({"include_thoughts": True, "thinking_level": "high"}, None)
+    assert asked("none") == (None, "none")
+
+
+def test_googles_thoughts_are_taken_out_of_the_text() -> None:
+    events = played(
+        GOOGLE,
+        chunk({"content": "<thought>Look at the"}),
+        chunk({"content": " list.</tho"}),
+        chunk({"content": "ught>Milk and"}),
+        chunk({"content": " <thought>s.", "tool_calls": [TOLD_CALL]}, "tool_calls"),
+    )
+    pieces = [event.text for event in events if isinstance(event, ReasoningTextEvent)]
+    assert pieces == ["Look at the", " list."]
+    thought, text, call = fold_reply(events).message.parts
+    assert thought == ReasoningPart("Look at the list.", "google", {})
+    assert text == TextPart("Milk and <thought>s.")
+    # It is a summary, which Google doesn't want back.
+    assert "Look at" not in json.dumps(sent(GOOGLE, ask(*turn(thought, text, call))))
+
+
+@pytest.mark.parametrize("text", ["<thoughtful> Milk.", "<", "Milk. </thought>"])
+def test_an_answer_that_only_looks_like_a_thought_stays_whole(text: str) -> None:
+    pieces = [chunk({"content": character}) for character in text]
+    parts = fold_reply(played(GOOGLE, *pieces, chunk({}, "stop"))).message.parts
+    assert parts == (TextPart(text),)
+
+
+def test_a_google_model_with_no_thoughts_to_give_answers_without_them() -> None:
+    no = "Thinking_config.include_thoughts is only enabled when thinking is enabled."
+    good = chunk({"content": "Milk."}, "stop")
+    server = FakeServer(refusal(400, no), answered(good), answered(good))
+    client = client_for(server, GOOGLE)
+    for _ in range(2):
+        assert fold_reply(collect(client, ask())).message.parts == (TextPart("Milk."),)
+    # The refusal is remembered, so only the first call was sent twice.
+    bodies = [json.loads(request.content) for request in server.requests]
+    assert ["extra_body" in body for body in bodies] == [True, False, False]
+
+
+def test_another_refusal_is_not_asked_again() -> None:
+    server = FakeServer(refusal(400, "A made-up fault."))
+    end = collect(client_for(server, GOOGLE), ask())[-1]
+    assert isinstance(end, ErrorEvent) and end.failure.kind == "invalid_input"
+    assert len(server.requests) == 1
 
 
 def test_googles_signature_goes_back_on_the_call_it_came_with() -> None:

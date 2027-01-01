@@ -18,6 +18,7 @@ public enum SettingsRoutes {
 private func screens(_ page: SettingsPage) -> [String] {
     switch page {
     case .models: ["SetModels", "SetModelsLocal"]
+    case .allModels: ["SetAllModels"]
     case .modelTest: ["ModelTest"]
     case .shortcuts: ["SetShortcuts"]
     case .instructions: ["SetInstructions"]
@@ -44,7 +45,7 @@ private func needs(_ page: SettingsPage) -> Set<String> {
     switch page {
     case .general, .developer, .signedConfirmation: ["settings"]
     case .deleted: ["deleted"]
-    case .models, .modelTest: ["models"]
+    case .models, .allModels, .modelTest: ["models"]
     case .permissions, .instructions: ["rules"]
     case .usage, .usageLimits: ["usage"]
     case .limits: ["protections"]

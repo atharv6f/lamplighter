@@ -29,8 +29,9 @@ import Testing
     }
     #expect(
         back.map(\.0) == [
-            .deleted, .shortcuts, .instructions, .modelTest, .usageLimits, .privacyLeft,
-            .protections, .limits, .signedConfirmation, .secrets, .secretAdd(name: nil),
+            .deleted, .shortcuts, .instructions, .allModels, .modelTest, .usageLimits,
+            .privacyLeft, .protections, .limits, .signedConfirmation, .secrets,
+            .secretAdd(name: nil),
         ])
     for (page, from, words) in back {
         // A page goes back to a page of its own entry, never across.
@@ -73,7 +74,7 @@ private func capability(_ page: SettingsPage) -> String? {
     case .shortcuts, .notifications, .protections: nil
     case .general, .developer, .signedConfirmation: "settings"
     case .deleted: "deleted"
-    case .models, .modelTest: "models"
+    case .models, .allModels, .modelTest: "models"
     case .permissions, .instructions: "rules"
     case .usage, .usageLimits: "usage"
     case .limits: "protections"

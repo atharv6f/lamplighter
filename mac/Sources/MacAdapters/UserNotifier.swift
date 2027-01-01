@@ -22,7 +22,10 @@ public final class UserNotifier: Notifier {
     ///
     /// `whenHidden` lists every text that may stand in for a notification's
     /// own while the Mac hides those. macOS takes them ahead of time, as
-    /// categories, and shows no text of ours for one it was not told of.
+    /// categories. Seen in a macOS virtual machine on 2026-12-31: it keeps
+    /// them, yet a locked screen shows only the app's name and
+    /// "Notification". The owner's words are hidden either way. Ours are
+    /// still given, since Apple documents them as what is shown there.
     public init(whenHidden: [String]) {
         guard Bundle.main.bundleURL.pathExtension == "app" else {
             listener = nil

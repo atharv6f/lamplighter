@@ -42,7 +42,10 @@ def folders(tmp_path: Path, *servers: str) -> tuple[str, str]:
 
 def test_what_is_saved_is_read_back(tmp_path: Path) -> None:
     own, store = folders(tmp_path, "gmail", "gmail2")
-    rows = (HOME, AccountRow("gmail2", "gmail", "Work", "private"))
+    work = AccountRow(
+        "gmail2", "gmail", "Work", "private", symbol="bank", colour="plum"
+    )
+    rows = (HOME, work)
     write_rows(store, rows)
     assert account_rows(own, store, limits(tmp_path)) == rows
 
@@ -76,6 +79,16 @@ ROW = {
     "main": True,
     "removed": False,
 }
+
+
+def test_a_row_with_no_mark_or_one_not_known_has_the_letter(tmp_path: Path) -> None:
+    own, store = folders(tmp_path, "gmail")
+    plain = AccountRow("gmail", "gmail", main=True)
+    for marked in ({}, {"symbol": "volcano", "colour": ["teal"]}):
+        saved = {"v": 1, "accounts": [{**ROW, **marked}]}
+        rows_path(store).parent.mkdir(exist_ok=True)
+        rows_path(store).write_text(json.dumps(saved))
+        assert account_rows(own, store, limits(tmp_path)) == (plain,)
 
 
 @pytest.mark.parametrize(

@@ -13,20 +13,19 @@ import Words
 /// What stands under a run's answer.
 struct AnswerFoot: View {
     let line: RunLine
-    let session: SessionId
-    let forms: ReplyForms
+    let chat: OpenChat
     let context: ScreenContext
     /// The undo of each of its changes, where each may have a card.
     @State private var undo: RunUndo?
 
-    init(line: RunLine, session: SessionId, forms: ReplyForms, context: ScreenContext) {
+    init(line: RunLine, chat: OpenChat, context: ScreenContext) {
         self.line = line
-        self.session = session
-        self.forms = forms
+        self.chat = chat
         self.context = context
         _undo = State(
             initialValue: context.acts.map {
-                RunUndo(session: session, run: line.run, loader: context.source.loader, acts: $0)
+                RunUndo(
+                    session: chat.session, run: line.run, loader: context.source.loader, acts: $0)
             })
     }
 
@@ -71,7 +70,10 @@ struct AnswerFoot: View {
 
     private var presses: some View {
         HStack(spacing: Space.inCard) {
-            if let reply = line.reply { ReplyCopy(reply: reply, forms: forms) }
+            if let reply = line.reply { ReplyCopy(reply: reply, forms: chat.replyForms) }
+            if line.tryAgain != nil, chat.sends != nil, context.source.answersInOtherWays {
+                TryAgainPress(line: line, chat: chat, context: context)
+            }
             if context.opens(.runDetails(session, line.run)) {
                 Button {
                     context.navigation.openChatPanel(.runDetails(session, line.run))
@@ -87,6 +89,8 @@ struct AnswerFoot: View {
             }
         }
     }
+
+    private var session: SessionId { chat.session }
 
     private func openPlan() { context.navigation.open(.undoPlan(session, line.run)) }
 }

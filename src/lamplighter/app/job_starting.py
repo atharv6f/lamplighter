@@ -19,6 +19,7 @@ from lamplighter.app.job_tools_parts import (
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core import by_hand_row
 from lamplighter.core.job_kept import row_kept_here
+from lamplighter.core.reply_places import row_that_reaches_you
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -169,4 +170,5 @@ class JobStarts:
         if isinstance(here, Failure):
             return here
         row = by_hand_row(job, hashes, now, {row.key for row in taken})
-        return row_kept_here(row, here)
+        reaching = row_that_reaches_you(row, self._parts.phone_paired())
+        return row_kept_here(reaching, here)

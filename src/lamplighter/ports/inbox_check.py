@@ -10,6 +10,7 @@ from lamplighter.ports.blob_store import BlobHandle
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.inbound import (
+    HANDED_CHANNEL,
     JOBS_CHANNEL,
     MOST_MESSAGE_IMAGES,
     Inbound,
@@ -87,6 +88,9 @@ def _inbound_problem(inbound: Inbound) -> str | None:
         or min(inbound.follow_up.asks) < 1
     ):
         return "Only the jobs channel names changes put aside, by a seq of 1 or more."
+    is_handed = inbound.channel == HANDED_CHANNEL and inbound.kind == "message"
+    if is_handed != (inbound.handed is not None):
+        return "A message on the handed channel, and only one, hands a call over."
     if inbound.v < 1:
         return "v must be 1 or more."
     return None

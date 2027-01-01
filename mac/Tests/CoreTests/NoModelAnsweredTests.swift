@@ -105,11 +105,15 @@ private let paidMain = ModelsMadeUp.sources(
     ModelsMadeUp.models(
         [ModelsMadeUp.paid, ModelsMadeUp.local], main: "paid", forPrivate: "local"),
     providers: [
-        ModelsMadeUp.provider("openai", [ProviderModel(name: "other", label: "Other")]),
+        ModelsMadeUp.provider(
+            "openai", [ProviderModel(name: "other", label: "Other", window: 200_000)]),
         ModelProvider(
             name: "anthropic", label: "Anthropic", keyPage: "https://keys.example",
             creditPage: "https://anthropic.example/credit",
-            models: [ProviderModel(name: "made-up-2", label: "Made-Up Paid 2", model: "paid")]),
+            models: [
+                ProviderModel(
+                    name: "made-up-2", label: "Made-Up Paid 2", window: 200_000, model: "paid")
+            ]),
     ])
 
 /// What a chat offers, with a model of its own or none.

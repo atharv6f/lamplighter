@@ -1,0 +1,152 @@
+{
+  "screen": "FirstCheck",
+  "route": {
+    "setUp": {
+      "page": "checkMac"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    }
+  },
+  "app": {
+    "width": 1000,
+    "height": 680
+  },
+  "reads": [
+    {
+      "method": "model.list",
+      "answer": {
+        "result": {
+          "models": [
+            {
+              "name": "local",
+              "label": "Qwen4 35B",
+              "on_this_mac": true,
+              "priced": false,
+              "here": false,
+              "thinking": []
+            }
+          ],
+          "choice": "this_mac_only",
+          "routes": {
+            "default": [
+              "local"
+            ],
+            "private": [
+              "local"
+            ]
+          },
+          "main": "local",
+          "moved_up": 0,
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.on_apps",
+      "answer": {
+        "result": {
+          "apps": [
+            {
+              "app": "ollama",
+              "state": "ready",
+              "models": [
+                {
+                  "name": "qwen4:35b",
+                  "label": "Qwen4 35B",
+                  "size_bytes": 36000000000,
+                  "can_delete": false
+                }
+              ]
+            }
+          ],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.suggest",
+      "answer": {
+        "result": {
+          "memory_bytes": 68719476736,
+          "least_memory_bytes": 17179869184,
+          "suggested": {
+            "short": "Qwen4",
+            "label": "Qwen4 35B",
+            "repo": "example/Qwen4-35B-GGUF",
+            "file": "Qwen4-35B-Q8_0.gguf",
+            "name": "example/Qwen4-35B-GGUF/Qwen4-35B-Q8_0.gguf",
+            "size_bytes": 36000000000,
+            "here": false
+          },
+          "at_pos": 120
+        }
+      }
+    }
+  ],
+  "local": {
+    "setUp.asked": true
+  }
+}

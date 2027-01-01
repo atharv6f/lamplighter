@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 from collections.abc import Mapping
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -108,7 +109,7 @@ class Review:
 
 
 def tool_named(name: str) -> dict[str, Any]:
-    return dict(TOOLS[name])
+    return deepcopy(TOOLS[name])
 
 
 def test_a_yes_writes_the_copy_that_lets_the_server_start(tmp_path: Path) -> None:

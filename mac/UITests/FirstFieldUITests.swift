@@ -68,11 +68,10 @@ final class FirstFieldUITests: XCTestCase {
     }
 
     @MainActor func testANewFoldersNameTakesTheKeysInTheSideMenu() throws {
-        let app = launched(on: "FolderNew")
-        let newFolder = app.buttons.matching(NSPredicate(format: "label == 'New folder'"))
-            .firstMatch
-        XCTAssertTrue(newFolder.waitForExistence(timeout: drawn))
-        newFolder.click()
+        let app = launched(on: "ChatAsk.listed")
+        // The field is among the chats, so they are listed again for it.
+        app.openTheMenuOfTheChats()
+        app.menuItems["New folder"].firstMatch.click()
         let field = app.textFields["Name of the new folder"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         typeIntoTheFocus("made-up-folder", of: app, reaching: field)
@@ -80,8 +79,7 @@ final class FirstFieldUITests: XCTestCase {
 
     @MainActor func testANewFoldersNameTakesTheKeysInTheChatsMenu() throws {
         // The fixture opens with the chat's menu open at its folders. Its
-        // New folder is at the right of the page; the side menu's own New
-        // folder is further left.
+        // New folder is at the right of the page.
         let app = launched(on: "ChatMove")
         pressRightmost("New folder", in: app)
         let field = app.textFields["Name of the new folder"]

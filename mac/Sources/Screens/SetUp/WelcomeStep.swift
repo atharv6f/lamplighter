@@ -1,0 +1,75 @@
+// The first page anyone sees: the man walks in, lights a lamp and says who he
+// is. "Get started" writes the first settings and installs the service.
+
+import Core
+import Design
+import SwiftUI
+import Words
+
+/// The welcome. A picture has no flow, so its press does nothing.
+struct WelcomeStep: View {
+    let flow: SetUpFlow?
+
+    var body: some View {
+        StreetStep(scene: .welcome) {
+            SpeechOnStreet(at: CGPoint(x: 452, y: 181), width: 480) {
+                VStack(alignment: .leading, spacing: Space.related) {
+                    Phrase(SetUpWords.hello, .hello)
+                    Phrase(SetUpWords.whatIDo, .helloAfter)
+                }
+                if let failure = flow?.failure { FailedStep(failure: failure) }
+            } buttons: {
+                StreetPress(SetUpWords.getStarted, .main) { Task { await flow?.getStarted() } }
+                    .disabled(flow?.working == true)
+            }
+            .comesUpAfterTheLamp()
+        }
+    }
+}
+
+/// The lines for a step that did not end well: the app's own line, then the
+/// program's message, which the app did not write.
+private struct FailedStep: View {
+    let failure: StepOutcome
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            Outcome(.fail, SetUpWords.stepFailed)
+            if case .failed(let failed) = failure, let message = failed.message {
+                RecordTextView(RecordText(message), role: .note)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Brings the words up once the lamp has caught. With motion reduced, and
+    /// in a picture, they are there from the start.
+    fileprivate func comesUpAfterTheLamp() -> some View { modifier(ComesUp()) }
+}
+
+private struct ComesUp: ViewModifier {
+    @State private var isUp = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.streetStandsStill) private var standsStill
+
+    func body(content: Content) -> some View {
+        let shows = isUp || reduceMotion || standsStill
+        content
+            .opacity(shows ? 1 : 0)
+            .offset(y: shows ? 0 : 12)
+            .task {
+                guard
+                    (try? await Task.sleep(for: .seconds(StreetMotion.wordsRise))) != nil
+                else { return }
+                withAnimation(.easeOut(duration: 0.5)) { isUp = true }
+            }
+    }
+}
+
+extension TextRole {
+    /// The first words the app ever says.
+    fileprivate static let hello = TextRole(.hello, StreetPalette.ink, heading: true)
+    /// The line after them.
+    fileprivate static let helloAfter = TextRole(.spokenAfter, StreetPalette.ink)
+}

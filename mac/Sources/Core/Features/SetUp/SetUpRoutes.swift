@@ -10,9 +10,11 @@ public enum SetUpRoutes {
         RouteLine(
             route: .setUp,
             screens: [
-                "FirstWelcome", "FirstModel", "FirstOnThisMac", "FirstReady",
+                "FirstWelcome", "FirstCheck", "FirstModel", "FirstApps", "FirstReady",
             ],
-            needs: [])
+            needs: []),
+        // The tour draws pages the app carries, so it needs nothing either.
+        RouteLine(route: .tour, screens: ["Tour"], needs: []),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []

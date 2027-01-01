@@ -1,7 +1,7 @@
 // What this area keeps for one window and shares between its parts and
-// pages: the "New folder" mark beside the side menu's Chats heading turns
-// naming on, and the field among the folders draws while it is on; "Pick"
-// beside it turns picking several chats on; a chat's menu opens its list of folders, or a side panel that exports
+// pages: which list the side menu shows; the menu beside its lists turns
+// naming a new folder on, and the field among the folders draws while it is
+// on; the same menu turns picking several chats on; a chat's menu opens its list of folders, or a side panel that exports
 // the chat; "Rename" opens a field in the chat's title or in its row, and
 // what was typed there is kept until it is saved or dropped. Each window has
 // its own, found by the window's navigation, and a picture starts it from its
@@ -12,8 +12,13 @@ import Observation
 
 /// The area's state for one window.
 @MainActor @Observable public final class ChatsInOrderWindow {
+    /// The list the side menu shows.
+    public var list: SideList
     /// Whether a new folder is being named in the side menu.
     public var namingFolder: Bool
+    /// The folder whose page is to open with its name in a field, after
+    /// "Rename" in the menu of its row, until that page took it.
+    public var folderToRename: FolderId?
     /// The chats picked in the side menu.
     public let picking: ChatPicking
     /// Whether a chat's menu shows its list of folders in place of its
@@ -27,9 +32,24 @@ import Observation
     /// The rename a picture starts with, until its chat is drawn.
     @ObservationIgnored private var seededRename: (session: SessionId, place: ChatRenamePlace)?
 
-    init(namingFolder: Bool, picking: ChatPicking) {
+    init(list: SideList = .chats, namingFolder: Bool, picking: ChatPicking) {
+        self.list = list
         self.namingFolder = namingFolder
         self.picking = picking
+    }
+
+    /// Starts naming a new folder, whose field is among the chats.
+    public func nameAFolder() {
+        list = .chats
+        namingFolder = true
+    }
+
+    /// Starts picking chats with these ticked. Afterwards the chats are
+    /// listed, where the owner can see what became of them.
+    public func pick(_ chats: [SessionId] = []) {
+        list = .chats
+        namingFolder = false
+        picking.begin(with: chats)
     }
 
     /// Opens the field a chat is renamed in. Every other one of its source
@@ -120,6 +140,7 @@ import Observation
     {
         windows.of(navigation) {
             let window = ChatsInOrderWindow(
+                list: local["side.list"] == .string("needs_you") ? .needsYou : .chats,
                 namingFolder: local["folders.naming"] == .bool(true),
                 picking: ChatPicking(ticked: seededSessions(local["chats.picking"])))
             window.movingChat = local["chats.moving"] == .bool(true)

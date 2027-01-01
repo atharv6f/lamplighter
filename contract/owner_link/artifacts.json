@@ -85,6 +85,13 @@
     "went_back": "Put an earlier version back.",
     "undid": "Took back what an earlier version changed."
    }
+  },
+  "CommentStep": {
+   "doc": "One thing done for a comment while it is worked on.",
+   "values": {
+    "wrote_change": "A change that fits is written. It is made together with the answer.",
+    "change_did_not_fit": "A change was written and could not be taken, so it is written again."
+   }
   }
  },
  "record": {
@@ -229,7 +236,7 @@
    ]
   },
   "MarkedWords": {
-   "doc": "The words of a part that a comment is about, with a few on each side to find them by.",
+   "doc": "The words of a part that a comment is about, with a few on each side to find them by. Or one thing in a page, and what it says.",
    "fields": [
     [
      "before",
@@ -245,6 +252,11 @@
      "after",
      "string",
      "What stands after them."
+    ],
+    [
+     "at",
+     "string?",
+     "For one thing in a page: where it stands there, as a CSS selector of names and places only, at most 400 characters. Its `words` may then be empty."
     ]
    ]
   },
@@ -317,6 +329,11 @@
      "The chat it is shown in."
     ],
     [
+     "written_in_chat",
+     "bool",
+     "Whether you wrote it in the chat, where its answer is read too. False for one written at the part itself."
+    ],
+    [
      "changed",
      "bool",
      "Whether what it changed is still in the artifact, so an Undo has something to take back."
@@ -330,6 +347,26 @@
      "lines",
      "[CommentLine]",
      "Its lines, oldest first. The newest one's `state` is the comment's."
+    ]
+   ]
+  },
+  "CommentWork": {
+   "doc": "What is being done for a comment now.",
+   "fields": [
+    [
+     "since",
+     "Time",
+     "When this work on it began."
+    ],
+    [
+     "thinking",
+     "ThoughtSoFar?",
+     "What the model thinks, or last thought. Null while nothing is known of it."
+    ],
+    [
+     "steps",
+     "[CommentStep]",
+     "What it did so far, oldest first."
     ]
    ]
   },
@@ -615,6 +652,11 @@
      "session",
      "SessionId?",
      "The chat it is shown in."
+    ],
+    [
+     "written_in_chat",
+     "bool",
+     "Whether you wrote it in the chat, or at the part itself."
     ]
    ],
    "result": [
@@ -868,7 +910,7 @@
   "artifact.delete": {
    "kind": "act",
    "needs": "artifacts",
-   "doc": "Delete an artifact with every version of it and its comments. It is kept for 30 days, and `deleted.bring_back` puts it back.",
+   "doc": "Delete an artifact with every version of it and its comments. It is kept for 30 days, and `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.",
    "params": [
     [
      "artifact",
@@ -877,7 +919,10 @@
     ]
    ],
    "confirm": "press",
-   "safe_mode": "works"
+   "safe_mode": "works",
+   "reasons": [
+    "run_open"
+   ]
   }
  },
  "collection": {

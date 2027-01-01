@@ -39,7 +39,7 @@ struct ChatRowView: View {
         case .notice(let notice):
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
-            AnswerFoot(line: line, session: session, forms: chat.replyForms, context: context)
+            AnswerFoot(line: line, chat: chat, context: context)
         case .artifact(let artifact):
             ArtifactCard(row: artifact, session: session, context: context)
         case .work(let work):
@@ -71,6 +71,8 @@ struct ChatRowView: View {
             KeepGoingView(offer: offer, session: session, sends: chat.sends, context: context)
         case .keptJob(let kept):
             KeptJobView(kept: kept, context: context)
+        case .changedJob(let changed):
+            ChangedJobView(changed: changed, context: context)
         }
     }
 }

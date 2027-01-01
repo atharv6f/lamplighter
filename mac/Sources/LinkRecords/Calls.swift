@@ -225,7 +225,7 @@ public enum Calls {
             reasons: ["bad_change", "changed_since_shown"]))
 
     /// Delete an artifact with every version of it and its comments. It is kept for 30 days, and
-    /// `deleted.bring_back` puts it back.
+    /// `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.
     public static let artifactDelete =
         Call<ArtifactDeleteParams, ArtifactDeleteReturns>(
         row: CallRow(
@@ -234,7 +234,7 @@ public enum Calls {
             capability: "artifacts",
             confirm: "press",
             safeMode: "works",
-            reasons: []))
+            reasons: ["run_open"]))
 
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
@@ -678,9 +678,9 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed"]))
 
-    /// Change what an account is called, when it is used, or make it the app's main one. The main
-    /// account is one that is used when it fits: when it stops being so, the oldest that is takes
-    /// its place.
+    /// Change what an account is called, how it is marked, when it is used, or make it the app's
+    /// main one. The main account is one that is used when it fits: when it stops being so, the
+    /// oldest that is takes its place.
     public static let connectorChange =
         Call<ConnectorChangeParams, ConnectorChangeReturns>(
         row: CallRow(
@@ -1355,6 +1355,30 @@ public enum Calls {
             safeMode: "works",
             reasons: ["changed_since_shown"]))
 
+    /// Give a job the model its runs answer with, from the next one on. A run going on keeps the
+    /// one it has.
+    public static let jobUseModel =
+        Call<JobUseModelParams, JobUseModelReturns>(
+        row: CallRow(
+            name: "job.use_model",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["no_key", "bad_job", "goes_out", "changed_since_shown"]))
+
+    /// Put a job back as it was before its last change. That is a change too, so doing it again
+    /// puts the newer setup back. Whether the job is paused or over stays as it is.
+    public static let jobPutBack =
+        Call<JobPutBackParams, JobPutBackReturns>(
+        row: CallRow(
+            name: "job.put_back",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "no_such", "goes_out", "no_key", "bad_job"]))
+
     /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
     public static let jobResume =
         Call<JobResumeParams, JobResumeReturns>(
@@ -1889,6 +1913,17 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "no_key", "failed_try"]))
 
+    /// The model to suggest for this Mac, by its memory. Nothing leaves this Mac.
+    public static let modelSuggest =
+        Call<ModelSuggestParams, ModelSuggestReturns>(
+        row: CallRow(
+            name: "model.suggest",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Look for models to download on Hugging Face. The words are sent there. Nothing is
     /// downloaded.
     public static let modelSearch =
@@ -2402,6 +2437,69 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// Send a copy of an artifact out. It makes the file and hands the call over, and no model
+    /// takes part. Nothing leaves this Mac before the owner says yes to the question that its
+    /// session then asks. For an app on this Mac it only makes the file, which the client then
+    /// opens there, and asks nobody. `no_such` when an artifact of this type can't go there.
+    public static let artifactSend =
+        Call<ArtifactSendParams, ArtifactSendReturns>(
+        row: CallRow(
+            name: "artifact.send",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: ["no_account", "all_kept_here", "not_worked_out"]))
+
+    /// The copies of an artifact that the owner pressed to send out, newest first, with how far
+    /// each is.
+    public static let artifactSends =
+        Call<ArtifactSendsParams, ArtifactSendsReturns>(
+        row: CallRow(
+            name: "artifact.sends",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What was changed in a copy of a document since it was last settled. It looks into Google
+    /// Drive for a copy there. For one on this Mac the client adds the file with `file.add` first.
+    /// Nothing is changed.
+    public static let artifactCameBack =
+        Call<ArtifactCameBackParams, ArtifactCameBackReturns>(
+        row: CallRow(
+            name: "artifact.came_back",
+            kind: CallKind.read,
+            capability: "files",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_brought_back", "no_account"]))
+
+    /// The file of a copy, in pieces small enough for one line each. Ask again with `next_offset`,
+    /// and join the bytes.
+    public static let artifactSentFile =
+        Call<ArtifactSentFileParams, ArtifactSentFileReturns>(
+        row: CallRow(
+            name: "artifact.sent_file",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Take changes that were made to a copy into the artifact, as one new version, and let the
+    /// others go. A change let go is not told of again. The copy itself is never touched.
+    public static let artifactSettle =
+        Call<ArtifactSettleParams, ArtifactSettleReturns>(
+        row: CallRow(
+            name: "artifact.settle",
+            kind: CallKind.act,
+            capability: "files",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown", "bad_change", "not_brought_back"]))
+
     /// The owner's settings.
     public static let settingsGet =
         Call<SettingsGetParams, SettingsGetReturns>(
@@ -2797,6 +2895,8 @@ public enum Calls {
         jobPause.row,
         jobEnd.row,
         jobKeepOn.row,
+        jobUseModel.row,
+        jobPutBack.row,
         jobResume.row,
         jobRemove.row,
         jobDraft.row,
@@ -2842,6 +2942,7 @@ public enum Calls {
         modelProviders.row,
         modelOtherProviders.row,
         modelAssignFromProvider.row,
+        modelSuggest.row,
         modelSearch.row,
         modelDownloads.row,
         modelDownload.row,
@@ -2884,6 +2985,11 @@ public enum Calls {
         sentList.row,
         sentGet.row,
         searchFind.row,
+        artifactSend.row,
+        artifactSends.row,
+        artifactCameBack.row,
+        artifactSentFile.row,
+        artifactSettle.row,
         settingsGet.row,
         settingsSet.row,
         ruleList.row,

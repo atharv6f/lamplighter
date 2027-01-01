@@ -70,27 +70,81 @@ private func picks(_ menu: AnswerMenu?) -> [ModelPick] {
     #expect(start(own: "paid")?.model == RecordText("Made-Up Paid 2"))
 }
 
-@Test func aFewModelsShowUntilTheOwnerTypes() throws {
+@Test func theModelsMostUsedComeFirstAndSayWhichAreOnThisMac() throws {
     #expect(picks(menu()) == [.named("paid"), .named("local"), .named("other")])
-    let rows = try #require(menu()?.list?.groups.first?.rows)
+    let groups = try #require(menu()?.list?.groups)
     let here = AccountTitle.words(ModelPickWords.onThisMac)
-    #expect(rows.map(\.place) == [nil, here, here])
+    #expect(groups.map(\.title) == [nil, here])
+    #expect(groups[0].rows.map(\.place) == [nil, here])
     #expect(picks(menu(typed: "other")) == [.named("other")])
 }
 
-@Test func theFewAreTheOnesInUseThenTheNewestChats() {
-    let many = (1...8).map {
-        Model(
-            name: "m\($0)", label: "Made-Up \($0)", onThisMac: false, priced: true, keySet: $0 != 5,
-            thinking: [])
+/// Eight models of one account, which the settings name "m1" to "m8", and
+/// eight more of another, which they do not name.
+private let sixteen = ModelsMadeUp.sources(
+    ModelsMadeUp.models(
+        (1...8).map {
+            Model(
+                name: "m\($0)", label: "Made-Up \($0)", onThisMac: false, priced: true,
+                keySet: $0 != 5, thinking: [])
+        }, main: "m1", backup: "m2"),
+    providers: [
+        ModelsMadeUp.provider(
+            "anthropic",
+            (1...8).map {
+                ProviderModel(
+                    name: "made-up-\($0)", label: "Made-Up \($0)", window: 200_000, model: "m\($0)")
+            }),
+        ModelsMadeUp.provider("openai", ModelsMadeUp.priced(8)),
+    ])
+
+@Test func everyModelOfEachAccountIsUnderTheOnesMostUsed() {
+    func menu(_ mostUsed: [String], chosen: String = "m1") -> [[ModelPick]] {
+        answerModels(chosen: chosen, mostUsed: mostUsed, sixteen).groups
+            .map { $0.rows.map(\.pick) }
     }
-    let sources = ModelsMadeUp.sources(ModelsMadeUp.models(many, main: "m1", backup: "m2"))
-    func few(_ chosen: String, _ recent: [String]) -> [ModelPick] {
-        fewModels(chosen: chosen, recent: recent, sources).groups.flatMap(\.rows).map(\.pick)
-    }
-    #expect(few("m8", ["m7", "m8", "m7"]) == ["m1", "m2", "m8", "m7", "m3"].map(ModelPick.named))
+    func named(_ numbers: [Int]) -> [ModelPick] { numbers.map { .named("m\($0)") } }
+    let openAi = (1...8).map { ModelPick.ofAccount("openai", "made-up-\($0)") }
+    // With no chats yet, the main model and its backup are on top.
+    #expect(menu([]) == [named([1, 2]), named([3, 4, 5, 6, 7, 8]), openAi])
+    // Five at most, and none is there twice.
+    #expect(
+        menu(["m8", "m7", "m1", "m6", "m4", "m3"])
+            == [named([8, 7, 1, 6, 4]), named([2, 3, 5]), openAi])
     // One with no key would not answer, and one that is gone is no model.
-    #expect(few("m1", ["m5", "gone"]) == ["m1", "m2", "m3", "m4", "m6"].map(ModelPick.named))
+    #expect(menu(["m5", "gone"]) == menu([]))
+    // The one in use is ticked where it stands.
+    let rows = answerModels(chosen: "m7", mostUsed: [], sixteen).groups[1].rows
+    #expect(rows.filter(\.isChosen).map(\.pick) == named([7]))
+}
+
+@Test func aModelThatNoAccountOffersIsStillThere() {
+    let sources = ModelsMadeUp.sources(
+        sixteen.models, providers: [ModelsMadeUp.provider("openai", ModelsMadeUp.priced(1))])
+    let groups = answerModels(chosen: "m5", mostUsed: ["m1"], sources).groups
+    #expect(
+        groups[0].rows.map(\.pick)
+            == ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"].map(ModelPick.named))
+    #expect(groups.count == 2)
+}
+
+@Test func theMostUsedModelIsTheOneThatAnswersMostChats() {
+    func chat(_ id: String, _ model: String?, kind: String = "chat") -> Session {
+        MadeUp.session(
+            id, with: ["session_kind": .string(kind), "model": model.map(Json.string) ?? .null])
+    }
+    let chats = [
+        chat("a", "other"), chat("b", "other"), chat("c", nil), chat("d", nil), chat("e", nil),
+        chat("f", "local"),
+        // One the settings no longer name: the main model answers there.
+        chat("g", "gone"),
+        chat("h", "local", kind: "job"), chat("i", "local", kind: "job"),
+    ]
+    #expect(mostUsedModels(chats, sources) == ["paid", "other", "local"])
+    // The chat whose menu is open is not counted.
+    #expect(
+        mostUsedModels(chats, sources, besides: SessionId(rawValue: "f")) == ["paid", "other"])
+    #expect(mostUsedModels([], sources).isEmpty)
 }
 
 @Test func twoModelsOfOneNameSayWhoseTheyAre() {
@@ -101,9 +155,11 @@ private func picks(_ menu: AnswerMenu?) -> [ModelPick] {
         ModelsMadeUp.models([paid, twin], main: "paid"),
         providers: [("openai", "paid"), ("anthropic", "twin")].map { account, name in
             ModelsMadeUp.provider(
-                account, [ProviderModel(name: name, label: "Made-Up Paid 2", model: name)])
+                account,
+                [ProviderModel(name: name, label: "Made-Up Paid 2", window: 200_000, model: name)])
         })
-    let rows = fewModels(chosen: "paid", recent: [], sources).groups.flatMap(\.rows)
+    let rows = answerModels(chosen: "paid", mostUsed: ["paid", "twin"], sources).groups.flatMap(
+        \.rows)
     #expect(rows.map(\.place) == [.words("OpenAI"), .words("Anthropic")])
 }
 

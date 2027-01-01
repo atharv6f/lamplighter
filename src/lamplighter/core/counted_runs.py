@@ -4,8 +4,8 @@ from lamplighter.ports.json_value import JsonObject
 
 # A rehearsal does nothing you asked for. A comment is a line in the margin,
 # and ten of them should not use up the runs of your chats. What each costs is
-# counted all the same.
-_NOT_COUNTED = ("shadow", "comment")
+# counted all the same. A call the app hands over asks no model.
+_NOT_COUNTED = ("shadow", "comment", "handed")
 
 
 def counts_as_a_run(started: JsonObject) -> bool:

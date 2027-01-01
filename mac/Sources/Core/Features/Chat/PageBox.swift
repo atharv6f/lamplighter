@@ -14,7 +14,7 @@ public func pageBoxPrompt(_ route: Route) -> AppWords? {
         .artifact, .artifactAlone, .jobs, .job, .memory, .memoryFact, .skills, .skill:
         nil
     case .settings(.deleted): PageBoxWords.anything
-    case .menuBar, .setUp, .search: nil
+    case .menuBar, .setUp, .tour, .search: nil
     case .jobEdit, .jobCheck, .jobRehearse, .jobForm, .addSkill, .newSkill, .candidate,
         .addAccount, .copyChanges, .keepHere, .leaveSafeMode, .audit, .rerun, .words:
         nil

@@ -93,6 +93,16 @@ import Observation
         return await changes(ConnectorChangeParams(server: server, name: new))
     }
 
+    /// The owner picked the picture of its mark. `letter` is none.
+    public func mark(with symbol: AccountSymbol) async {
+        _ = await changes(ConnectorChangeParams(server: server, symbol: symbol))
+    }
+
+    /// The owner picked the colour of its mark.
+    public func mark(in colour: AccountColour) async {
+        _ = await changes(ConnectorChangeParams(server: server, colour: colour))
+    }
+
     /// The owner picked when it is used.
     public func use(_ use: AccountUse) async {
         _ = await changes(ConnectorChangeParams(server: server, use: use))

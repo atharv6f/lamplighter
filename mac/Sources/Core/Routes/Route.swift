@@ -11,6 +11,8 @@ public enum Route: Sendable, Hashable {
     case home
     case menuBar
     case setUp(SetUpPage)
+    /// A stop of the tour that follows the set-up.
+    case tour(TourStop)
     // Chats.
     case search
     case chat(SessionId)
@@ -88,14 +90,35 @@ public enum Route: Sendable, Hashable {
     case safetyRecord
 }
 
-/// A page of the first set-up.
+/// A step of the first-time set-up, in the order they come.
 public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
-    case welcome, model, onThisMac, ready
+    case welcome
+    /// Looks for a model that is on this Mac already.
+    case checkMac
+    /// Asks for a model.
+    case chooseModel
+    /// Offers apps to connect.
+    case connectApps
+    case ready
+}
+
+/// A stop of the tour after the set-up, in the order they come.
+public enum TourStop: String, Sendable, Hashable, CaseIterable {
+    case chat, jobs, memory, skills
+
+    /// Where the tour begins.
+    public static let first = TourStop.chat
+
+    /// The stop after this one, or nil at the last.
+    public var next: TourStop? {
+        Self.allCases.drop { $0 != self }.dropFirst().first
+    }
 }
 
 /// A page of the settings.
 public enum SettingsPage: Sendable, Hashable, CaseIterable {
-    case general, deleted, shortcuts, instructions, models, modelTest, permissions, notifications
+    case general, deleted, shortcuts, instructions, models, allModels, modelTest, permissions
+    case notifications
     /// What was used, and the limits on it.
     case usage, usageLimits
     case privacy, privacyLeft, protections
@@ -109,8 +132,8 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 
     /// Every page, the secret's form with none picked.
     public static let allCases: [SettingsPage] = [
-        .general, .deleted, .shortcuts, .instructions, .models, .modelTest, .permissions,
-        .notifications, .usage, .usageLimits, .privacy,
+        .general, .deleted, .shortcuts, .instructions, .models, .allModels, .modelTest,
+        .permissions, .notifications, .usage, .usageLimits, .privacy,
         .privacyLeft, .protections, .limits, .signedConfirmation, .secrets, .secretAdd(name: nil),
         .developer,
     ]
@@ -118,7 +141,7 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
-    case home, menuBar, setUp
+    case home, menuBar, setUp, tour
     case search, chat, chatAround, chatDetails, runStep, runChanges, runDetails, undoPlan, artifact,
         artifactAlone
     case folder, leaveSafeMode
@@ -130,7 +153,8 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
     // line, with its own needs, in the area that draws it.
-    case settingsGeneral, settingsDeleted, settingsModels, settingsModelTest, settingsPermissions
+    case settingsGeneral, settingsDeleted, settingsModels, settingsAllModels, settingsModelTest
+    case settingsPermissions
     case settingsShortcuts, settingsInstructions, settingsNotifications
     case settingsUsage, settingsUsageLimits, settingsLimits, settingsPrivacy, settingsPrivacyLeft
     case settingsProtections, settingsSignedConfirmation, settingsSecrets, settingsSecretAdd
@@ -147,6 +171,7 @@ extension SettingsPage {
         case .general: .settingsGeneral
         case .deleted: .settingsDeleted
         case .models: .settingsModels
+        case .allModels: .settingsAllModels
         case .modelTest: .settingsModelTest
         case .permissions: .settingsPermissions
         case .shortcuts: .settingsShortcuts
@@ -174,6 +199,7 @@ extension Route {
         case .home: .home
         case .menuBar: .menuBar
         case .setUp: .setUp
+        case .tour: .tour
         case .search: .search
         case .chat: .chat
         case .chatAround: .chatAround

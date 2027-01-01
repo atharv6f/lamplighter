@@ -38,6 +38,7 @@ from lamplighter.core.decision_mode import decision_mode
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.files_here import FilesReader, WithFilesHere
 from lamplighter.core.given_addresses import SEARCH_THE_WEB, texts_that_give
+from lamplighter.core.handed_call import HANDED
 from lamplighter.core.harness_texts import (
     kept_here_no_model_notice,
     no_key_notice,
@@ -775,6 +776,9 @@ async def _decided_with_what_was_said(
         return heard_in(events, view, spec, deps.clock.now(), deps.zone())
 
     def slip(call: OpenCall) -> Decision | None:
+        if view.trigger == HANDED:
+            # These are a model's mistakes, told to it so that it mends them.
+            return None
         arguments, entry = call.call.arguments or {}, shown[call.call.name]
         return (
             wrong_moment_refusal(arguments, entry, view, heard)

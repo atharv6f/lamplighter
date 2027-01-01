@@ -15,7 +15,7 @@ from lamplighter.app.connector_file import (
     server_names,
 )
 from lamplighter.core import escaped
-from lamplighter.ports import Failure, SignedInAs, is_missing
+from lamplighter.ports import Failure, SignedInAs, is_missing, same_person
 
 
 class SavedSignIns(Protocol):
@@ -72,7 +72,7 @@ async def not_this_account(
             "It isn't known whose account this was, so nothing was saved."
             " Disconnect it, then connect it again."
         )
-    if before is not None and before.key != who.key:
+    if before is not None and not same_person(before, who):
         return (
             f"That's {shown}. This account is {escaped(before.shown)}."
             " Nothing was saved."
@@ -90,7 +90,7 @@ async def not_this_account(
                 f"The sign-in of {other} could not be read, so it isn't known whether"
                 " it's the same person's. Nothing was saved."
             )
-        if found is not None and found.key == who.key:
+        if found is not None and same_person(found, who):
             return f"{shown} is connected already. Nothing was saved."
     return None
 

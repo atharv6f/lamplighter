@@ -9,7 +9,7 @@
 // run and a new skill are named by the argument that holds the name, since
 // their target says "job:" or "skill:" before it. A job is
 // named inside its question, "Keep Evening notes going?" or "Change the
-// job evening-notes?". A label this app has no question for keeps the title
+// job Evening notes?". A label this app has no question for keeps the title
 // the harness wrote.
 
 import LinkRecords
@@ -99,7 +99,7 @@ private func namedBy(_ target: MarkedText?, tool: String) -> QuestionHeading {
 private let questionsNamingArgument = [
     questionsPressLabel: "element", "ran_job": "job", "proposed_skill": "name",
     changedSkillLabel: "skill", "sent_email": "subject", "saved_email_draft": "subject",
-    "added_event": "summary",
+    "added_event": "summary", "saved_drive_copy": "title",
 ]
 
 /// The label of a change to a line of a skill.
@@ -143,6 +143,7 @@ extension QuestionWords {
         case "saved_email_draft": "Save this draft?"
         case "changed_lamplighter": "Change this in Lamplighter?"
         case "added_event": "Add this event?"
+        case "saved_drive_copy": "Put a copy in Google Drive?"
         case folderAskedLabel: "Open this folder to Lamplighter?"
         default: nil
         }

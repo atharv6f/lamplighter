@@ -53,6 +53,7 @@ from lamplighter.core.refusal import UNRUN_ANSWERS, is_refusal
 from lamplighter.core.repeated_change import Repeats, repeats_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
+    final_text,
     is_cut,
     is_whole,
     said_beside_calls,
@@ -491,7 +492,8 @@ class RunView:
     and `saved_copy` is the open run's newest save, or None.
     `said_before` is the visible text of each whole reply of the open run
     that also made calls, oldest first: what the model told you on its way,
-    which its last reply alone would leave out. `sent_back` is the seq of
+    which its last reply alone would leave out. A reply that was given back with
+    nothing wrong in it is among them. `sent_back` is the seq of
     the open run's `reply_sent_back`, or 0: the whole reply before it was
     given back to the model and answers nothing. `reads` says how often
     each tool that only reads worked and failed in the open run and, for a
@@ -1074,11 +1076,17 @@ def _count_note(tally: _Tally, event: Event) -> None:
         tally.copy_saved = True
         tally.saved_copy = _saved_copy(event)
     elif event.type == REPLY_SENT_BACK:
-        tally.sent_back = event.seq
+        _give_back(tally, event)
     elif event.type == SECOND_READING:
         place = _whole(event, "reply_seq"), _whole(event, "call_index")
         asked = event.payload.get("asked")
         tally.second_readings[place] = asked if isinstance(asked, bool) else None
+
+
+def _give_back(tally: _Tally, event: Event) -> None:
+    tally.sent_back = event.seq
+    if event.payload.get("stands") is True and tally.whole is not None:
+        tally.said_before.append(final_text(tally.whole))
 
 
 def _verdict(event: Event) -> CheckVerdict:
