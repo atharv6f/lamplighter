@@ -28,8 +28,12 @@ def ends_at(job: ScheduledJob) -> datetime | None:
     """Give the moment the day of the job's `until` is over, or None with no day."""
     if job.until is None or job.until.date is None:
         return None
-    last = date.fromisoformat(job.until.date)
-    return _day_start(last + timedelta(days=1), job.zone)
+    return day_over(job.until.date, job.zone)
+
+
+def day_over(day: str, zone: str) -> datetime:
+    """Give the moment a day such as `2026-12-31` is over in the zone."""
+    return _day_start(date.fromisoformat(day) + timedelta(days=1), zone)
 
 
 def goes_on_at(job: ScheduledJob) -> datetime | None:

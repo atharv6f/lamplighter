@@ -92,6 +92,7 @@ from tests.link.version_kit import (
     version_on,
 )
 from tests.loop_kit import Loop
+from tests.no_changes import NoChanges
 from tests.owner_link.no_artifacts import (
     artifact_parts,
     came_back_parts,
@@ -357,6 +358,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
         folder=Path("made-up-store"),
         repos=NO_REPOS,
         rollout=InMemoryRolloutLedger(),
+        changes=NoChanges(),
     ),
     connector_parts,
     improvement_parts,

@@ -1,6 +1,7 @@
 // Pictures of the jobs area's own parts, each drawn alone: a job's body on
-// the card of a question that proposes it, its check cut, whole, and cut
-// with its rest not read, and the body of a question that changes a job.
+// the card of a question that proposes it, as it opens, with all of its text
+// open, while a rest is read and where one can't be, and the body of a question
+// that changes a job.
 // Every word is made up.
 
 import Core
@@ -19,7 +20,7 @@ private func gardenDraft(check: String, cut: Bool) -> JobDraft {
         {"draft": "draft_garden", "draft_hash": "hash-draft-garden", "changed": [],
          "job": {"id": "garden-water", "job_hash": "hash-garden-water",
            "brief": {"source": "you", "cut": false, "unseen": [],
-             "text": "List the plants in work/garden/plants.md that are due for water this week."},
+             "text": "List the plants in work/garden/plants.md that are due for water this week. Say where each one stands and when it was last watered. Leave out what is in the greenhouse."},
            "zone": "Europe/London", "reply_place": "mac", "private": true,
            "read_outside": false, "catch_up_hours": 12, "wait_hours": 12,
            "limits": {"steps": 40, "seconds": 1200, "cost": 1000000}, "enabled": true,
@@ -39,32 +40,41 @@ private func gardenDraft(check: String, cut: Bool) -> JobDraft {
     }
 }
 
+/// The card of a draft whose texts are as they came.
+@MainActor private func body(
+    _ draft: JobDraft, reaches: JobsLine? = nil, reading: JobsCardReading = .whole,
+    showsAll: Bool = false
+) -> some View {
+    ExactBox {
+        JobsCardView(
+            card: jobsCard(
+                draft,
+                text: {
+                    switch $0 {
+                    case .brief: draft.job.brief
+                    case .briefBefore: draft.before?.brief
+                    case .check: draft.checkText
+                    case .firstLook: draft.firstLookScript
+                    }
+                }, zone: DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")),
+            reaches: reaches, reading: reading, showsAll: showsAll)
+    }
+}
+
 @Test @MainActor func jobsTheBodyOnItsCard() {
-    let zone = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
     let start = "Every plant named must be in plants.md"
     let cut = gardenDraft(check: start, cut: true)
     let whole = gardenDraft(
         check: start + " and due for water this week, by its last watered date.", cut: false)
-    let reaches = JobsLine("It'll read files on this Mac and the web, and only write to you.")
+    let reaches = JobsLine([
+        .words("It'll read files on this Mac and the web, and only write to you."),
+        .words(" It can change files and run commands in the work folder without asking."),
+    ])
     let view = whitePage {
-        ExactBox {
-            JobsCardBodyDrawn(
-                lines: jobsCardLines(cut, zone: zone), reaches: reaches, check: cut.checkText,
-                firstLook: nil,
-                foot: .showAll, showAll: { _ in })
-        }
-        ExactBox {
-            JobsCardBodyDrawn(
-                lines: jobsCardLines(whole, zone: zone), reaches: reaches, check: whole.checkText,
-                firstLook: nil,
-                foot: .showAll, showAll: { _ in })
-        }
-        ExactBox {
-            JobsCardBodyDrawn(
-                lines: jobsCardLines(cut, zone: zone), reaches: reaches, check: cut.checkText,
-                firstLook: nil,
-                foot: .notRead, showAll: { _ in })
-        }
+        body(whole, reaches: reaches)
+        body(whole, reaches: reaches, showsAll: true)
+        body(cut, reaches: reaches, reading: .reading)
+        body(cut, reaches: reaches, reading: .notRead)
     }
     expectPicture(of: view, width: 640, named: "JobCardBody", in: "jobs")
 }
@@ -92,13 +102,9 @@ private func gardenJob(brief: String, time: String) -> String {
          "planted": [], "level": "press", "made_at": "2026-12-09T14:10:00Z"}
         """
     let draft = try JSONDecoder().decode(JobDraft.self, from: Data(json.utf8))
-    let zone = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
     let view = whitePage {
-        ExactBox {
-            JobsCardBodyDrawn(
-                lines: jobsCardLines(draft, zone: zone), reaches: nil, check: nil, firstLook: nil,
-                foot: .showAll, showAll: { _ in })
-        }
+        body(draft)
+        body(draft, showsAll: true)
     }
     expectPicture(of: view, width: 640, named: "JobChangeCard", in: "jobs")
 }
