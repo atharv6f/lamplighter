@@ -160,7 +160,7 @@ class WhiteboardForm:
         pieces = pieces_in(text) or pieces_in_words(text, kept.board.boxes, named)
         if pieces is None:
             return Unreadable((_how_to_add(kept.board),))
-        more = read_added(pieces, tuple(kept.boxes), named)
+        more = read_added(pieces, kept.board, named)
         if isinstance(more, Unreadable):
             return more
         if not more.boxes and not more.arrows:

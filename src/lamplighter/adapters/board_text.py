@@ -27,6 +27,8 @@ LONGEST_TEXT = 200
 LONGEST_LABEL = 60
 _KEY = re.compile(r"[A-Za-z0-9_-]{1,24}")
 # A bracket in the words around the JSON, such as [new], opens none.
+# A model may write the two lists of a board with no brackets round both.
+_BETWEEN = re.compile(r'[\s,]*(?:"?(?:boxes|arrows)"?\s*:\s*)?')
 _OPENS = re.compile(r"\{|\[(?=\s*\{)")
 # They count as not printable, and hold an emoji of a family or a Persian word
 # together.
@@ -100,22 +102,24 @@ def read_board(
 
 def read_added(
     pieces: Sequence[Mapping[str, object]],
-    known: Collection[str],
+    there: Board,
     named: Mapping[str, str],
 ) -> Board | Unreadable:
     """Give the boxes and arrows to add to a board, out of the pieces of a text.
 
     A model writes them as a board of only what is new, or as the boxes and
     arrows alone, one after another. An object with an end is an arrow, and any
-    other is a box, so neither can be taken for the other. `known` are the keys of
-    the boxes that are there, and `named` gives the key for a box's part id, since
+    other is a box, so neither can be taken for the other. `there` is the board as
+    it is, and `named` gives the key for a box's part id, since
     a model that has read the board may write an arrow's end that way.
-    An arrow may name a known box, and a new box may not take its key.
+    An arrow may name a box that is there, and a new box may not take its key.
+    A text that says all of the board again, and more, adds only what is more.
     """
     if len(pieces) > MOST_BOXES + MOST_ARROWS:
         return Unreadable((_most(MOST_BOXES, "boxes"), _most(MOST_ARROWS, "arrows")))
     reader = _Reader(SHAPES)
     new, arrows = reader.pieces(pieces)
+    known = {box.key for box in there.boxes}
     keys = {*known, *(box.key for box in new)}
 
     def key_of(end: str) -> str:
@@ -124,6 +128,10 @@ def read_added(
     joined = tuple(
         Arrow(key_of(arrow.start), key_of(arrow.end), arrow.text) for arrow in arrows
     )
+    # With one of them left out or changed, it may mean to take that out or change it.
+    if {*there.boxes} <= {*new} and {*there.arrows} <= {*joined}:
+        new = tuple(box for box in new if box not in there.boxes)
+        joined = tuple(arrow for arrow in joined if arrow not in there.arrows)
     # The board's own way stays, whatever a text to add says of it.
     board = Board("down", new, joined)
     problems = reader.problems or _clashes(board, known)
@@ -224,12 +232,12 @@ def _json_in(text: str) -> Mapping[str, object] | None:
 def pieces_in(text: str) -> list[Mapping[str, object]] | None:
     """Give the JSON objects of a text, one after another or in a list.
 
-    None when anything but spaces and commas stands between two of them: those
-    words would be lost without a word.
+    None when anything but commas or the name of a list stands between two of them:
+    those words would be lost without a word.
     """
     decoder, found, at = json.JSONDecoder(), list[object](), 0
     while (start := _next_json(text, at)) is not None:
-        if found and text[at:start].strip(" \t\r\n,"):
+        if found and not _BETWEEN.fullmatch(text, at, start):
             return None
         try:
             value, at = decoder.raw_decode(text, start)

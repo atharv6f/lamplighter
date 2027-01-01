@@ -5,12 +5,14 @@ again in another form after each refusal. Only a change with one possible meanin
 is read. One with two is refused, in words that say what to send.
 """
 
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.artifact_edits import object_in
 from lamplighter.core.artifact_tabs import tab_holding, tab_view, tabs_of
+from lamplighter.core.row_as_list import cells_changed
 from lamplighter.ports import (
     FIRST,
     LAST,
@@ -78,7 +80,9 @@ def meant(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> JsonObject 
     if do == "add" and _leaves_the_table_open(within, change):
         return _WHICH_TABLE + (_IN_A_TAB if tabs_of(at) else "")
     plain = _with_place(within, {**change, **_as_written(within, change)})
-    return plain if do == "replace" else _with_text(form, at, within, plain)
+    if do == "replace":
+        return _with_cells(within, plain)
+    return _with_text(form, at, within, plain)
 
 
 def says_only_of_the_table(text: str) -> bool:
@@ -155,6 +159,24 @@ def _without_ids(text: str) -> str:
         rest = _REST_OF_LIST.match(listed) if before else None
         plain = plain if rest is None else before + listed[rest.end() :]
     return plain
+
+
+def _with_cells(within: _Within, change: JsonObject) -> JsonObject:
+    """Read a row replaced as the list it was shown as a write of its new cells."""
+    part, old, new = (change.get(name) for name in ("part", "old", "new"))
+    if within.type != "sheet":
+        return change
+    if (
+        not isinstance(part, str)
+        or not isinstance(old, str)
+        or not isinstance(new, str)
+    ):
+        return change
+    cells = cells_changed(within.at.parts, part, old, new)
+    if cells is None:
+        return change
+    text = json.dumps(cells, ensure_ascii=False)
+    return {"do": "write", "part": part, "text": text}
 
 
 def _with_text(

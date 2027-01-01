@@ -590,6 +590,96 @@ def test_two_objects_for_a_sheet_are_never_read_as_one() -> None:
     assert "not JSON" in why_not(sheet("May"), add)
 
 
+def whole_board(**other: JsonValue) -> JsonObject:
+    """Give a change that adds a third box by saying all of the board again."""
+    boxes = [*cast(list[JsonValue], STEPS["boxes"]), {"id": "b3", "text": "Signs"}]
+    arrows = [*cast(list[JsonValue], STEPS["arrows"]), {"from": "b2", "to": "b3"}]
+    said = {"way": "down", "boxes": boxes, "arrows": arrows, **other}
+    return {"do": "add", "text": json.dumps(said)}
+
+
+def test_a_board_said_again_with_more_adds_only_what_is_more() -> None:
+    now = json.loads(after(steps(), whole_board()))
+    assert [box["id"] for box in now["boxes"]] == ["b1", "b2", "b3"]
+    assert [(a["from"], a["to"]) for a in now["arrows"]] == [("b1", "b2"), ("b2", "b3")]
+
+
+def test_a_board_said_again_with_a_part_left_out_or_changed_is_not_clear() -> None:
+    new: JsonObject = {"id": "b3", "text": "Signs"}
+    first, second = cast(list[JsonObject], STEPS["boxes"])
+    to_new: JsonObject = {"from": "b2", "to": "b3"}
+    for other in (
+        whole_board(arrows=[to_new]),
+        whole_board(boxes=[second, new], arrows=[to_new]),
+        whole_board(boxes=[{**first, "text": "An order"}, second, new]),
+    ):
+        assert "There is a box b2 already" in why_not(steps(), other)
+
+
+@pytest.mark.parametrize("mark", ["", '"'])
+def test_the_two_lists_of_a_board_may_stand_alone(mark: str) -> None:
+    lines = (
+        f'{mark}boxes{mark}: [{{"id": "b3", "text": "Customer sends it back"}}]\n'
+        f'{mark}arrows{mark}: [{{"from": "b2", "to": "b3", "text": "return"}}]'
+    )
+    now = json.loads(after(steps(), {"do": "add", "after": "b2", "new": lines}))
+    assert now["boxes"][2]["text"] == "Customer sends it back"
+    assert now["arrows"][1] == {"from": "b2", "to": "b3", "text": "return"}
+
+
+PAID = {
+    "name": "May",
+    "columns": [
+        {"name": "Who"},
+        {"name": "Day", "type": "date"},
+        {"name": "Cost", "type": "number"},
+        {"name": "Twice", "type": "number", "formula": "=[Cost]*2"},
+        {"name": "Paid", "type": "tick"},
+    ],
+    "rows": [
+        {"Who": "Noor", "Day": "2026-05-01", "Cost": 4, "Paid": True},
+        {"Who": "Ivo", "Day": "2026-05-02", "Cost": 4, "Paid": False},
+    ],
+}
+
+
+def row_as_shown(at: ArtifactAt) -> tuple[str, str]:
+    """Give the first row's id and its list, as a reading shows them."""
+    shown = asyncio.run(CASES["sheet"]().form.shown(at, None))
+    assert isinstance(shown, str)
+    line = next(line for line in shown.splitlines() if "Noor" in line)
+    part, _, cells = line.partition(" ")
+    return part, cells
+
+
+def test_a_row_may_be_replaced_as_the_list_it_was_shown() -> None:
+    at = made(CASES["sheet"]().form, json.dumps(PAID))
+    part, old = row_as_shown(at)
+    new = old.replace("2026-05-01", "2026-05-09").replace(" 4,", " 5,")
+    assert new.count("5,") == 1 and "09" in new
+    change: JsonObject = {"do": "replace", "part": part, "old": old}
+    rows = json.loads(after(at, {**change, "new": new}))["rows"]
+    noor: JsonObject = {"Who": "Noor", "Day": "2026-05-09", "Cost": 5, "Paid": True}
+    assert rows == [noor, PAID["rows"][1]]
+    emptied = after(at, {**change, "new": old.replace("true", "null")})
+    assert "Paid" not in json.loads(emptied)["rows"][0]
+
+
+def test_a_list_that_is_not_the_row_as_it_is_changes_nothing() -> None:
+    at = made(CASES["sheet"]().form, json.dumps(PAID))
+    part, old = row_as_shown(at)
+    values = json.loads(old)
+    for said, new in (
+        # Somebody else's number, a worked-out cell, a tick for a 1, a cell too few.
+        ([*values[:2], 7, *values[3:]], [*values[:2], 5, *values[3:]]),
+        (values, [*values[:3], "9", values[4]]),
+        ([*values[:4], 1], [*values[:4], False]),
+        (values[:4], ["Marit", *values[1:4]]),
+    ):
+        change: JsonObject = {"do": "replace", "part": part, "old": json.dumps(said)}
+        assert "aren't there" in why_not(at, {**change, "new": json.dumps(new)})
+
+
 @pytest.mark.parametrize("said", ["whiteboard", "Whiteboard\n"])
 def test_a_text_that_only_names_the_type_gives_way_to_new(said: str) -> None:
     box = '{"id": "b3", "text": "Customer signs"}'
