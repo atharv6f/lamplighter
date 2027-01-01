@@ -36,6 +36,7 @@ from lamplighter.core.link.copies import (
     sessions_by_copy,
     unread_copies_mark,
 )
+from lamplighter.core.link.counted_sessions import CountedSessions, is_open
 from lamplighter.core.link.day_cap import money_is_used_up, no_run_may_start
 from lamplighter.core.link.due_times import day_span, due_times, next_times
 from lamplighter.core.link.fact_record import (
@@ -170,6 +171,8 @@ __all__ = [
     "SessionFold",
     "job_app_entries",
     "still_needs",
+    "CountedSessions",
+    "is_open",
     "SkillUseTally",
     "SkillUses",
     "StateFacts",

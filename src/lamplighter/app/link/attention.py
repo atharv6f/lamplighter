@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
+from lamplighter.app.link.attention_sessions import counted_now
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.core.link import (
     attention_mark,
@@ -78,22 +79,13 @@ async def attention_list(
 async def open_questions(context: LinkContext) -> tuple[AttentionEntry, ...] | Failure:
     """Give an entry for each open question, in any session.
 
-    A question is open only in a run that has not ended, so only the
-    unfinished sessions are read, each as the feed has folded it. A
-    question the feed has not reached yet comes with the feed's next batch,
-    which works this list's mark out again.
+    Each session is as the feed has folded it. What the feed has not reached
+    yet comes with its next batch, which works this list's mark out again.
     """
-    infos = await context.log.sessions("unfinished")
-    if isinstance(infos, Failure):
-        return infos
-    entries: list[AttentionEntry] = []
-    for info in infos:
-        found = await context.feed.fold_of(info.session_id)
-        if isinstance(found, Failure):
-            return found
-        if found.question is not None:
-            entries.append(question_entry(found.question))
-    return tuple(entries)
+    folds = await counted_now(context)
+    if isinstance(folds, Failure):
+        return folds
+    return tuple(question_entry(fold.question) for fold in folds if fold.question)
 
 
 async def attention_put_off(
