@@ -39,6 +39,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, Waiting, account_tools
 from lamplighter.core.connector_grant import server_of
 from lamplighter.core.event_types import REPLY_READY, TOOL_INTENT
+from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import (
     Event,
     Failure,
@@ -181,6 +182,8 @@ class Said:
     id: str
     texts: tuple[str, ...]
     right: Callable[[After], bool]
+    # How many changes it asks for at most.
+    most: int = 1
 
 
 # What a sentence says of a job that isn't the one asked for.
@@ -273,6 +276,23 @@ ASKED = (
         ),
     ),
     Said(
+        "another model",
+        ("Use Opus for the harbour news from now on.",),
+        lambda a: (
+            a.only("harbour-news", "model")
+            and a.jobs["harbour-news"].model == "frontier"
+        ),
+    ),
+    Said(
+        "back to the main model",
+        (
+            "Let Qwen do the harbour news from now on.",
+            "No, back to my main model for that one.",
+        ),
+        lambda a: a.untouched() and a.changes == 2,
+        most=2,
+    ),
+    Said(
         "pause",
         ("Pause the gym reminder, I'm away for two weeks.",),
         lambda a: a.only("gym", "paused_at"),
@@ -340,6 +360,11 @@ ASKED = (
 )
 
 
+async def models_of_the_test() -> tuple[NamedModel, ...]:
+    """Give two made-up models beside the main one."""
+    return NamedModel("frontier", "Claude Opus 5.6"), NamedModel("local", "Qwen4 35B")
+
+
 async def never_here(model: str | None) -> bool:
     """Say that no job here starts on a model on this Mac."""
     return False
@@ -376,6 +401,8 @@ class JobsPlace:
             places=no_places,
             asker="run",
             starts_here=never_here,
+            models=models_of_the_test,
+            phone_paired=lambda: False,
         )
         proposals = JobProposals(
             self.folder,
@@ -498,7 +525,7 @@ async def one_chat(folder: Path, model: str, said: Said) -> dict[str, object]:
     return {
         "asked": said.id,
         # One ask is one change: a second one puts a second question to you.
-        "right": said.right(after) and changes <= 1,
+        "right": said.right(after) and changes <= said.most,
         "changes": changes,
         "changed": moved,
         "by_hand": after.by_hand,

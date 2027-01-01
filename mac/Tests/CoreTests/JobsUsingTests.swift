@@ -40,7 +40,7 @@ private func plain(_ line: JobsLine) -> String {
 
 private func facts(_ job: Job, sessions: [Session] = []) -> JobFacts {
     jobFacts(
-        job, stands: nil, accounts: [],
+        JobGetReturns(job: job, upcoming: [], ifResumed: nil, atPos: 1), stands: nil, accounts: [],
         sessions: Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) }), now: now,
         zone: london)
 }
@@ -138,7 +138,7 @@ private func mailJob(_ id: String) -> Job {
         "draft_1", job: "weekly-news", checkDrafted: false, replaces: "made-up-hash",
         changed: ["skill"])
     #expect(
-        jobsChangeLines(draft, before: before, brief: nil, zone: london) == [
+        jobsChangeLines(draft, before: before, zone: london) == [
             JobsCardLine(name: "Skill", value: releaseNotes),
             JobsCardLine(name: "Becomes", value: .line(JobsLine("None"))),
         ])

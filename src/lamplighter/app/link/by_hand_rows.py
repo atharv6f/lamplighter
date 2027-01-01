@@ -14,6 +14,7 @@ from lamplighter.app.link.kept_here import starts_here
 from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.core import by_hand_row
 from lamplighter.core.job_kept import row_kept_here
+from lamplighter.core.reply_places import row_that_reaches_you
 from lamplighter.ports import (
     Failure,
     OccurrenceRow,
@@ -59,7 +60,9 @@ async def row_by_hand(
     if isinstance(here, Failure):
         return here
     hashes = check_hashes(parts.folder, (job,), file_bytes)
-    return row_kept_here(by_hand_row(job, hashes, now, taken), here)
+    paired = context.settings.held.get().telegram_user_id is not None
+    row = row_that_reaches_you(by_hand_row(job, hashes, now, taken), paired)
+    return row_kept_here(row, here)
 
 
 async def _keys_from(

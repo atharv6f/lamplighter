@@ -11,7 +11,7 @@ import pytest
 from lamplighter.adapters.sqlite import SqliteFindingStore, SqliteJobStore
 from lamplighter.app.link.job_pause import NOT_A_CHECK
 from lamplighter.app.link.jobs import job_get, job_list
-from lamplighter.app.link.saved_job import NO_SUCH_JOB
+from lamplighter.app.link.saved_job import A_CHECK, NO_SUCH_JOB
 from lamplighter.ports import (
     Failure,
     FindingQuestion,
@@ -196,3 +196,16 @@ def test_any_other_job_is_not_turned_on_so(acts: JobActBench) -> None:
 def _changes_saved(acts: JobActBench) -> int:
     row = acts.connection.execute("SELECT count(*) FROM changes").fetchone()
     return row[0]
+
+
+@pytest.mark.parametrize(
+    ("method", "fields"),
+    [("job.put_back", {"job_hash": "made-up"}), ("job.use_model", {"model": "local"})],
+)
+def test_what_is_changed_on_a_page_is_refused_for_a_check(
+    acts: JobActBench, method: str, fields: dict[str, str]
+) -> None:
+    before = acts.job(LEASE.id)
+    refused = acts.refused(method, job=LEASE.id, **fields)
+    assert (refused.reason, refused.message.text) == ("no_such", A_CHECK)
+    assert acts.job(LEASE.id) == before

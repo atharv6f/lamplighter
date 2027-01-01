@@ -156,6 +156,7 @@ class CheckLife(CheckChat):
                 local_models=self._local_models,
                 skills=self._skills,
                 profiles=self._profiles,
+                phone_paired=lambda: True,
                 wake=lambda: None,
                 rehearse=self._rehearse,
                 connectors=lambda: self.connectors,

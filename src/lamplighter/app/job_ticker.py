@@ -60,6 +60,7 @@ from lamplighter.core.job_state import job_state
 from lamplighter.core.look_ending import look_run_spec
 from lamplighter.core.look_result import CALLED_OFF
 from lamplighter.core.occurrence_facts import facts_of
+from lamplighter.core.reply_places import row_that_reaches_you
 from lamplighter.core.run_spec import LookRules
 from lamplighter.core.session_model import with_chat_model
 from lamplighter.ports import (
@@ -166,7 +167,8 @@ class JobParts:
     gives what the watch of your email found in each account since its mark. The
     mail of a job among `could_start` is given only when a run of it would start.
     `starts_here(model)` says whether a job with this model of its own, or
-    None for your main one, starts on a model on this Mac now.
+    None for your main one, starts on a model on this Mac now. `phone_paired()`
+    says whether a phone is there to get a reply.
     """
 
     folder: Path
@@ -182,6 +184,7 @@ class JobParts:
         [str | None], Awaitable[Mapping[str, HealthCheck] | None | Failure]
     ]
     starts_here: Callable[[str | None], Awaitable[bool | Failure]]
+    phone_paired: Callable[[], bool]
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
@@ -280,7 +283,9 @@ class JobTicker:
         if isinstance(owed, Failure):
             return owed
         mail = mail_plan(jobs, marks, looks, now, busy, newest, hashes, owed)
-        rows = [await self._kept_or_not(row) for row in (*plan.rows, *mail.rows)]
+        paired = self._parts.phone_paired()
+        found = [row_that_reaches_you(r, paired) for r in (*plan.rows, *mail.rows)]
+        rows = [await self._kept_or_not(row) for row in found]
         failed = next((row for row in rows if isinstance(row, Failure)), None)
         if failed is not None:
             return failed

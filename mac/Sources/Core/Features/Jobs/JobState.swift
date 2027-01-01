@@ -38,7 +38,11 @@ public struct JobFacts: Sendable, Equatable {
     public let reaches: JobsLine
     /// The chat it was set up in, when a chat did and is still there.
     public let setUpIn: Route?
-    /// The job as shown, sent with a press that turns it back on.
+    /// Whether how it is set up was ever changed, so that the last change can be
+    /// undone.
+    public let canUndo: Bool
+    /// The job as shown, sent with a press that turns it back on or undoes its
+    /// last change.
     public let jobHash: Hash
 }
 
@@ -89,16 +93,17 @@ public func jobState(
         if let chat = checkHome(answer.job) { return .check(jobsName(answer.job), chat: chat) }
         return .loaded(
             jobFacts(
-                answer.job, stands: jobStandsNow(answer.job, runs), accounts: accounts,
+                answer, stands: jobStandsNow(answer.job, runs), accounts: accounts,
                 sessions: sessions, now: now, zone: zone),
             results: jobResultsList(runs, now: now, zone: zone))
     }
 }
 
 func jobFacts(
-    _ job: Job, stands: JobStands?, accounts: [Connector], sessions: [SessionId: Session],
-    now: Date, zone: DrawingZone
+    _ answer: JobGetReturns, stands: JobStands?, accounts: [Connector],
+    sessions: [SessionId: Session], now: Date, zone: DrawingZone
 ) -> JobFacts {
+    let job = answer.job
     let going: JobGoing =
         jobIsOver(job, now: now, zone: zone) ? .over : job.enabled ? .on : .paused
     return JobFacts(
@@ -109,7 +114,8 @@ func jobFacts(
         going: going, goesOnBy: jobGoesOnBy(job, going),
         coming: going == .on ? jobComing(job, now: now, zone: zone) : [],
         reaches: jobReaches(job, accounts: accounts),
-        setUpIn: jobSetUpIn(job, sessions: sessions), jobHash: job.jobHash)
+        setUpIn: jobSetUpIn(job, sessions: sessions), canUndo: answer.lastChange != nil,
+        jobHash: job.jobHash)
 }
 
 private func jobGoesOnBy(_ job: Job, _ going: JobGoing) -> AppWords? {

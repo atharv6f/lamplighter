@@ -46,6 +46,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case keptJob(KeptJobRow)
     /// A check set up in the chat, as it stands now.
     case keptCheck(KeptCheckRow)
+    /// A job changed in the chat.
+    case changedJob(ChangedJobRow)
 
     /// The row's id, from the id of what it shows.
     public var id: String {
@@ -67,6 +69,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .keepGoing(let row): "offer:" + row.id.rawValue
         case .keptJob(let row): "kept:" + row.id.rawValue
         case .keptCheck(let row): "check:" + row.id.rawValue
+        case .changedJob(let row): "changed:" + row.id.rawValue
         }
     }
 
@@ -82,7 +85,9 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .use(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob, .keptCheck: false
+        case .runLine, .working, .artifact, .comment, .keepGoing, .keptJob, .keptCheck,
+            .changedJob:
+            false
         }
     }
 

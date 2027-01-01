@@ -55,7 +55,13 @@ def _jobs(bench: ChatBench, *jobs: ScheduledJob) -> None:
         SqliteChangeStore(bench.connection),
     )
     parts = JobsParts(
-        ledger, saved, Path(), NO_REPOS, InMemoryRolloutLedger(), NoFindings()
+        ledger,
+        saved,
+        Path(),
+        NO_REPOS,
+        InMemoryRolloutLedger(),
+        SqliteChangeStore(bench.connection),
+        NoFindings(),
     )
     _with(bench, parts, things_with({"job": reader}))
 

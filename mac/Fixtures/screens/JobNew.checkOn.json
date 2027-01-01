@@ -354,6 +354,7 @@
         "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
+        "answers": "normal",
         "code_revision": "8873a0c4e91b",
         "changes": 1,
         "can_undo": false,
@@ -382,6 +383,7 @@
         "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
+        "answers": "normal",
         "code_revision": "8873a0c4e91b",
         "changes": 0,
         "can_undo": false,
@@ -410,6 +412,7 @@
         "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
+        "answers": "normal",
         "code_revision": "8873a0c4e91b",
         "changes": 0,
         "can_undo": false,
@@ -856,10 +859,12 @@
           "settings": {
             "zone": "Europe/London",
             "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
             "notices_to_phone": true,
-            "trace_port": null,
             "trace_viewer_up": false,
-            "day_follows_zone": false
+            "day_follows_zone": false,
+            "trace_port": null
           },
           "rev": "made-up-settings",
           "at_pos": 1
@@ -876,14 +881,25 @@
               "label": "Claude Opus 5.6",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true
+              "key_set": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep",
+                "max"
+              ]
             },
             {
               "name": "local",
               "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
-              "up": true
+              "up": true,
+              "thinking": [
+                "quick",
+                "normal",
+                "deep"
+              ]
             }
           ],
           "choice": "paid_only",
@@ -911,111 +927,135 @@
         "result": {
           "providers": [
             {
-              "name": "anthropic",
-              "label": "Anthropic",
-              "key_page": "https://platform.claude.com/settings/keys",
               "credit_page": "https://platform.claude.com/settings/billing",
+              "key_page": "https://platform.claude.com/settings/keys",
               "key_set": true,
+              "label": "Anthropic",
               "models": [
                 {
-                  "name": "claude-opus-5-6",
+                  "cached_price": 200000,
+                  "input_price": 4000000,
                   "label": "Claude Opus 5.6",
-                  "input_price": 4000000,
+                  "model": "claude-opus-5-6",
+                  "name": "claude-opus-5-6",
                   "output_price": 20000000,
-                  "model": "claude-opus-5-6"
+                  "window": 1000000
                 },
                 {
-                  "name": "claude-sonnet-5-6",
+                  "cached_price": 100000,
+                  "input_price": 2000000,
                   "label": "Claude Sonnet 5.6",
-                  "input_price": 2000000,
-                  "output_price": 10000000
+                  "name": "claude-sonnet-5-6",
+                  "output_price": 10000000,
+                  "window": 1000000
                 },
                 {
-                  "name": "claude-fable-5-2",
-                  "label": "Claude Fable 5.2",
+                  "cached_price": 200000,
                   "input_price": 8000000,
-                  "output_price": 40000000
+                  "label": "Claude Fable 5.2",
+                  "name": "claude-fable-5-2",
+                  "output_price": 40000000,
+                  "window": 1000000
                 },
                 {
-                  "name": "claude-haiku-5-5",
-                  "label": "Claude Haiku 5.5",
+                  "cached_price": 10000,
                   "input_price": 100000,
-                  "output_price": 500000
+                  "label": "Claude Haiku 5.5",
+                  "name": "claude-haiku-5-5",
+                  "output_price": 500000,
+                  "window": 1000000
                 },
                 {
-                  "name": "claude-sonnet-5-5",
-                  "label": "Claude Sonnet 5.5",
+                  "cached_price": 100000,
                   "input_price": 2000000,
-                  "output_price": 10000000
+                  "label": "Claude Sonnet 5.5",
+                  "name": "claude-sonnet-5-5",
+                  "output_price": 10000000,
+                  "window": 1000000
                 },
                 {
-                  "name": "claude-opus-5-5",
-                  "label": "Claude Opus 5.5",
+                  "cached_price": 200000,
                   "input_price": 4000000,
-                  "output_price": 20000000
+                  "label": "Claude Opus 5.5",
+                  "name": "claude-opus-5-5",
+                  "output_price": 20000000,
+                  "window": 1000000
                 }
-              ]
+              ],
+              "name": "anthropic"
             },
             {
-              "name": "openai",
-              "label": "OpenAI",
-              "key_page": "https://platform.openai.com/api-keys",
               "credit_page": "https://platform.openai.com/settings/organization/billing",
+              "key_page": "https://platform.openai.com/api-keys",
               "key_set": true,
+              "label": "OpenAI",
               "models": [
                 {
-                  "name": "gpt-6.3-astra",
+                  "cached_price": 400000,
+                  "input_price": 8000000,
                   "label": "GPT-6.3 Astra",
-                  "input_price": 8000000,
-                  "output_price": 40000000
+                  "name": "gpt-6.3-astra",
+                  "output_price": 40000000,
+                  "window": 1050000
                 },
                 {
-                  "name": "gpt-6.2-astra",
+                  "cached_price": 400000,
+                  "input_price": 8000000,
                   "label": "GPT-6.2 Astra",
-                  "input_price": 8000000,
-                  "output_price": 40000000
+                  "name": "gpt-6.2-astra",
+                  "output_price": 40000000,
+                  "window": 1050000
                 },
                 {
-                  "name": "gpt-6.2-sol",
+                  "cached_price": 100000,
+                  "input_price": 2000000,
                   "label": "GPT-6.2 Sol",
-                  "input_price": 2000000,
-                  "output_price": 10000000
+                  "name": "gpt-6.2-sol",
+                  "output_price": 10000000,
+                  "window": 1050000
                 },
                 {
-                  "name": "gpt-6.1-terra",
-                  "label": "GPT-6.1 Terra",
+                  "cached_price": 50000,
                   "input_price": 1000000,
-                  "output_price": 5000000
+                  "label": "GPT-6.1 Terra",
+                  "name": "gpt-6.1-terra",
+                  "output_price": 5000000,
+                  "window": 1050000
                 },
                 {
-                  "name": "gpt-6.1-sol",
-                  "label": "GPT-6.1 Sol",
+                  "cached_price": 100000,
                   "input_price": 2000000,
-                  "output_price": 10000000
+                  "label": "GPT-6.1 Sol",
+                  "name": "gpt-6.1-sol",
+                  "output_price": 10000000,
+                  "window": 1050000
                 },
                 {
-                  "name": "gpt-6-luna",
-                  "label": "GPT-6 Luna",
+                  "cached_price": 10000,
                   "input_price": 100000,
-                  "output_price": 500000
+                  "label": "GPT-6 Luna",
+                  "name": "gpt-6-luna",
+                  "output_price": 500000,
+                  "window": 1050000
                 }
-              ]
+              ],
+              "name": "openai"
             },
             {
-              "name": "google",
-              "label": "Google",
-              "key_page": "https://aistudio.google.com/api-keys",
               "credit_page": "https://aistudio.google.com/billing",
+              "key_page": "https://aistudio.google.com/api-keys",
               "key_set": false,
-              "models": []
+              "label": "Google",
+              "models": [],
+              "name": "google"
             },
             {
-              "name": "openrouter",
-              "label": "OpenRouter",
-              "key_page": "https://openrouter.ai/settings/keys",
               "credit_page": "https://openrouter.ai/settings/credits",
+              "key_page": "https://openrouter.ai/settings/keys",
               "key_set": false,
-              "models": []
+              "label": "OpenRouter",
+              "models": [],
+              "name": "openrouter"
             }
           ],
           "rev": "made-up-models-rev",

@@ -204,6 +204,7 @@ class Jobs:
         self.rehearsed_with: CameBefore | None = None
         # Whether you have all work paused.
         self.paused = False
+        self.phone_paired = True
         # Every copy, as the workspace lists them, or its failure.
         self.copies: tuple[WorkspaceInfo, ...] | Failure = ()
         # What the watch of your email found, by job and account.
@@ -231,6 +232,7 @@ class Jobs:
                 workspaces=self.workspaces,
                 paused=lambda: self.paused,
                 starts_here=self.starts_here,
+                phone_paired=lambda: self.phone_paired,
                 mail=self.mail_for,
             )
         )
@@ -1549,6 +1551,36 @@ def _new(history: History) -> tuple[NewEvent, ...]:
         )
         for e in history.events
     )
+
+
+@pytest.mark.parametrize("by_mail", [False, True])
+def test_a_run_is_over_with_its_reply_on_the_mac_while_no_phone_is_paired(
+    tmp_path: Path, by_mail: bool
+) -> None:
+    if by_mail:
+        jobs = waits_for_mail(tmp_path)
+        mail_came(jobs, "m1")
+    else:
+        jobs = Jobs(tmp_path)
+        jobs.write(HEAD + EVERY)
+        started(jobs)
+        jobs.at(5)
+    jobs.phone_paired = False
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert job_of(row).channel == "telegram"
+    session = row.session_id or ""
+    history = History(session).start(trigger="job")
+    history.request()
+    ready = history.ready()
+    history.end()
+    assert not isinstance(run(jobs.log.append(session, _new(history), 0)), Failure)
+    # The reply is saved, and nobody has looked at it yet.
+    out_id = out_id_for(session, ready.seq)
+    reply = Outbound(out_id=out_id, session_id=session, kind="reply", text="x")
+    assert not isinstance(run(jobs.outbox.enqueue(reply)), Failure)
+    jobs.tick()
+    assert jobs.rows()[0].state == "ok"
 
 
 def test_a_row_already_settled_is_not_settled_again(tmp_path: Path) -> None:

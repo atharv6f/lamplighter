@@ -158,7 +158,7 @@ class JobLookup:
         if job.watch is not None:
             return self._check(job) if show == "setup" else refused(IN_ITS_CHAT)
         if show == "setup":
-            return self._setup(job)
+            return await self._setup(job)
         return await self._results(job, arguments.get("day"), time_of_yes(arguments))
 
     async def _every_job(self, jobs: Sequence[ScheduledJob]) -> ToolResult | Failure:
@@ -234,7 +234,11 @@ class JobLookup:
         off = off_words(job, now)
         return f'"{job.name}": {words.text}{"" if off is None else f" {off}"}'
 
-    def _setup(self, job: ScheduledJob) -> ToolResult:
+    def _replies_to(self, job: ScheduledJob) -> str:
+        there = job.channel == "terminal" or self._parts.phone_paired()
+        return _PLACES[job.channel if there else "terminal"]
+
+    async def _setup(self, job: ScheduledJob) -> ToolResult:
         connected = self._parts.account_tools(job.private)
         accounts = accounts_words(job, connected)
         lines = [
@@ -243,12 +247,13 @@ class JobLookup:
             f" {schedule_words(job, connected)}. {self._next_words(job)}",
             *_until_lines(job),
             f"Accounts it may use: {accounts or 'none'}.",
-            f"Its replies go to {_PLACES[job.channel]}.",
+            f"Its replies go to {self._replies_to(job)}.",
         ]
         if job.skill is not None:
             lines.append(f"Each run works by the skill {job.skill}.")
         if job.model is not None:
-            lines.append(f"It runs on the model {job.model}.")
+            shown = await self._parts.model_shown(job)
+            lines.append(f"It runs on the model {shown}.")
         if job.code is not None:
             lines.append(f"It works on code in {job.code}.")
         lines.extend(("Its brief, whole:", *_indented(told_text(job))))

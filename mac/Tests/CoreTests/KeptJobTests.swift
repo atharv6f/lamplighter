@@ -1,5 +1,6 @@
-// The line in a chat that says a job is in Jobs: only after a yes to a new job,
-// and with its Undo only while nothing came after it.
+// The line in a chat that says a job is in Jobs, only after a yes to a new job and
+// with its Undo only while nothing came after it, and the one that says a job is
+// changed, whose Undo holds while that is the job's last change.
 
 import Foundation
 import LinkRecords
@@ -9,15 +10,19 @@ import Testing
 
 /// A question of the run that proposes a job, ended as given.
 private func proposal(
-    run: String = "r1", ending: String, changes: Bool = false,
-    of draft: JobDraft = JobsMadeUp.draft("draft_1", job: "evening-notes", checkDrafted: true)
+    run: String = "r1", id: String? = nil, ending: String, changes: Bool = false,
+    changed: [String] = ["model"], of check: JobDraft? = nil
 ) throws -> String {
+    let draft =
+        check
+        ?? JobsMadeUp.draft(
+            "draft_1", job: "evening-notes", checkDrafted: true, changed: changes ? changed : [])
     var written = try JSONDecoder().decode(
         [String: Json].self, from: try JSONEncoder().encode(draft))
     if changes { written["before"] = written["job"] }
     let job = String(decoding: try JSONEncoder().encode(written), as: UTF8.self)
     return #"""
-        {"kind": "question", "id": "q_\#(run)", "session": "s1", "run": "\#(run)", "step": "t1",
+        {"kind": "question", "id": "q_\#(id ?? run)", "session": "s1", "run": "\#(run)", "step": "t1",
          "at": "2026-12-09T22:15:10Z", "expires_at": "2026-12-09T22:45:10Z", "level": "press",
          "accepts": [], "summary": \#(madeUpWords("Keep it?")), "tool": "propose_job",
          "label": "used_tool", "target": null, "action_class": "reversible_write",
@@ -77,6 +82,10 @@ private func proposal(
     #expect(asked(only, true, [:]).isEmpty)
 }
 
+@MainActor private func changes(_ items: [String]) throws -> [ChangedJobRow] {
+    try rows(items).compactMap { if case .changedJob(let row) = $0 { row } else { nil } }
+}
+
 @MainActor @Test func aYesToANewJobSaysThatItIsInJobs() throws {
     let rows = try kept([messageJSON("m1", "Watch my notes"), proposal(ending: "yes")])
     #expect(
@@ -100,4 +109,46 @@ private func proposal(
             messageJSON("m2", "Thanks", run: "r2"),
         ], runs: ["r1", "r2"])
     #expect(rows.map(\.isLast) == [false])
+}
+
+@MainActor @Test func aYesToAChangeSaysThatTheJobIsChanged() throws {
+    let asks = messageJSON("m1", "Use the big model for my notes")
+    let changed = ChangedJobRow(
+        id: QuestionId(rawValue: "q_r1"), run: RunId(rawValue: "r1"),
+        job: JobId(rawValue: "evening-notes"), name: RecordText("Evening notes"))
+    #expect(try changes([asks, proposal(ending: "yes", changes: true)]) == [changed])
+    #expect(try changes([asks, proposal(ending: "no", changes: true)]).isEmpty)
+    #expect(try changes([asks, proposal(ending: "yes")]).isEmpty)
+    // A pause is undone on the job's page.
+    #expect(
+        try changes([asks, proposal(ending: "yes", changes: true, changed: ["enabled"])]).isEmpty)
+}
+
+@MainActor @Test func aJobChangedTwiceInOneAnswerHasOneLine() throws {
+    let rows = try changes([
+        messageJSON("m1", "Change my notes"), proposal(id: "1", ending: "yes", changes: true),
+        proposal(id: "2", ending: "yes", changes: true),
+    ])
+    #expect(rows.map(\.id.rawValue) == ["q_2"])
+}
+
+@MainActor @Test func aChangeCanBeUndoneWhileItIsTheJobsLast() throws {
+    let row = try #require(
+        try changes([
+            messageJSON("m1", "Change my notes"), proposal(ending: "yes", changes: true),
+        ]).first)
+    func lastChanged(by run: String?) -> JobGetReturns {
+        JobGetReturns(
+            job: JobsMadeUp.job("evening-notes"), upcoming: [], ifResumed: nil,
+            lastChange: JobLastChange(
+                at: Time(Date(timeIntervalSince1970: 0)), changed: ["model"],
+                run: run.map(RunId.init)),
+            atPos: 1)
+    }
+    #expect(lastChanged(by: "r1").lastChanged(by: row))
+    #expect(!lastChanged(by: "r2").lastChanged(by: row))
+    #expect(!lastChanged(by: nil).lastChanged(by: row))
+    let never = JobGetReturns(
+        job: JobsMadeUp.job("evening-notes"), upcoming: [], ifResumed: nil, atPos: 1)
+    #expect(!never.lastChanged(by: row))
 }

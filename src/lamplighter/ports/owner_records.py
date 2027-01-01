@@ -3651,6 +3651,22 @@ class ResumeFacts:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobLastChange:
+    """The last change of how a job is set up. A pause and an end are none: they have
+    their own ways back."""
+
+    # When it was made.
+    at: Time
+
+    # What it changed, by the job's own names for it: `starts`, `told`, `name`, `model`,
+    # `skill`, `connector_tools`, `sends`, `check` and so on.
+    changed: tuple[str, ...]
+
+    # The run of the chat that asked for it, when one did.
+    run: RunId | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobForm:
     """What the owner fills in for a new job or a change to one. The fields are the
     brief's."""
@@ -3764,8 +3780,7 @@ class JobDraft:
     # For a change, the names of the fields that differ.
     changed: tuple[str, ...]
 
-    # For a change a chat asked for, the job as it is now. Null for a draft made on the
-    # form.
+    # For a change, the job as it is now. Null for a new job.
     before: Job | None = None
 
     # The drafted check, whole. Null until it is drafted, and for a change that keeps
@@ -10102,6 +10117,10 @@ class JobGetReturns:
     # For a paused job: what turning it back on would do. Null for a job that is on.
     if_resumed: ResumeFacts | None = None
 
+    # The last change of how it is set up, which `job.put_back` takes back. Null when
+    # nothing of it was changed since it was made.
+    last_change: JobLastChange | None = None
+
     # The place in the event log this answer was read at.
     at_pos: Pos
 
@@ -10431,6 +10450,70 @@ class JobKeepOnParams:
 class JobKeepOnReturns:
     """Keep a job going after a run said that it is over. The same words are not
     brought up again. It gives the job no power, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseModelParams:
+    """Give a job the model its runs answer with, from the next one on. A run going
+    on keeps the one it has."""
+
+    # Which.
+    job: JobId
+
+    # A model of the settings, by its name. An empty text for the main one.
+    model: str
+
+    # The owner's yes to send what the job has read and written so far to a model that
+    # isn't on this Mac. Left out, a change that needs it is refused as `goes_out`.
+    send_out: bool | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUseModelReturns:
+    """Give a job the model its runs answer with, from the next one on. A run going
+    on keeps the one it has."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobPutBackParams:
+    """Put a job back as it was before its last change. That is a change too, so
+    doing it again puts the newer setup back. Whether the job is paused or over stays
+    as it is."""
+
+    # Which.
+    job: JobId
+
+    # The job as the owner saw it.
+    job_hash: Hash
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobPutBackReturns:
+    """Put a job back as it was before its last change. That is a change too, so
+    doing it again puts the newer setup back. Whether the job is paused or over stays
+    as it is."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -15296,6 +15379,38 @@ CALLS = {
         safe_mode="works",
         reasons=("changed_since_shown",),
     ),
+    "job.use_model": CallRow(
+        name="job.use_model",
+        kind="act",
+        capability="jobs",
+        params=JobUseModelParams,
+        returns=JobUseModelReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "no_key",
+            "bad_job",
+            "goes_out",
+            "changed_since_shown",
+        ),
+    ),
+    "job.put_back": CallRow(
+        name="job.put_back",
+        kind="act",
+        capability="jobs",
+        params=JobPutBackParams,
+        returns=JobPutBackReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "no_such",
+            "goes_out",
+            "no_key",
+            "bad_job",
+        ),
+    ),
     "job.resume": CallRow(
         name="job.resume",
         kind="act",
@@ -16857,6 +16972,8 @@ CAPABILITIES = {
             "job.pause",
             "job.end",
             "job.keep_on",
+            "job.use_model",
+            "job.put_back",
             "job.resume",
             "job.watch_again",
         ),

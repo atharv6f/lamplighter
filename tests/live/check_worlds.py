@@ -25,6 +25,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.model_set import ModelSet
 from lamplighter.core import asking_run_spec
 from lamplighter.core.connector_grant import account_tools
+from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import Failure, WebHit, WebHits
 from tests.any_skill import any_skill
 from tests.builtin_kit import PAGE_ADDRESS
@@ -213,6 +214,8 @@ def connect_with_checks(chat: LiveChat, worlds: ConnectedWorlds) -> SqliteJobSto
         places=no_places,
         asker="private_run",
         starts_here=_starts_here,
+        models=_no_models,
+        phone_paired=lambda: False,
     )
     tools = chat.tooling.tools
     for each in tools_on_jobs(parts, lambda: "UTC"):
@@ -222,6 +225,10 @@ def connect_with_checks(chat: LiveChat, worlds: ConnectedWorlds) -> SqliteJobSto
     spec = run_spec(chat.config, chat.tooling, revision, private=False)
     chat.spec = asking_run_spec(spec)
     return saved
+
+
+async def _no_models() -> tuple[NamedModel, ...]:
+    return ()
 
 
 async def _starts_here(model: str | None) -> bool | Failure:

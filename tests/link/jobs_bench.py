@@ -36,6 +36,7 @@ from tests.link.made_events import Log
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
+from tests.no_changes import NoChanges
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS, job, utc
 from tests.skipping_ledger import SkippingLedger
@@ -137,6 +138,7 @@ class JobsBench:
             self.folder,
             NO_REPOS,
             self.rollout,
+            NoChanges(),
             self.findings,
         )
 

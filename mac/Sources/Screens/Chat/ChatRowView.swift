@@ -71,6 +71,8 @@ struct ChatRowView: View {
             KeptJobView(kept: kept, context: context)
         case .keptCheck(let kept):
             CheckRowView(check: kept.job, asks: kept.isLast, context: context)
+        case .changedJob(let changed):
+            ChangedJobView(changed: changed, context: context)
         }
     }
 }

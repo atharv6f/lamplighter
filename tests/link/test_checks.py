@@ -23,6 +23,7 @@ from lamplighter.ports.owner_records import (
 from scripts.made_up_jobs import jobs_in
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, linked, refused
+from tests.no_changes import NoChanges
 from tests.planted_kit import CASES, NAME, TOTAL, Planting, planting
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS
@@ -86,6 +87,7 @@ def checked(tmp_path: Path, lanes: GatedLanes | None = None) -> Checked:
         folder=parts.store_dir,
         repos=NO_REPOS,
         rollout=InMemoryRolloutLedger(),
+        changes=NoChanges(),
         findings=NoFindings(),
     )
     trying = CheckTrying(
