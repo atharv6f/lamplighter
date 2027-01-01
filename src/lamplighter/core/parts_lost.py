@@ -77,7 +77,7 @@ def names_of(at: ArtifactAt, form: ArtifactForm, part_ids: Collection[str]) -> s
     harness's own words. From outside, it is marked as all such text is.
     """
     lines = [
-        f"- {form.word(part)} {_quoted(form.label(at, part.part_id))}"
+        f"- {form.word(at, part)} {_quoted(form.label(at, part.part_id))}"
         for part in at.parts
         if part.part_id in part_ids
     ]

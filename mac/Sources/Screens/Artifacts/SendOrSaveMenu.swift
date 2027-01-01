@@ -11,7 +11,14 @@ import Words
 
 /// The button and its menu. It isn't there for an artifact with nothing to offer.
 struct SendOrSaveMenu: View {
-    let files: [ArtifactFileKind]
+    /// The kinds of file, and what stands over each group of them.
+    struct Group {
+        let heading: RecordText
+        let files: [ArtifactFileKind]
+    }
+
+    /// The files of all tabs come before those of the open one.
+    let groups: [Group]
     /// The places a copy can be sent to. None where nothing can be sent.
     let offers: [SendOffer]
     /// The apps on this Mac that can open it.
@@ -34,11 +41,11 @@ struct SendOrSaveMenu: View {
 
     /// `opened` is for a picture that shows the menu.
     init(
-        files: [ArtifactFileKind], offers: [SendOffer], opened: Bool, apps: [SendOffer],
+        groups: [Group], offers: [SendOffer], opened: Bool, apps: [SendOffer],
         lookIn: [SendOffer], look: @escaping (SendPlace) -> Void,
         send: @escaping (SendPlace) -> Void, make: ((ArtifactType) -> Void)?
     ) {
-        self.files = files
+        self.groups = groups
         self.offers = offers
         self.apps = apps
         self.lookIn = lookIn
@@ -49,7 +56,7 @@ struct SendOrSaveMenu: View {
     }
 
     var body: some View {
-        if !files.isEmpty {
+        if groups.contains(where: { !$0.files.isEmpty }) {
             Button {
                 couldNotMake = false
                 open.toggle()
@@ -73,9 +80,12 @@ struct SendOrSaveMenu: View {
 
     private var menu: some View {
         PageMenu(close: { open = false }) {
-            MenuHeading(ArtifactWords.saveAs)
-            ForEach(files.indices, id: \.self) { index in
-                MenuEntry(files[index].title) { Task { await save(files[index]) } }
+            ForEach(groups.indices, id: \.self) { at in
+                RecordHeading(groups[at].heading)
+                ForEach(groups[at].files.indices, id: \.self) { index in
+                    let kind = groups[at].files[index]
+                    MenuEntry(kind.title) { Task { await save(kind) } }
+                }
             }
             MenuHeading(SendOutWords.sendTo)
             ForEach(offers) { offer in
@@ -123,6 +133,7 @@ struct SendOrSaveMenu: View {
     }
 
     private var kind: UTType {
+        if case .files? = made?.holds { return .folder }
         let ending = (made?.name as NSString?)?.pathExtension ?? ""
         return UTType(filenameExtension: ending) ?? .data
     }
@@ -137,6 +148,7 @@ struct SendOrSaveMenu: View {
     /// Opens the Mac's share menu, with the file that reads the same everywhere.
     /// What is picked there gets it, and the owner sends it from there.
     private func share() async {
+        let files = groups.last?.files ?? []
         guard let kind = files.first(where: { $0.title == MadePageWords.pdf }) ?? files.first,
             let file = await file(kind)
         else { return }
@@ -159,20 +171,51 @@ struct SendOrSaveMenu: View {
     }
 }
 
-/// The file as the Mac's own save panel writes it, where the owner says.
-private struct MadeFile: FileDocument {
-    static let readableContentTypes: [UTType] = [.data]
-    let data: Data
+/// The heading over a group, which may name a tab.
+private struct RecordHeading: View {
+    let words: RecordText
+
+    init(_ words: RecordText) { self.words = words }
+
+    var body: some View {
+        RecordTextView(words, role: .sideHeading)
+            .lineLimit(1)
+            .padding(.top, Space.related)
+            .padding(.horizontal, Space.blocks)
+            .padding(.bottom, Space.inControl)
+    }
+}
+
+/// The file or the folder as the Mac's own save panel writes it, where the
+/// owner says.
+struct MadeFile: FileDocument {
+    static let readableContentTypes: [UTType] = [.data, .folder]
+    let holds: FileToSave.Holds
 
     init(_ file: FileToSave) {
-        data = file.data
+        holds = file.holds
     }
 
     init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
+        holds = .data(configuration.file.regularFileContents ?? Data())
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+        Self.wrapper(of: holds)
+    }
+
+    static func wrapper(of holds: FileToSave.Holds) -> FileWrapper {
+        switch holds {
+        case .data(let data): return FileWrapper(regularFileWithContents: data)
+        case .files(let files):
+            let folder = FileWrapper(directoryWithFileWrappers: [:])
+            for file in files {
+                // Two names that are the same to the Mac's disk both stay.
+                let wrapper = wrapper(of: file.holds)
+                wrapper.preferredFilename = file.name
+                folder.addFileWrapper(wrapper)
+            }
+            return folder
+        }
     }
 }

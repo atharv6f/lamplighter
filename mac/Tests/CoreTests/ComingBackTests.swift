@@ -103,6 +103,24 @@ private func file(_ text: String, _ hash: String) -> CopyAsked {
     #expect(desk.back.state == .quiet)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aLookAtAnotherTabsCopiesLetsTheFirstGo() async {
+    let desk = await Desk()
+    let ofAnotherTab = copy("k-2", in: .googleDrive), found = came([change("b")])
+    async let first: Void = desk.back.look(at: [inGoogle])
+    let unanswered = await sentCall(desk.farEnd)
+    // The same copies again are not read twice.
+    await desk.back.look(at: [inGoogle])
+    async let second: Void = desk.back.look(at: [ofAnotherTab])
+    let asked = await desk.say(found)
+    await second
+    #expect(asked["send"] == .string("k-2"))
+    await desk.farEnd.write(
+        resultLine(
+            callNumber(unanswered), ArtifactCameBackReturns(came: came([change("a")]), atPos: 1)))
+    await first
+    #expect(desk.back.state == .changed(ofAnotherTab, found))
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func leavingThemOutTakesNone() async {
     let desk = await Desk()
     await desk.found(came([change("a")]))

@@ -42,6 +42,10 @@ MAKE_IT_NOW = (
     "Nothing is made yet, so there is no id. Now call make_artifact with type, title"
     " and text."
 )
+ADD_IT_NOW = (
+    "No tab is added yet. Now call change_artifact again with the same change, and"
+    " with text written this way."
+)
 # Seen in a real chat: a model that took over from another was asked for a change,
 # and made a page of the whiteboard that was there. Measured with a model on this Mac:
 # without its last words, one asked for a second board said that a chat has only one.
@@ -221,7 +225,7 @@ def _named(
         return []
     places = _places(at, form, wanted)
     lines = [
-        f"- {part.part_id} {form.word(part)}: {form.label(at, part.part_id)}"
+        f"- {part.part_id} {form.word(at, part)}: {form.label(at, part.part_id)}"
         f"{places.get(part.part_id, '')}"
         for part in there[:_MOST_NAMED]
     ]

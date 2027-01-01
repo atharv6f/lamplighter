@@ -1,4 +1,4 @@
-// A document's page as a PDF: the page the app draws, laid out on sheets of
+// A document or a sheet as a PDF: the page the app draws, laid out on sheets of
 // paper by the Mac's own printing.
 
 import AppKit
@@ -12,13 +12,16 @@ import WebKit
 
     /// The PDF, or nil when it couldn't be made. `color` is the page's own,
     /// which on paper goes to the edge of the sheet.
-    static func pdf(of html: String, on color: String) async -> Data? {
+    static func pdf(
+        of html: String, on color: String, _ way: NSPrintInfo.PaperOrientation = .portrait
+    ) async -> Data? {
         guard case .ready(let settings) = await PageWalls.shared.configuration() else {
             return nil
         }
         // The shade of a note and the color of a bar are backgrounds.
         settings.preferences.shouldPrintBackgrounds = true
         let info = NSPrintInfo()
+        info.orientation = way
         info.topMargin = margin
         info.bottomMargin = margin
         info.leftMargin = margin

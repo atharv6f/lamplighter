@@ -32,7 +32,9 @@ from tests.sqlite.helpers import AT, opened, run
 
 FILE = HandedFile("Picnic plan.docx", BlobHandle("ab" * 32, 9, "made-up/word"))
 TO_DRIVE = ArtifactSend("k-1", ARTIFACT, 1, "google_drive", AT, "sess-1", FILE)
-TO_NOTION = ArtifactSend("k-2", ARTIFACT, 2, "notion", AT, "sess-2")
+TO_NOTION = ArtifactSend(
+    "k-2", ARTIFACT, 2, "notion", AT, "sess-2", tab="p-0000000000a1"
+)
 
 
 @dataclass

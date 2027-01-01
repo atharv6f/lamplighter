@@ -3,6 +3,7 @@
 A formula is kept as a tree with the columns' ids in it, so it still holds
 after a column gets another name or place. The tree can be written with the
 names again for you and the model, or with places, `=B2*C2`, for Excel.
+A whole column of another table is named with its table: `[Costs!Price]`.
 """
 
 import re
@@ -27,8 +28,9 @@ _TOKEN = re.compile(
 )
 # A model that was not told this made a second table, and typed the sums in it.
 _OWN_TABLE = (
-    "A formula reaches no other table: put a sum of a table's rows in that table's own"
-    " `numbers`, with the column alone in [ ], such as =SUM([Amount])."
+    "Put a sum of a table's rows in that table's own `numbers`, with the column alone"
+    " in [ ], such as =SUM([Amount]). A column of another table has that table's name"
+    " before it, and goes in a function: =SUM([Costs!Amount])."
 )
 # A sum of some rows, by the day it is, is asked for often, and a model that
 # can't find how writes a test inside SUMPRODUCT.
@@ -99,27 +101,58 @@ class _Wrong(Exception):
 
 
 def read_formula(
-    text: str, columns: Mapping[str, str], in_row: bool
+    text: str,
+    columns: Mapping[str, str],
+    in_row: bool,
+    beside: Mapping[str, str] | None = None,
 ) -> Node | BadFormula:
     """Read a formula of a row, or of a total when `in_row` is not set.
 
     `columns` gives each column's id by its name. A name is found whatever its
-    capitals.
+    capitals. `beside` gives those of other tables, as `Costs!Price`.
     """
+    beside = beside or {}
+    # A table may be found by two names, and one is enough to say.
+    others = {part_id: name for name, part_id in beside.items()}.values()
     if len(text) > MOST_FORMULA_CHARS:
         return BadFormula(f"A formula is at most {MOST_FORMULA_CHARS} long.")
-    ids = {plain_name(name): part_id for name, part_id in columns.items()}
+    ids = {plain_name(name): part_id for name, part_id in beside.items()}
+    ids |= {plain_name(name): part_id for name, part_id in columns.items()}
 
     def id_of(name: str) -> str:
-        found = ids.get(plain_name(name))
+        # Excel puts a name with a space in quotes: 'My costs'!Price.
+        found = ids.get(plain_name(name)) or ids.get(plain_name(name.replace("'", "")))
         if found is None:
-            there = ", ".join(f"[{each}]" for each in columns)
+            there = ", ".join(f"[{each}]" for each in (*columns, *others))
             raise _Wrong(
                 f"There is no column [{name}]. The columns are {there}. {_OWN_TABLE}"
             )
         return found
 
-    return _read(text, id_of, in_row)
+    tree = _read(text, id_of, in_row)
+    if isinstance(tree, BadFormula):
+        return tree
+    return _wrong_beside(tree, {i: name for name, i in beside.items()}) or tree
+
+
+def _wrong_beside(tree: Node, beside: Mapping[str, str]) -> BadFormula | None:
+    """Say what is wrong in how a formula uses columns of other tables."""
+    for named in columns_in(tree):
+        if named.column in beside and not named.whole:
+            name = beside[named.column]
+            return BadFormula(
+                f"[{name}] is a column of another table, which has no cell in this"
+                f" row. Put it in a function, such as SUM([{name}]) or SUMIFS."
+            )
+    for call in calls_in(tree):
+        tables = {
+            beside.get(each.column, "").partition("!")[0]
+            for each in call.inputs
+            if isinstance(each, Named) and each.whole
+        }
+        if len(tables) > 1 and call.name not in OVER_MANY:
+            return BadFormula(f"The columns in {call.name} have to be of one table.")
+    return None
 
 
 def read_saved_formula(text: str, in_row: bool) -> Node | BadFormula:

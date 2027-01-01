@@ -278,6 +278,9 @@ enum CommentScript {
             @keyframes lamplighter-working { 50% { opacity: 0.55 } }
             @media (prefers-reduced-motion: reduce) { [${attribute}] { animation: none } }`)
 
+        // Slides and whiteboards show their parts in a way of their own, which
+        // no scrolling reaches.
+        const moving = lamplighter.stage ?? lamplighter.whiteboard
         // Where the words of a comment stand now: of all the places that say them,
         // the one with the same words before and after.
         const rangeOf = (inside, {words, before, after}) => {
@@ -364,7 +367,7 @@ enum CommentScript {
             if (!isIn(looks.get(inside))) append(inside, looks.get(inside))
         }
         const mark = text => {
-            if (!marks) lamplighter.stage?.follow(tellPlaces)
+            if (!marks) moving?.follow(tellPlaces)
             const before = JSON.stringify(marks?.pressed)
             marks = JSON.parse(text)
             told = ''
@@ -425,7 +428,7 @@ enum CommentScript {
             },
             show: text => {
                 const mark = JSON.parse(text)
-                if (mark.part) lamplighter.stage?.reveal(mark.part)
+                if (mark.part) moving?.reveal(mark.part)
                 const {elements: [first], range} = spotOf(mark)
                 const element = first ?? (range && above(range.startContainer))
                 if (element) intoView(element, {block: 'center'})

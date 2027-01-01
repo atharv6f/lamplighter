@@ -46,6 +46,8 @@ public enum LookTrouble: Sendable, Equatable {
 
     /// The look that goes on, by its number. Nil when none does.
     @ObservationIgnored private var going: Int?
+    /// The copies it looks at, when it is one by itself.
+    @ObservationIgnored private var lookedAt: [SendId]?
     @ObservationIgnored private var looks = 0
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner
@@ -66,8 +68,10 @@ public enum LookTrouble: Sendable, Equatable {
     /// the app. Pages is left out: asking it needs a press. What goes wrong is said
     /// only after a press.
     public func look(at copies: [ArtifactSend]) async {
-        guard going == nil, mayLook else { return }
-        let look = begin()
+        // One of another tab gives way to this one.
+        let these = copies.map(\.id)
+        guard going == nil || lookedAt.map({ $0 != these }) == true, mayLook else { return }
+        let look = begin(at: these)
         defer { end(look) }
         var allRead = true
         for place in [SendPlace.googleDrive, .word] {
@@ -113,8 +117,9 @@ public enum LookTrouble: Sendable, Equatable {
     /// Not while a press is on its way: the list it is of must stay.
     private var mayLook: Bool { press?.state.isAtAnEnd != false }
 
-    private func begin() -> Int {
+    private func begin(at copies: [SendId]? = nil) -> Int {
         looks += 1
+        lookedAt = copies
         going = looks
         return looks
     }

@@ -9,12 +9,12 @@ import WebKit
 enum BoardFiles {
     /// The kinds of file, or none when the artifact is no whiteboard.
     @MainActor static func kinds(_ shown: ShownArtifact) -> [ArtifactFileKind] {
-        guard shown.artifact.type == .whiteboard else { return [] }
+        guard shown.type == .whiteboard else { return [] }
         return [
-            ArtifactFileKind("Picture", of: shown.artifact, ending: "png") {
+            ArtifactFileKind("Picture", of: shown, ending: "png") {
                 await pdf(of: shown).flatMap { picture(of: $0) }
             },
-            ArtifactFileKind("PDF", of: shown.artifact, ending: "pdf") { await pdf(of: shown) },
+            ArtifactFileKind("PDF", of: shown, ending: "pdf") { await pdf(of: shown) },
         ]
     }
 

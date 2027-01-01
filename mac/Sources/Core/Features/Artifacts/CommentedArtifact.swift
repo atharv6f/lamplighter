@@ -32,24 +32,30 @@ import Observation
     public private(set) var began = 0
     /// Where the page is scrolled to, as its script wrote it, to go back
     /// there once a new version is drawn.
-    @ObservationIgnored public private(set) var scrolledTo: String?
+    public var scrolledTo: String? { scrolls[tabs.chosen] }
+    @ObservationIgnored private var scrolls: [PartId?: String] = [:]
 
-    @ObservationIgnored private let open: OpenArtifact
+    @ObservationIgnored private let tabs: ArtifactTabs
     @ObservationIgnored private let loader: ReadLoader
 
     /// The comments of an open artifact, beside a chat.
-    public init(of open: OpenArtifact, beside comments: ChatComments, loader: ReadLoader) {
-        self.open = open
+    public init(of tabs: ArtifactTabs, beside comments: ChatComments, loader: ReadLoader) {
+        self.tabs = tabs
         self.comments = comments
         self.loader = loader
-        read = ArtifactCommentsParams(artifact: open.read.artifact)
+        read = ArtifactCommentsParams(artifact: tabs.artifact)
     }
 
-    /// The open comments.
+    /// The open comments of the tab that is shown. One whose tab is gone is
+    /// beside every tab, or nobody would see its answer.
     public var cards: CommentCards {
-        comments.cards(
-            on: read.artifact,
-            from: loader.newestAnswer(Calls.artifactComments, read)?.comments ?? [])
+        comments.cards(on: read.artifact, from: all) { [tabs] tab in
+            tab.map { $0 == tabs.chosen || !tabs.has($0) } ?? true
+        }
+    }
+
+    private var all: [Comment] {
+        loader.newestAnswer(Calls.artifactComments, read)?.comments ?? []
     }
 
     /// The part pressed in this artifact.
@@ -72,7 +78,7 @@ import Observation
 
     /// The owner pressed that button.
     public func write() {
-        if let offered, case .shown(let shown) = open.state {
+        if let offered, case .shown(let shown) = tabs.open.state {
             comments.press(offered.press, in: shown)
         }
         leavePointer()
@@ -104,36 +110,44 @@ import Observation
     /// of their own for what a press would choose. With words marked, a comment
     /// is on those, also when the pointer crosses other parts to the button.
     private var hovers: Bool {
-        guard comments.canWrite, case .shown(let shown) = open.state,
+        guard comments.canWrite, case .shown(let shown) = tabs.open.state,
             pressed?.hasMarkedWords != true, !isOnCard
         else { return false }
-        return [.document, .page].contains(shown.artifact.type)
+        return [.document, .page].contains(shown.type)
     }
 
-    /// The place of the comment the owner went to from the chat, as the script
-    /// takes it, until the page is there.
+    /// The tab of the comment the owner went to from the chat, while another
+    /// one is shown.
+    public var tabToShow: PartId? {
+        guard let tab = commentToShow?.tab, tab != tabs.chosen, tabs.has(tab) else { return nil }
+        return tab
+    }
+
+    /// The place of that comment, as the script takes it, until the page is there.
     public var placeToShow: String? {
-        guard let shown = comments.shown, !shown.isInView else { return nil }
-        let answer = loader.newestAnswer(Calls.artifactComments, read)
-        return answer?.comments.first { $0.id == shown.comment }.flatMap { comment in
-            comment.part.map {
-                PageMark(key: comment.id.rawValue, part: $0.rawValue, marked: comment.marked).text
-            }
+        guard tabToShow == nil, let comment = commentToShow else { return nil }
+        return comment.part.map {
+            PageMark(key: comment.id.rawValue, part: $0.rawValue, marked: comment.marked).text
         }
+    }
+
+    private var commentToShow: Comment? {
+        guard let shown = comments.shown, !shown.isInView else { return nil }
+        return all.first { $0.id == shown.comment }
     }
 
     /// Takes in what the script in the page said.
     public func heard(_ text: String) {
         switch SaidByPage(text) {
         case .pressed(let press):
-            guard case .shown(let shown) = open.state else { return }
+            guard case .shown(let shown) = tabs.open.state else { return }
             comments.press(press, in: shown)
         case .letGo: comments.escape()
         case .over(let now):
             underPointer = now
             if !isOnButton { over = now }
         case .places(let now): places = now
-        case .scrolled(let to): scrolledTo = to
+        case .scrolled(let to): scrolls[tabs.chosen] = to
         case .began:
             began += 1
             // What it said was of the page before.

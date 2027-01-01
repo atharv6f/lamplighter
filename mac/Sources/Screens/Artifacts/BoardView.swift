@@ -12,6 +12,9 @@ struct BoardView: View {
         let isOpen: Bool
     }
 
+    /// How high the tools at the foot of the page stand.
+    private static let footTools: CGFloat = 48
+
     let shown: ShownArtifact
     @State private var board: BoardOnPage
     @State private var page: WalledPage
@@ -48,8 +51,14 @@ struct BoardView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
             if let note = board.note {
+                // Above the tools at the foot of the page, on a ground of its own:
+                // the board is behind it.
                 RecordTextView(RecordText(note), role: .chatQuiet)
-                    .padding(Space.cards)
+                    .padding(.vertical, Space.related)
+                    .padding(.horizontal, Space.inCard)
+                    .background(Palette.sheet, in: RoundedRectangle(cornerRadius: Radius.control))
+                    .padding(.horizontal, Space.cards)
+                    .padding(.bottom, Space.cards + Self.footTools)
             }
         }
         .onAppear { appears(page) }

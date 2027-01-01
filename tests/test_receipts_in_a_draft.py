@@ -44,6 +44,7 @@ from lamplighter.ports import (
 )
 from tests.artifact_chat import ArtifactChat, call
 from tests.artifact_kit import open_world
+from tests.fake_clock import START
 from tests.kept_images import KEEP
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest
@@ -65,9 +66,14 @@ SHEET = {
     "name": "Receipts",
     "columns": [
         {"name": "Where", "key": True},
+        {"name": "Added", "type": "date"},
         {"name": "Amount", "type": "money", "currency": "$", "total": "=SUM([Amount])"},
     ],
-    "rows": [{"Where": "Alma", "Amount": 46.5}, {"Where": "City Taxi", "Amount": 22}],
+    "marks": [{"name": "New today", "color": "yellow", "formula": "=[Added]=TODAY()"}],
+    "rows": [
+        {"Where": "Alma", "Added": START.date().isoformat(), "Amount": 46.5},
+        {"Where": "City Taxi", "Added": "2025-12-01", "Amount": 22},
+    ],
 }
 
 
@@ -209,9 +215,13 @@ def test_receipts_from_mail_go_into_a_sheet_and_onto_a_draft(tmp_path: Path) -> 
     assert google.sent == ["drafts"]
     draft = google.draft()
     assert (draft["To"], draft["Subject"]) == (TO, "My receipts")
-    rows = attached_to(draft)["Receipts"].iter_rows()
+    rows = list(attached_to(draft)["Receipts"].iter_rows())
     cells = [cell.value for row in rows for cell in row]
     assert {"Alma", 46.5, "City Taxi", 22, 68.5} <= set(cells)
+    # The new receipt's row is yellow in the file that goes out, and says why.
+    fills = [(str(row[0].value), str(row[0].fill)) for row in rows]
+    colored = [value for value, fill in fills if "patternType='solid'" in fill]
+    assert colored == ["New today", "Alma"]
     events = asyncio.run(loop.events(SESSION))
     assert APPROVAL_ASKED not in [event.type for event in events]
 

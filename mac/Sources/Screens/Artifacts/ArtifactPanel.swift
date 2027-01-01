@@ -16,7 +16,7 @@ struct ChatBeside {
     /// Puts words of the page shown in its message box.
     let write: @MainActor (String, Artifact) -> Void
     /// Asks for another kind of artifact made from the one shown.
-    let make: @MainActor (ArtifactType, Artifact) async -> Void
+    let make: @MainActor (ArtifactType, ShownArtifact) async -> Void
 }
 
 /// An artifact beside its chat.
@@ -27,7 +27,7 @@ struct ArtifactPanel: View {
     private static let leastWidth: CGFloat = 400
 
     let close: () -> Void
-    @State private var open: OpenArtifact
+    @State private var tabs: ArtifactTabs
     @State private var beside: CommentedArtifact
     @State private var versions: EarlierVersions
     @State private var rename: ArtifactRename
@@ -35,8 +35,9 @@ struct ArtifactPanel: View {
     @State private var sending: ArtifactSending?
     @State private var back: ComingBack?
     @State private var opensIn: [SendOffer] = []
-    /// The page of any other artifact. One that can be typed in brings its own.
-    @State private var document: WalledPage
+    /// The page of the open tab, which brings its own, unless it is one that a
+    /// model wrote.
+    @State private var document = WalledPage()
     @State private var slides = SlidesShown()
     @State private var page: ShownPage
     /// The panel is made anew each time the window is drawn, and only what the
@@ -44,6 +45,7 @@ struct ArtifactPanel: View {
     /// tell what it hears to comments that are gone.
     @State private var commentScript: PageScript
     private let chat: ChatBeside?
+    private let isBesideAChat: Bool
     private let context: ScreenContext
     private let loader: ReadLoader
     private let acts: ActRunner?
@@ -54,25 +56,27 @@ struct ArtifactPanel: View {
         chat: ChatBeside?, close: @escaping () -> Void
     ) {
         self.close = close
+        isBesideAChat = chat != nil
         // On the reader of a stopped service nothing can be said either.
         let chat = context.acts == nil ? nil : chat
         self.chat = chat
         self.context = context
         loader = context.source.loader
         acts = context.acts
-        let open = OpenArtifact(artifact, loader: context.source.loader)
+        let tabs = ArtifactTabs(artifact, loader: context.source.loader, acts: context.acts)
         let beside = CommentedArtifact(
-            of: open, beside: comments, loader: context.source.loader)
-        _open = State(initialValue: open)
+            of: tabs, beside: comments, loader: context.source.loader)
+        _tabs = State(initialValue: tabs)
         let writes = chat.map { chat -> @MainActor (String) -> Void in
-            { [weak open] words in
-                if case .shown(let shown)? = open?.state { chat.write(words, shown.artifact) }
+            { [weak tabs] words in
+                if let shown = tabs?.newest { chat.write(words, shown.artifact) }
             }
         }
         _beside = State(initialValue: beside)
         let versions = EarlierVersions(
-            of: artifact, loader: context.source.loader, acts: context.acts
-        ) { await open.tryAgain() }
+            of: artifact, loader: context.source.loader, acts: context.acts,
+            tab: { tabs.chosen }
+        ) { await tabs.open.tryAgain() }
         if case .int(let version) = context.local["artifact.version"],
             case .listed(let rows) = versions.list(now: context.now(), in: context.zone),
             let row = rows.first(where: { $0.id == version })
@@ -84,7 +88,7 @@ struct ArtifactPanel: View {
         _sending = State(
             initialValue: context.acts.map {
                 ArtifactSending(
-                    of: artifact, loader: context.source.loader, acts: $0, apps: context.documents)
+                    of: tabs, loader: context.source.loader, acts: $0, apps: context.documents)
             })
         _back = State(
             initialValue: context.acts.map {
@@ -102,16 +106,22 @@ struct ArtifactPanel: View {
             initialValue: ShownPage(
                 loader: context.source.loader, acts: context.acts, beside: script,
                 writes: writes))
-        _document = State(
-            initialValue: WalledPage(scripts: [script, CodeCopyScript.script()]))
     }
 
     var body: some View {
-        let marks = beside.marks
+        let marks = beside.marks, open = tabs.open
         VStack(spacing: 0) {
             // Its menus open over the page and the chat, so the line at the
             // left is drawn behind them.
-            head.background(alignment: .leading) { edge }.zIndex(1)
+            head.background(alignment: .leading) { edge }.zIndex(2)
+            if versions.shown == nil, !isGone {
+                VStack(spacing: 0) {
+                    TabRow(tabs: tabs, show: press)
+                    TabLines(tabs: tabs)
+                }
+                .background(alignment: .leading) { edge }
+                .zIndex(1)
+            }
             VStack(spacing: 0) {
                 ArtifactRenameLines(rename: rename, zone: context.zone)
                 if let sending, let back, versions.shown == nil, case .shown(let shown) = open.state
@@ -125,20 +135,22 @@ struct ArtifactPanel: View {
                     EarlierVersionView(versions: versions, earlier: earlier, context: context)
                         .id(earlier.version.version)
                 } else {
-                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    content.id(TabShown(open: ObjectIdentifier(open), others: open.otherTabs))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay { SumsBeingWorkedOut(isOn: open.isWorkingOut) }
                 }
             }
             .overlay(alignment: .leading) { edge }
         }
+        .drawsOpenMenu()
         .needs(width: Self.leastWidth)
         .background(Palette.bg)
         .accessibilityElement(children: .contain)
         .holdingRead(Calls.artifactGet, open.read, in: loader)
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
-        .task(id: open.moment) { await open.follow() }
+        .task(id: ReadOfTab(open)) { await open.follow() }
         .task { opensIn = SendOffer.opening(await context.documents?.installed() ?? []) }
-        .task(id: open.moment) { await page.page?.rows.artifactsChanged() }
+        .task(id: ReadOfTab(open)) { await page.page?.rows.artifactsChanged() }
         .task(id: Drawn(page: openPage, began: beside.began, text: marks)) {
             // Many changes close together are marked once. The page is told what
             // was drawn, not what is so by now: a change that is over before the
@@ -162,7 +174,11 @@ struct ArtifactPanel: View {
             // What is written next is about the newest version, whose page is
             // made anew when the owner comes back to it.
             beside.comments.letGo()
-            document = WalledPage(scripts: [commentScript, CodeCopyScript.script()])
+            document = WalledPage()
+        }
+        .task(id: beside.tabToShow) {
+            // The owner went to a comment in another tab.
+            if let tab = beside.tabToShow { tabs.show(tab) }
         }
         .onChange(of: beside.comments.shown) { _, comment in
             // The owner went to a comment, which stands by the newest version.
@@ -172,9 +188,9 @@ struct ArtifactPanel: View {
             // However it was done: at once, or after "Try again".
             guard let state else { return }
             Task {
-                await rename.came(to: state) { [open] in
-                    await open.tryAgain()
-                    return if case .shown(let now) = open.state { now.artifact.title } else { nil }
+                await rename.came(to: state) { [tabs] in
+                    await tabs.open.tryAgain()
+                    return tabs.newest?.artifact.title
                 }
             }
         }
@@ -193,12 +209,20 @@ struct ArtifactPanel: View {
     private var edge: some View { Rectangle().fill(Palette.line).frame(width: 1) }
 
     /// Whether it was deleted, with every version of it.
-    private var isGone: Bool { open.state == .gone }
+    private var isGone: Bool { tabs.open.state == .gone }
+
+    /// The owner goes to another tab. What was pressed in this one is let go,
+    /// and the comment they came from the chat for was seen.
+    private func press(_ tab: PartId) {
+        beside.comments.letGo()
+        beside.comments.cameIntoView()
+        tabs.show(tab)
+    }
 
     /// The page on the screen. Each version of a page a model wrote has its own.
     private var commented: WalledPage {
-        if case .shown(let shown) = open.state, shown.artifact.type == .page,
-            let version = page.page
+        if case .shown(let shown) = tabs.open.state, shown.type == .page,
+            let version = page.page, version.tab == shown.tab
         {
             return version.walled
         }
@@ -216,9 +240,9 @@ struct ArtifactPanel: View {
         _ = try? await commented.call(function, of: CommentScript.name, with: text)
     }
 
-    /// The text of the page, when the artifact is slides.
+    /// The text of the page, when the open tab is slides.
     private var slidesText: String? {
-        guard case .shown(let shown) = open.state, shown.artifact.type == .slides else {
+        guard case .shown(let shown) = tabs.open.state, shown.type == .slides else {
             return nil
         }
         return ArtifactPages.text(of: shown).map { PageFonts.added(to: $0, look: shown.look) }
@@ -226,9 +250,9 @@ struct ArtifactPanel: View {
 
     /// The files the app makes from a page as it is on the screen.
     private func pageFiles(_ shown: ShownArtifact) -> [ArtifactFileKind] {
-        guard shown.artifact.type == .page else { return [] }
+        guard shown.type == .page else { return [] }
         return [
-            ArtifactFileKind(MadePageWords.pdf, of: shown.artifact, ending: "pdf") { [page] in
+            ArtifactFileKind(MadePageWords.pdf, of: shown, ending: "pdf") { [page] in
                 await page.page?.pdf()
             }
         ]
@@ -237,8 +261,11 @@ struct ArtifactPanel: View {
     private var head: some View {
         FoldingBar {
             HStack(spacing: Space.inCard) {
-                if case .shown(let shown) = open.state {
+                if !isGone, let shown = tabs.newest {
                     ArtifactTitle(title: shown.artifact.title, rename: rename)
+                    if shown.tabs.count < 2, tabs.canChange, versions.shown == nil {
+                        AddTabButton(tabs: tabs).fixedSize()
+                    }
                     if context.takesLinks {
                         ArtifactLinksButton(
                             artifact: shown.artifact.id, session: beside.comments.session,
@@ -249,10 +276,19 @@ struct ArtifactPanel: View {
                 }
             }
             HStack(spacing: Space.inCard) {
-                if case .shown(let shown) = open.state { buttons(for: shown) }
+                if let shown = shownInHead { buttons(for: shown) }
             }
             .fixedSize()
-            IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
+            HStack(spacing: Space.related) {
+                // A board that filled the window may give way to another tab.
+                if isBesideAChat,
+                    shownInHead?.type == .whiteboard || context.navigation.fillsWindow
+                {
+                    FullWindowButton(navigation: context.navigation)
+                }
+                IconButton(
+                    .close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
+            }
         }
         .padding(.vertical, Space.related)
         .frame(minHeight: 56)
@@ -261,21 +297,31 @@ struct ArtifactPanel: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
     }
 
+    /// What the buttons in the head are about. Those of the tab before stay
+    /// while the next one is read, so that they don't come and go.
+    private var shownInHead: ShownArtifact? {
+        switch tabs.open.state {
+        case .shown(let shown): shown
+        case .gone: nil
+        case .reading, .couldNotRead: tabs.newest
+        }
+    }
+
     @ViewBuilder private func buttons(for shown: ShownArtifact) -> some View {
         if versions.shown == nil {
             // They are about the newest version.
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
-            if let acts, LookMenu.isFor(shown.artifact.type) {
+            if let acts, LookMenu.isFor(shown.type) {
                 LookMenu(
                     shown: shown, acts: acts,
-                    changed: { [open] in await open.tryAgain() }, begin: chat?.begin)
+                    changed: { [tabs] in await tabs.open.tryAgain() }, begin: chat?.begin)
             }
             SendOrSaveMenu(
-                files: files(of: shown),
-                offers: sending == nil ? [] : SendOffer.offers(for: shown.artifact.type),
+                groups: groups(of: shown),
+                offers: sending == nil ? [] : SendOffer.offers(for: shown.type),
                 opened: context.local["artifact.send_open"] == .bool(true),
-                apps: shown.artifact.type == .document ? opensIn : [],
-                lookIn: SendOffer.offers(in: elsewhere, for: shown.artifact.type),
+                apps: shown.type == .document ? opensIn : [],
+                lookIn: SendOffer.offers(in: elsewhere, for: shown.type),
                 look: { place in
                     guard let copy = elsewhere.first(where: { $0.place == place }) else { return }
                     sending?.goBack(to: copy)
@@ -300,32 +346,37 @@ struct ArtifactPanel: View {
     /// Asks the chat for slides or a whiteboard, which only a document has the
     /// words for.
     private func makes(from shown: ShownArtifact) -> ((ArtifactType) -> Void)? {
-        guard shown.artifact.type == .document, let chat else { return nil }
-        return { type in Task { await chat.make(type, shown.artifact) } }
+        guard shown.type == .document, let chat else { return nil }
+        return { type in Task { await chat.make(type, shown) } }
+    }
+
+    /// The files of all tabs, and those of the open one.
+    private func groups(of shown: ShownArtifact) -> [SendOrSaveMenu.Group] {
+        guard let tab = shown.namedTab else {
+            return [.init(heading: RecordText(ArtifactWords.saveAs.text), files: files(of: shown))]
+        }
+        let all = TabFiles.kinds(tabs, loader: loader) { [loader] in
+            await ArtifactPdf.made(of: $0, loader: loader)
+        }
+        return [
+            .init(heading: RecordText(TabWords.saveAll.text), files: all),
+            .init(heading: RecordText(TabWords.only(tab.name)), files: files(of: shown)),
+        ]
     }
 
     private func files(of shown: ShownArtifact) -> [ArtifactFileKind] {
-        let fromService =
+        let others =
             pageFiles(shown) + ArtifactFileKind.fromService(shown, loader: loader)
             + BoardFiles.kinds(shown)
-        if let html = slidesText { return fromService + [slidesFile(html, shown)] }
-        guard shown.artifact.type == .document else { return fromService }
-        let paper = ArtifactFileKind("PDF", of: shown.artifact, ending: "pdf") {
-            let html = DocumentPage.paper(
-                of: shown.parts, look: shown.look, version: shown.version)
-            return await PaperFile.pdf(
-                of: PageFonts.added(to: html, look: shown.look), on: shown.look.pageColor)
+        guard [.document, .sheet, .slides].contains(shown.type) else { return others }
+        let paper = ArtifactFileKind("PDF", of: shown, ending: "pdf") { [loader] in
+            await ArtifactPdf.made(of: shown, loader: loader)
         }
-        return fromService + [paper]
-    }
-
-    private func slidesFile(_ html: String, _ shown: ShownArtifact) -> ArtifactFileKind {
-        ArtifactFileKind(MadePageWords.pdf, of: shown.artifact, ending: "pdf") {
-            await slidesPdf(of: html)
-        }
+        return others + [paper]
     }
 
     @ViewBuilder private var content: some View {
+        let open = tabs.open
         switch open.state {
         case .reading: Color.clear
         case .gone: Phrase(ArtifactWords.gone, .chatDetailText)
@@ -335,18 +386,20 @@ struct ArtifactPanel: View {
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
             }
         case .shown(let shown):
-            if shown.artifact.type == .sheet {
+            if shown.type == .sheet {
                 ScriptedPageView(
                     shown: shown,
-                    onPage: SheetOnPage(shown, loader: loader, acts: acts) { [open] in
+                    onPage: SheetOnPage(shown, loader: loader, acts: acts, openTab: press) {
+                        [open] in
                         await open.tryAgain()
                     }, beside: [commentScript], appears: { document = $0 }
                 )
                 .overlay { CommentsOverPage(beside: beside, context: context) }
-            } else if shown.artifact.type == .document, let acts {
+            } else if shown.type == .document, let acts {
                 ScriptedPageView(
                     shown: shown,
-                    onPage: DocumentOnPage(shown, acts: acts) { [open] in
+                    onPage: DocumentOnPage(shown, loader: loader, acts: acts, openTab: press) {
+                        [open] in
                         await open.tryAgain()
                         return if case .shown(let now) = open.state { now } else { nil }
                     }, beside: [commentScript, CodeCopyScript.script()],
@@ -362,15 +415,15 @@ struct ArtifactPanel: View {
                     }, beside: slides.scripts + [commentScript],
                     appears: {
                         document = $0
-                        slides.page = $0
+                        slides.begin(in: $0, of: shown.tab)
                     }
                 )
                 .overlay { CommentsOverPage(beside: beside, context: context) }
-            } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
+            } else if shown.type == .page, ArtifactPages.text(of: shown) != nil {
                 PageView(
                     artifact: shown, shown: page, ask: chat?.ask, comments: beside, context: context
                 )
-            } else if shown.artifact.type == .whiteboard {
+            } else if shown.type == .whiteboard {
                 BoardView(
                     shown: shown,
                     board: BoardOnPage(shown, acts: acts) { [open] in
@@ -381,11 +434,61 @@ struct ArtifactPanel: View {
                 )
                 .overlay { CommentsOverPage(beside: beside, context: context) }
             } else if let html = ArtifactPages.text(of: shown) {
-                WalledPageView(html: PageFonts.added(to: html, look: shown.look), page: document)
-                    .overlay { CommentsOverPage(beside: beside, context: context) }
+                OnlyReadPageView(
+                    html: PageFonts.added(to: html, look: shown.look),
+                    scripts: [commentScript, CodeCopyScript.script()], appears: { document = $0 }
+                )
+                .overlay { CommentsOverPage(beside: beside, context: context) }
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
             }
+        }
+    }
+}
+
+/// The page of an artifact that can't be typed in.
+private struct OnlyReadPageView: View {
+    let html: String
+    let appears: (WalledPage) -> Void
+    @State private var page: WalledPage
+
+    init(html: String, scripts: [PageScript], appears: @escaping (WalledPage) -> Void) {
+        self.html = html
+        self.appears = appears
+        _page = State(initialValue: WalledPage(scripts: scripts))
+    }
+
+    var body: some View {
+        WalledPageView(html: html, page: page).onAppear { appears(page) }
+    }
+}
+
+/// What came of the read of a tab. Two tabs may have been read equally often.
+struct ReadOfTab: Equatable {
+    private let open: ObjectIdentifier
+    private let moment: OpenArtifact.Moment
+
+    @MainActor init(_ open: OpenArtifact) {
+        self.open = ObjectIdentifier(open)
+        moment = open.moment
+    }
+}
+
+/// Which tab's page is shown. Another one is another view.
+private struct TabShown: Hashable {
+    let open: ObjectIdentifier
+    let others: Int
+}
+
+/// Gives a board the whole window, and brings the chat back.
+private struct FullWindowButton: View {
+    let navigation: Navigation
+
+    var body: some View {
+        if navigation.fillsWindow {
+            IconButton(.besideChat, BoardWords.showChat) { navigation.showChat() }
+        } else {
+            IconButton(.fullWindow, BoardWords.fullWindow) { navigation.fillWindow() }
         }
     }
 }

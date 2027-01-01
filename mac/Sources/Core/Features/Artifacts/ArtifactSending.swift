@@ -62,6 +62,8 @@ public enum SendStep: Sendable, Equatable {
     public let read: ArtifactSendsParams
     /// The place the owner pressed and is not done with.
     public private(set) var place: SendPlace?
+    /// The tab that was shown then, which is what goes.
+    private var tab: PartId?
     /// The press. Nil before one.
     public private(set) var press: SendControl?
     /// What the owner typed for who an email goes to.
@@ -80,24 +82,27 @@ public enum SendStep: Sendable, Equatable {
     /// Whether the app on this Mac did not open the copy made for it.
     public private(set) var couldNotOpen = false
 
+    @ObservationIgnored private let tabs: ArtifactTabs
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner
     @ObservationIgnored private let apps: (any DocumentApps)?
 
-    /// The sending of an artifact of a source. `apps` are Word and Pages.
+    /// The sending of an artifact of a source, one tab at a time. `apps` are Word
+    /// and Pages.
     public init(
-        of artifact: ArtifactId, loader: ReadLoader, acts: ActRunner,
+        of tabs: ArtifactTabs, loader: ReadLoader, acts: ActRunner,
         apps: (any DocumentApps)? = nil
     ) {
         self.apps = apps
-        read = ArtifactSendsParams(artifact: artifact)
+        read = ArtifactSendsParams(artifact: tabs.artifact)
+        self.tabs = tabs
         self.loader = loader
         self.acts = acts
     }
 
     /// The step over the page. `asked` are the questions open now.
     public func step(asked: [QuestionId: Question]) -> SendStep? {
-        if let place {
+        if let place = placeHere {
             if press != nil, !saidNoAccount { return .pressed }
             if let app = needed(by: place) { return .needsApp(app) }
             return place == .gmail && people == nil ? .whoTo : .pressed
@@ -107,6 +112,9 @@ public enum SendStep: Sendable, Equatable {
         let question = copy.session.flatMap { its in asked.values.first { $0.session == its } }
         return question.map(SendStep.asking) ?? .copy(copy)
     }
+
+    /// The place, while the tab that goes there is shown.
+    public var placeHere: SendPlace? { tab == tabs.chosen ? place : nil }
 
     /// The copy whose line stands over the page: the one the owner went back to, or
     /// the newest, while it says something. It isn't settled, it is there to be
@@ -152,11 +160,13 @@ public enum SendStep: Sendable, Equatable {
 
     /// The owner pressed a place in the menu.
     public func start(_ place: SendPlace, version: Int) async {
-        guard press?.state.isAtAnEnd != false else { return }
+        // One on its way from another tab isn't on the screen, so it stops nothing.
+        guard placeHere == nil || press?.state.isAtAnEnd != false else { return }
         leave()
         couldNotOpen = false
         if await openedAgain(in: place, version: version) { return }
         self.place = place
+        tab = tabs.chosen
         await goOn(version: version)
     }
 
@@ -193,7 +203,8 @@ public enum SendStep: Sendable, Equatable {
         press = control
         await control.press(
             ArtifactSendParams(
-                artifact: read.artifact, version: version, place: place, people: people))
+                artifact: read.artifact, version: version, place: place, people: people,
+                tab: tab))
         await came(of: control)
     }
 
@@ -222,7 +233,7 @@ public enum SendStep: Sendable, Equatable {
 
     /// Opens the copy made for an app on this Mac, once its file is there.
     private func open(_ made: SendId) async {
-        guard let copy = copies.first(where: { $0.id == made }), let opened = Self.opened(copy),
+        guard let copy = ofEveryTab.first(where: { $0.id == made }), let opened = Self.opened(copy),
             let app = DocumentApp(copy.place), let apps
         else { return }
         guard let data = await file(of: made), await apps.put(data, as: opened),
@@ -271,8 +282,10 @@ public enum SendStep: Sendable, Equatable {
         }
     }
 
-    /// The copies made so far, the newest first.
-    public var copies: [ArtifactSend] {
+    /// The copies made so far of the tab shown, the newest first.
+    public var copies: [ArtifactSend] { ofEveryTab.filter(tabs.isShown) }
+
+    private var ofEveryTab: [ArtifactSend] {
         loader.newestAnswer(Calls.artifactSends, read)?.sends ?? []
     }
 
@@ -286,6 +299,7 @@ public enum SendStep: Sendable, Equatable {
         press?.leave()
         press = nil
         place = nil
+        tab = nil
         people = nil
         saidNoAccount = false
         typedPeople = ""

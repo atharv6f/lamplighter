@@ -53,6 +53,8 @@ public enum PageAnswer: Sendable, Equatable {
     public let sheet: RowsSheet
 
     private let page: ArtifactId
+    /// The tab the page is in. Nil in an artifact without tabs.
+    private let tab: PartId?
     /// The version of the page, when it isn't the newest.
     private let version: Int?
     private let loader: ReadLoader
@@ -73,12 +75,13 @@ public enum PageAnswer: Sendable, Equatable {
     /// The rows of a page, at a version or as it is now, which names `sheet`
     /// for them. A page with no `acts` only reads.
     public init(
-        _ page: ArtifactId, version: Int? = nil, in sheet: ArtifactId? = nil,
+        _ page: ArtifactId, tab: PartId? = nil, version: Int? = nil, in sheet: ArtifactId? = nil,
         loader: ReadLoader, acts: ActRunner?,
         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
         self.sheet = RowsSheet(sheet, loader: loader, acts: acts)
         self.page = page
+        self.tab = tab
         self.version = version
         self.loader = loader
         self.acts = acts
@@ -109,7 +112,7 @@ public enum PageAnswer: Sendable, Equatable {
         // A page that got no rows waits for them.
         guard let shown = known ?? (sheet.trouble == nil ? nil : 0) else { return }
         let newest = await loader.readOnce(
-            Calls.pageRows, PageRowsParams(page: page, pageVersion: version))
+            Calls.pageRows, PageRowsParams(page: page, tab: tab, pageVersion: version))
         if case .refused(let error) = newest { return sheet.wasRefused(error) }
         guard case .answered(let piece) = newest else { return }
         sheet.wasRead()
@@ -201,7 +204,8 @@ public enum PageAnswer: Sendable, Equatable {
         var offset: Int?
         for _ in 0..<ArtifactPieces.most {
             let params = PageRowsParams(
-                page: page, version: version, offset: offset, pageVersion: self.version)
+                page: page, tab: tab, version: version, offset: offset,
+                pageVersion: self.version)
             switch await loader.readOnce(Calls.pageRows, params) {
             case .answered(let piece):
                 text += piece.tables
@@ -236,7 +240,8 @@ public enum PageAnswer: Sendable, Equatable {
         let control = acts.control(for: Calls.pageSave)
         await control.press(
             PageSaveParams(
-                page: page, version: version, kind: kind, table: table, row: row, cells: cells))
+                page: page, tab: tab, version: version, kind: kind, table: table, row: row,
+                cells: cells))
         reading = nil
         guard case .done = control.state, let saved = control.result else {
             if control.state.screenReadsAgain { changed() }

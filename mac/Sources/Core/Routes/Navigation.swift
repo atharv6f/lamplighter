@@ -23,6 +23,9 @@ import Words
     /// "New chat" pressed on the home page. A page that must start afresh
     /// when the owner picks it again is drawn anew when this changes.
     public private(set) var moves = 0
+    /// Whether what stands beside a chat has the whole window, without the chat
+    /// and the side menu. Any other page opens with both.
+    public private(set) var fillsWindow = false
     /// The start of another kind the home page opens with, by its area's
     /// name, until the home page takes it.
     @ObservationIgnored private var homeStart: String?
@@ -133,6 +136,12 @@ import Words
         moved()
     }
 
+    /// Gives what stands beside the chat the whole window.
+    public func fillWindow() { fillsWindow = true }
+
+    /// Brings the chat back, and the side menu.
+    public func showChat() { fillsWindow = false }
+
     /// Goes back to the page this one was opened from.
     public func back() {
         guard canGoBack else { return }
@@ -179,6 +188,7 @@ import Words
         homeStart = nil
         homeDraft = ""
         homeLink = nil
+        fillsWindow = false
         moves += 1
         isSearching = false
     }

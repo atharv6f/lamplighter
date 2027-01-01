@@ -5,6 +5,11 @@ from typing import Final
 
 from lamplighter.adapters.markdown_documents.aligning import edits_between
 from lamplighter.adapters.markdown_documents.checks import part_faults
+from lamplighter.adapters.markdown_documents.numbers import (
+    by_id,
+    by_name,
+    numbers_gone,
+)
 from lamplighter.adapters.markdown_documents.reading import (
     DEEPEST_ITEM,
     HEADING,
@@ -14,6 +19,7 @@ from lamplighter.adapters.markdown_documents.reading import (
     item_depth,
     item_part,
     read_parts,
+    searched,
     unwrapped,
 )
 from lamplighter.adapters.markdown_documents.runs import plain, saved_runs
@@ -77,6 +83,9 @@ back"}, {"id": "b4", "text": "Put it on the shelf"}], "arrows": [{"from": "b1", 
 few words, at most about ten. The shape question is for a yes or no question, and \
 each arrow out of it says its answer. The shape note is a remark. A box may have a \
 `group`, the name of the stage or team it stands in. No pictures and no HTML.
+- A number that a sheet in another tab works out is written as a link to it, \
+[$1,184](<sheet:Budget!Total>), and then it goes on following the sheet. That is the \
+tab's name, "!", and the name of a number above the table or of a column with a total.
 
 Say only what the user, your tools and what you read say. Work out nothing but \
 simple sums and differences, and get the direction right: more or less, sooner or \
@@ -109,12 +118,18 @@ class MarkdownDocuments:
         """Give what a model is told of how to write a document."""
         return HOW_TO
 
-    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
+    def read(
+        self, text: str, new_id: NewPartId, others: Sequence[ArtifactPart] = ()
+    ) -> tuple[AddPart, ...] | Unreadable:
         """Give the first parts of a document that says `text`."""
-        drafts = _some(read_parts(unwrapped(text)))
+        drafts = _some(_read(unwrapped(text), (), others))
         if isinstance(drafts, Unreadable):
             return drafts
         return added(drafts, None, LAST, new_id)
+
+    def blank(self, new_id: NewPartId) -> tuple[AddPart, ...]:
+        """Give a paragraph to type in."""
+        return added((PartDraft(PARAGRAPH, {"runs": []}),), None, LAST, new_id)
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
         """Give a heading with its section, an item with those under it, or a part."""
@@ -132,12 +147,12 @@ class MarkdownDocuments:
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         """Give the parts of a scope as Markdown."""
-        parts = _of(at, scope)
+        parts = by_name(_of(at, scope), at.others)
         return together(parts, write_parts(parts))
 
     async def shown(self, at: ArtifactAt, part_id: str | None) -> str | Failure:
         """Give the text with ids, or the sections of a long one."""
-        parts = _of(at, self.scope(at, part_id))
+        parts = by_name(_of(at, self.scope(at, part_id)), at.others)
         texts = write_parts(parts)
         if sum(map(len, texts)) > MOST_SHOWN and len(parts) > 1:
             return self._listed(at, parts, texts)
@@ -155,7 +170,7 @@ class MarkdownDocuments:
         after = ids[first - 1] if first else FIRST
         # What a block of Markdown code says is not the document's own text.
         is_code = bool(old) and is_markdown(str(old[0].body.get("language", "")))
-        new = read_parts(text if is_code else unwrapped(text))
+        new = _read(text if is_code else unwrapped(text), old, at.others)
         if isinstance(new, Unreadable):
             return new
         new = _still_an_item(old, _as_deep(new, old[0] if old else None))
@@ -165,33 +180,41 @@ class MarkdownDocuments:
         self, at: ArtifactAt, place: Place, text: str, new_id: NewPartId
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Give the edits that put what `text` says at a place."""
-        drafts = _some(read_parts(unwrapped(text)))
+        drafts = _some(_read(unwrapped(text), (), at.others))
         if isinstance(drafts, Unreadable):
             return drafts
         beside = next((p for p in at.parts if p.part_id == place.beside), None)
         return added(_as_deep(drafts, beside), place.parent, place.after, new_id)
 
     def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+        self,
+        at: ArtifactAt,
+        part: ArtifactPart,
+        asked: JsonObject,
+        new_id: NewPartId,
     ) -> tuple[ArtifactEdit, ...] | None:
         """Give None: nothing in it is laid out by hand."""
         return None
 
-    def word(self, part: ArtifactPart) -> str:
+    def word(self, at: ArtifactAt, part: ArtifactPart) -> str:
         """Give the plain word for what a part is."""
         return _WORDS.get(part.kind, part.kind)
+
+    def words(self, part: ArtifactPart) -> str:
+        """Give what the part says, for the search."""
+        return searched(part.kind, part.body)
 
     def label(self, at: ArtifactAt, part_id: str) -> str:
         """Give a part's first words, or what a table, a chart or a diagram is about."""
         (part,) = _of(at, (part_id,))
-        words = " ".join(_words(part).split()) or self.word(part)
+        words = " ".join(_words(part).split()) or self.word(at, part)
         if len(words) <= _LONGEST_LABEL:
             return words
         return words[: _LONGEST_LABEL - 1].rstrip() + "…"
 
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
-        """Give what is wrong in its tables, charts and diagrams."""
-        return tuple(part_faults(at.parts))
+        """Give what is wrong in its tables, charts, diagrams and sheet's numbers."""
+        return (*part_faults(at.parts), *numbers_gone(at.parts, at.others))
 
     async def results(self, at: ArtifactAt) -> tuple[str, ...]:
         """Give nothing: a document works out nothing."""
@@ -215,13 +238,20 @@ class MarkdownDocuments:
                 lines.append(f"[{part.part_id}] {text}")
                 sizes.append(None if number < first - 1 else 0)
             elif number < first:
-                words = f"{self.word(part)}: {self.label(at, part.part_id)}"
+                words = f"{self.word(at, part)}: {self.label(at, part.part_id)}"
                 lines.append(f"[{part.part_id}] {words}")
                 sizes.append(len(text))
             else:
                 sizes[-1] = (sizes[-1] or 0) + len(text)
         told = [line + _sized(size) for line, size in zip(lines, sizes, strict=True)]
         return "\n".join((_LONG, *told))
+
+
+def _read(
+    text: str, old: Sequence[ArtifactPart], others: Sequence[ArtifactPart]
+) -> tuple[PartDraft, ...] | Unreadable:
+    drafts = read_parts(text)
+    return drafts if isinstance(drafts, Unreadable) else by_id(drafts, old, others)
 
 
 def _sized(size: int | None) -> str:

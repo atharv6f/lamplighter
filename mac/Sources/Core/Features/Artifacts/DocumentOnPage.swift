@@ -18,7 +18,10 @@ import Words
     /// The last save, and what came of it once it is known.
     private var last: (said: DocumentSaid, end: Task<End, Never>)?
 
+    private let loader: ReadLoader
     private let acts: ActRunner
+    /// Shows another tab of the artifact.
+    private let openTab: @MainActor (PartId) -> Void
     /// Reads the document again and gives it as it is now.
     private let readAgain: @MainActor () async -> ShownArtifact?
 
@@ -30,11 +33,14 @@ import Words
 
     /// A document of a source that takes acts.
     public init(
-        _ shown: ShownArtifact, acts: ActRunner,
+        _ shown: ShownArtifact, loader: ReadLoader, acts: ActRunner,
+        openTab: @escaping @MainActor (PartId) -> Void = { _ in },
         readAgain: @escaping @MainActor () async -> ShownArtifact?
     ) {
         self.shown = shown
+        self.loader = loader
         self.acts = acts
+        self.openTab = openTab
         self.readAgain = readAgain
     }
 
@@ -62,6 +68,13 @@ import Words
     /// Keeps what was typed, and saves it once the page says so. The page
     /// waits for the answer before it asks for the next save.
     public func hear(_ text: String) async -> ToldPage? {
+        if let tab = shown.tab(askedBy: text) {
+            openTab(tab)
+            return nil
+        }
+        if let pressed = try? JSONDecoder().decode(PressedNumber.self, from: Data(text.utf8)) {
+            return Self.told("source", await source(of: pressed.number))
+        }
         guard let said = DocumentSaid(text) else { return nil }
         guard said.done else {
             draft = said.typed.isEmpty ? nil : said
@@ -104,10 +117,25 @@ import Words
         if !beside.isEmpty { _ = await save(beside, in: now.version) }
     }
 
+    /// Where a number comes from that follows a sheet in another tab.
+    private func source(of number: String) async -> NumberSource {
+        let params = SheetBehindParams(
+            artifact: shown.artifact.id, version: shown.version, part: number)
+        guard case .answered(let found) = await loader.readOnce(Calls.sheetBehind, params),
+            let tab = shown.tabs.first(where: { $0.id == found.tab })
+        else {
+            return NumberSource(number: number, title: SheetWords.couldNotWorkOut.text)
+        }
+        return NumberSource(
+            number: number, title: TabWords.source(found.name, in: tab.name),
+            line: TabWords.follows(tab.name), open: TabWords.open(tab.name), tab: tab.id.rawValue)
+    }
+
     private func save(_ typed: [DocumentTyped], in version: Int) async -> End {
         let control = acts.control(for: Calls.documentType)
         await control.press(
-            DocumentTypeParams(artifact: shown.artifact.id, version: version, typed: typed))
+            DocumentTypeParams(
+                artifact: shown.artifact.id, version: version, tab: shown.tab, typed: typed))
         if case .done = control.state, let result = control.result {
             // A version in between holds what somebody else did.
             return .saved(

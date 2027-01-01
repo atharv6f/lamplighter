@@ -13,6 +13,7 @@ from datetime import UTC
 from lamplighter.core.artifact_known import ArtifactReader
 from lamplighter.core.artifact_opening import head_for, refusal_of
 from lamplighter.core.artifact_replies import NO_SUCH
+from lamplighter.core.artifact_tabs import held_as
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
@@ -115,14 +116,14 @@ async def attached_sheet(
     head = await head_for(artifacts, sheet_id, reader, deps.log)
     if isinstance(head, ToolResult | Failure):
         return head
-    if head.type != "sheet":
-        return refusal_of(_NOT_A_SHEET.format(id=sheet_id))
     # The version that was looked at, as another run may save one meanwhile.
     at = await artifacts.library.get_at(sheet_id, head.version)
     if isinstance(at, Failure):
         return at
     if at is None:
         return refusal_of(NO_SUCH.format(id=sheet_id))
+    if not held_as(at, "sheet"):
+        return refusal_of(_NOT_A_SHEET.format(id=sheet_id))
     return await _made(session_id, at, into, deps)
 
 

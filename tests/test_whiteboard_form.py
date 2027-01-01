@@ -179,11 +179,10 @@ def test_a_box_moves_into_a_new_group() -> None:
 def test_a_box_keeps_where_you_dragged_it_when_a_chat_changes_it() -> None:
     at = board()
     box = part(at, "b3")
-    place = {**box.settings, "at": {"x": 40, "y": 90, "way": "right"}}
+    place = {**box.settings, "at": {"x": 40, "y": 90, "w": 120, "h": 60}}
     at = with_edits(at, [ShapePart(box.part_id, 1, "", place)])
     edited = with_edits(at, changed(at, but(b3={"text": "Pack", "shape": "note"})))
     assert part(edited, "b3").settings == {**place, "shape": "note"}
-    # The app leaves the place out while the board goes another way.
     (turned,) = changed(at, {**ORDER, "way": "down"})
     assert isinstance(turned, ShapePart) and turned.settings == {"way": "down"}
 
@@ -191,7 +190,11 @@ def test_a_box_keeps_where_you_dragged_it_when_a_chat_changes_it() -> None:
 def asked(at: ArtifactAt, *changes: JsonObject) -> ArtifactAt | str:
     """Give the board after a chat's changes, or why they are refused."""
     ids = count(1000)
-    done = run(edits_for(FORM, at, since(at, at), changes, lambda: part_id(next(ids))))
+    done = run(
+        edits_for(
+            {"whiteboard": FORM}, at, since(at, at), changes, lambda: part_id(next(ids))
+        )
+    )
     if isinstance(done, Edited):
         return done.at
     assert isinstance(done, Refused)
@@ -384,7 +387,7 @@ def test_faults_name_a_box_left_alone_and_an_answer_not_given() -> None:
 
 def test_each_part_has_a_word_and_a_label() -> None:
     at = board()
-    said = {(FORM.word(p), FORM.label(at, p.part_id)) for p in at.parts}
+    said = {(FORM.word(at, p), FORM.label(at, p.part_id)) for p in at.parts}
     assert {
         ("whiteboard", "An order"),
         ("group", "Workshop"),
@@ -422,7 +425,7 @@ def test_words_you_type_in_a_box_change_only_those() -> None:
     assert others == [p for p in at.parts if p.part_id != box.part_id]
     # A model reads them too, and the same words again are no change.
     assert "Pack it well" in FORM.written(after, ())
-    assert FORM.arranged(after, now, {"text": "Pack it well"}) == ()
+    assert FORM.arranged(after, now, {"text": "Pack it well"}, Ids()) == ()
 
 
 def test_words_you_type_on_an_arrow_or_a_group_are_kept() -> None:
@@ -436,11 +439,11 @@ def test_words_you_type_on_an_arrow_or_a_group_are_kept() -> None:
     assert isinstance(after, ArtifactAt)
     boxes = json.loads(FORM.written(after, ()))["boxes"]
     assert {b["id"] for b in boxes if b.get("group") == "The back room"} == {"b3", "b5"}
-    edits = FORM.arranged(at, group, {"text": "The back room"})
+    edits = FORM.arranged(at, group, {"text": "The back room"}, Ids())
     assert isinstance(edits, tuple)
     # A search finds it by its new name.
     assert [e.words for e in edits if isinstance(e, WritePart)] == ["The back room"]
-    assert FORM.arranged(at, group, {"text": "Workshop"}) == ()
+    assert FORM.arranged(at, group, {"text": "Workshop"}, Ids()) == ()
 
 
 def test_words_that_cannot_stand_there_say_why() -> None:
@@ -456,4 +459,4 @@ def test_words_that_cannot_stand_there_say_why() -> None:
     assert typed(at, at.parts[0].part_id, "Up") == never
     assert typed(at, box, None) == typed(at, box, 7) == never
     both: JsonObject = {"text": "a", "at": {}}
-    assert FORM.arranged(at, part(at, "b1"), both) is None
+    assert FORM.arranged(at, part(at, "b1"), both, Ids()) is None

@@ -26,7 +26,7 @@ private let deck = ArtifactGetReturns(
         name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
         accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia", headingSize: 22,
         textSize: 12, spacing: .normal, corners: 6),
-    parts: "[]", nextOffset: nil, rev: Rev(rawValue: "r1"), atPos: 1)
+    tabs: [], parts: "[]", nextOffset: nil, rev: Rev(rawValue: "r1"), atPos: 1)
 
 /// A desk at work, with a service the test plays.
 @MainActor private final class Desk {

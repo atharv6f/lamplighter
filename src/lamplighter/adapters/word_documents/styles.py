@@ -25,6 +25,7 @@ NOTE = "Note"
 QUOTE = "Quote"
 CODE = "Code"
 CAPTION = "Caption"
+TAB = "Tab name"
 TABLE_TEXT = "Table text"
 TABLE_NAMES = "Table names"
 
@@ -117,6 +118,7 @@ def _texts(look: Look) -> list[_Style]:
         _Style(QUOTE, font, size, quiet, 0, space, beside=side),
         _Style(CODE, _CODE_FONT, size * 0.88, text, space, space * 1.5, beside=shade),
         _Style(CAPTION, font, size, text, space, space / 3, bold=True),
+        _Style(TAB, font, size * 0.88, quiet, 0, space, bold=True),
         _Style(TABLE_TEXT, font, size * 0.95, text, space / 3, space / 3),
         _Style(TABLE_NAMES, font, size * 0.88, quiet, space / 3, space / 3),
     ]

@@ -10,16 +10,17 @@ from lamplighter.adapters.board_text import (
     read_board,
     too_full,
 )
+from lamplighter.adapters.whiteboards.board_by_hand import by_hand_edits, near
 from lamplighter.adapters.whiteboards.board_changes import board_edits, typed_edits
 from lamplighter.adapters.whiteboards.board_parts import (
     ARROW,
     BOARD,
-    BOX,
+    DRAWING,
     GROUP,
     KeptBoard,
     board_drafts,
-    dragged_place,
     kept_board,
+    root_draft,
 )
 from lamplighter.ports import (
     LAST,
@@ -31,7 +32,6 @@ from lamplighter.ports import (
     JsonObject,
     NewPartId,
     Place,
-    ShapePart,
     Unreadable,
     added,
 )
@@ -54,6 +54,10 @@ a person or a place makes no group.
 An arrow's text is short, and left out where it says nothing new.
 Never two boxes for one thing, and never a box or an arrow the person didn't speak \
 of. Code places everything, so say nothing about positions.
+The shapes oval, diamond and text, which is words with no box, are drawn by the \
+person. Leave them as they are, and use them for a new box only when asked. `near` \
+says what a loose box stands by, and `drawings` are lines the person drew, which stay \
+by themselves. Leave both out when you write.
 To change a board, give the whole board again with only the asked change made. Every \
 box that stays keeps its id and its words. Where something new comes between two \
 boxes, the arrow between them goes through it.
@@ -83,12 +87,18 @@ class WhiteboardForm:
         """Give the words on writing one."""
         return HOW_TO
 
-    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
+    def read(
+        self, text: str, new_id: NewPartId, others: Sequence[ArtifactPart] = ()
+    ) -> tuple[AddPart, ...] | Unreadable:
         """Give the parts of a new board."""
         board = read_board(text)
         if isinstance(board, Unreadable):
             return board
         return added(board_drafts(board), None, LAST, new_id)
+
+    def blank(self, new_id: NewPartId) -> tuple[AddPart, ...]:
+        """Give a board with nothing on it."""
+        return added((root_draft("right"),), None, LAST, new_id)
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
         """Give every part, or none for a part that is not there."""
@@ -119,7 +129,7 @@ class WhiteboardForm:
         ids |= {f"group:{name}": part.part_id for name, part in kept.groups.items()}
         if kept.root:
             ids[""] = kept.root.part_id
-        return board_text(kept.board, ids)
+        return board_text(kept.board, ids, near(at.parts, kept))
 
     async def rewrite(
         self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
@@ -155,24 +165,29 @@ class WhiteboardForm:
         return board_edits(kept, whole, at.version, new_id)
 
     def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+        self,
+        at: ArtifactAt,
+        part: ArtifactPart,
+        asked: JsonObject,
+        new_id: NewPartId,
     ) -> tuple[ArtifactEdit, ...] | Unreadable | None:
-        """Give the edits for a box you dragged, or for words you typed."""
+        """Give the edits for words you typed on a part, or all else for the board."""
         if set(asked) == {"text"}:
             return typed_edits(at, part, asked["text"])
-        place = dragged_place(asked.get("at"))
-        if part.kind != BOX or place is None or set(asked) != {"at"}:
-            return None
-        settings = {**part.settings, "at": place}
-        return (ShapePart(part.part_id, at.version, part.name, settings),)
+        return by_hand_edits(at, asked, new_id) if part.kind == BOARD else None
 
-    def word(self, part: ArtifactPart) -> str:
+    def word(self, at: ArtifactAt, part: ArtifactPart) -> str:
         """Give the plain word for a part."""
         if part.kind == BOARD:
             return "whiteboard"
-        if part.kind in (GROUP, ARROW):
+        if part.kind in (GROUP, ARROW, DRAWING):
             return part.kind
-        return "note" if part.settings.get("shape") == "note" else "box"
+        shape = part.settings.get("shape")
+        return shape if shape in ("note", "text") else "box"
+
+    def words(self, part: ArtifactPart) -> str:
+        """Give what the part says, for the search."""
+        return str(part.body.get("text", ""))
 
     def label(self, at: ArtifactAt, part_id: str) -> str:
         """Give a box's words, a group's name, or the boxes an arrow joins."""
@@ -181,6 +196,8 @@ class WhiteboardForm:
             return at.head.title
         if part.kind == GROUP:
             return part.name
+        if part.kind == DRAWING:
+            return "A drawing"
         if part.kind != ARROW:
             return str(part.body.get("text", ""))
         words = {box.key: box.text for box in kept_board(at.parts).board.boxes}

@@ -20,6 +20,7 @@ from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.core import ArtifactParts, artifact_run_spec, run_turn
+from lamplighter.core.artifact_tabs import Tab, tab_part
 from lamplighter.core.attached_sheet import asks_for_a_sheet, takes_the_file
 from lamplighter.core.changed_call import read_may_change
 from lamplighter.core.connector_grant import GrantedSet
@@ -32,6 +33,7 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sheet_excel import EXCEL_MEDIA_TYPE, ExcelMaker
 from lamplighter.ports import (
     HANDED_FILE_SCHEMA,
+    LAST,
     ArtifactChange,
     BlobHandle,
     ByRun,
@@ -271,6 +273,27 @@ def test_only_a_sheet_can_be_attached(desk: Desk) -> None:
     desk.said(ASK, OPEN, with_sheet(), spec=SPEC)
     assert "Only a sheet can be attached" in str(desk.last()["text"])
     assert desk.tools.done == []
+
+
+def test_the_file_has_the_sheets_of_every_tab(desk: Desk) -> None:
+    numbers = iter(range(1, 1_000))
+    sheet = Tab(part_id(900), "Costs", "sheet")
+    table = FORM.read(json.dumps(SHEET), lambda: part_id(next(numbers)))
+    assert not isinstance(table, Unreadable), table
+    held = (
+        tab_part(Tab(part_id(901), "Plan", "document"), LAST),
+        replace(text(902, "Bring bread."), parent=part_id(901)),
+        tab_part(sheet, LAST),
+        *(
+            each if each.parent else replace(each, parent=part_id(900))
+            for each in table
+        ),
+    )
+    saved = run(desk.world.store.make(replace(new(*held), type="document")))
+    assert not isinstance(saved, Failure), saved
+    desk.said(ASK, OPEN, with_sheet(), spec=SPEC)
+    # The table is alone in its tab, so it goes by what stands on the tab.
+    assert desk.book().sheetnames == ["Costs"]
 
 
 def test_a_sheet_kept_on_this_mac_is_named_to_you_and_not_to_the_model(

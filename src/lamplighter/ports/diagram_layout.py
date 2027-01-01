@@ -66,6 +66,8 @@ def needs_places(part: ArtifactPart) -> bool:
 class DiagramLayout(Protocol):
     """Places the diagrams of one version of a document.
 
+    `tab` is the tab the document is in, or None for an artifact without tabs.
+
     Callers can rely on this:
 
     - `lay_out` gives every diagram that can be drawn, by the id of its part,
@@ -80,7 +82,7 @@ class DiagramLayout(Protocol):
     """
 
     async def lay_out(
-        self, artifact_id: str, version: int
+        self, artifact_id: str, version: int, tab: str | None
     ) -> Mapping[str, LaidOutDiagram] | Failure:
         """Give where everything in each diagram stands."""
         ...
