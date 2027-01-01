@@ -309,7 +309,7 @@ async def saved(made: Drafting, result: dict[str, Any]) -> dict[str, str]:
         draft=result["draft"], draft_hash=result["draft_hash"], request_id="r-save"
     )
     first = await made.link.runner.run("job.save", params, "Made-up Mac app")
-    confirm = present(asked(first, "strong")[0])
+    confirm = present(asked(first, "press")[0])
     params = dataclasses.replace(params, confirm=confirm)
     found = await made.link.runner.run("job.save", params, "Made-up Mac app")
     assert isinstance(found, dict), found
@@ -327,7 +327,7 @@ def test_a_drafted_check_is_tried_on_its_cases_and_the_draft_waits_whole(
         assert result["job"]["id"] == "tidy-desk"
         assert (result["strength"], result["level"], len(result["planted"])) == (
             "verifies",
-            "strong",
+            "press",
             9,
         )
         assert result["check_text"]["text"] == TOTAL.decode()

@@ -407,7 +407,7 @@
           "at": "2026-12-09T14:11:00Z",
           "step": 1,
           "tool": "propose_skill",
-          "label": "propose_skill",
+          "label": "proposed_skill",
           "target": {
             "source": "model",
             "text": "trip-plans",
@@ -443,27 +443,53 @@
           "step": "itm_made_up_62",
           "at": "2026-12-09T14:11:00Z",
           "expires_at": "2026-12-09T14:41:00Z",
-          "level": "strong",
-          "why_strong": "standing_change",
-          "accepts": [
-            "presence"
-          ],
+          "level": "press",
+          "why_strong": null,
+          "accepts": [],
           "summary": {
             "source": "harness",
-            "text": "Keep the skill trip-plans?",
+            "text": "propose_skill asks for your yes.",
             "cut": false,
             "unseen": []
           },
           "tool": "propose_skill",
-          "label": "used_tool",
-          "action_class": "reversible_write",
-          "arguments": [],
-          "can_undo": true,
+          "label": "proposed_skill",
+          "action_class": "irreversible",
+          "arguments": [
+            {
+              "name": "name",
+              "value": {
+                "source": "model",
+                "text": "trip-plans",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "description",
+              "value": {
+                "source": "model",
+                "text": "Plans a trip: what to book first, and what to do each day.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "body",
+              "value": {
+                "source": "model",
+                "text": "Flights first, then where to stay, then things to do.\nGive every time in the local time of the place.\nEnd with one list of what is still open.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ],
+          "can_undo": false,
           "outward": false,
-          "rule": "rule_made_up_skills",
+          "rule": "standing_change",
           "rule_reason": {
             "source": "harness",
-            "text": "Asked because a skill changes how later runs behave",
+            "text": "a job, skill or open folder outlasts this session, so it always asks",
             "cut": false,
             "unseen": []
           },
@@ -475,19 +501,19 @@
           "job": null,
           "parent": null,
           "proposes_job": null,
-          "proposes_skill": {
-            "source": "model",
-            "text": "Flights first, then where to stay, then things to do.\nGive every time in the local time of the place.\nEnd with one list of what is still open.",
-            "cut": false,
-            "unseen": []
-          },
           "changed_files": null,
           "change": null,
           "ending": null,
           "answered_with": null,
           "answered_key": null,
           "ended_at": null,
-          "ended_on": null
+          "ended_on": null,
+          "target": {
+            "source": "model",
+            "text": "skill:trip-plans",
+            "cut": false,
+            "unseen": []
+          }
         }
       ]
     },
@@ -500,27 +526,53 @@
         "step": "itm_made_up_62",
         "at": "2026-12-09T14:11:00Z",
         "expires_at": "2026-12-09T14:41:00Z",
-        "level": "strong",
-        "why_strong": "standing_change",
-        "accepts": [
-          "presence"
-        ],
+        "level": "press",
+        "why_strong": null,
+        "accepts": [],
         "summary": {
           "source": "harness",
-          "text": "Keep the skill trip-plans?",
+          "text": "propose_skill asks for your yes.",
           "cut": false,
           "unseen": []
         },
         "tool": "propose_skill",
-        "label": "used_tool",
-        "action_class": "reversible_write",
-        "arguments": [],
-        "can_undo": true,
+        "label": "proposed_skill",
+        "action_class": "irreversible",
+        "arguments": [
+          {
+            "name": "name",
+            "value": {
+              "source": "model",
+              "text": "trip-plans",
+              "cut": false,
+              "unseen": []
+            }
+          },
+          {
+            "name": "description",
+            "value": {
+              "source": "model",
+              "text": "Plans a trip: what to book first, and what to do each day.",
+              "cut": false,
+              "unseen": []
+            }
+          },
+          {
+            "name": "body",
+            "value": {
+              "source": "model",
+              "text": "Flights first, then where to stay, then things to do.\nGive every time in the local time of the place.\nEnd with one list of what is still open.",
+              "cut": false,
+              "unseen": []
+            }
+          }
+        ],
+        "can_undo": false,
         "outward": false,
-        "rule": "rule_made_up_skills",
+        "rule": "standing_change",
         "rule_reason": {
           "source": "harness",
-          "text": "Asked because a skill changes how later runs behave",
+          "text": "a job, skill or open folder outlasts this session, so it always asks",
           "cut": false,
           "unseen": []
         },
@@ -532,19 +584,19 @@
         "job": null,
         "parent": null,
         "proposes_job": null,
-        "proposes_skill": {
-          "source": "model",
-          "text": "Flights first, then where to stay, then things to do.\nGive every time in the local time of the place.\nEnd with one list of what is still open.",
-          "cut": false,
-          "unseen": []
-        },
         "changed_files": null,
         "change": null,
         "ending": null,
         "answered_with": null,
         "answered_key": null,
         "ended_at": null,
-        "ended_on": null
+        "ended_on": null,
+        "target": {
+          "source": "model",
+          "text": "skill:trip-plans",
+          "cut": false,
+          "unseen": []
+        }
       }
     ]
   },

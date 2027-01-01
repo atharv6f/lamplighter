@@ -5,7 +5,7 @@ never the file on disk at the time of the call, so what the model reads
 always matches the config id.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from lamplighter.ports import JsonObject, JsonValue, ToolResult, ToolSpec
@@ -51,9 +51,8 @@ def load_skill(skills: Sequence[LoadableSkill], arguments: JsonObject) -> ToolRe
     name, file = arguments.get("name"), arguments.get("file")
     skill = by_name.get(name) if isinstance(name, str) else None
     if skill is None:
-        known = ", ".join(sorted(by_name))
         return ToolResult(
-            f"There is no skill named {name}. The skills are: {known}.",
+            f"There is no skill named {name}. {_known(by_name)}",
             is_error=True,
             effect="none",
             clean=True,
@@ -66,6 +65,11 @@ def load_skill(skills: Sequence[LoadableSkill], arguments: JsonObject) -> ToolRe
         clean=not (found and skill.outside),
         others_skill=skill.name if found and skill.by_others else None,
     )
+
+
+def _known(names: Iterable[str]) -> str:
+    listed = ", ".join(sorted(names))
+    return f"The skills are: {listed}." if listed else "There are no skills yet."
 
 
 def _asked_for(skill: LoadableSkill, file: JsonValue) -> tuple[str, bool]:

@@ -124,12 +124,14 @@ class ChangedCall:
 
     `call_index` is the call's place in its reply. `arguments` are the new
     values of those you changed, by name, and `account` the id of the account
-    you moved it to, or None when it stays where it was.
+    you moved it to, or None when it stays where it was. `left_out` says that you
+    said no to this one, and yes to the others of its question.
     """
 
     call_index: int
     arguments: JsonObject
     account: str | None = None
+    left_out: bool = False
 
 
 # What a message can be about: a job or a saved fact. A skill is picked for

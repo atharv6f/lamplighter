@@ -39,7 +39,7 @@ struct KeptJobView: View {
                 }
             }
             if let undo {
-                PageActAfter(control: undo, zone: context.zone) { press(undo) }
+                PageActAfter(control: undo) { press(undo) }
             }
         }
         .holdingRead(Calls.jobList, JobListParams(), in: context.source.loader)
@@ -97,7 +97,7 @@ struct ChangedJobView: View {
                 }
             }
             if let undo = controls.puttingBack {
-                PageActAfter(control: undo, zone: context.zone, pressAgain: nil)
+                PageActAfter(control: undo, pressAgain: nil)
             }
         }
         .holdingRead(Calls.jobGet, read, in: context.source.loader)

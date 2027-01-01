@@ -24,7 +24,6 @@ struct SettingsNotRead: View {
 /// challenge, then the lines after the act with the presses they offer.
 struct SettingsActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let control: ActControl<Params, Returns>
-    let zone: DrawingZone
     /// The card's confirming press, through the page's presses.
     let confirm: @MainActor () async -> Void
     /// "Try again" after a refusal: the page's own press again. Nil where
@@ -34,7 +33,7 @@ struct SettingsActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>
     var body: some View {
         if let card = control.card {
             ChallengeCardView(
-                card: card, state: control.state, zone: zone,
+                card: card, state: control.state,
                 confirm: { Task { await confirm() } }, cancel: { control.cancel() })
         }
         if let after = actAfter(

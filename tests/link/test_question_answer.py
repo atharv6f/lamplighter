@@ -324,6 +324,27 @@ def test_a_yes_to_a_strong_question_needs_its_proof(bench: ChatBench) -> None:
     nothing_saved(bench)
 
 
+def test_a_yes_takes_a_proof_as_your_setting_says(bench: ChatBench) -> None:
+    _asking(bench)
+    bench.service.proofs = ProofsNow(asked_at="all")
+    refused(_answer(bench), "proof_needed")
+    nothing_saved(bench)
+    by_password = records.PresenceProof(by="mac_password")
+    _answer(bench, proof=by_password)
+    (press,) = saved_presses(bench)
+    assert press.proof == SavedProof(kind="presence", by="mac_password")
+
+
+def test_with_no_authentication_asked_a_press_answers_a_strong_question(
+    bench: ChatBench,
+) -> None:
+    _strong(bench)
+    bench.service.proofs = ProofsNow(asked_at="never")
+    _answer(bench)
+    (press,) = saved_presses(bench)
+    assert (press.answer, press.proof) == ("yes", None)
+
+
 def test_a_yes_to_a_strong_question_is_saved_with_its_presence(
     bench: ChatBench,
 ) -> None:

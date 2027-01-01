@@ -14,13 +14,11 @@ public enum CheckWords {
     /// The yes to a new check.
     public static let start: AppWords = "Start"
     /// The yes to a change that turns one back on.
-    public static let turnOn: AppWords = "Turn it on"
+    public static let turnOn: AppWords = "Turn on"
     /// The yes to any other change of one.
-    public static let change: AppWords = "Change it"
+    public static let change: AppWords = "Update"
     /// The yes to a change that ends one.
     public static let end: AppWords = "End it"
-    /// The no to each of them.
-    public static let dont: AppWords = "Don't"
     /// Stops a check until the owner says so.
     public static let pause: AppWords = "Pause"
     /// Lets it go on.
@@ -39,7 +37,7 @@ public enum CheckWords {
     public static let lastMonth: AppWords = "Last month"
     /// Sends the word the owner wrote in place of one on the card.
     public static let save: AppWords = "Save"
-    /// Closes that field again.
+    /// The no to each of them. It closes a field of the card again, too.
     public static let cancel: AppWords = "Cancel"
     /// Before the address behind the name of a sender or a page.
     public static let address: AppWords = "Its address: "

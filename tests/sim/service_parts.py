@@ -66,7 +66,6 @@ from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.readers import ChatReader
 from lamplighter.app.service import ServiceParts, ServiceStores
-from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, GrantedSet, Held, NoCoding, Wake
 from lamplighter.core.kept_image import keep_image
 from lamplighter.core.link.use_tally import OwnUse
@@ -278,9 +277,6 @@ def service_parts(
             skill,
             places,
             clock,
-        ),
-        skill_tools=SkillProposals(
-            rollout, configs, clock, outside.ids, REVISION, str(outside.store)
         ),
         clock=clock,
         ids=outside.ids,

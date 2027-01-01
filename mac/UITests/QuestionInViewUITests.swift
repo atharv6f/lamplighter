@@ -2,7 +2,7 @@
 // since the question closes by itself when its time runs out. On the least
 // window what the pushing chat asks for is taller than the room over the
 // message box, so its box scrolls, and the answers stay in view under it, with
-// "Read all of it before you say yes" just above them. The trial app steps to that chat's fixture, the window is set to its
+// "Scroll to the end first" just above them. The trial app steps to that chat's fixture, the window is set to its
 // least size from the Window Size menu, and the fixture is drawn again at
 // that size.
 //
@@ -25,8 +25,8 @@ final class QuestionInViewUITests: XCTestCase {
     /// How long the test waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 30
     /// The card's yes, and the words just above its answers.
-    private let yes = "Push, with Touch ID"
-    private let readAll = "Read all of it before you say yes"
+    private let yes = "Push"
+    private let readAll = "Scroll to the end first"
 
     @MainActor func testTheAnswersOfAQuestionThatWaitsAreInView() throws {
         let app = try launchedOnTheAskingChat()

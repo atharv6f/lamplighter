@@ -247,7 +247,7 @@ private func app(_ server: String? = nil) -> Json {
     #expect(
         NeedsYouWords.comesUpAgain(
             Date(timeIntervalSince1970: 1_796_893_200), now: now, zone: london)
-            == "This comes up again tomorrow at 9:00 AM. ")
+            == "Reminder set for tomorrow at 9:00 AM")
     let morning = Date(timeIntervalSince1970: 1_796_893_200)
     #expect(needsYouRows(held, now: morning).map(\.place) == [trip])
     #expect(needsYouHere(trip, store: held, now: morning) == .waits(later))

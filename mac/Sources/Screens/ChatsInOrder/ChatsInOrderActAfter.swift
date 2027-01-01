@@ -10,13 +10,12 @@ import SwiftUI
 /// The card and the lines after one act.
 struct ChatsInOrderActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let control: ActControl<Params, Returns>
-    let zone: DrawingZone
     let pressAgain: @MainActor () async -> Void
 
     var body: some View {
         if let card = control.card {
             ChallengeCardView(
-                card: card, state: control.state, zone: zone,
+                card: card, state: control.state,
                 confirm: { Task { await control.pressConfirming() } },
                 cancel: { control.cancel() })
         }

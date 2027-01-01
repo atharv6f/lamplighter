@@ -975,7 +975,7 @@
     [
      "level",
      "ConfirmLevel",
-     "What saving it will take: a press when it only takes power away, else the stronger confirmation."
+     "What saving it will take: the stronger confirmation when it lets the job do more by itself, such as send to one more place, else a press."
     ],
     [
      "made_at",
@@ -1661,7 +1661,7 @@
   "job.resume": {
    "kind": "act",
    "needs": "jobs",
-   "doc": "Turn a job that is paused or has ended back on. It always takes the stronger confirmation.",
+   "doc": "Turn a job that is paused or has ended back on.",
    "params": [
     [
      "job",
@@ -1674,9 +1674,9 @@
      "The job as the owner saw it."
     ]
    ],
-   "confirm": "strong",
+   "confirm": "service",
    "safe_mode": "works",
-   "why": "After it, Lamplighter can again do something with nobody watching that it could not do just before. That is adding standing power, also when the owner is giving back a power they took away themselves. The challenge says what the job does, what changed around it since it last ran, and whether an occurrence will run at once. The owner agreed on 10 Dec 2026.",
+   "why": "After it, Lamplighter can again do something with nobody watching, so it is a press on a challenge that says what the job does, what changed around it since it last ran, and whether an occurrence will run at once. A job that sends by itself takes the stronger confirmation.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown"
@@ -1770,7 +1770,7 @@
    ],
    "confirm": "service",
    "safe_mode": "works",
-   "why": "A job runs later with nobody watching. Setting one up or changing it adds standing power and takes the stronger confirmation, as it does in a chat (`standing_change`). A change that only takes power away, such as a tighter mode, is a press, and so is a change of its own limits. The service works out which from the draft.",
+   "why": "A job runs later with nobody watching, so setting one up or changing it is a press on a card that shows it. One that sends to more places by itself, or may do or use more than it did, takes the stronger confirmation. The service works out which from the draft.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown",

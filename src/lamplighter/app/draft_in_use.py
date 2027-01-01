@@ -20,6 +20,7 @@ from lamplighter.ports import (
     Clock,
     ConfigStore,
     Failure,
+    FromChat,
     IdSource,
     JsonObject,
     OverrideBody,
@@ -135,11 +136,16 @@ def draft_hash(draft: JsonObject, active: str | None) -> str:
 
 
 async def put_in_use(
-    stores: VersionStores, draft: JsonObject, previous: str | None, reason: str
+    stores: VersionStores,
+    draft: JsonObject,
+    previous: str | None,
+    reason: str,
+    from_chat: FromChat | None = None,
 ) -> str | Failure:
     """Store the draft and make it the config in use, approved by you.
 
-    `previous` is the config in use as it was read. Gives the new config's
+    `previous` is the config in use as it was read, and `from_chat` the ask in
+    a chat it came from, if one did. Gives the new config's
     id, the store's refusal of the draft, or the ledger's refusal when a
     config other than `previous` is in use now, each `invalid_input`.
     """
@@ -159,6 +165,7 @@ async def put_in_use(
             reason=reason,
             unmeasured=False,
             approved_by=Approval(kind="you", rule=None),
+            from_chat=from_chat,
         ),
     )
     refused = await stores.rollout.append(row)

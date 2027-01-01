@@ -67,7 +67,6 @@ from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.readers import ChatReader
 from lamplighter.app.service import ServiceParts, ServiceStores
-from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     Deps,
@@ -346,14 +345,12 @@ def served(
 
     rollout = in_use(config)
     configs = InMemoryConfigStore(refused_config)
-    skills = SkillProposals(rollout, configs, clock, ids, REVISION, str(folder))
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
         job_tools=lambda saved, zone, phone, accounts, skill, places: JobProposals(
             folder, saved, zone, phone, accounts, skill, places, clock
         ),
-        skill_tools=skills,
         clock=clock,
         ids=ids,
         name_finder=FakeNameFinder(),

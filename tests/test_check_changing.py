@@ -319,6 +319,12 @@ def test_an_undo_of_the_run_puts_the_check_back(
     assert line.check is not None and line.check.text == "The lease"
     assert isinstance(ended, str), ended
     assert desk.checks == before
+    # It put back a thing of Lamplighter's, so nothing left this Mac.
+    rows = asyncio.run(desk.loop.ledger.effects_of(CHAT))
+    assert not isinstance(rows, Failure)
+    last = rows[-1].action
+    assert last.tool != CHANGE_CHECK
+    assert (last.outward, last.seen_by_others) == (False, False)
 
 
 def test_an_undo_leaves_a_later_change_alone(desk: CheckDesk) -> None:

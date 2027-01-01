@@ -1139,13 +1139,14 @@ def _for_asked_call(
     # Expiry comes before any waiting message: once its notice may be out,
     # nothing that arrives later can run the call.
     now, proofs = read
+    left_out = request.changed is not None and request.changed.left_out
+    if request.answer == "no" or left_out:
+        return AnswerCall(first, "declined")
     if request.answer == "yes":
         if request.shared and any(_stops_the_rest(row) for row in rows):
             # "Wait, not the second one" still stops those not started.
             return MakeWay()
         return RunCall(first, request, messages_waiting=bool(rows))
-    if request.answer == "no":
-        return AnswerCall(first, "declined")
     if now >= request.expires_at:
         return Expire(first)
     if rows:
@@ -1189,8 +1190,8 @@ def _for_mac_press(
     row: InboxEntry,
     proofs: ProofsNow,
 ) -> Move:
-    # The link checked the press before it saved it. A yes to a strong
-    # question is checked again here, as it is taken: a key anchored while
+    # The link checked the press before it saved it. A yes that takes a proof
+    # is checked again here, as it is taken: a key anchored while
     # it waited changes the proofs taken, and then it is used up unanswered.
     # A signature is checked again too, against the question as it was
     # asked, so a yes written into the store by hand is never acted on.
@@ -1201,7 +1202,8 @@ def _for_mac_press(
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
     # The inbox takes a proof only with a yes.
     proof = inbound.proof
-    needs_proof = request.code_reason is not None and inbound.answer == "yes"
+    level = proofs.level("strong" if request.sensitive else "press")
+    needs_proof = level == "strong" and inbound.answer == "yes"
     shown = changed_hash(request.shown, inbound.changes)
     if needs_proof and (
         proof is None or not _proof_holds(proofs, proof, request, shown)

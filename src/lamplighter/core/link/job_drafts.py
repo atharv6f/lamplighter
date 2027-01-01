@@ -67,12 +67,15 @@ _LABELS = {
 def job_differences(
     before: records.Job | None, after: records.Job
 ) -> tuple[Difference, ...]:
-    """Give each field the draft changes, or the one difference `job` for a new job.
+    """Give each field the draft changes, or the difference `job` for a new job.
 
-    The brief is compared by its words alone, and each limit on its own.
+    A new job that sends by itself has the difference `sends` too. The brief is
+    compared by its words alone, and each limit on its own.
     """
     if before is None:
-        return (Difference("job", None, after.id),)
+        sends = _fields(after).get("sends")
+        by_itself = (Difference("sends", None, sends),) if sends else ()
+        return (Difference("job", None, after.id), *by_itself)
     old, new = _fields(before), _fields(after)
     return tuple(
         Difference(name, old.get(name), value)

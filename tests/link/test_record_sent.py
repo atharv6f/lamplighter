@@ -211,6 +211,8 @@ def test_each_part_is_marked_with_who_wrote_it() -> None:
         ("system", "harness"),
         ("system", "harness"),
         ("system", "you"),
+        # The list of skills, whose lines other people may have written.
+        ("system", "outside"),
         ("system", "harness"),
         ("user", "you"),
         ("user", "outside"),

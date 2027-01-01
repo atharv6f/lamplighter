@@ -270,9 +270,10 @@ class ServiceScenario:
 # The inbox reads of the process after a resume, just after which a
 # scenario takes a kept message back: the lane's read once it has claimed
 # the session it picked, its first as it takes that session's messages, and
-# its first after it saved them. The fourth is left out: the messages are
-# saved right after it, and nothing can come between.
-TAKE_BACK_READS = (2, 3, 5)
+# its first after it saved them. The fifth is left out: the messages are
+# saved right after it, and nothing can come between. So is the fourth, which
+# only looks for an answer of yours to another chat.
+TAKE_BACK_READS = (2, 3, 6)
 # Past the time a question stays open, as the policy below sets it.
 APPROVAL_MINUTES = 30
 LATER_S = APPROVAL_MINUTES * 60 + 1

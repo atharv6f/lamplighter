@@ -15,7 +15,7 @@ from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.saved_job import saved_job
 from lamplighter.core.job_change import ended, paused_from, turned_on
 from lamplighter.core.job_state import job_state
-from lamplighter.core.link import resume_lines
+from lamplighter.core.link import Difference, resume_lines
 from lamplighter.ports import (
     ActChange,
     ByYou,
@@ -27,6 +27,7 @@ from lamplighter.ports import (
     job_hash,
     job_json,
 )
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     JobEndParams,
@@ -116,7 +117,7 @@ async def job_keep_on(
 async def job_resume(
     context: LinkContext, params: JobResumeParams, client: str
 ) -> Plan | Unchanged | Refusal | Failure:
-    """Plan turning a job back on, which always takes the stronger yes.
+    """Plan turning a job back on, which takes the stronger yes when it sends by itself.
 
     The challenge says what the job does, what changed around it since it
     last ran, and whether a missed time runs at once. It is made for the
@@ -139,7 +140,7 @@ async def job_resume(
         state=job_hash(job_json(job)),
         shown=params.job_hash,
         statement=resume_lines(job, on, facts),
-        why="adds_power",
+        differences=(Difference("enabled", False, True), *_sends(job)),
     )
 
 
@@ -162,6 +163,12 @@ async def job_watch_again(
     return Plan(
         _put(found.job, on, JobWatchAgainReturns(at_pos=0), client), state=params.job
     )
+
+
+def _sends(job: ScheduledJob) -> tuple[Difference, ...]:
+    # Off, it sent nowhere.
+    places: list[JsonValue] = [line.tool for line in job.sends]
+    return (Difference("sends", [], places),) if places else ()
 
 
 def _put(

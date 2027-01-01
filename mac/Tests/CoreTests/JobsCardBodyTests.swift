@@ -197,7 +197,7 @@ private func text(_ words: String) -> Json {
         question.heading
             == .setsUp(
                 JobsLine([
-                    .words("Keep "), .record(RecordText("Inbox digest")), .words(" going?"),
+                    .words("Create the job "), .record(RecordText("Inbox digest")), .words("?"),
                 ])))
     _ = await rig.link.connect()
     await rig.arm(card)
@@ -256,9 +256,7 @@ private func heading(_ question: Question) -> String? {
 
 /// The words on the button that says yes.
 private func yes(_ question: Question) -> String {
-    askWords(
-        for: question, now: question.at.date, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")
-    ).yes.text
+    askWords(for: question).yes.text
 }
 
 @MainActor @Test func aChangedJobShowsOnlyWhatChangesAsItIsAndAsItBecomes() {
@@ -270,8 +268,8 @@ private func yes(_ question: Question) -> String {
             argument("job", text("inbox-digest")), argument("brief", text("Sum up unread mail")),
             argument("times", text("[\"07:30\"]")),
         ])
-    #expect(heading(question) == "Change the job Inbox digest?")
-    #expect(yes(question) == "Change")
+    #expect(heading(question) == "Update the job Inbox digest?")
+    #expect(yes(question) == "Update")
     let lines = linesOf(question)
     #expect(lines.map(\.first) == ["Does", "Becomes", "When", "Becomes"])
     #expect(lines[0][1] == "Sum up the inbox" && lines[1][1] == "Sum up unread mail")
@@ -286,7 +284,7 @@ private func yes(_ question: Question) -> String {
 @MainActor @Test func aRenamedJobIsAskedAboutByTheNameItHasNow() {
     let question = changing(
         ["name"], from: ["name": .string("Mail digest")], to: ["name": .string("Morning mail")])
-    #expect(heading(question) == "Change the job Mail digest?")
+    #expect(heading(question) == "Update the job Mail digest?")
 }
 
 @MainActor @Test func aChangeOfAccountsNamesEachAccountOrSaysNone() {
@@ -316,13 +314,13 @@ private func yes(_ question: Question) -> String {
     #expect(yes(pauses) == "Pause")
     #expect(linesOf(pauses).map(\.first) == ["When"])
     let turnsOn = changing(["enabled"], from: off, to: on)
-    #expect(heading(turnsOn) == "Turn the job Inbox digest back on?")
+    #expect(heading(turnsOn) == "Turn on the job Inbox digest?")
     #expect(yes(turnsOn) == "Turn on")
     // With another change beside it, the pause is a line like the others.
     let both = changing(
         ["enabled", "times"], from: on,
         to: ["enabled": .bool(false), "times": .array([.string("07:30")])])
-    #expect(heading(both) == "Change the job Inbox digest?")
+    #expect(heading(both) == "Update the job Inbox digest?")
     #expect(linesOf(both).suffix(2) == [["It is", "On"], ["Becomes", "Paused"]])
 }
 

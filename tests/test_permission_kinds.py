@@ -12,9 +12,9 @@ NO_PUSH = Rule("no_push", "deny", "shell", command=("git", "push"))
 DECISIONS: tuple[Verdict, ...] = ("allow", "ask", "deny")
 
 
-def test_as_shipped_only_a_command_asks() -> None:
+def test_as_shipped_no_kind_of_work_asks() -> None:
+    # What can't be undone, or leaves this Mac, asks by other rules than these.
     found = {kind: decision_of(kind, SHIPPED_RULES) for kind in PERMISSION_KIND_VALUES}
-    assert found.pop("run_commands") == "ask"
     assert set(found.values()) == {"allow"}
 
 
@@ -47,10 +47,11 @@ def test_a_stricter_decision_takes_no_rule_away() -> None:
 
 
 def test_a_rule_for_a_command_stands_beside_the_kind() -> None:
-    rules = (*SHIPPED_RULES, SIPS, NO_PUSH)
-    assert decision_of("run_commands", rules) == "ask"
-    allowed = with_decision("run_commands", "allow", rules)
-    assert allowed is not None and allowed[: len(rules)] == rules
+    asks = with_decision("run_commands", "ask", (*SHIPPED_RULES, SIPS, NO_PUSH))
+    assert asks is not None and {SIPS, NO_PUSH} <= set(asks)
+    assert decision_of("run_commands", asks) == "ask"
+    allowed = with_decision("run_commands", "allow", asks)
+    assert allowed is not None and {SIPS, NO_PUSH} <= set(allowed)
     push = {"command": "git push"}
     assert table_decision("shell", "irreversible", push, allowed).decision == "deny"
     assert [kind_of(rule) for rule in (SIPS, NO_PUSH)] == [None, None]

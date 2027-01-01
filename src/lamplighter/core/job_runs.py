@@ -271,7 +271,7 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
             f" The job is over when this holds: {ends_it}. If it holds now,"
             f" set over in {says_it}, and the person is asked to end it."
         )
-    # The command tool's own text says that each command waits for a yes.
+    # The command tool's own text says that a use of git waits for a yes.
     agreed = _AGREED if job.permission_mode == "auto" else ""
     return (
         f"{_FIRST_WORDS}{job.id}, {started} {mode}.{mail_words(row.mail)} Nobody is"

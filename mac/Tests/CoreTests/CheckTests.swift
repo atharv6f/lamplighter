@@ -26,6 +26,14 @@ private func word(_ part: CheckSentencePart?) -> CheckWord? {
     if case .word(let word)? = part { word } else { nil }
 }
 
+/// The title of the card that asks about the draft.
+private func cardTitle(_ draft: JobDraft) throws -> String? {
+    let written = try JSONDecoder().decode(Json.self, from: JSONEncoder().encode(draft))
+    let question = MadeUp.question("q1", session: "s1", with: ["proposes_job": written])
+    guard case .setsUp(let line) = question.cardHeading(count: 1) else { return nil }
+    return jobsLineText(line)
+}
+
 // The card.
 
 @Test func theCardSaysTheCheckInOneSentenceThatBreaksOnlyBetweenWords() throws {
@@ -36,7 +44,8 @@ private func word(_ part: CheckSentencePart?) -> CheckWord? {
             "Reads", "email", "from", "[Rosa]", "and", "[the office]", "until", "[January 30].",
             "Tells", "you", "about", "[the lease],", "[right away].",
         ])
-    #expect(plan.title == nil && plan.yes == "Start")
+    #expect(plan.yes == "Start")
+    #expect(try cardTitle(ChecksMadeUp.draft()) == "Start the check The lease?")
     #expect(plan.rows.map { shown($0.label) } == ["repairs", "At night"])
     #expect(plan.rows.map { shown($0.value) } == ["[at 6 PM]", "[nothing]"])
     #expect(plan.lastMonth == "It would have told you 5 times")
@@ -65,17 +74,17 @@ private func word(_ part: CheckSentencePart?) -> CheckWord? {
     #expect(CheckWord(WatchPiece(text: hidden, field: .looksAt)) == nil)
 }
 
-@Test func aChangeSaysWhatItDoesToTheCheck() {
+@Test func aChangeSaysWhatItDoesToTheCheck() throws {
     let changes: [([String: Json], [String: Json], String, String)] = [
-        ([:], [:], "Change The lease?", "Change it"),
-        ([:], ["enabled": .bool(false)], "Pause The lease?", "Pause"),
-        (["enabled": .bool(false)], [:], "Turn The lease back on?", "Turn it on"),
-        ([:], ["ended_at": .string("2026-12-09T14:00:00Z")], "End The lease?", "End it"),
+        ([:], [:], "Update the check The lease?", "Update"),
+        ([:], ["enabled": .bool(false)], "Pause the check The lease?", "Pause"),
+        (["enabled": .bool(false)], [:], "Turn on the check The lease?", "Turn on"),
+        ([:], ["ended_at": .string("2026-12-09T14:00:00Z")], "End the check The lease?", "End it"),
     ]
     for (before, after, title, yes) in changes {
-        let plan = checkPlan(ChecksMadeUp.draft(before: before, after))
-        #expect(plan?.title.map(jobsLineText) == title)
-        #expect(plan?.yes.text == yes)
+        let draft = ChecksMadeUp.draft(before: before, after)
+        #expect(try cardTitle(draft) == title)
+        #expect(checkPlan(draft)?.yes.text == yes)
     }
 }
 

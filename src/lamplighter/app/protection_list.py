@@ -118,6 +118,11 @@ NOT_STOPPED = (
     " have the model change a script or a build file there that you run later,"
     " outside every wall. Open a folder with code only to read, or read the"
     " changes before you run it.",
+    "A command in the work folder. It runs without a question, even once the chat"
+    " has read text from outside, since a copy of the folder is taken first. So a"
+    " page can have the model change a script there that you run later, outside"
+    " every wall. An undo puts the files back, unless the command filled the folder"
+    " past what a copy can hold.",
     "A command in a job's run. Your yes at the job's set-up covers it, so outside"
     " text the run read can have it change a file in the work folder, a script you"
     " run later among them. It writes nowhere else, reaches no network, and"
@@ -138,6 +143,9 @@ NOT_STOPPED = (
     "A page that changes what the model tells you. Taint stops actions, not"
     " words. A reply can be wrong because a page lied.",
     "A program on the Mac running as you, which can read the key from the Keychain.",
+    'A program on the Mac running as you, which can change "Require'
+    ' authentication" to Never in the settings file. It can also reach the service'
+    " as the app does, and say yes where a press is enough, such as to an email.",
     "A program on the Mac running as you, which can ask Lamplighter's small app"
     " for Reminders to add a reminder. It can also have a reminder of"
     " Lamplighter's taken out, if it knows that one's key. The small app reads no"

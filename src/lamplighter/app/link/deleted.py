@@ -26,6 +26,8 @@ from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.core import brought_back, sessions_brought_back, status_before
+from lamplighter.core.harness_texts import emptied_for_good
+from lamplighter.core.link import marked
 from lamplighter.core.link.session_named import filed_event
 from lamplighter.ports import (
     ActChange,
@@ -103,7 +105,13 @@ async def deleted_empty(
         return Saved(change, records.DeletedEmptyReturns(emptied=len(things), at_pos=0))
 
     shown = tuple(map(_shown, things))
-    return Plan(Written(write), state=_mark(shown), shown=params.expect)
+    return Plan(
+        Written(write),
+        state=_mark(shown),
+        shown=params.expect,
+        statement=(marked(emptied_for_good(len(things)), "harness"),),
+        why="cannot_undo",
+    )
 
 
 async def clear_emptied(

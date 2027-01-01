@@ -5,7 +5,13 @@ from lamplighter.core import UndoPlan
 from lamplighter.core.link import marked
 from lamplighter.core.undo_plan import UndoItem
 from lamplighter.core.undo_text import makes_up_call, makes_up_note
-from lamplighter.ports import ReminderSet, check_changed_in, reminder_of
+from lamplighter.ports import (
+    JsonObject,
+    ReminderSet,
+    check_changed_in,
+    own_change_of,
+    reminder_of,
+)
 from lamplighter.ports import owner_records as records
 
 
@@ -22,9 +28,10 @@ def undo_line(item: UndoItem) -> records.UndoLine:
     """Give the line of one action: what the undo does with it, and why."""
     # The target and a command came from the model's call. A reason is
     # the harness's own words.
-    reminder = None if item.compensate is None else reminder_of(item.compensate)
-    check = None if item.compensate is None else check_changed_in(item.compensate)
-    own = reminder is not None or check is not None
+    recipe = item.compensate
+    reminder = None if recipe is None else reminder_of(recipe)
+    check = None if recipe is None else check_changed_in(recipe)
+    connectors = recipe is not None and not _is_ours(recipe)
     return records.UndoLine(
         effect=item.effect_id,
         tool=item.tool,
@@ -33,11 +40,12 @@ def undo_line(item: UndoItem) -> records.UndoLine:
         heading=item.heading,
         reason=None if item.reason is None else marked(item.reason, "harness"),
         paths=tuple(path_change(change) for change in item.paths),
-        makes_up=item.compensate is not None and not own,
+        makes_up=connectors,
         makes_up_by=_makes_up_by(item),
         makes_up_note=_makes_up_note(item),
-        # A second try of Lamplighter's own does no harm.
-        unsure=item.unsure_before and not own,
+        # A second try to take a reminder out, or to put a thing of ours back, does
+        # no harm.
+        unsure=item.unsure_before and connectors,
         reminder=None if reminder is None else _reminder_line(reminder),
         check=None if check is None else marked(check.before.name, "model"),
     )
@@ -54,12 +62,18 @@ def _reminder_line(reminder: ReminderSet) -> records.ReminderSet:
 
 def _makes_up_by(item: UndoItem) -> records.MarkedText | None:
     # The call a yes allows. Its arguments hold values the server gave.
-    # Only an item that will be undone has one. Lamplighter's own have own words.
-    if item.compensate is None or reminder_of(item.compensate) is not None:
+    # Only an item that will be undone has one. Lamplighter's own have own words, or
+    # are named by the change itself.
+    recipe = item.compensate
+    if recipe is None or _is_ours(recipe):
         return None
-    if check_changed_in(item.compensate) is not None:
-        return None
-    return marked(makes_up_call(item.compensate), "outside")
+    return marked(makes_up_call(recipe), "outside")
+
+
+def _is_ours(recipe: JsonObject) -> bool:
+    # Whether it puts back a thing of Lamplighter's, and calls no connector.
+    found = (reminder_of(recipe), check_changed_in(recipe), own_change_of(recipe))
+    return any(each is not None for each in found)
 
 
 def _makes_up_note(item: UndoItem) -> records.MarkedText | None:

@@ -60,8 +60,6 @@ public struct CheckPlanRow: Sendable, Equatable {
 
 /// What a check's card says.
 public struct CheckPlan: Sendable, Equatable {
-    /// What a change to a check does, over the sentence. Nil for a new one.
-    public let title: JobsLine?
     /// The sentence. Each piece is what stands between two spaces: a line may
     /// break between two pieces and nowhere in one.
     public let sentence: [[CheckSentencePart]]
@@ -78,7 +76,6 @@ public struct CheckPlan: Sendable, Equatable {
 public func checkPlan(_ draft: JobDraft) -> CheckPlan? {
     guard let words = draft.watch else { return nil }
     return CheckPlan(
-        title: draft.before.map { _ in checkChangeHeading(draft) },
         sentence: checkSentence(words.sentence),
         rows: words.rows.map { row in
             let topic = row.label.field == .tells ? row.label.text.text : nil
@@ -97,14 +94,14 @@ extension WatchWords {
     }
 }
 
-/// "Change The lease?"
+/// "Update the check The lease?"
 func checkChangeHeading(_ draft: JobDraft) -> JobsLine {
     let name = JobsLine([.record(jobsName(draft.job))])
     return switch checkTurn(draft) {
-    case .ends: JobsLine("End ") + name + "?"
-    case .pauses: JobsLine("Pause ") + name + "?"
-    case .turnsOn: JobsLine("Turn ") + name + " back on?"
-    case nil: JobsLine("Change ") + name + "?"
+    case .ends: JobsLine("End the check ") + name + "?"
+    case .pauses: JobsLine("Pause the check ") + name + "?"
+    case .turnsOn: JobsLine("Turn on the check ") + name + "?"
+    case nil: JobsLine("Update the check ") + name + "?"
     }
 }
 
