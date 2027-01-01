@@ -1,7 +1,6 @@
 """The `connectors review` command, against a made-up notes server over HTTP."""
 
 import asyncio
-import copy
 import hashlib
 import json
 from collections.abc import Mapping
