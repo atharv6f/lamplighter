@@ -118,6 +118,9 @@ type RunId = str
 # The row of one action in the action ledger.
 type EffectId = int
 
+# The id of a copy of an artifact that was sent out.
+type SendId = str
+
 # An id the client makes for one act, new for each act and kept for its repeats. A UUID
 # is right.
 type RequestId = str
@@ -944,7 +947,7 @@ ARGUMENT_FORM_VALUES: tuple[ArgumentForm, ...] = (
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
 type RunTrigger = Literal[
-    "message", "job", "repair", "follow_up", "sub_run", "shadow", "comment"
+    "message", "job", "repair", "follow_up", "sub_run", "shadow", "comment", "handed"
 ]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
@@ -954,6 +957,7 @@ RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "sub_run",
     "shadow",
     "comment",
+    "handed",
 )
 
 # Where a run stands.
@@ -1106,6 +1110,39 @@ FOUND_KIND_VALUES: tuple[FoundKind, ...] = (
     "fact",
     "job",
     "skill",
+)
+
+# Where a copy of an artifact can go.
+type SendPlace = Literal["google_drive", "notion", "gmail", "word", "pages"]
+SEND_PLACE_VALUES: tuple[SendPlace, ...] = (
+    "google_drive",
+    "notion",
+    "gmail",
+    "word",
+    "pages",
+)
+
+# How far a copy is.
+type SendState = Literal[
+    "starting", "asking", "sending", "sent", "not_sent", "unknown", "taken_back"
+]
+SEND_STATE_VALUES: tuple[SendState, ...] = (
+    "starting",
+    "asking",
+    "sending",
+    "sent",
+    "not_sent",
+    "unknown",
+    "taken_back",
+)
+
+# What was done to a part of the text in another app.
+type CameBackSort = Literal["changed", "added", "removed", "moved"]
+CAME_BACK_SORT_VALUES: tuple[CameBackSort, ...] = (
+    "changed",
+    "added",
+    "removed",
+    "moved",
 )
 
 # A kind of work the owner sets to Allow, Ask or Never in Settings.
@@ -5782,6 +5819,113 @@ class SearchHit:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSend:
+    """A copy of an artifact that the owner pressed to send out."""
+
+    # Its id.
+    id: SendId
+
+    # The version it was made from, or that was made when its changes were last settled.
+    version: int
+
+    # Where it was to go.
+    place: SendPlace
+
+    # When the owner pressed.
+    at: Time
+
+    # The session that asks and sends it. Its open question is the copy's. Null for a
+    # copy that an app on this Mac opened.
+    session: SessionId | None = None
+
+    # How far it is.
+    state: SendState
+
+    # The id of the account, as `connector.list` gives it. It is the one the owner chose
+    # when they changed it. Null before a call names one.
+    account: str | None = None
+
+    # Who an email went to.
+    to: MarkedText | None = None
+
+    # The address of the copy, for a browser. It is made from the copy's id in its app,
+    # and never taken from the app's words.
+    link: str | None = None
+
+    # Its row in the action ledger, which `undo.plan` takes. Null before the yes.
+    effect: EffectId | None = None
+
+    # Whether an undo can be asked for.
+    can_undo: bool
+
+    # Why it was not sent, when the app said so.
+    why_not: MarkedText | None = None
+
+    # The file that this Mac and the copy last agreed on. Null for a copy whose changes
+    # don't come back.
+    file: SentFile | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentFile:
+    """The file of a copy."""
+
+    # Its name.
+    name: str
+
+    # Its bytes.
+    blob: BlobRef
+
+    # Whether changes made in it were settled since it went out. It may then hold some
+    # that the owner left out, so it isn't what the artifact says.
+    settled: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CameBackChange:
+    """One change that was made to a copy."""
+
+    # What `artifact.settle` names it by.
+    id: str
+
+    # What was done.
+    sort: CameBackSort
+
+    # What the artifact says there now. Of a table only the rows that differ. Empty for
+    # a new part and a moved one.
+    old: MarkedText
+
+    # What the copy says there. Empty for a part taken out.
+    new: MarkedText
+
+    # Whether the same part was changed in the artifact too since the copy went out.
+    # Taking this change in undoes that one.
+    both: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CameBack:
+    """A copy as it is in its app now, against the artifact."""
+
+    # The file that was compared, which `artifact.settle` names. It is kept only when
+    # there are changes to settle.
+    blob: BlobRef
+
+    # The version of the artifact that it was compared with.
+    version: int
+
+    # When the copy was last changed. Null when only the owner's Mac can tell.
+    changed_at: Time | None = None
+
+    # In the order of the text. Empty when nothing was changed.
+    changes: tuple[CameBackChange, ...]
+
+    # Whether a chart or a diagram was changed there. Such a change can't be taken in,
+    # and stays in the copy.
+    shown_only: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class OwnerSettings:
     """The owner's own settings. Settings that belong to the app alone, such as its
     look, whether Developer is shown and whether it may check for updates, stay in
@@ -7001,7 +7145,8 @@ class ArtifactRenameReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactDeleteParams:
     """Delete an artifact with every version of it and its comments. It is kept for
-    30 days, and `deleted.bring_back` puts it back."""
+    30 days, and `deleted.bring_back` puts it back. `run_open` while the owner is
+    asked about sending it out."""
 
     # Which.
     artifact: ArtifactId
@@ -7017,7 +7162,8 @@ class ArtifactDeleteParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactDeleteReturns:
     """Delete an artifact with every version of it and its comments. It is kept for
-    30 days, and `deleted.bring_back` puts it back."""
+    30 days, and `deleted.bring_back` puts it back. `run_open` while the owner is
+    asked about sending it out."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -12649,6 +12795,171 @@ class SearchFindReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSendParams:
+    """Send a copy of an artifact out. It makes the file and hands the call over, and
+    no model takes part. Nothing leaves this Mac before the owner says yes to the
+    question that its session then asks. For an app on this Mac it only makes the
+    file, which the client then opens there, and asks nobody. `no_such` when an
+    artifact of this type can't go there."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version the owner sees.
+    version: int
+
+    # Where to.
+    place: SendPlace
+
+    # The account it goes to. Left out, the app's main one, and the owner can change it
+    # in the question.
+    account: str | None = None
+
+    # Who an email goes to. Only for an email, which needs one at least.
+    people: tuple[str, ...] | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSendReturns:
+    """Send a copy of an artifact out. It makes the file and hands the call over, and
+    no model takes part. Nothing leaves this Mac before the owner says yes to the
+    question that its session then asks. For an app on this Mac it only makes the
+    file, which the client then opens there, and asks nobody. `no_such` when an
+    artifact of this type can't go there."""
+
+    # The copy.
+    send: SendId
+
+    # The session that asks. Null when nobody is asked.
+    session: SessionId | None = None
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSendsParams:
+    """The copies of an artifact that the owner pressed to send out, newest first,
+    with how far each is."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSendsReturns:
+    """The copies of an artifact that the owner pressed to send out, newest first,
+    with how far each is."""
+
+    # Newest first.
+    sends: tuple[ArtifactSend, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCameBackParams:
+    """What was changed in a copy of a document since it was last settled. It looks
+    into Google Drive for a copy there. For one on this Mac the client adds the file
+    with `file.add` first. Nothing is changed."""
+
+    # The copy.
+    send: SendId
+
+    # The id of the file's bytes, as `file.add` gave it. Only for a copy on this Mac.
+    file: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCameBackReturns:
+    """What was changed in a copy of a document since it was last settled. It looks
+    into Google Drive for a copy there. For one on this Mac the client adds the file
+    with `file.add` first. Nothing is changed."""
+
+    # What came back.
+    came: CameBack
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSentFileParams:
+    """The file of a copy, in pieces small enough for one line each. Ask again with
+    `next_offset`, and join the bytes."""
+
+    # The copy.
+    send: SendId
+
+    # Where the piece starts, in bytes. Left out, at the file's start.
+    offset: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSentFileReturns:
+    """The file of a copy, in pieces small enough for one line each. Ask again with
+    `next_offset`, and join the bytes."""
+
+    # The piece.
+    base64: str
+
+    # Where the next piece starts, in bytes. Null at the end.
+    next_offset: int | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSettleParams:
+    """Take changes that were made to a copy into the artifact, as one new version,
+    and let the others go. A change let go is not told of again. The copy itself is
+    never touched."""
+
+    # The copy.
+    send: SendId
+
+    # The id of the bytes that `artifact.came_back` compared.
+    file: str
+
+    # The version it compared them with.
+    version: int
+
+    # The ids of the changes to take in. Empty lets all of them go.
+    take: tuple[str, ...]
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactSettleReturns:
+    """Take changes that were made to a copy into the artifact, as one new version,
+    and let the others go. A change let go is not told of again. The copy itself is
+    never touched."""
+
+    # The artifact's version now.
+    version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SettingsGetParams:
     """The owner's settings."""
 
@@ -13624,7 +13935,7 @@ CALLS = {
         returns=ArtifactDeleteReturns,
         confirm="press",
         safe_mode="works",
-        reasons=(),
+        reasons=("run_open",),
     ),
     "delivery.shown": CallRow(
         name="delivery.shown",
@@ -15606,6 +15917,67 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "artifact.send": CallRow(
+        name="artifact.send",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactSendParams,
+        returns=ArtifactSendReturns,
+        confirm="none",
+        safe_mode="refused",
+        reasons=(
+            "no_account",
+            "all_kept_here",
+            "not_worked_out",
+        ),
+    ),
+    "artifact.sends": CallRow(
+        name="artifact.sends",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactSendsParams,
+        returns=ArtifactSendsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.came_back": CallRow(
+        name="artifact.came_back",
+        kind="read",
+        capability="files",
+        params=ArtifactCameBackParams,
+        returns=ArtifactCameBackReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(
+            "not_brought_back",
+            "no_account",
+        ),
+    ),
+    "artifact.sent_file": CallRow(
+        name="artifact.sent_file",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactSentFileParams,
+        returns=ArtifactSentFileReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.settle": CallRow(
+        name="artifact.settle",
+        kind="act",
+        capability="files",
+        params=ArtifactSettleParams,
+        returns=ArtifactSettleReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "changed_since_shown",
+            "bad_change",
+            "not_brought_back",
+        ),
+    ),
     "settings.get": CallRow(
         name="settings.get",
         kind="read",
@@ -15909,6 +16281,9 @@ CAPABILITIES = {
             "page.save",
             "page.broke",
             "page.behind",
+            "artifact.send",
+            "artifact.sends",
+            "artifact.sent_file",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
@@ -15946,7 +16321,11 @@ CAPABILITIES = {
     ),
     "files": CapabilityRow(
         "files",
-        ("file.add",),
+        (
+            "file.add",
+            "artifact.came_back",
+            "artifact.settle",
+        ),
         (
             "sessions",
             "run_record",
@@ -16456,6 +16835,9 @@ REASONS = {
     "not_open": ReasonRow("not_open", "conflict", False),
     "proof_needed": ReasonRow("proof_needed", "needs_user", False),
     "changes_do_not_fit": ReasonRow("changes_do_not_fit", "invalid_input", False),
+    "no_account": ReasonRow("no_account", "needs_user", False),
+    "all_kept_here": ReasonRow("all_kept_here", "needs_user", False),
+    "not_brought_back": ReasonRow("not_brought_back", "unavailable", False),
     "confirmation_needed": ReasonRow("confirmation_needed", "needs_user", True),
     "proof_refused": ReasonRow("proof_refused", "denied", True),
     "challenge_gone": ReasonRow("challenge_gone", "conflict", True),

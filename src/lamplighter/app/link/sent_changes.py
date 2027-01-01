@@ -145,7 +145,7 @@ def _change(effect: Effect, told: _Told) -> records.SentChange | None:
         yes_at=None if question is None else question.ended_at,
         changed=bool(step.changed),
         state=effect.state,
-        can_undo=_can_undo(effect),
+        can_undo=can_undo(effect),
         undone_at=effect.undone_at,
     )
 
@@ -159,7 +159,8 @@ def _yes_given(
     return "touch" if signed else "press"
 
 
-def _can_undo(effect: Effect) -> bool:
+def can_undo(effect: Effect) -> bool:
+    """Say whether an undo of the change can be asked for."""
     # Only a call of the account's own puts back what was made in it. A row
     # whose outcome isn't known has nothing an undo could be sure of.
     happened = effect.state in ("done", "resolved")

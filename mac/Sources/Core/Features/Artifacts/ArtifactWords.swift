@@ -78,10 +78,8 @@ public enum ArtifactWords {
         default: ActWords.notConfirmed.text + "."
         }
     }
-    /// The button and the menu of the files an artifact can be saved as.
+    /// Over the files an artifact can be saved as.
     public static let saveAs: AppWords = "Save as"
-    /// The tooltip of that button.
-    public static let saveAsTip: AppWords = "Save a copy as a file on this Mac."
     /// The file couldn't be made.
     public static let couldNotMakeFile: AppWords = "Couldn't make this file just now."
     /// Loads the page again.

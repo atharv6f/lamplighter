@@ -402,6 +402,33 @@
               ]
             },
             {
+              "service": "drive",
+              "title": "Google Drive",
+              "keys_of": [],
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
               "service": "notion",
               "title": "Notion",
               "keys_of": [],

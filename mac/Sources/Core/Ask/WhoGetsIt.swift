@@ -127,17 +127,18 @@ private func list<Entry: Decodable>(of entry: Entry.Type, in value: MarkedText) 
 }
 
 extension Argument {
-    /// The argument with a line for each address, where it holds a list of them. Any
-    /// other stays just as it was sent, a calendar's guests too: each of those may
-    /// have more to it than an address.
-    var withAddressesOnLines: Argument {
-        guard fieldsThatName.contains(name.lowercased()),
-            let addresses = list(of: String.self, in: value)
-        else { return self }
+    /// The argument as the owner reads it, where its value is a list of addresses,
+    /// a file or one page of plain words. Any other stays just as it was sent, a
+    /// calendar's guests too: each of those may have more to it than an address.
+    var asRead: Argument {
+        guard let text = addressesOnLines ?? value.inPlainWords else { return self }
         return Argument(
             name: name,
-            value: MarkedText(
-                text: addresses.joined(separator: "\n"), source: value.source, unseen: [],
-                cut: false))
+            value: MarkedText(text: text, source: value.source, unseen: [], cut: false))
+    }
+
+    private var addressesOnLines: String? {
+        guard fieldsThatName.contains(name.lowercased()) else { return nil }
+        return list(of: String.self, in: value)?.joined(separator: "\n")
     }
 }
