@@ -7,12 +7,16 @@ is read. One with two is refused, in words that say what to send.
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 
+from lamplighter.core.artifact_edits import object_in
+from lamplighter.core.artifact_tabs import tab_holding, tab_view, tabs_of
 from lamplighter.ports import (
     FIRST,
     LAST,
     ArtifactAt,
     ArtifactForm,
+    ArtifactType,
     JsonObject,
     JsonValue,
     is_part_id,
@@ -20,7 +24,10 @@ from lamplighter.ports import (
 
 # How a text with parts under it opens: a heading's marks, a tag, or JSON.
 _OPENING = re.compile(r"\s*(?:```json\s*)?(#+(?= )|<\w+|\{)")
-_SHOWN_ID = re.compile(r', "part": "p-[a-z0-9]{12}"')
+_SHOWN_ID = re.compile(r', "(?:part": "p-[a-z0-9]{12}|near": "[^"]*)"')
+_ONLY_SHOWN = (',\n"drawings": [', ',\n"groups": [')
+# What a table's text may say without a word of its columns or its rows.
+_ABOUT_THE_TABLE = frozenset({"name", "note", "filter", "sort"})
 # A name in the list can hold a bracket of its own.
 _REST_OF_LIST = re.compile(r'(?:"(?:[^"\\]|\\.)*"|[^"\]])*+\]')
 _BOX = re.compile(r'"id"\s*:\s*"([^"]+)"')
@@ -45,6 +52,21 @@ _WHICH_TABLE = (
     "The sheet has several tables. To put something in one, give that table's id as"
     " part. To add a table, use after last."
 )
+_IN_A_TAB = " Give the tab's id as part with it."
+
+
+@dataclass(frozen=True, slots=True)
+class _Within:
+    """What a change is made in: the artifact, or the tab that it names a part of.
+
+    `type` is None when there are tabs and the change names none of them. `whole` is
+    how a change names all of it: a tab by its id, and an artifact without tabs by
+    its type, such as `whiteboard`.
+    """
+
+    type: ArtifactType | None
+    whole: str | None
+    at: ArtifactAt
 
 
 def meant(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> JsonObject | str:
@@ -52,17 +74,31 @@ def meant(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> JsonObject 
     do = change.get("do")
     if do not in ("replace", "write", "add"):
         return change
-    if _is_a_row_anew(form, at, change):
-        return {"do": "write", "part": change["part"], "text": change["new"]}
-    to_all = form.type in (change.get("part"), change.get("after"))
-    if (
-        do == "add"
-        and (to_all or not _names_a_place(change))
-        and _has_tables_to_choose(form, at)
-    ):
-        return _WHICH_TABLE
-    plain = _with_place(form, {**change, **_as_written(form, change)})
-    return plain if do == "replace" else _with_text(form, at, plain)
+    within = _within(form, at, change)
+    if do == "add" and _leaves_the_table_open(within, change):
+        return _WHICH_TABLE + (_IN_A_TAB if tabs_of(at) else "")
+    plain = _with_place(within, {**change, **_as_written(within, change)})
+    return plain if do == "replace" else _with_text(form, at, within, plain)
+
+
+def says_only_of_the_table(text: str) -> bool:
+    """Say whether a text says how a table is looked at or called, and no more.
+
+    What it leaves out of the table then stays.
+    """
+    said = object_in(text).keys()
+    return len(said) > 0 and said <= _ABOUT_THE_TABLE
+
+
+def _within(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> _Within:
+    if not tabs_of(at):
+        return _Within(form.type, form.type, at)
+    for name in ("part", "after", "before"):
+        said = change.get(name)
+        tab = tab_holding(at, said) if isinstance(said, str) else None
+        if tab is not None:
+            return _Within(tab.type, tab.part_id, tab_view(at, tab))
+    return _Within(None, None, at)
 
 
 def with_ids(
@@ -82,9 +118,12 @@ def with_ids(
 
 
 def _id_of(form: ArtifactForm, known: Sequence[ArtifactAt], said: str) -> str:
-    if is_part_id(said) or said in (FIRST, LAST, form.type):
+    if is_part_id(said) or said in (FIRST, LAST):
         return said
     for at in known:
+        if said == form.type and not tabs_of(at):
+            # It stands for all of it, whatever a part is called.
+            return said
         if any(part.part_id == f"p-{said}" for part in at.parts):
             return f"p-{said}"
         if called := form.called(at, said):
@@ -93,13 +132,13 @@ def _id_of(form: ArtifactForm, known: Sequence[ArtifactAt], said: str) -> str:
     return said
 
 
-def _as_written(form: ArtifactForm, change: JsonObject) -> JsonObject:
+def _as_written(within: _Within, change: JsonObject) -> JsonObject:
     """Take out the ids that read_artifact shows in a whiteboard's text.
 
     A model copies them with the words it was shown, and the board's own text has
     none, so the words would not be found.
     """
-    if form.type != "whiteboard":
+    if within.type != "whiteboard":
         return {}
     return {
         name: _without_ids(said)
@@ -109,15 +148,17 @@ def _as_written(form: ArtifactForm, change: JsonObject) -> JsonObject:
 
 
 def _without_ids(text: str) -> str:
-    """Give a board's text without its parts' ids and the list of its groups."""
+    """Give a board's text without its ids, its groups and what was drawn by hand."""
     plain = _SHOWN_ID.sub("", text)
-    before, _, groups = plain.rpartition(',\n"groups": [')
-    rest = _REST_OF_LIST.match(groups) if before else None
-    return plain if rest is None else before + groups[rest.end() :]
+    for opening in _ONLY_SHOWN:
+        before, _, listed = plain.rpartition(opening)
+        rest = _REST_OF_LIST.match(listed) if before else None
+        plain = plain if rest is None else before + listed[rest.end() :]
+    return plain
 
 
 def _with_text(
-    form: ArtifactForm, at: ArtifactAt, change: dict[str, JsonValue]
+    form: ArtifactForm, at: ArtifactAt, within: _Within, change: dict[str, JsonValue]
 ) -> JsonObject | str:
     """Take the words of a write or an add from `new`, where only that has them."""
     if change["do"] == "write" and "old" in change:
@@ -126,29 +167,38 @@ def _with_text(
     # An empty one is a field filled in for nothing.
     if not isinstance(new, str) or not new or new == change.get("text"):
         return change
+    text = change.get("text")
+    if isinstance(text, str) and text.strip().casefold() == within.type:
+        # It only says what the text is for. The words themselves are in `new`.
+        del change["text"]
     if "text" in change:
         return _TWO_TEXTS.format(do=change["do"])
-    if change["do"] == "write" and not _says_it_all(form, at, change.get("part"), new):
-        return _ONLY_SOME
+    if change["do"] == "write":
+        part = change.get("part")
+        scope = form.scope(at, part if isinstance(part, str) else None)
+        about_one_table = part not in (None, within.whole) and says_only_of_the_table(
+            new
+        )
+        keeps_the_rest = within.type == "sheet" and (len(scope) == 1 or about_one_table)
+        now = form.written(at, scope)
+        if not keeps_the_rest and not _says_it_all(within.type, scope, now, new):
+            return _ONLY_SOME
     return {**change, "text": new}
 
 
-def _says_it_all(form: ArtifactForm, at: ArtifactAt, part: JsonValue, new: str) -> bool:
+def _says_it_all(
+    kind: ArtifactType | None, scope: Sequence[str], now: str, new: str
+) -> bool:
     """Say whether `new` is a whole text for what a write puts it in place of.
 
     A model that left out `old` means a few words by it, or only what is new. Read
     as the whole, they would take all the rest out.
     """
-    scope = form.scope(at, part if isinstance(part, str) else None)
-    if form.type == "sheet" and len(scope) == 1:
-        # A row or a column keeps what its text leaves out.
-        return True
-    now = form.written(at, scope)
     if 2 * len("".join(new.split())) < len("".join(now.split())):
         return False
-    if form.type == "whiteboard":
+    if kind == "whiteboard":
         return set(_BOX.findall(now)) <= set(_BOX.findall(new))
-    if len(scope) == 1 and form.type != "page":
+    if len(scope) == 1 and kind != "page":
         return True
     there, given = _OPENING.match(now), _OPENING.match(new)
     if there is None or given is None or there[1] != given[1]:
@@ -157,35 +207,20 @@ def _says_it_all(form: ArtifactForm, at: ArtifactAt, part: JsonValue, new: str) 
     return not given[1].startswith("#") or "\n" in new.strip()
 
 
-def _has_tables_to_choose(form: ArtifactForm, at: ArtifactAt) -> bool:
-    return form.type == "sheet" and sum(part.parent is None for part in at.parts) > 1
+def _leaves_the_table_open(within: _Within, change: JsonObject) -> bool:
+    """Say whether what is added to a sheet could go into more than one table."""
+    if within.type != "sheet" or change.get("after") in (FIRST, LAST):
+        return False
+    names_all = within.whole in (change.get("part"), change.get("after"))
+    tables = sum(part.parent is None for part in within.at.parts)
+    return tables > 1 and (names_all or not _names_a_place(change))
 
 
 def _names_a_place(change: JsonObject) -> bool:
     return any(name in change for name in ("part", "after", "before"))
 
 
-def _is_a_row_anew(form: ArtifactForm, at: ArtifactAt, change: JsonObject) -> bool:
-    """Say whether a replace in a sheet gives cells of one row, and no old words.
-
-    A row, a column or a number keeps what its text leaves out, so to write it
-    takes nothing else out.
-    """
-    part, new = change.get("part"), change.get("new")
-    return (
-        change.get("do") == "replace"
-        and form.type == "sheet"
-        and isinstance(part, str)
-        and isinstance(new, str)
-        and new.lstrip().startswith("{")
-        and not change.keys() & {"old", "text"}
-        and len(form.scope(at, part)) == 1
-    )
-
-
-def _with_place(
-    form: ArtifactForm, change: dict[str, JsonValue]
-) -> dict[str, JsonValue]:
+def _with_place(within: _Within, change: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """Read the type, such as `whiteboard`, in place of an id as all of it.
 
     A whiteboard has no order, a page is one part, and a sheet's new rows go under
@@ -193,8 +228,14 @@ def _with_place(
     part, whatever a model calls the place they stand in, such as `script`.
     """
     part = change.get("part")
-    whole = part == form.type or (
-        form.type == "page"
+    if change["do"] == "add" and change.get("after") == "true" and part is not None:
+        # The part is named, and this only says that it goes after it.
+        del change["after"]
+    if within.whole is None or within.whole != within.type:
+        # A tab is named by its id, which the tab's form takes as all of it.
+        return change
+    whole = part == within.type or (
+        within.type == "page"
         and change["do"] == "replace"
         and isinstance(part, str)
         and not is_part_id(part)
@@ -203,13 +244,10 @@ def _with_place(
         del change["part"]
     if change["do"] != "add":
         return change
-    if change.get("after") == "true" and "part" in change:
-        # The part is named, and this only says that it goes after it.
-        del change["after"]
-    if change.get("after") == form.type:
+    if change.get("after") == within.type:
         change["after"] = LAST
     if not _names_a_place(change) and (
-        whole or form.type in ("whiteboard", "page", "sheet")
+        whole or within.type in ("whiteboard", "page", "sheet")
     ):
         change["after"] = LAST
     return change

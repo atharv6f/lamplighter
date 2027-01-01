@@ -36,13 +36,13 @@ class AppDiagramLayout:
     or gives why there is none.
     """
 
-    measured: Callable[[str, int], Awaitable[str | Failure]]
+    measured: Callable[[str, int, str | None], Awaitable[str | Failure]]
 
     async def lay_out(
-        self, artifact_id: str, version: int
+        self, artifact_id: str, version: int, tab: str | None
     ) -> Mapping[str, LaidOutDiagram] | Failure:
         """Give where everything in each diagram stands."""
-        found = await self.measured(artifact_id, version)
+        found = await self.measured(artifact_id, version, tab)
         if isinstance(found, Failure):
             return found
         try:

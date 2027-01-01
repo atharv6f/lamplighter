@@ -1,5 +1,5 @@
-// What you drag and type on a whiteboard's page: it stands there at once, is
-// saved after what you did before, and goes back when it can't be.
+// What you do on a whiteboard's page: it stands there at once, is saved after
+// what you did before, and goes back when it can't be.
 
 import Foundation
 import LinkRecords
@@ -8,17 +8,23 @@ import Testing
 
 @testable import Core
 
+private let root = "p-000000000001"
 private let pack = "p-000000000004"
 
-/// A whiteboard a test drags on, with a service the test plays.
-@MainActor private final class Dragging {
+/// A whiteboard a test works on, with a service the test plays.
+@MainActor private final class Working {
     let rig = ActRig(capabilities: ["link", "sessions", "artifacts"])
     let farEnd: PipeFarEnd
     private(set) var reads = 0
     /// What a read gives. Nil when the whiteboard can't be read.
     var now: ShownArtifact?
+    private var keys = 0
     private(set) lazy var board = BoardOnPage(
-        try! shownBoard(version: 6), acts: rig.runner
+        try! shownBoard(version: 6), acts: rig.runner,
+        newKey: { [unowned self] in
+            keys += 1
+            return "new\(keys)"
+        }
     ) { [unowned self] in
         reads += 1
         return now
@@ -29,12 +35,25 @@ private let pack = "p-000000000004"
         await board.shows(try shownBoard(version: 6))
     }
 
-    func drag(to x: Int) async {
-        await board.hear(#"{"moved":"\#(pack)","x":\#(x),"y":90}"#)
+    func move(to x: Int) async {
+        await board.hear(#"{"do":"place","at":{"box:b2":[\#(x),90,146,60]}}"#)
     }
 
-    func type(_ text: String, over was: String, on part: String = pack) async {
-        await board.hear(#"{"typed":"\#(part)","was":"\#(was)","text":"\#(text)"}"#)
+    func does(_ name: String, _ refs: String...) async {
+        let list = refs.map { "\"\($0)\"" }.joined(separator: ",")
+        await board.hear(#"{"do":"\#(name)","refs":[\#(list)]}"#)
+    }
+
+    func type(_ text: String, over was: String, on ref: String = "box:b2") async {
+        await board.hear(typedText(text, over: was, on: ref))
+    }
+
+    func draft(_ text: String, over was: String) async {
+        await board.hear(#"{"do":"draft","draft":\#(typedText(text, over: was, on: "box:b2"))}"#)
+    }
+
+    private func typedText(_ text: String, over was: String, on ref: String) -> String {
+        #"{"do":"typed","refs":["\#(ref)"],"was":"\#(was)","text":"\#(text)"}"#
     }
 
     /// Answers the next act with a refusal, and gives its params.
@@ -42,35 +61,52 @@ private let pack = "p-000000000004"
         let call = await sentCall(farEnd)
         await farEnd.write(
             refusalLine(callNumber(call), madeUpRefusal(reason, kind: .conflict)))
-        guard case .object(let params) = call["params"] else { return [:] }
-        return params
+        return params(call)
     }
 
-    /// Answers the next act as saved in a version, and gives its params.
-    func save(as version: Int) async -> [String: Json] {
+    /// Answers the next act as saved in a version, and gives its params. The
+    /// whiteboard is read as `then` afterwards.
+    func save(as version: Int, _ then: ShownArtifact? = nil) async -> [String: Json] {
         let call = await sentCall(farEnd)
+        if let then { now = then }
         await farEnd.write(
             resultLine(callNumber(call), ArtifactChangeReturns(version: version, atPos: 1)))
-        guard case .object(let params) = call["params"] else { return [:] }
-        return params
+        return params(call)
     }
 
-    /// The transform-free place of the dragged box's left edge in the page.
-    var place: String? {
-        board.text?.components(separatedBy: "data-part=\"\(pack)\"").last?
-            .components(separatedBy: "<rect x=\"").dropFirst().first?
-            .components(separatedBy: "\"").first
+    private func params(_ call: [String: Json]) -> [String: Json] {
+        if case .object(let params) = call["params"] { params } else { [:] }
     }
+
+    /// The left edge of the second box in the page.
+    var left: Double? {
+        board.text?.components(separatedBy: "data-ref=\"box:b2\"").last?
+            .components(separatedBy: "data-place=\"").dropFirst().first?
+            .components(separatedBy: " ").first.flatMap(Double.init)
+    }
+
+    func shows(_ text: String) -> Bool { board.text?.contains(text) == true }
+    /// Whether "Undo" or "Redo" can be pressed.
+    func offers(_ step: String) -> Bool { !shows("data-do=\"\(step)\" disabled") }
 }
 
-/// The place in the one change of an act.
-private func placeAsked(_ params: [String: Json]) throws -> Board.Spot? {
+/// The settings of the one change of an act, asked of this part.
+private func settingsAsked(_ params: [String: Json], of part: String = root) throws -> [String:
+    Json]
+{
     guard case .array(let changes) = params["changes"], changes.count == 1,
         case .object(let change) = changes[0], change["kind"] == .string("arrange"),
-        change["part"] == .string(pack), case .string(let settings) = change["settings"]
+        change["part"] == .string(part), case .string(let settings) = change["settings"]
+    else { return [:] }
+    return try JSONDecoder().decode([String: Json].self, from: Data(settings.utf8))
+}
+
+/// Where the second box is asked to stand.
+private func leftAsked(_ params: [String: Json]) throws -> Double? {
+    guard case .object(let boxes)? = try settingsAsked(params)["boxes"],
+        case .object(let look)? = boxes[pack], case .object(let place)? = look["at"]
     else { return nil }
-    let asked = try JSONDecoder().decode([String: Json].self, from: Data(settings.utf8))
-    return asked["at"].flatMap(Board.Spot.init)
+    return place["x"]?.number
 }
 
 /// The one change of an act: its kind, its part, and the words typed there.
@@ -104,82 +140,86 @@ private func boardNow(_ words: String?, version: Int) throws -> ShownArtifact {
 
 private let group = "p-000000000002"
 private let arrow = "p-000000000005"
+private let arrowRef = "arrow:b1>b2"
 private let bothChanged =
     "This changed while you were typing. What you typed is what stands here now."
 
 @Suite @MainActor struct BoardWordsTests {
     @Test(.timeLimit(.minutes(1))) func typedWordsAreShownAtOnceAndSaved() async throws {
-        let dragging = try await Dragging()
-        async let first: Void = dragging.type("Wrap it", over: "Pack it")
-        let sent = await dragging.save(as: 7)
+        let working = try await Working()
+        async let first: Void = working.type("Wrap it", over: "Pack it")
+        let sent = await working.save(as: 7, try boardNow("Wrap it", version: 7))
         #expect(sent["version"] == .int(6))
         #expect(try changeAsked(sent) == ["arrange", pack, "Wrap it"])
         await first
-        #expect(dragging.board.text?.contains(">Wrap it<") == true)
+        #expect(working.board.text?.contains(">Wrap it<") == true)
         // A read from before the save still has the old words.
-        await dragging.board.shows(try shownBoard(version: 6))
-        #expect(dragging.board.text?.contains(">Wrap it<") == true)
+        await working.board.shows(try shownBoard(version: 6))
+        #expect(working.board.text?.contains(">Wrap it<") == true)
         // Typed again before the new words are read, on the version they are in.
-        async let second: Void = dragging.type("Wrap it well", over: "Wrap it")
-        #expect(await dragging.save(as: 8)["version"] == .int(7))
+        async let second: Void = working.type("Wrap it well", over: "Wrap it")
+        #expect(await working.save(as: 8)["version"] == .int(7))
         await second
-        #expect(dragging.board.note == nil)
-        await dragging.board.shows(try boardNow("Wrap it well", version: 8))
-        #expect(dragging.board.text?.contains(">Wrap it well<") == true)
+        #expect(working.board.note == nil)
+        await working.board.shows(try boardNow("Wrap it well", version: 8))
+        #expect(working.board.text?.contains(">Wrap it well<") == true)
+        // Once they are read as saved, somebody else's words show over them.
+        await working.board.shows(try boardNow("Box it up", version: 9))
+        #expect(working.board.text?.contains(">Box it up<") == true)
     }
 
     @Test(.timeLimit(.minutes(1))) func anArrowAndAGroupAreTypedOnToo() async throws {
-        let dragging = try await Dragging()
-        async let first: Void = dragging.type("The shop", over: "Shop", on: group)
+        let working = try await Working()
+        async let first: Void = working.type("The shop", over: "Shop", on: "group:" + group)
         #expect(
-            try changeAsked(await dragging.save(as: 7)) == ["arrange", group, "The shop"])
+            try changeAsked(await working.save(as: 7)) == ["arrange", group, "The shop"])
         await first
-        async let second: Void = dragging.type("", over: "yes", on: arrow)
-        #expect(try changeAsked(await dragging.save(as: 8)) == ["arrange", arrow, ""])
+        async let second: Void = working.type("", over: "yes", on: arrowRef)
+        #expect(try changeAsked(await working.save(as: 8)) == ["arrange", arrow, ""])
         await second
-        let page = try #require(dragging.board.text)
+        let page = try #require(working.board.text)
         #expect(page.contains(">The shop<") && !page.contains(">yes<"))
         #expect(page.contains("data-part=\"\(arrow)\""))
     }
 
     @Test(.timeLimit(.minutes(1))) func aBoxWithNoWordsLeftIsTakenOut() async throws {
-        let dragging = try await Dragging()
-        async let typing: Void = dragging.type("", over: "Pack it")
-        let sent = await dragging.save(as: 7)
+        let working = try await Working()
+        async let typing: Void = working.type("", over: "Pack it")
+        let sent = await working.save(as: 7)
         #expect(try changeAsked(sent) == ["remove", pack, nil])
         await typing
-        let page = try #require(dragging.board.text)
+        let page = try #require(working.board.text)
         #expect(!page.contains(pack) && !page.contains(arrow))
     }
 
     @Test(.timeLimit(.minutes(1))) func nothingIsSavedWhenNothingChanged() async throws {
-        let dragging = try await Dragging()
-        let drawings = dragging.board.drawings
-        await dragging.type("Pack it", over: "Pack it")
-        await dragging.type("", over: "Shop", on: group)
-        await dragging.type("Up", over: "", on: "p-000000000001")
-        await dragging.type("Up", over: "", on: "p-ffffffffffff")
-        #expect(dragging.board.drawings == drawings + 4)
+        let working = try await Working()
+        let drawings = working.board.drawings
+        await working.type("Pack it", over: "Pack it")
+        await working.type("", over: "Shop", on: "group:" + group)
+        await working.type("Up", over: "", on: "group:p-ffffffffffff")
+        await working.type("Up", over: "", on: "box:b9")
+        #expect(working.board.drawings == drawings + 4)
         // The next act is this one, so none was sent before it.
-        async let last: Void = dragging.type("Wrap it", over: "Pack it")
-        #expect(try changeAsked(await dragging.save(as: 7)) == ["arrange", pack, "Wrap it"])
+        async let last: Void = working.type("Wrap it", over: "Pack it")
+        #expect(try changeAsked(await working.save(as: 7)) == ["arrange", pack, "Wrap it"])
         await last
     }
 
     @Test(.timeLimit(.minutes(1))) func wordsGoOverSomebodyElsesAndItIsSaid() async throws {
         // The app didn't know yet that the box was changed.
-        let dragging = try await Dragging()
-        dragging.now = try boardNow("Box it up", version: 8)
-        async let first: Void = dragging.type("Wrap it", over: "Pack it")
-        _ = await dragging.refuse("changed_since_shown")
-        let again = await dragging.save(as: 9)
+        let working = try await Working()
+        working.now = try boardNow("Box it up", version: 8)
+        async let first: Void = working.type("Wrap it", over: "Pack it")
+        _ = await working.refuse("changed_since_shown")
+        let again = await working.save(as: 9)
         await first
         #expect(again["version"] == .int(8))
         #expect(try changeAsked(again) == ["arrange", pack, "Wrap it"])
-        #expect(dragging.board.note == bothChanged)
+        #expect(working.board.note == bothChanged)
 
         // It knew, and the page kept what you were typing on.
-        let other = try await Dragging()
+        let other = try await Working()
         await other.board.shows(try boardNow("Box it up", version: 8))
         async let second: Void = other.type("Wrap it", over: "Pack it")
         #expect(await other.save(as: 9)["version"] == .int(8))
@@ -189,154 +229,225 @@ private let bothChanged =
 
     @Test(.timeLimit(.minutes(1))) func aBoxSomebodyElseChangedIsNotTakenOut() async throws {
         let stays = "This changed while you were typing, so it's still here."
-        let dragging = try await Dragging()
-        async let first: Void = dragging.type("", over: "Pack it")
+        let working = try await Working()
+        async let first: Void = working.type("", over: "Pack it")
         #expect(
-            try changeAsked(await dragging.refuse("changed_since_shown")) == ["remove", pack, nil])
+            try changeAsked(await working.refuse("changed_since_shown")) == ["remove", pack, nil])
         await first
-        #expect(dragging.board.note == stays)
-        #expect(dragging.board.text?.contains(pack) == true)
+        #expect(working.board.note == stays)
+        #expect(working.board.text?.contains(pack) == true)
 
-        await dragging.board.shows(try boardNow("Box it up", version: 8))
-        await dragging.type("", over: "Pack it")
-        #expect(dragging.board.note == stays)
-        #expect(dragging.board.text?.contains(">Box it up<") == true)
+        await working.board.shows(try boardNow("Box it up", version: 8))
+        await working.type("", over: "Pack it")
+        #expect(working.board.note == stays)
+        #expect(working.board.text?.contains(">Box it up<") == true)
     }
 
     @Test(.timeLimit(.minutes(1))) func wordsThatAreNotSavedAreShownWithTheReason() async throws {
-        let dragging = try await Dragging()
-        async let first: Void = dragging.type("Wrap it", over: "Pack it")
-        _ = await dragging.refuse("bad_change")
+        let working = try await Working()
+        async let first: Void = working.type("Wrap it", over: "Pack it")
+        _ = await working.refuse("bad_change")
         await first
-        #expect(dragging.board.note == "made-up words You typed: “Wrap it”")
-        #expect(dragging.board.text?.contains(">Pack it<") == true)
+        #expect(working.board.note == "made-up words You typed: “Wrap it”")
+        #expect(working.board.text?.contains(">Pack it<") == true)
 
         // The box was taken out by somebody else.
-        dragging.now = try boardNow(nil, version: 8)
-        async let second: Void = dragging.type("Wrap it", over: "Pack it")
-        _ = await dragging.refuse("changed_since_shown")
+        working.now = try boardNow(nil, version: 8)
+        async let second: Void = working.type("Wrap it", over: "Pack it")
+        _ = await working.refuse("changed_since_shown")
         await second
         #expect(
-            dragging.board.note
+            working.board.note
                 == "This was taken out while you were typing. You typed: “Wrap it”")
     }
 
     @Test(.timeLimit(.minutes(1))) func whatIsStillTypedIsSavedWhenThePageCloses() async throws {
-        let dragging = try await Dragging()
-        await dragging.board.hear(#"{"draft":"\#(pack)","was":"Pack it","text":"Wrap"}"#)
-        #expect(dragging.board.text?.contains(">Pack it<") == true)
-        async let leaving: Void = dragging.board.leaves()
-        #expect(try changeAsked(await dragging.save(as: 7)) == ["arrange", pack, "Wrap"])
+        let working = try await Working()
+        await working.draft("Wrap", over: "Pack it")
+        #expect(working.board.text?.contains(">Pack it<") == true)
+        async let leaving: Void = working.board.leaves()
+        #expect(try changeAsked(await working.save(as: 7)) == ["arrange", pack, "Wrap"])
         await leaving
         // Escape ends a draft, and then nothing is left to save.
-        await dragging.board.hear(#"{"draft":"\#(pack)","was":"Wrap","text":"Wrap it"}"#)
-        await dragging.board.hear("{}")
-        let drawings = dragging.board.drawings
-        await dragging.board.leaves()
-        #expect(dragging.board.drawings == drawings)
+        await working.draft("Wrap it", over: "Wrap")
+        await working.board.hear("{}")
+        let drawings = working.board.drawings
+        await working.board.leaves()
+        #expect(working.board.drawings == drawings)
         // A box whose words were just cleared isn't taken out.
-        await dragging.board.hear(#"{"draft":"\#(pack)","was":"Wrap","text":""}"#)
-        await dragging.board.leaves()
-        #expect(dragging.board.drawings == drawings)
+        await working.draft("", over: "Wrap")
+        await working.board.leaves()
+        #expect(working.board.drawings == drawings)
     }
 }
 
-@Suite @MainActor struct BoardOnPageTests {
-    @Test(.timeLimit(.minutes(1))) func aDraggedBoxIsSavedAndStaysThere() async throws {
-        let dragging = try await Dragging()
-        let before = dragging.place
-        async let first: Void = dragging.drag(to: 400)
-        let sent = await dragging.save(as: 7)
-        await first
-        #expect(sent["version"] == .int(6))
-        #expect(try placeAsked(sent) == spot(400, 90, way: .right, sideBySide: true))
-        let there = dragging.place
-        #expect(there != before)
-        #expect(dragging.reads == 1)
-        // A read from before the save has the box in its old place.
-        await dragging.board.shows(try shownBoard(version: 6))
-        #expect(dragging.place == there)
+/// The board of the tests as it is saved with a box you made.
+private func boardWithNew(_ key: String, version: Int) throws -> ShownArtifact {
+    let shown = try shownBoard(version: version)
+    let place = #"{"x":0,"y":400,"w":146,"h":60}"#
+    let part = #"""
+        {"id":"p-000000000099","kind":"box","parent":null,"name":"",
+        "settings":{"key":"\#(key)","at":\#(place)},"body":{"text":"Thank Sam"}}
+        """#
+    return ShownArtifact(
+        artifact: shown.artifact, version: version, look: shown.look,
+        parts: shown.parts + [try JSONDecoder().decode(ArtifactPart.self, from: Data(part.utf8))])
+}
 
-        // The next is made on the one before, though it isn't shown yet, and
-        // is measured from where the box stands now.
-        async let second: Void = dragging.drag(to: 20)
-        let next = await dragging.save(as: 9)
+@Suite @MainActor struct BoardOnPageTests {
+    @Test(.timeLimit(.minutes(1))) func aMovedBoxStandsThereAtOnceAndIsSaved() async throws {
+        let working = try await Working()
+        let before = working.left
+        #expect(!working.offers("undo"))
+        async let first: Void = working.move(to: 400)
+        let call = await sentCall(working.farEnd)
+        #expect(working.left == 400 && working.offers("undo"))
+        await working.farEnd.write(
+            resultLine(callNumber(call), ArtifactChangeReturns(version: 7, atPos: 1)))
+        await first
+        // The read after it failed, so it stays as you see it until one works.
+        #expect(working.left == 400 && working.reads == 1 && working.board.note == nil)
+        await working.board.shows(try shownBoard(version: 6))
+        #expect(working.left == 400)
+        await working.board.shows(try shownBoard(version: 7))
+        #expect(working.left == before)
+        #expect(working.offers("undo") && !working.offers("redo"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func oneThingIsSavedAfterTheOther() async throws {
+        let working = try await Working()
+        async let first: Void = working.move(to: 400)
+        let call = await sentCall(working.farEnd)
+        async let second: Void = working.move(to: 500)
+        while working.left != 500 { await Task.yield() }
+        working.now = try shownBoard(version: 7)
+        await working.farEnd.write(
+            resultLine(callNumber(call), ArtifactChangeReturns(version: 7, atPos: 1)))
+        let next = await working.save(as: 8, try shownBoard(version: 8))
+        #expect(next["version"] == .int(7) && next["artifact"] == .string("a-00000000000a"))
+        #expect(try leftAsked(next) == 500)
+        await first
         await second
-        #expect(next["version"] == .int(7))
-        #expect(try placeAsked(next) == spot(420, 180, way: .right, sideBySide: true))
-        // Version 8 was somebody else's. This box is as it was saved in 9.
-        async let third: Void = dragging.drag(to: 20)
-        #expect(await dragging.save(as: 10)["version"] == .int(9))
-        await third
-        #expect(dragging.board.note == nil)
-        // From here on, what is read is what is shown.
-        await dragging.board.shows(try shownBoard(version: 10))
-        #expect(dragging.place == before)
-        async let last: Void = dragging.drag(to: 5)
-        #expect(await dragging.save(as: 11)["version"] == .int(10))
+        #expect(working.reads == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aNewBoxCanBeTypedOnBeforeItIsSaved() async throws {
+        let working = try await Working()
+        async let adding: Void = working.board.hear(
+            #"{"do":"add","shape":"box","text":"Thank Sam","place":[0,400,146,60]}"#)
+        let call = await sentCall(working.farEnd)
+        #expect(working.shows("data-picked=\"box:new1\"") && working.shows(">Thank Sam<"))
+        async let typing: Void = working.type("Thank Kim", over: "Thank Sam", on: "box:new1")
+        while !working.shows(">Thank Kim<") { await Task.yield() }
+        working.now = try boardWithNew("new1", version: 7)
+        await working.farEnd.write(
+            resultLine(callNumber(call), ArtifactChangeReturns(version: 7, atPos: 1)))
+        let typed = await working.save(as: 8)
+        #expect(try changeAsked(typed) == ["arrange", "p-000000000099", "Thank Kim"])
+        await adding
+        await typing
+        // It is marked once, and not again by each drawing after it.
+        #expect(working.shows("data-picked=\"\"") && working.shows(">Thank Kim<"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func whatIsNotSavedGoesBackAndSaysWhy() async throws {
+        let working = try await Working()
+        let before = working.left
+        async let moving: Void = working.move(to: 400)
+        _ = await working.refuse("bad_change")
+        await moving
+        #expect(working.left == before && !working.offers("undo"))
+        #expect(
+            working.board.note == "made-up words This wasn't saved, and the board is as it was.")
+        async let again: Void = working.move(to: 410)
+        _ = await working.save(as: 7)
+        await again
+        #expect(working.board.note == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func itIsAskedAgainOverWhatSomebodyElseChanged() async throws {
+        let working = try await Working()
+        working.now = try boardNow("Box it up", version: 8)
+        async let moving: Void = working.move(to: 400)
+        _ = await working.refuse("changed_since_shown")
+        let again = await working.save(as: 9)
+        #expect(again["version"] == .int(8))
+        #expect(try leftAsked(again) == 400)
+        await moving
+        #expect(working.board.note == nil && working.left == 400)
+        #expect(working.shows(">Box it up<"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func undoAndRedoPutVersionsBack() async throws {
+        let working = try await Working()
+        async let moving: Void = working.move(to: 400)
+        _ = await working.save(as: 7, try shownBoard(version: 7))
+        await moving
+        async let undoing: Void = working.does("undo")
+        let undone = await working.save(as: 8, try boardNow("As before", version: 8))
+        await undoing
+        #expect(undone["to"] == .int(6) && undone["version"] == .int(7))
+        #expect(working.shows(">As before<"))
+        #expect(!working.offers("undo") && working.offers("redo"))
+        async let redoing: Void = working.does("redo")
+        let redone = await working.save(as: 9, try shownBoard(version: 9))
+        await redoing
+        #expect(redone["to"] == .int(7) && redone["version"] == .int(8))
+        #expect(working.offers("undo") && !working.offers("redo"))
+        // Nothing more to do again: the page is only drawn as it is.
+        let drawings = working.board.drawings
+        await working.does("redo")
+        #expect(working.board.drawings == drawings + 1)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func undoTakesBackWhatAChatDidAndSaysWhenItCannot()
+        async throws
+    {
+        let working = try await Working()
+        await working.board.shows(try boardNow("From the chat", version: 7))
+        #expect(working.offers("undo"))
+        async let undoing: Void = working.does("undo")
+        let undone = await working.refuse("changed_since_shown")
+        await undoing
+        #expect(undone["to"] == .int(6))
+        #expect(working.board.note == "made-up words" && working.offers("undo"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func whatChangesNothingIsOnlyDrawnAgain() async throws {
+        let working = try await Working()
+        let drawings = working.board.drawings
+        for said in [
+            "{}", #"{"do":"undo"}"#, #"{"do":"remove","refs":["box:b9"]}"#,
+            #"{"do":"place","at":{"box:b2":[9e6,0,90,40]}}"#,
+        ] {
+            await working.board.hear(said)
+        }
+        #expect(working.board.drawings == drawings + 4)
+        await working.board.hear("nonsense")
+        #expect(working.board.drawings == drawings + 4)
+        // The next act is this one, so none was sent before it.
+        async let last: Void = working.move(to: 5)
+        #expect(try leftAsked(await working.save(as: 7)) == 5)
         await last
     }
 
-    @Test(.timeLimit(.minutes(1))) func aBoxDraggedAgainBeforeItsTurnIsSavedOnce() async throws {
-        let dragging = try await Dragging()
-        async let first: Void = dragging.drag(to: 10)
-        let call = await sentCall(dragging.farEnd)
-        async let more: [Void] = withTaskGroup { group in
-            for _ in 0..<20 { group.addTask { await dragging.drag(to: 10) } }
-            return await group.reduce(into: []) { $0.append($1) }
-        }
-        while dragging.board.drawings < 3 { await Task.yield() }
-        await dragging.farEnd.write(
-            resultLine(callNumber(call), ArtifactChangeReturns(version: 7, atPos: 1)))
-        let sent = await dragging.save(as: 8)
-        #expect(try placeAsked(sent) == spot(210, 21 * 90, way: .right, sideBySide: true))
-        await first
-        _ = await more
-        #expect(dragging.reads == 1)
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aBoxThatIsNotSavedGoesBackAndSaysWhy() async throws {
-        let dragging = try await Dragging()
-        let before = dragging.place
-        async let drag: Void = dragging.drag(to: 400)
-        let call = await sentCall(dragging.farEnd)
-        #expect(dragging.place != before)
-        await dragging.farEnd.write(
-            refusalLine(callNumber(call), madeUpRefusal("changed_since_shown", kind: .conflict)))
-        await drag
-        #expect(dragging.place == before)
-        #expect(dragging.board.note == "made-up words The box went back.")
-        #expect(dragging.reads == 1)
-        async let again: Void = dragging.drag(to: 410)
-        _ = await dragging.save(as: 7)
-        await again
-        #expect(dragging.board.note == nil)
-    }
-
-    @Test(.timeLimit(.minutes(1))) func onlyABoxOfThisBoardIsMoved() async throws {
-        let dragging = try await Dragging()
-        let drawings = dragging.board.drawings
-        for part in ["p-000000000005", "p-ffffffffffff"] {
-            await dragging.board.hear(#"{"moved":"\#(part)","x":1,"y":2}"#)
-        }
-        // Each of them has the page draw the same again, as Escape does and a
-        // box let go too far away or where it stood.
-        #expect(dragging.board.drawings == drawings + 2)
-        for said in [
-            "{}", #"{"moved":"\#(pack)","x":0,"y":0}"#, #"{"moved":"\#(pack)","x":9e6,"y":0}"#,
-        ] {
-            await dragging.board.hear(said)
-        }
-        #expect(dragging.board.drawings == drawings + 5)
-        await dragging.board.hear("nonsense")
-        #expect(dragging.board.drawings == drawings + 5)
-    }
-
-    @Test func aBoardThatIsOnlyReadDrawsBoxesThatStay() async throws {
+    @Test func aBoardThatIsOnlyReadHasNoTools() async throws {
         let board = BoardOnPage(try shownBoard(), acts: nil) { nil }
         #expect(board.firstText == nil)
         await board.shows(try shownBoard())
         #expect(board.firstText == board.text)
-        #expect(board.text?.contains("class=\"movable\"") == false)
+        #expect(board.text?.contains("<button") == false)
+        let drawings = board.drawings
+        await board.hear(#"{"do":"tidy"}"#)
+        #expect(board.drawings == drawings + 1)
+    }
+
+    @Test func noTwoKeysOfNewBoxesAreAlikeAndTheServiceTakesThem() {
+        let keys = (0..<50).map { _ in BoardOnPage.randomKey() }
+        #expect(Set(keys).count == 50)
+        #expect(
+            keys.allSatisfy {
+                $0.count == 13 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            })
     }
 }

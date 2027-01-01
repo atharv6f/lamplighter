@@ -66,6 +66,8 @@ class ArtifactForm(Protocol):
     - `read` of the same text and ids gives the same parts, and what `written`
       gives for a whole artifact can be read again: it makes the same parts,
       but for their ids.
+    - `blank` gives what you begin on when you make one by hand in the app: a
+      place to type in at once.
     - `scope` is what a change on one part may touch, in reading order: a
       heading's is its section, and a paragraph's is the paragraph alone.
       With no part it is everything, and for a part that is not there it is
@@ -112,8 +114,17 @@ class ArtifactForm(Protocol):
         """What a model is told of how to write one, with a small example."""
         ...
 
-    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
-        """Give the first parts of an artifact that says `text`."""
+    def read(
+        self, text: str, new_id: NewPartId, others: Sequence[ArtifactPart] = ()
+    ) -> tuple[AddPart, ...] | Unreadable:
+        """Give the first parts of an artifact that says `text`.
+
+        `others` are the parts of the tabs beside it, which a formula may use.
+        """
+        ...
+
+    def blank(self, new_id: NewPartId) -> tuple[AddPart, ...]:
+        """Give the first parts of an artifact with nothing in it yet."""
         ...
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
@@ -149,7 +160,11 @@ class ArtifactForm(Protocol):
         ...
 
     def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+        self,
+        at: ArtifactAt,
+        part: ArtifactPart,
+        asked: JsonObject,
+        new_id: NewPartId,
     ) -> tuple[ArtifactEdit, ...] | Unreadable | None:
         """Give the edits for what you changed on a part by hand in the app.
 
@@ -158,8 +173,12 @@ class ArtifactForm(Protocol):
         """
         ...
 
-    def word(self, part: ArtifactPart) -> str:
+    def word(self, at: ArtifactAt, part: ArtifactPart) -> str:
         """Give the plain word for what a part is, such as `paragraph`."""
+        ...
+
+    def words(self, part: ArtifactPart) -> str:
+        """Give the plain text of a part, which the store keeps for the search."""
         ...
 
     def label(self, at: ArtifactAt, part_id: str) -> str:

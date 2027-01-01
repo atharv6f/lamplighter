@@ -61,7 +61,9 @@ def test_two_people_can_write_in_two_cells_of_a_row(
     world.saved(WriteCells(ROW_ID, 1, {PRICE: "4"}))
     now = world.now()
     write = {"do": "write", "part": ROW_ID, "text": f"{column}=New"}
-    done = asyncio.run(edits_for(Cells(), now, since(read, now), [write], ids_from(9)))
+    done = asyncio.run(
+        edits_for({now.head.type: Cells()}, now, since(read, now), [write], ids_from(9))
+    )
     assert isinstance(done, Edited)
     saved = world.change(*done.edits)
     if taken:
@@ -82,7 +84,9 @@ def test_the_last_part_is_taken_out_only_for_another(
     if other:
         changes.append({"do": "add", "after": "first", "text": "Two"})
     form = MarkdownDocuments()
-    done = asyncio.run(edits_for(form, now, since(now, now), changes, ids_from(9)))
+    done = asyncio.run(
+        edits_for({now.head.type: form}, now, since(now, now), changes, ids_from(9))
+    )
     assert isinstance(done, Edited if other else Refused)
 
 
@@ -97,7 +101,9 @@ def test_for_a_change_of_yours_one_that_does_not_fit_refuses_them_all(
         {"do": "replace", "part": part_id(1), "old": "Three", "new": "Four"},
     ]
     form = SaysOne()
-    done = asyncio.run(edits_for(form, now, since(now, now), changes, ids_from(9)))
+    done = asyncio.run(
+        edits_for({now.head.type: form}, now, since(now, now), changes, ids_from(9))
+    )
     assert isinstance(done, Refused) and "Three" in done.why
 
 

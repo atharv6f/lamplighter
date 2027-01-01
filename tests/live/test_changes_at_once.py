@@ -145,7 +145,14 @@ CASES = (
         ("900",),
     ),
     Asked("page", "Say Each owes, not Each pays.", ("Each owes",), ("bill",)),
-    Asked("page", "We are five people now, not four.", ("/ 5",), ("bill",), ("/ 4",)),
+    Asked(
+        "page",
+        "We are five people now, not four.",
+        # "const people = 5" says the same. Seen in the sixth run.
+        ("/ 5|= 5",),
+        ("bill",),
+        ("/ 4",),
+    ),
     Asked(
         "page",
         "Put a line under it that says the tip is not in it.",

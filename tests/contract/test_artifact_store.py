@@ -12,6 +12,7 @@ from lamplighter.ports import (
     FIRST,
     LAST,
     ROW,
+    TAB,
     AddPart,
     ArtifactEdit,
     ArtifactHead,
@@ -467,6 +468,19 @@ def test_what_is_made_from_an_artifact_has_its_marks(
     )
     head = world.now().head
     assert (head.private, head.outside) == (private, outside)
+
+
+def test_nothing_is_left_beside_a_tab(world: World) -> None:
+    world.make(text(1, "Bread"))
+    into_a_tab = (AddPart(THREE, TAB, None, FIRST), MovePart(ONE, 1, THREE, LAST))
+    # Added while the writer of the tab still had the first version before it.
+    world.saved(text(2, "Cheese"))
+    assert refusal(world.change(*into_a_tab)) == (*CONFLICT, (TWO,))
+    world.saved(TakeOutPart(TWO, 2))
+    world.saved(*into_a_tab)
+    late = part_id(4)
+    assert refusal(world.change(text(4, "Jam"))) == (*CONFLICT, (late,))
+    world.saved(AddPart(late, "text", THREE, LAST))
 
 
 def test_a_run_makes_nothing_from_an_artifact_it_can_t_know_of(world: World) -> None:

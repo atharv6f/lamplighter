@@ -91,7 +91,8 @@ struct ArtifactCard: View {
                     if page != nil { top }
                     ArtifactCaption(
                         title: shown.artifact.title,
-                        type: ArtifactWords.type(shown.artifact.type))
+                        type: shown.namedTab == nil
+                            ? ArtifactWords.type(shown.type) : TabWords.count(shown.tabs.count))
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Radius.large))
             }
@@ -102,7 +103,7 @@ struct ArtifactCard: View {
         .task(id: page) {
             guard let page else { return picture = nil }
             let taken = await PagePictures.shared.picture(
-                of: page, pageWidth: PagePictures.pageWidth(of: shown.artifact.type))
+                of: page, pageWidth: PagePictures.pageWidth(of: shown.type))
             if !Task.isCancelled { picture = taken }
         }
     }

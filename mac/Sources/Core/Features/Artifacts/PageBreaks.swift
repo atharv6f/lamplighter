@@ -49,12 +49,15 @@ public struct PageBreak: Codable, Sendable, Equatable {
     }
 
     /// Tells the service, so that the chat finds it when it reads the page.
-    public func tell(of page: ArtifactId, version: Int, through acts: ActRunner) async {
+    public func tell(
+        of page: ArtifactId, tab: PartId? = nil, version: Int, through acts: ActRunner
+    ) async {
         for each in found {
             await acts.control(for: Calls.pageBroke).press(
                 PageBrokeParams(
-                    page: page, version: version, kind: PageBreakKind(rawValue: each.kind),
-                    line: each.line, error: each.error ?? ""))
+                    page: page, tab: tab, version: version,
+                    kind: PageBreakKind(rawValue: each.kind), line: each.line,
+                    error: each.error ?? ""))
         }
     }
 }

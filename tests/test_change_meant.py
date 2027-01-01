@@ -5,7 +5,7 @@ Most forms here are those a model on a Mac wrote, each of which was refused once
 
 import asyncio
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import cast
 
@@ -13,7 +13,14 @@ import pytest
 
 from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
-from lamplighter.ports import ArtifactAt, JsonObject, JsonValue, TakeOutPart
+from lamplighter.ports import (
+    ArtifactAt,
+    ArtifactForm,
+    ArtifactType,
+    JsonObject,
+    JsonValue,
+    TakeOutPart,
+)
 from tests.artifact_forms import CASES, ids_from, made
 from tests.slides.kit import DECK
 
@@ -30,6 +37,9 @@ STEPS: JsonObject = {
 }
 BACK = '{"id": "b3", "text": "Customer sends it back", "shape": "box"}'
 TO_BACK = '{"from": "b2", "to": "b3", "text": "return"}'
+
+
+type Forms = Mapping[ArtifactType, ArtifactForm]
 
 
 def after(at: ArtifactAt, *changes: JsonObject) -> str:
@@ -49,8 +59,8 @@ def why_not(at: ArtifactAt, *changes: JsonObject) -> str:
 
 
 def _done(at: ArtifactAt, changes: Sequence[JsonObject]) -> object:
-    form = CASES[at.head.type]().form
-    return asyncio.run(edits_for(form, at, since(at, at), changes, ids_from(900)))
+    forms: Forms = {at.head.type: CASES[at.head.type]().form}
+    return asyncio.run(edits_for(forms, at, since(at, at), changes, ids_from(900)))
 
 
 def letter() -> ArtifactAt:
@@ -289,8 +299,8 @@ def test_a_part_somebody_else_took_out_is_never_passed_over() -> None:
     soup = id_of(before, "Soup")
     now = replace(with_edits(before, (TakeOutPart(soup, 1),)), version=2)
     out: JsonObject = {"do": "remove", "part": soup}
-    form = CASES["document"]().form
-    done = asyncio.run(edits_for(form, now, since(before, now), [out], ids_from(900)))
+    forms: Forms = {before.head.type: CASES["document"]().form}
+    done = asyncio.run(edits_for(forms, now, since(before, now), [out], ids_from(900)))
     assert isinstance(done, Refused) and "taken out since you read it" in done.why
 
 
@@ -503,7 +513,8 @@ def test_a_box_s_own_id_is_the_box_the_model_read() -> None:
         assert isinstance(edits, tuple)
         now = replace(with_edits(now, edits), version=now.version + 1)
     out: JsonObject = {"do": "remove", "part": "b2"}
-    done = asyncio.run(edits_for(form, now, since(before, now), [out], ids_from(900)))
+    forms: Forms = {before.head.type: form}
+    done = asyncio.run(edits_for(forms, now, since(before, now), [out], ids_from(900)))
     assert isinstance(done, Refused) and f"{box} was taken out since" in done.why
 
 
@@ -552,6 +563,59 @@ def test_a_row_of_a_table_with_no_key_has_no_name() -> None:
 def test_a_text_for_a_sheet_that_is_no_json_is_told_how_to_write_a_row() -> None:
     said = why_not(sheet("May"), {"do": "write", "text": "Noor brings jam."})
     assert '{"rows": [{"its column": "its value"}]}' in said
+
+
+def test_a_text_for_a_sheet_in_words_is_told_how_to_write_a_column() -> None:
+    add: JsonObject = {"do": "add", "text": 'Name of the column "Paid by"'}
+    assert '{"name": "its name", "type": "text"}' in why_not(sheet("May"), add)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The new column is: {} It says who paid.",
+        "Here it is.\n```json\n{}\n```\nIt says who paid.",
+    ],
+)
+def test_json_for_a_sheet_may_stand_in_a_sentence(text: str) -> None:
+    column = '{"name": "Paid by", "type": "text"}'
+    add: JsonObject = {"do": "add", "text": text.replace("{}", column)}
+    written = after(sheet("May"), {**add, "after": "last"})
+    assert "Paid by" in written and "It says" not in written
+
+
+def test_two_objects_for_a_sheet_are_never_read_as_one() -> None:
+    rows = '{"rows": [{"Who": "Ivo"}]} and {"rows": [{"Who": "Marit"}]}'
+    add: JsonObject = {"do": "add", "after": "last", "text": rows}
+    assert "not JSON" in why_not(sheet("May"), add)
+
+
+@pytest.mark.parametrize("said", ["whiteboard", "Whiteboard\n"])
+def test_a_text_that_only_names_the_type_gives_way_to_new(said: str) -> None:
+    box = '{"id": "b3", "text": "Customer signs"}'
+    add: JsonObject = {"do": "add", "text": said, "new": box}
+    assert "Customer signs" in after(steps(), add)
+    other: JsonObject = {**add, "text": "sheet"}
+    assert "new says something else" in why_not(steps(), other)
+
+
+@pytest.mark.parametrize("do", ["add", "remove"])
+def test_a_place_in_a_page_is_told_how_to_be_reached(do: str) -> None:
+    case = CASES["page"]()
+    place: JsonObject = {"after": "each"} if do == "add" else {"part": "each"}
+    change: JsonObject = {"do": do, **place, "text": "<p>Tip</p>"}
+    said = why_not(made(case.form, case.text), change)
+    assert "a line that is there as old, and that line with yours beside it" in said
+
+
+def test_a_filter_under_new_is_read_as_the_text_of_its_table() -> None:
+    at = sheet("May", "June")
+    may = id_of(at, "May")
+    named = json.dumps({"note": "Paid in cash."})
+    written = after(at, {"do": "write", "part": may, "new": named})
+    assert "Paid in cash." in written and "June" in written
+    # With no table named, all the tables would go but one.
+    assert "all of it goes" in why_not(at, {"do": "write", "new": named})
 
 
 def test_what_is_read_with_ids_can_be_copied_as_the_old_words() -> None:

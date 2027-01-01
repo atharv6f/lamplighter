@@ -36,13 +36,13 @@ from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
 
-async def the_app(artifact_id: str, version: int) -> str:
+async def the_app(artifact_id: str, version: int, tab: str | None) -> str:
     assert (artifact_id, version) == (ARTIFACT, 2), "asked only for a diagram"
     place: JsonObject = {"width": 100, "height": 50, "items": []}
     return json.dumps({part_id(3): place})
 
 
-async def no_app(artifact_id: str, version: int) -> Failure:
+async def no_app(artifact_id: str, version: int, tab: str | None) -> Failure:
     return Failure("unavailable", "none", "Closed.", "made_up")
 
 
@@ -81,7 +81,7 @@ def test_a_file_that_can_not_be_made_now_is_refused_and_ends_nothing(
     world: World,
 ) -> None:
     async def none(at: ArtifactAt, today: date) -> Failure:
-        return await no_app(at.head.artifact_id, at.version)
+        return await no_app(at.head.artifact_id, at.version, None)
 
     found = asked_for(world, none)
     assert isinstance(found, Refusal)
@@ -108,7 +108,7 @@ def test_a_diagram_is_placed_by_the_app_and_without_it_there_is_no_file(
     assert isinstance(file, bytes)
     assert "Way" in [each.text for each in docx.Document(io.BytesIO(file)).paragraphs]
     closed = WordSource(WordDocuments(), AppDiagramLayout(no_app))
-    assert run(closed.word(at, date(2026, 1, 1))) == run(no_app(ARTIFACT, 2))
+    assert run(closed.word(at, date(2026, 1, 1))) == run(no_app(ARTIFACT, 2, None))
 
 
 def test_a_diagram_that_can_not_be_drawn_needs_no_app(world: World) -> None:

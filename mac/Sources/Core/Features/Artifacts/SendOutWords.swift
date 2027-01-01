@@ -160,7 +160,9 @@ public enum SendOutWords {
     }
 
     /// What the chat is asked for when another kind is made from an artifact.
-    static func make(_ type: ArtifactType) -> AppWords {
-        type == .slides ? "Make slides from this." : "Make a whiteboard from this."
+    static func make(_ type: ArtifactType, from tab: String?) -> String {
+        let what = type == .slides ? "slides" : "a whiteboard"
+        guard let tab else { return "Make \(what) from this." }
+        return "Make \(what) from the tab “\(tab)” in this."
     }
 }

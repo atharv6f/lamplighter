@@ -38,8 +38,9 @@ private func same(_ one: ToldPage?, _ other: ToldPage) throws -> Bool {
     private(set) var reads = 0
     /// The version somebody reads now.
     var latest = 6
-    private(set) lazy var document = DocumentOnPage(plan(version: 6), acts: rig.runner) {
-        [unowned self] in
+    private(set) lazy var document = DocumentOnPage(
+        plan(version: 6), loader: rig.link.loader, acts: rig.runner
+    ) { [unowned self] in
         reads += 1
         return plan(version: latest)
     }
@@ -190,4 +191,43 @@ private func same(_ one: ToldPage?, _ other: ToldPage) throws -> Bool {
             DocumentTyped(kind: .write, part: "a", runs: text("A2")),
             DocumentTyped(kind: .add, part: "a", runs: text("D"), like: "a"),
         ])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPressedNumberSaysWhichTabItIsFrom() async throws {
+    let rig = ActRig(capabilities: ["link", "sessions", "artifacts"])
+    let farEnd = await rig.link.connect()
+    let budget = PartId(rawValue: "p-0000000000b1")
+    var opened: [PartId] = []
+    let shown = ShownArtifact(
+        artifact: Artifact(
+            id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Lunch",
+            private: false, outside: false, version: 6),
+        version: 6, look: sheetLook, parts: planParts,
+        tabs: [ArtifactTab(id: budget, name: "Budget", type: .sheet)])
+    let document = DocumentOnPage(
+        shown, loader: rig.link.loader, acts: rig.runner, openTab: { opened.append($0) },
+        readAgain: { nil })
+    let number = "p-000000000031"
+    async let first = document.hear(#"{"number":"\#(number)"}"#)
+    let call = await sentCall(farEnd)
+    #expect(call["method"] == .string("sheet.behind"))
+    let behind = SheetBehindReturns(
+        name: "Total", shown: "$54", parts: [], cameFrom: [], tab: budget, otherTabs: [], atPos: 1)
+    await farEnd.write(resultLine(callNumber(call), behind))
+    let card = NumberSource(
+        number: number, title: "Total, in Budget", line: "Changes when Budget does",
+        open: "Open Budget", tab: budget.rawValue)
+    #expect(try same(await first, told("source", card)))
+
+    #expect(await document.hear(#"{"tab":"\#(budget.rawValue)"}"#) == nil)
+    #expect(await document.hear(#"{"tab":"p-0000000000b9"}"#) == nil)
+    #expect(opened == [budget])
+
+    // One that can't be found says so, and leads nowhere.
+    async let lost = document.hear(#"{"number":"\#(number)"}"#)
+    await farEnd.write(
+        refusalLine(
+            callNumber(await sentCall(farEnd)), madeUpRefusal("no_such_part", kind: .conflict)))
+    let none = NumberSource(number: number, title: SheetWords.couldNotWorkOut.text)
+    #expect(try same(await lost, told("source", none)))
 }

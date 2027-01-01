@@ -204,6 +204,7 @@ READS: Mapping[str, frozenset[str]] = {
             "results",
             "how_to",
             "read",
+            "blank",
             "scope",
             "called",
             "carried",
@@ -213,6 +214,7 @@ READS: Mapping[str, frozenset[str]] = {
             "rewrite",
             "insert",
             "word",
+            "words",
             "label",
             "faults",
         }

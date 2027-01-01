@@ -34,13 +34,15 @@ public struct NumberCard: Sendable, Equatable {
     public private(set) var card: NumberCard?
 
     @ObservationIgnored private let page: ArtifactId
+    @ObservationIgnored private let tab: PartId?
     @ObservationIgnored private let loader: ReadLoader
     /// Tells the newest press from those before it.
     @ObservationIgnored private var presses = 0
 
-    /// The numbers of a page on a source.
-    public init(_ page: ArtifactId, loader: ReadLoader) {
+    /// The numbers of a page on a source, and the tab it is in.
+    public init(_ page: ArtifactId, tab: PartId? = nil, loader: ReadLoader) {
         self.page = page
+        self.tab = tab
         self.loader = loader
     }
 
@@ -62,7 +64,8 @@ public struct NumberCard: Sendable, Equatable {
         let answer = await loader.readOnce(
             Calls.pageBehind,
             PageBehindParams(
-                page: page, table: names.table, rows: Array(names.rows.prefix(Self.mostRows))))
+                page: page, tab: tab, table: names.table,
+                rows: Array(names.rows.prefix(Self.mostRows))))
         // Another number was pressed meanwhile, or the card was closed.
         guard press == presses else { return }
         card?.rows = if case .answered(let found) = answer { .read(found) } else { .couldNotRead }

@@ -17,7 +17,7 @@ from typing import Literal, cast, get_args
 from lamplighter.ports import Unreadable
 
 type Way = Literal["down", "right"]
-type Shape = Literal["box", "question", "note"]
+type Shape = Literal["box", "question", "note", "oval", "diamond", "text"]
 
 # A board past this can't be taken in at a glance, and placing it takes the
 # app longer the more there is.
@@ -32,7 +32,9 @@ _OPENS = re.compile(r"\{|\[(?=\s*\{)")
 # together.
 _JOINERS = "\u200c\u200d"
 _WAYS = get_args(Way.__value__)
-_SHAPES = get_args(Shape.__value__)
+SHAPES = get_args(Shape.__value__)
+# What a diagram in a document may have: Word draws each as a box.
+DIAGRAM_SHAPES = ("box", "question", "note")
 # Enough to mend, and no wall of text when all of a board is wrong.
 _MOST_PROBLEMS = 10
 
@@ -65,14 +67,21 @@ class Board:
     arrows: tuple[Arrow, ...]
 
 
-def read_board(text: str) -> Board | Unreadable:
-    """Give the board a model wrote, or what is wrong with it."""
+def read_board(
+    text: str, known: Sequence[str] = (), shapes: Sequence[str] = SHAPES
+) -> Board | Unreadable:
+    """Give the board a model wrote, or what is wrong with it.
+
+    `known` are the keys of boxes that are on the board already, which the
+    text may name in its arrows and may not give to a box of its own. `shapes`
+    are those a box may have.
+    """
     value = _json_in(text)
     if value is None:
         return Unreadable(
             ('Write one JSON object: {"way": ..., "boxes": [...], "arrows": [...]}.',)
         )
-    reader = _Reader()
+    reader = _Reader(shapes)
     way = value.get("way", "down")
     if way not in _WAYS:
         reader.problems.append('"way" must be "down" or "right".')
@@ -85,7 +94,7 @@ def read_board(text: str) -> Board | Unreadable:
         tuple(box for box in boxes if box is not None),
         tuple(arrow for arrow in arrows if arrow is not None),
     )
-    problems = reader.problems or _clashes(board)
+    problems = reader.problems or _clashes(board, known)
     return Unreadable(tuple(problems[:_MOST_PROBLEMS])) if problems else board
 
 
@@ -105,7 +114,7 @@ def read_added(
     """
     if len(pieces) > MOST_BOXES + MOST_ARROWS:
         return Unreadable((_most(MOST_BOXES, "boxes"), _most(MOST_ARROWS, "arrows")))
-    reader = _Reader()
+    reader = _Reader(SHAPES)
     new, arrows = reader.pieces(pieces)
     keys = {*known, *(box.key for box in new)}
 
@@ -132,21 +141,39 @@ def _most(count: int, name: str) -> str:
     return f"A board has at most {count} {name}."
 
 
-def board_text(board: Board, parts: Mapping[str, str] | None = None) -> str:
+def board_text(
+    board: Board,
+    parts: Mapping[str, str] | None = None,
+    near: Mapping[str, str] | None = None,
+) -> str:
     """Give the board as a model writes it, with a line for each box and arrow.
 
     `parts` are the ids to show, by the box's key, by `start>end` for an
     arrow, by `group:name` for a group and by nothing for the board itself.
+    `near` is the box that each thing drawn by hand stands by: a box by its
+    key, and a drawing by its part's id, which starts with `p-`.
     """
     ids = parts or {}
-    boxes = [_box_value(box, ids) for box in board.boxes]
+    by = near or {}
+    boxes = [
+        _box_value(box, ids) | ({"near": by[box.key]} if box.key in by else {})
+        for box in board.boxes
+    ]
     arrows = [_arrow_value(arrow, ids) for arrow in board.arrows]
     lists = [("boxes", boxes), ("arrows", arrows)]
+    keys = {box.key for box in board.boxes}
     groups = dict.fromkeys(box.group for box in board.boxes if box.group)
     if parts is not None and groups:
         lists.append(
             ("groups", [{"name": g, "part": ids[f"group:{g}"]} for g in groups])
         )
+    drawings = [
+        {"part": part_id, "near": key}
+        for part_id, key in by.items()
+        if part_id not in keys
+    ]
+    if drawings:
+        lists.append(("drawings", drawings))
     shown = [f'"{name}": {_lines(values)}' for name, values in lists]
     whole = {"way": board.way} | ({"part": ids[""]} if "" in ids else {})
     return json.dumps(whole)[:-1] + ",\n" + ",\n".join(shown) + "}"
@@ -247,7 +274,8 @@ class _Reader:
             tuple(arrow for arrow in arrows if arrow is not None),
         )
 
-    def __init__(self) -> None:
+    def __init__(self, shapes: Sequence[str]) -> None:
+        self._shapes = shapes
         self.problems: list[str] = []
 
     def listed(
@@ -279,9 +307,10 @@ class _Reader:
             self.problems.append(
                 f'The box {key} needs a "text" of at most {LONGEST_TEXT} characters.'
             )
-        elif shape not in _SHAPES:
+        elif shape not in self._shapes:
+            known = ", ".join(self._shapes)
             self.problems.append(
-                f'The "shape" of the box {key} must be "box", "question" or "note".'
+                f'The "shape" of the box {key} must be one of {known}.'
             )
         elif group is None or len(group) > LONGEST_LABEL:
             self.problems.append(

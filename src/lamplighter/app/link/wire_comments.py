@@ -6,11 +6,11 @@ from lamplighter.adapters.openpyxl_workbooks import CHILD, OpenpyxlReader
 from lamplighter.adapters.seatbelt import opener_wall
 from lamplighter.adapters.sqlite import (
     SqliteArtifactComments,
-    SqliteArtifactLibrary,
     SqliteArtifactStore,
 )
 from lamplighter.app.link.comments import CommentsLink
 from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.link.wire_library import wire_library
 from lamplighter.core import ArtifactParts
 
 
@@ -36,7 +36,7 @@ def wire_comments(sources: WireSources) -> CommentsLink:
     words = opener_wall(str(WORD_CHILD), config.store.dir, config.protected)
     artifacts = ArtifactParts(
         SqliteArtifactStore(connection, clock, largest),
-        SqliteArtifactLibrary(connection),
+        wire_library(sources),
         SqliteArtifactComments(connection, clock, largest),
         {},
         OpenpyxlReader(sheets),

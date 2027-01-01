@@ -32,7 +32,8 @@ class ArtifactSend:
     for a copy that another app on this Mac opened, which nobody was asked about.
     `file` is the file that was made for it, or None for a place that takes text.
     `settled` is the file that came back last, once you chose what to do with the
-    changes in it.
+    changes in it. `tab` is the tab it is a copy of, or None when the artifact had
+    no tabs.
     """
 
     send_id: str
@@ -43,6 +44,7 @@ class ArtifactSend:
     session_id: str | None
     file: HandedFile | None = None
     settled: SettledFile | None = None
+    tab: str | None = None
     v: int = 1
 
 

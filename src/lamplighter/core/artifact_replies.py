@@ -9,12 +9,14 @@ from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from itertools import pairwise
 
+from lamplighter.core.artifact_tabs import tab_holding
 from lamplighter.core.run_view import CallRecord
 from lamplighter.core.shared_words import shown_words
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
     ArtifactHead,
+    ArtifactPart,
     ArtifactType,
     ArtifactVersion,
     ByYou,
@@ -42,6 +44,10 @@ MADE_UP_ID = (
 MAKE_IT_NOW = (
     "Nothing is made yet, so there is no id. Now call make_artifact with type, title"
     " and text."
+)
+ADD_IT_NOW = (
+    "No tab is added yet. Now call change_artifact again with the same change, and"
+    " with text written this way."
 )
 # Seen in a real chat: a model that took over from another was asked for a change,
 # and made a page of the whiteboard that was there. Measured with a model on this Mac:
@@ -90,6 +96,14 @@ WRITTEN_UNTOLD = (
 # and a model that was not told it had four changes refused before one was right.
 TOLD_WITH_READING: frozenset[ArtifactType] = frozenset({"sheet"})
 HOW_IT_IS_WRITTEN = "How to write it, and any change of it:"
+# A model that read a document beside a sheet wrote "=SUM([Budget!Cost])" into the
+# document as words, and told the owner that the number was live.
+FOLLOWS_A_SHEET = (
+    "In a document here, a number that the sheet works out is written as a link to"
+    " it, [$1,184](<sheet:Budget!Total>), and then it goes on following the sheet."
+    ' That is the tab\'s name, "!", and the name of a number above the table or of a'
+    " column with a total. A formula in a document is only words."
+)
 NOT_MADE = "All but this was changed. Make only this again:"
 SAYS_THAT_ALREADY = "It already says that."
 BACK_ALONE = "Give back_to alone. Make any other change after it."
@@ -140,6 +154,7 @@ NOT_FROM_FILE = (
 NO_FILE = "There is no file {number} in this chat."
 # Parts and results named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
+_MADE_OF_PIECES: frozenset[ArtifactType] = frozenset({"sheet", "whiteboard"})
 _EARLIER = "Earlier versions, for back_to in change_artifact:"
 # A longer list is in the app. Each line is read by every model that reads one.
 _MOST_EARLIER = 8
@@ -150,11 +165,13 @@ class Aside:
     """What a model must hear of beside what a change of its saved.
 
     `theirs` are the parts somebody else changed since it read the artifact,
-    and `not_made` says why of each change that was not made.
+    and `not_made` says why of each change that was not made. `gone` names what
+    was taken out.
     """
 
     theirs: Sequence[str] = ()
     not_made: Sequence[str] = ()
+    gone: Sequence[str] = ()
 
 
 NOTHING_ASIDE = Aside()
@@ -201,10 +218,36 @@ def saved_text(
     if aside.not_made:
         lines += [NOT_MADE, *aside.not_made]
     lines += _named(at, form, changed, "Parts written now:")
+    if aside.gone:
+        lines += ["Taken out now:", *aside.gone]
     lines += _named(
         at, form, aside.theirs, "Changed by somebody else since you read it:"
     )
     return "\n".join(lines)
+
+
+def taken_out(before: ArtifactAt, now: ArtifactAt, form: ArtifactForm) -> list[str]:
+    """Name the parts of a sheet or a whiteboard that a change took out.
+
+    Both are often written anew as a whole, and a row or a box left out of the text is
+    gone. A model that didn't mean that, and isn't told, can't tell the user.
+    """
+    here = {part.part_id for part in now.parts}
+    gone = [part for part in before.parts if part.part_id not in here]
+    gone_too = {part.part_id for part in gone}
+    lines = [
+        f"- {form.word(before, part)}: {form.label(before, part.part_id)}"
+        for part in gone
+        if part.parent not in gone_too and _type_of(before, part) in _MADE_OF_PIECES
+    ]
+    if len(lines) > _MOST_NAMED:
+        lines[_MOST_NAMED:] = [f"- and {len(lines) - _MOST_NAMED} more"]
+    return lines
+
+
+def _type_of(at: ArtifactAt, part: ArtifactPart) -> ArtifactType:
+    tab = tab_holding(at, part.part_id)
+    return at.head.type if tab is None else tab.type
 
 
 def earlier_text(before: Sequence[ArtifactVersion], zone: tzinfo) -> str:
@@ -239,7 +282,7 @@ def _named(
         return []
     places = _places(at, form, wanted)
     lines = [
-        f"- {part.part_id} {form.word(part)}: {form.label(at, part.part_id)}"
+        f"- {part.part_id} {form.word(at, part)}: {form.label(at, part.part_id)}"
         f"{places.get(part.part_id, '')}"
         for part in there[:_MOST_NAMED]
     ]

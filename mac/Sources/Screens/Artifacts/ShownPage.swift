@@ -43,7 +43,8 @@ import Words
     /// nothing goes wrong in it.
     func show(_ shown: ShownArtifact) async {
         guard let html = ArtifactPages.text(of: shown) else { return }
-        guard let now = page else { return turn(to: load(html, shown)) }
+        // A page of another tab doesn't stand in for this one.
+        guard let now = page, now.tab == shown.tab else { return turn(to: load(html, shown)) }
         guard html != now.html else {
             // It was given another title, or went back to what is shown.
             failing = nil
@@ -81,20 +82,21 @@ import Words
     func mend(_ artifact: ArtifactId, asking ask: @MainActor (AppWords) async -> Void) async {
         guard let page, let acts, !asked else { return }
         asked = true
-        await page.breaks.tell(of: artifact, version: page.version, through: acts)
+        await page.breaks.tell(
+            of: artifact, tab: page.tab, version: page.version, through: acts)
         await ask(MadePageWords.pleaseFix)
     }
 
     private func load(_ old: LoadedPage, of artifact: ArtifactId) -> LoadedPage {
         LoadedPage(
-            old.html, of: artifact, version: old.version, in: old.sheet, loader: loader,
-            acts: acts, beside: other, writes: writes)
+            old.html, of: artifact, tab: old.tab, version: old.version, in: old.sheet,
+            loader: loader, acts: acts, beside: other, writes: writes)
     }
 
     private func load(_ html: String, _ shown: ShownArtifact) -> LoadedPage {
         LoadedPage(
-            html, of: shown.artifact.id, version: shown.version, in: shown.rowsSheet,
-            loader: loader, acts: acts, beside: other, writes: writes)
+            html, of: shown.artifact.id, tab: shown.tab, version: shown.version,
+            in: shown.rowsSheet, loader: loader, acts: acts, beside: other, writes: writes)
     }
 
     private func turn(to next: LoadedPage) {
@@ -127,7 +129,7 @@ struct PageView: View {
                     Task { await shown.mend(artifact.artifact.id, asking: ask) }
                 }
             }
-            if let page = shown.page {
+            if let page = shown.page, page.tab == artifact.tab {
                 // Another version is another view.
                 WalledPageView(html: page.html, page: page.walled)
                     .onChange(of: page.rows.sheet.trouble == nil) { _, hasRows in

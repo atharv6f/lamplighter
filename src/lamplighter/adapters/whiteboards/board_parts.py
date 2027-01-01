@@ -4,25 +4,29 @@ The kinds of part, beside each other at the top but for a box in a group:
 - `board`: one, with the way the arrows mostly go in its settings.
 - `group`: its name is the words over it, and its boxes are under it.
 - `box`: its words are its body. Its settings hold its key, which the arrows
-  call it by, its shape, and `at` once you have dragged it: how far you
-  dragged it from where code puts it, and how the board was laid out then. The
-  app alone uses `at`, since it draws the board, and only while the board
-  goes the way it went then.
+  call it by, its shape, its `color` when you chose one, and `at` once the
+  board was changed by hand: the left, the top, the width and the height you
+  see it in. The app alone uses `at`, since it draws the board. A box without
+  one gets a place from code.
 - `arrow`: its words are its body, and the keys of its two boxes its settings.
+- `drawing`: a line you drew with the pen. Its points are its body, and `at` in
+  its settings is how far you moved it since. No model is shown the line.
 
 A part made by other code may not fit this. It is left out, never an error.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import cast
 
-from lamplighter.adapters.board_text import Arrow, Board, Box, Way
-from lamplighter.ports import ArtifactPart, JsonObject, JsonValue, PartDraft
+from lamplighter.adapters.board_text import SHAPES, Arrow, Board, Box, Shape, Way
+from lamplighter.ports import ArtifactPart, PartDraft
 
 BOARD = "board"
 GROUP = "group"
 BOX = "box"
 ARROW = "arrow"
+DRAWING = "drawing"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,9 +86,9 @@ def _box(part: ArtifactPart, group: str) -> Box | None:
     shape = part.settings.get("shape", "box")
     if part.kind != BOX or not isinstance(key, str) or not isinstance(text, str):
         return None
-    if shape not in ("box", "question", "note"):
+    if shape not in SHAPES:
         return None
-    return Box(key, text, shape, group)
+    return Box(key, text, cast(Shape, shape), group)
 
 
 def _arrow(part: ArtifactPart) -> Arrow | None:
@@ -95,31 +99,6 @@ def _arrow(part: ArtifactPart) -> Arrow | None:
     if not isinstance(start, str) or not isinstance(end, str):
         return None
     return Arrow(start, end, text)
-
-
-def dragged_place(value: JsonValue) -> JsonObject | None:
-    """Give the place of a dragged box as it is saved, or None for no such place."""
-    if not isinstance(value, dict) or set(value) != _PLACE:
-        return None
-    x, y = value["x"], value["y"]
-    if not _is_near(x) or not _is_near(y):
-        return None
-    if value["way"] not in _WAYS or value["board_way"] not in _WAYS:
-        return None
-    return value if isinstance(value["side_by_side"], bool) else None
-
-
-_PLACE = {"x", "y", "way", "side_by_side", "board_way"}
-_WAYS = ("down", "right")
-# Past this a board would be drawn too small to read. The app draws no box
-# that is further away.
-_FURTHEST = 20_000
-
-
-def _is_near(value: JsonValue) -> bool:
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return False
-    return abs(value) <= _FURTHEST
 
 
 def board_drafts(board: Board) -> tuple[PartDraft, ...]:

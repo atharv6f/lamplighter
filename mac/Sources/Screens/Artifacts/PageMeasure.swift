@@ -13,7 +13,7 @@ import WebKit
     await PageLayoutDesk(
         loader: loader, acts: app.acts,
         measure: {
-            $0.artifact.type == .page ? await tried($0, loader: loader) : await measured($0)
+            $0.type == .page ? await tried($0, loader: loader) : await measured($0)
         }
     ).run()
 }
@@ -23,10 +23,10 @@ import WebKit
 @MainActor func measured(
     _ shown: ShownArtifact, within limit: Duration = .seconds(5)
 ) async -> String? {
-    if shown.artifact.type == .document {
+    if shown.type == .document {
         return await DiagramPictures.measured(shown, within: limit)
     }
-    guard shown.artifact.type == .slides, let html = ArtifactPages.text(of: shown) else {
+    guard shown.type == .slides, let html = ArtifactPages.text(of: shown) else {
         return nil
     }
     let page = PageFonts.added(to: html, look: shown.look)

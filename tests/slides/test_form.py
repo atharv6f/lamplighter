@@ -47,7 +47,7 @@ def refused(text: str) -> str:
 
 def test_a_deck_becomes_a_style_and_slides_with_a_part_for_each_box() -> None:
     at = saved()
-    assert [(part.kind, FORM.word(part), part.parent) for part in at.parts] == [
+    assert [(part.kind, FORM.word(at, part), part.parent) for part in at.parts] == [
         ("style", "style", None),
         ("slide", "slide", None),
         ("text", "heading", part_id(2)),
@@ -100,7 +100,7 @@ def test_a_box_changed_alone_leaves_every_other_part_as_it_was() -> None:
 def test_a_heading_can_become_a_list_and_no_box_of_words_a_table() -> None:
     at = saved()
     _, after = rewritten(at, part_id(3), "<ul><li>Rye</li><li>Oat</li></ul>")
-    assert FORM.word(after.parts[2]) == "list"
+    assert FORM.word(after, after.parts[2]) == "list"
     table = "<table><tr><td>a</td></tr><tr><td>b</td></tr></table>"
     found = run(
         FORM.rewrite(at, FORM.scope(at, part_id(3)), table, ids_from(100)),
@@ -300,7 +300,7 @@ def test_a_good_deck_has_no_faults_and_is_laid_out_at_its_version() -> None:
     layout = MadeUpLayout()
     at = saved()
     assert run(SlidesForm(layout).faults(at)) == ()
-    assert layout.asked == [(at.head.artifact_id, at.version)]
+    assert layout.asked == [(at.head.artifact_id, at.version, None)]
 
 
 def test_a_company_color_is_never_the_one_to_change() -> None:

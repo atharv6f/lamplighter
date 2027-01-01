@@ -21,13 +21,7 @@ FORM = WhiteboardForm()
 BOARD = """{"boxes": [{"id": "b1", "text": "Pack"}, {"id": "b2", "text": "Move"}],
  "arrows": [{"from": "b1", "to": "b2"}]}"""
 ROOT, PACK, ARROW = part_id(1), part_id(2), part_id(4)
-PLACE = {
-    "x": 140,
-    "y": -20.5,
-    "way": "down",
-    "side_by_side": False,
-    "board_way": "down",
-}
+PLACE = {"x": 140, "y": -20.5, "w": 120, "h": 60}
 
 
 @pytest.fixture
@@ -47,7 +41,9 @@ def by_hand(settings: object, part: str = PACK) -> ArtifactChangeAsked:
 
 def test_a_dragged_box_keeps_its_place_and_all_else(world: World) -> None:
     before = world.now().parts
-    found = pressed(world, by_hand({"at": PLACE}), forms=(FORM,))
+    found = pressed(
+        world, by_hand({"boxes": {PACK: {"at": PLACE}}}, part=ROOT), forms=(FORM,)
+    )
     assert isinstance(found, ArtifactChangeReturns) and found.version == 2
     after = world.now().parts
     assert after[1].settings == {**before[1].settings, "at": PLACE}
@@ -57,7 +53,9 @@ def test_a_dragged_box_keeps_its_place_and_all_else(world: World) -> None:
 
 def test_new_words_from_a_chat_meanwhile_are_no_clash(world: World) -> None:
     world.saved(WritePart(PACK, 1, {"text": "Pack it all"}, "Pack it all"))
-    found = pressed(world, by_hand({"at": PLACE}), forms=(FORM,))
+    found = pressed(
+        world, by_hand({"boxes": {PACK: {"at": PLACE}}}, part=ROOT), forms=(FORM,)
+    )
     assert isinstance(found, ArtifactChangeReturns)
     box = world.now().parts[1]
     assert (box.body["text"], box.settings["at"]) == ("Pack it all", PLACE)
@@ -98,26 +96,16 @@ def test_words_there_is_no_room_for_are_refused_with_the_reason(world: World) ->
     [
         by_hand({"text": "Up"}, part=ROOT),
         by_hand({"text": 7}),
-        by_hand({"text": "Wrap", "at": PLACE}),
-        by_hand({"at": PLACE}, part=ARROW),
-        by_hand({"at": PLACE}, part=ROOT),
-        by_hand({"at": PLACE, "key": "b2"}),
-        by_hand({"key": "b2"}),
-        by_hand({"at": {**PLACE, "x": 1e9}}),
-        by_hand({"at": {**PLACE, "x": float("nan")}}),
-        by_hand({"at": {**PLACE, "x": True}}),
-        by_hand({"at": {**PLACE, "x": "1"}}),
-        by_hand({"at": {**PLACE, "way": "up"}}),
-        by_hand({"at": {**PLACE, "board_way": None}}),
-        by_hand({"at": {**PLACE, "side_by_side": 1}}),
-        by_hand({"at": {**PLACE, "more": 1}}),
-        by_hand(["at"]),
+        by_hand({"text": "Wrap", "boxes": {PACK: {"at": PLACE}}}),
+        by_hand({"boxes": {PACK: {"at": PLACE}}}, part=ARROW),
+        by_hand(["boxes"], part=ROOT),
+        by_hand({}, part=ROOT),
         ArtifactChangeAsked(kind="arrange", part=PACK, settings="{"),
         ArtifactChangeAsked(kind="arrange", part=PACK),
         ArtifactChangeAsked(kind="arrange", settings="{}"),
     ],
 )
-def test_nothing_but_a_place_or_words_is_saved(
+def test_nothing_but_what_the_app_says_is_saved(
     world: World, asked: ArtifactChangeAsked
 ) -> None:
     found = pressed(world, asked, forms=(FORM,))

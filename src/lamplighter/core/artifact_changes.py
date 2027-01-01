@@ -6,12 +6,21 @@ goes, and whether the part is still as the model read it.
 """
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
-from typing import cast
 
-from lamplighter.core.artifact_edits import with_edits
-from lamplighter.core.change_meant import meant, with_ids
+from lamplighter.core.artifact_edits import object_in, with_edits
+from lamplighter.core.artifact_tabs import (
+    tab_holding,
+    tab_view,
+    tabs_of,
+    types_in,
+    view_on,
+)
+from lamplighter.core.change_meant import meant, says_only_of_the_table, with_ids
+from lamplighter.core.tab_changes import tab_edits
+from lamplighter.core.tabbed_form import TabbedForm
 from lamplighter.ports import (
     COLUMN,
     FIRST,
@@ -20,11 +29,13 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactEdit,
     ArtifactForm,
+    ArtifactType,
     Failure,
     JsonObject,
     MovePart,
     NewPartId,
     Place,
+    ShapePart,
     TakeOutPart,
     Unreadable,
     WriteCells,
@@ -88,7 +99,7 @@ def since(before: ArtifactAt, now: ArtifactAt) -> Since:
 
 
 async def edits_that_fit(
-    form: ArtifactForm,
+    forms: Mapping[ArtifactType, ArtifactForm],
     now: ArtifactAt,
     apart: Since,
     changes: Sequence[JsonObject],
@@ -104,6 +115,7 @@ async def edits_that_fit(
     that an earlier change of the call took away: saved, it would leave the
     owner without what the later one was to keep.
     """
+    form = TabbedForm(forms, now.head.type)
     at, edits, not_made = now, list[ArtifactEdit](), list[str]()
     settled = frozenset[str]()
     for number, given in enumerate(changes, start=1):
@@ -128,11 +140,14 @@ async def edits_that_fit(
         edits += done
     if now.parts and not at.parts:
         return Refused(_LEAVES_NOTHING)
+    for tab in tabs_of(at):
+        if not tab_view(at, tab).parts:
+            return Refused(_LEAVES_A_TAB_EMPTY.format(name=_quoted(tab.name)))
     return Edited(at, tuple(edits), tuple(not_made))
 
 
 async def edits_for(
-    form: ArtifactForm,
+    forms: Mapping[ArtifactType, ArtifactForm],
     now: ArtifactAt,
     apart: Since,
     changes: Sequence[JsonObject],
@@ -144,7 +159,7 @@ async def edits_for(
     leave. One that can't be made refuses them all, so what is saved is all
     that was asked or nothing. `changes` have passed the tool's schema.
     """
-    done = await edits_that_fit(form, now, apart, changes, new_id)
+    done = await edits_that_fit(forms, now, apart, changes, new_id)
     if isinstance(done, Edited) and done.not_made:
         return Refused(done.not_made[0])
     return done
@@ -162,6 +177,10 @@ _AN_EARLIER_ONE = (
 _LEAVES_NOTHING = (
     "That takes out everything there is. To put something else in its place, use write."
 )
+_LEAVES_A_TAB_EMPTY = (
+    "That takes out everything in the tab {name}. To take the tab itself out, use"
+    " remove with its id."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,7 +190,7 @@ class _Asked:
     `settled` are the parts that earlier changes of the call took out or wrote anew.
     """
 
-    form: ArtifactForm
+    form: TabbedForm
     at: ArtifactAt
     apart: Since
     change: JsonObject
@@ -224,6 +243,10 @@ async def _one(asked: _Asked) -> _Done:
         named = asked.said(name)
         if named is not None and not _is_there(asked, name, named):
             return Refused(_not_there(asked, named))
+    return await _made(asked)
+
+
+async def _made(asked: _Asked) -> _Done:
     match asked.said("do"):
         case "replace":
             return await _replace(asked)
@@ -235,6 +258,8 @@ async def _one(asked: _Asked) -> _Done:
             return _remove(asked)
         case "arrange":
             return _arrange(asked)
+        case "add_tab" | "name_tab" | "copy_tab":
+            return tab_edits(asked.form.forms, asked.at, asked.change, asked.new_id)
         case _:
             return _move(asked)
 
@@ -270,12 +295,19 @@ def _not_there(asked: _Asked, named: str) -> str:
         return f"An earlier change of this call takes {named} out."
     if is_part_id(named):
         return f"No part has the id {named}. {_READ_AGAIN}"
+    if types_in(asked.at, None) == ("page",):
+        return f'"{named}" is no part\'s id. {_A_PLACE_IN_A_PAGE}'
     return (
         f'"{named}" is no part\'s id. An id is p- and 12 letters or digits, and'
         " read_artifact gives each part's."
     )
 
 
+# A page is one part, so nothing inside it has an id that a change could name.
+_A_PLACE_IN_A_PAGE = (
+    "To put something at a place in a page, use replace: give a line that is there"
+    " as old, and that line with yours beside it as new."
+)
 _READ_AGAIN = "Read the artifact again."
 
 
@@ -289,7 +321,7 @@ async def _replace(asked: _Asked) -> _Done:
     # Words that are there exactly once can't land in the wrong place, so it
     # doesn't matter that the part has changed since it was read.
     old, new = asked.said("old"), asked.said("new")
-    if old is None and new is None and _names_one_part(asked):
+    if old is None and _is_a_whole_text(asked):
         # A new text for one part, and no words to look for, can only mean write.
         # A model that was refused here sent the same again until its run ended.
         return await _write(asked)
@@ -303,8 +335,11 @@ async def _replace(asked: _Asked) -> _Done:
     scope = asked.form.scope(asked.at, asked.said("part"))
     text = asked.form.written(asked.at, scope)
     count = text.count(old)
+    if count == 0 and _in_braces(old) and _in_braces(new):
+        old, new = _without_braces(old), _without_braces(new)
+        count = text.count(old)
     if count == 0:
-        return _WordsNotFound(_not_in_it(asked, old))
+        return _WordsNotFound(_not_in_it(asked, asked.said("old") or ""))
     if count > 1 and _is_its_name(asked, text, old):
         # Its formulas follow a new name by themselves.
         renamed = json.dumps({"name": new}, ensure_ascii=False)
@@ -321,13 +356,28 @@ async def _replace(asked: _Asked) -> _Done:
     )
 
 
+def _in_braces(text: str) -> bool:
+    bare = text.strip()
+    return bare.startswith("{") and bare.endswith("}") and bool(bare[1:-1].strip())
+
+
+def _without_braces(text: str) -> str:
+    """Give the fields of an object as they stand among others.
+
+    A table's filter is read in braces of its own, and in the table's text it stands
+    among the other fields without them.
+    """
+    return text.strip()[1:-1] if _in_braces(text) else text
+
+
 def _not_in_it(asked: _Asked, old: str) -> str:
     # The words are often right and the part's id is another's. Told where they
     # are, a model needs no second reading of the whole.
     holds = [
         part.part_id
         for part in asked.at.parts
-        if old in asked.form.written(asked.at, (part.part_id,))
+        for text in (asked.form.written(asked.at, (part.part_id,)),)
+        if old in text or _without_braces(old) in text
     ]
     if not holds:
         return (
@@ -372,22 +422,33 @@ def _says_around(text: str, old: str, new: str) -> bool:
     )
 
 
-def _names_one_part(asked: _Asked) -> bool:
-    """Say whether a change gives a new text for a part with nothing under it.
+def _is_a_whole_text(asked: _Asked) -> bool:
+    """Say whether a change gives a new text that leaves all other parts alone.
 
     A heading stands for its whole section. A model that gives only the new
-    heading would lose the rest, so it is told of write instead. Only a sheet's
-    parts are written this way: "$750" for a sentence with a price in it would
-    take the sentence out.
+    heading would lose the rest, so it is told of write instead. A table is the
+    same, but for a text that says only how it is looked at or what it is called:
+    there, what is left out stays. Only a sheet's parts are written this way:
+    "$750" for a sentence with a price in it would take the sentence out.
     """
-    part = asked.said("part")
-    if part is None or asked.said("text") is None or asked.form.type != "sheet":
+    part, text, new = asked.said("part"), asked.said("text"), asked.said("new")
+    if part is None or (text is None) == (new is None):
         return False
-    return len(asked.form.scope(asked.at, part)) == 1
+    said = text or new or ""
+    if text is None and not object_in(said):
+        # `new` is meant for a few words, unless it is an object, as write takes it.
+        return False
+    if view_on(asked.at, part)[0].head.type != "sheet":
+        return False
+    scope = asked.form.scope(asked.at, part)
+    return says_only_of_the_table(said) or len(scope) == 1
 
 
 async def _write(asked: _Asked) -> _Done:
     text, part = asked.said("text"), asked.said("part")
+    if text is None:
+        # A replace that gives a whole new text may have it as `new`.
+        text = asked.said("new")
     if text is None:
         return Refused("write needs text: all that it is to say from now on.")
     if part is not None and asked.is_row(part):
@@ -399,7 +460,27 @@ async def _write(asked: _Asked) -> _Done:
     done = await asked.form.rewrite(asked.at, scope, text, asked.new_id)
     if isinstance(done, tuple) and _takes_all_out(done, asked.roots(scope)):
         return Refused("The text says nothing. To take a part out, use remove.")
+    if isinstance(done, tuple) and (left := _rows_left_out(asked, text, done)):
+        return Refused(_LEAVES_ROWS_OUT.format(rows=left))
     return done
+
+
+_LEAVES_ROWS_OUT = (
+    "This text leaves out {rows} of the rows that are there. To change a row, write to"
+    " its own id. To take one out, use remove. To have these rows alone, write the"
+    " table with its `columns` too."
+)
+
+
+def _rows_left_out(asked: _Asked, text: str, edits: Sequence[ArtifactEdit]) -> int:
+    """Count the rows a text without columns would take out.
+
+    It is no whole table, so its rows are most likely the ones to change, and the
+    others would be lost.
+    """
+    gone = {edit.part_id for edit in edits if isinstance(edit, TakeOutPart)}
+    rows = sum(part.part_id in gone and part.kind == ROW for part in asked.at.parts)
+    return 0 if '"columns"' in text else rows
 
 
 def _takes_all_out(edits: Sequence[ArtifactEdit], roots: Sequence[str]) -> bool:
@@ -428,7 +509,14 @@ async def _add(asked: _Asked) -> _Done:
     place = _place(asked, moved=())
     if isinstance(place, Refused):
         return place
-    return await asked.form.insert(asked.at, place, text, asked.new_id)
+    done = await asked.form.insert(asked.at, place, text, asked.new_id)
+    if isinstance(done, tuple):
+        # What is added to a sheet may also set its filter or the color of a row, and
+        # somebody may have set another since the read.
+        set_anew = {edit.part_id for edit in done if isinstance(edit, ShapePart)}
+        if set_anew & asked.apart.changed:
+            return _changed_since(asked.apart, set_anew & asked.apart.changed)
+    return done
 
 
 def _remove(asked: _Asked) -> _Done:
@@ -462,16 +550,8 @@ def _arrange(asked: _Asked) -> _Done:
     part = next((each for each in asked.at.parts if each.part_id == named), None)
     if part is None or text is None:
         return Refused("arrange needs part and settings.")
-    edits = asked.form.arranged(asked.at, part, _object_in(text))
+    edits = asked.form.arranged(asked.at, part, object_in(text), asked.new_id)
     return Refused("That part can't be laid out so.") if edits is None else edits
-
-
-def _object_in(text: str) -> JsonObject:
-    try:
-        value: object = json.loads(text)
-    except (ValueError, RecursionError):
-        return {}
-    return cast(JsonObject, value) if isinstance(value, dict) else {}
 
 
 def _move(asked: _Asked) -> _Done:
@@ -500,6 +580,8 @@ def _move(asked: _Asked) -> _Done:
 
 def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
     """Give the place a change names, as if the parts to move were not there."""
+    if moved and not _stays_in_its_tab(asked, moved[0]):
+        return Refused(_OTHER_TAB)
     after, before = asked.said("after"), asked.said("before")
     if after is None and before is None and not moved:
         # A model that names only a part to add to means to put it after that.
@@ -509,7 +591,7 @@ def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
             "Give after or before with a part's id. after can also be first or last."
         )
     if after in (FIRST, LAST):
-        return Place(None, after)
+        return Place(_tab_meant(asked), after)
     if after is not None:
         # What is moved may stand in what it is moved after. The part named is
         # itself never moved, so one is always left. A part that always stays
@@ -529,6 +611,33 @@ def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
     return Place(parent, FIRST if at == 0 else beside[at - 1], before)
 
 
+_OTHER_TAB = (
+    "A part stays in its tab. To have it in another one, add it there and remove it"
+    " here."
+)
+
+
+def _stays_in_its_tab(asked: _Asked, moved: str) -> bool:
+    beside = asked.said("after") or asked.said("before")
+    if beside is None or beside in (FIRST, LAST):
+        return True
+    one, other = tab_holding(asked.at, moved), tab_holding(asked.at, beside)
+    if one is None or other is None:
+        return one is other
+    # A tab goes beside a tab, and what is in one stays there.
+    is_tab = one.part_id == moved, other.part_id == beside
+    return all(is_tab) or (not any(is_tab) and one == other)
+
+
+def _tab_meant(asked: _Asked) -> str | None:
+    """Give the tab whose start or end a change means, by the part it names."""
+    part = asked.said("part")
+    tab = tab_holding(asked.at, part)
+    if tab is None or (tab.part_id == part and asked.said("do") == "move"):
+        return None
+    return tab.part_id
+
+
 def _clash[Part: (str, str | None)](
     asked: _Asked, part: Part, touches: Callable[[ArtifactAt, Part], Sequence[str]]
 ) -> Refused | None:
@@ -541,8 +650,10 @@ def _clash[Part: (str, str | None)](
     if part is None or _held(apart.before, part):
         touched |= frozenset(touches(apart.before, part))
     clashing = touched & (apart.changed | apart.gone)
-    if not clashing:
-        return None
+    return _changed_since(apart, clashing) if clashing else None
+
+
+def _changed_since(apart: Since, clashing: AbstractSet[str]) -> Refused:
     named = ", ".join(sorted(clashing)[:10])
     return Refused(
         f"Somebody changed this since version {apart.before.version}: {named}."

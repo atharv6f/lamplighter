@@ -33,13 +33,18 @@ from lamplighter.app.link.artifact_sends import (
 )
 from lamplighter.app.link.came_back import CameBackParts, artifact_came_back
 from lamplighter.core import artifact_parts
+from lamplighter.core.artifact_tabs import Tab, held_as, tab_part, with_first_tab
 from lamplighter.core.returned_changes import words_of
 from lamplighter.ports import (
+    FIRST,
+    LAST,
+    AddPart,
     ArtifactAt,
     ArtifactSend,
     BlobHandle,
     Failure,
     JsonObject,
+    MovePart,
     SentDocument,
     TakeOutPart,
     WritePart,
@@ -60,6 +65,8 @@ We leave on Friday at six.
 Bring a coat, since evenings are cold.
 
 We come home on Sunday."""
+MAP = Tab("p-0000000000b1", "Map", "document")
+IN_MAP = "p-0000000000b2"
 AT = "2026-12-28T09:30:00.000Z"
 PLACES: tuple[records.SendPlace, ...] = ("google_drive", "word", "pages")
 
@@ -91,12 +98,12 @@ class Trip:
     def text(self) -> list[str]:
         return [words_of(part) for part in self.now.parts]
 
-    def goes_out(self) -> None:
+    def goes_out(self, **more: Any) -> None:
         """Send the copy, with your yes where one is asked for."""
         if self.place == "google_drive":
-            self.desk.answers(self.desk.sent(), "yes")
+            self.desk.answers(self.desk.sent(**more), "yes")
         else:
-            answer = self.desk.presses(self.place)
+            answer = self.desk.presses(self.place, **more)
             assert isinstance(answer, dict), answer
         self.copy = self.shown().id
 
@@ -154,6 +161,24 @@ class Trip:
         store = self.desk.bench.context.own.get(KeptThings).artifacts.store
         request = f"change-{self.now.version}"
         done(run(store.save(change(*edits, change_id=request))))
+
+    def gets_tabs(self) -> None:
+        """Put the document in its first tab, and add one more with a line in it."""
+        ids = count(0xA1)
+        first = with_first_tab(self.now, lambda: f"p-{next(ids):012x}")
+        line = AddPart(IN_MAP, "text", MAP.part_id, FIRST, words("Take the ferry."))
+        self.saves(*first, tab_part(MAP, LAST), line)
+
+    def in_tab(self, name: str) -> list[str]:
+        """Give what stands in the tab with this name."""
+        ((_, held),) = [
+            each for each in held_as(self.now, "document") if each[0] == name
+        ]
+        return [words_of(part) for part in held.parts]
+
+
+def words(text: str) -> JsonObject:
+    return {"runs": [{"text": text}]}
 
 
 def changed(data: bytes, *changes: Callable[[Document], Any]) -> bytes:
@@ -430,3 +455,51 @@ def test_a_look_at_google_keeps_a_file_only_when_there_is_something_to_settle(
     assert run(blobs.held_as(same.blob.id)) is None
     other = in_drive.comes_back(add("Call Mira."))
     assert run(blobs.held_as(other.blob.id)) is not None
+
+
+def test_a_copy_of_one_tab_holds_only_that_and_comes_back_into_it(trip: Trip) -> None:
+    trip.gets_tabs()
+    trip.goes_out(version=2, tab=MAP.part_id)
+    assert trip.shown().tab == MAP.part_id
+    sent = trip.shown().file
+    assert sent is not None and sent.name == "Picnic plan - Map.docx"
+    file = docx.Document(io.BytesIO(trip.file()))
+    assert [each.text for each in file.paragraphs] == ["Take the ferry."]
+    came = trip.comes_back(add("Then walk up."))
+    before = trip.in_tab("Document")
+    trip.settles(came, came.changes[0].id)
+    assert trip.in_tab("Map") == ["Take the ferry.", "Then walk up."]
+    assert trip.in_tab("Document") == before
+    assert trip.comes_back().changes == ()
+
+
+def test_a_copy_from_before_the_tabs_comes_back_into_the_tab_with_its_text(
+    trip: Trip,
+) -> None:
+    trip.gets_tabs()
+    trip.saves(MovePart(MAP.part_id, 2, None, FIRST))
+    came = trip.comes_back(say("Bring", "Bring two coats."), add("Call Mira."))
+    assert len(came.changes) == 2
+    trip.settles(came, *[each.id for each in came.changes])
+    assert trip.in_tab("Document")[2:] == [
+        "Bring two coats.",
+        "We come home on Sunday.",
+        "Call Mira.",
+    ]
+    assert trip.in_tab("Map") == ["Take the ferry."]
+    # What it is compared with from now on has tabs too.
+    (more,) = trip.comes_back(say("We come", "We stay.")).changes
+    assert (more.sort, more.old.text) == ("changed", "We come home on Sunday.")
+
+
+def test_a_copy_of_a_deleted_tab_has_nowhere_to_come_back_to(in_word: Trip) -> None:
+    in_word.gets_tabs()
+    in_word.goes_out(version=2, tab=MAP.part_id)
+    in_word.saves(TakeOutPart(IN_MAP, 2), TakeOutPart(MAP.part_id, 2))
+    refused(in_word.look(changed(in_word.file(), add("Late."))), "no_such")
+
+
+def test_an_artifact_with_tabs_goes_out_one_tab_at_a_time(in_word: Trip) -> None:
+    in_word.gets_tabs()
+    refused(in_word.desk.presses("word", version=2), "no_such")
+    refused(in_word.desk.presses("word", version=2, tab=IN_MAP), "no_such")

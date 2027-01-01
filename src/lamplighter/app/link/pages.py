@@ -7,7 +7,7 @@ from typing import cast
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.artifact_change import ChangeParts, not_saved
-from lamplighter.app.link.artifacts import MOST_PIECE_CHARS, artifact_at
+from lamplighter.app.link.artifacts import MOST_PIECE_CHARS, artifact_at, tab_at
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.sheets import SheetParts, not_worked_out, owner_day
 from lamplighter.core import artifact_replies as replies
@@ -22,7 +22,9 @@ from lamplighter.core.page_rows import (
     sheet_named,
     table_named,
 )
-from lamplighter.core.sheet import SheetTable, read_sheet
+from lamplighter.core.sheet import SheetTable
+from lamplighter.core.sheet_beside import tables_of
+from lamplighter.core.tabbed_form import TabbedForm
 from lamplighter.ports import (
     AddPart,
     ArtifactAt,
@@ -72,7 +74,9 @@ async def page_rows(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    rows = await _rows_of(context, params.page, params.version, params.page_version)
+    rows = await _rows_of(
+        context, params.page, params.tab, params.version, params.page_version
+    )
     if isinstance(rows, Refusal | Failure):
         return rows
     calculator = context.own.get(SheetParts).calculator
@@ -100,7 +104,7 @@ async def page_behind(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    rows = await _rows_of(context, params.page, None)
+    rows = await _rows_of(context, params.page, params.tab, None)
     if isinstance(rows, Refusal | Failure):
         return rows
     table = table_named(rows.tables, params.table)
@@ -123,10 +127,11 @@ async def page_behind(
 async def _rows_of(
     context: LinkContext,
     page_id: str,
+    tab: str | None,
     version: int | None,
     page_version: int | None = None,
 ) -> _Rows | Refusal | Failure:
-    page = await artifact_at(context, page_id, page_version)
+    page = await tab_at(context, page_id, page_version, tab)
     if isinstance(page, Refusal | Failure):
         return page
     # The page's text names the sheet, and never the caller: a script that
@@ -137,9 +142,9 @@ async def _rows_of(
     sheet = await artifact_at(context, named, version)
     if isinstance(sheet, Failure):
         return sheet
-    if isinstance(sheet, Refusal) or not may_hold_rows(page.head, sheet.head):
+    if isinstance(sheet, Refusal) or not may_hold_rows(page.head, sheet):
         return refusal("no_such", _NO_SHEET)
-    return _Rows(page.head, sheet, read_sheet(sheet.parts))
+    return _Rows(page.head, sheet, tables_of(sheet))
 
 
 async def page_save(context: LinkContext, params: PageSaveParams, client: str) -> Plan:
@@ -150,7 +155,7 @@ async def page_save(context: LinkContext, params: PageSaveParams, client: str) -
     """
 
     async def write() -> PageSaveReturns | Refusal | Failure:
-        rows = await _rows_of(context, params.page, params.version)
+        rows = await _rows_of(context, params.page, params.tab, params.version)
         if isinstance(rows, Refusal | Failure):
             return rows
         change = _change(rows.tables, params)
@@ -201,9 +206,9 @@ async def _saved(
     client: str,
 ) -> PageSaveReturns | Refusal | Failure:
     artifacts, at = context.own.get(ChangeParts).artifacts, rows.sheet
-    form = artifacts.forms["sheet"]
+    form = TabbedForm(artifacts.forms, "sheet")
     new_id = part_ids(lambda count: artifact_part_id_for(params.request_id, count))
-    edited = await edits_for(form, at, since(at, at), [change], new_id)
+    edited = await edits_for(artifacts.forms, at, since(at, at), [change], new_id)
     if isinstance(edited, Refused):
         return refusal("bad_change", edited.why)
     if isinstance(edited, Failure):
@@ -245,13 +250,13 @@ async def page_broke(
     del client
 
     async def keep() -> PageBrokeReturns | Refusal | Failure:
-        page = await artifact_at(context, params.page, params.version)
+        page = await tab_at(context, params.page, params.version, params.tab)
         if isinstance(page, Refusal | Failure):
             return page
         line = params.line if params.line and params.line > 0 else None
         fault = PageFault(params.kind, line, page_error_name(params.error))
         context.own.get(ChangeParts).artifacts.page_breaks.add(
-            params.page, params.version, fault
+            params.page, params.version, params.tab, fault
         )
         return PageBrokeReturns(at_pos=0)
 

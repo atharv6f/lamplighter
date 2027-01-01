@@ -177,7 +177,9 @@ class LaidOutSlides:
 
 
 class SlidesLayout(Protocol):
-    """Lays out one version of an artifact of the type slides.
+    """Lays out one version of slides.
+
+    `tab` is the tab the slides are in, or None for an artifact without tabs.
 
     Callers can rely on this:
 
@@ -193,6 +195,8 @@ class SlidesLayout(Protocol):
       nothing waiting.
     """
 
-    async def lay_out(self, artifact_id: str, version: int) -> LaidOutSlides | Failure:
+    async def lay_out(
+        self, artifact_id: str, version: int, tab: str | None
+    ) -> LaidOutSlides | Failure:
         """Give where everything is on every slide."""
         ...
