@@ -112,8 +112,9 @@ _SPEC = ToolSpec(
     CHANGE_LAMPLIGHTER,
     "Change Lamplighter itself when the person's newest message asks for it: one"
     " setting, account, chat or thing that waits. When they say how you should act"
-    " from now on, such as always ask first or never do something, that is a setting:"
-    " call this, because a promise or something remembered changes nothing. For what"
+    " from now on, that is a setting: what to ask first or never do, when to notify"
+    " them, how long your work may run, or the time zone they are in. Call this for"
+    " it, because a promise or something remembered changes nothing. For what"
     " only the person can do, such as keys, signing in again, or turning off the"
     " fingerprint check, which is Touch ID, use open_page."
     " Never repeat a key they typed. A question, a wish they don't act on, or"
