@@ -9,6 +9,7 @@ from lamplighter.ports import (
     WEEKDAYS,
     AtTimes,
     Every,
+    JobLayout,
     JobPut,
     JsonObject,
     JsonValue,
@@ -356,6 +357,13 @@ FULL = ScheduledJob(
     kept_on="The made-up shop closes.",
     keeps="a-00000000000a",
     sends=(SendLine("notes__find", "C1", "#shop", 2),),
+    layout=JobLayout(
+        top=("needs_you", "headline"),
+        left=("coming_up", "result"),
+        right=("done_lately",),
+        off=("page", "what_it_may_do"),
+        names=(("coming_up", "What to watch for"),),
+    ),
 )
 
 

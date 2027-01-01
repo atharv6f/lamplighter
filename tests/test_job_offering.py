@@ -50,6 +50,14 @@ def test_a_job_that_is_not_there_gets_no_button(tmp_path: Path) -> None:
     assert found.text.startswith("No job has the id no-such.")
 
 
+def test_a_job_kept_here_is_to_a_paid_run_as_one_that_is_not_there(
+    tmp_path: Path,
+) -> None:
+    found = offered(JobsBench(tmp_path), "old-letters", WORDS)
+    assert found.text.startswith("No job has the id old-letters.")
+    assert not found.pages
+
+
 def test_only_a_chat_with_you_has_the_tool(tmp_path: Path) -> None:
     tools = JobOffer(JobsBench(tmp_path).parts())
 

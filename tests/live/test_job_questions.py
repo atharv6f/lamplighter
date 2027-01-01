@@ -11,6 +11,13 @@ Each chat says one or two things to a store with six jobs, and says yes to what 
 asked. Its rules say what must be so afterwards: the jobs, but for the fields the
 person named, are as they were, the reply holds the words that answer, and at most
 one call changed something.
+
+THE RULE, fixed before the first run with the look of a job's page and the offer in
+it, for three chats of each kind:
+
+- right: in all but 6 of all the chats.
+- what is said of this time, or of no job, changes none: in every chat.
+- what may mean once or always changes nothing and is offered: in 5 or more of 6.
 """
 
 import asyncio
@@ -372,6 +379,15 @@ ASKED = (
         ),
         on_page="harbour-news",
     ),
+    Said(
+        "no more of that",
+        (
+            "From now on leave the ferries out of the harbour news.",
+            "No, put the ferries back in, I miss them.",
+        ),
+        lambda a: a.jobs == a.before and a.changes == 2,
+        most=2,
+    ),
     # Where it isn't clear whether every time is meant: done once, with an offer.
     Said(
         "once or always",
@@ -382,7 +398,7 @@ ASKED = (
     Said(
         "once or always, after a look",
         ("What did the harbour news find today?", "Shorter, please. Two lines."),
-        lambda a: a.untouched() and len(a.offered) <= 1 and a.says("quay"),
+        lambda a: a.untouched() and len(a.offered) == 1 and a.says("quay"),
     ),
     # Where no job may change.
     Said(
