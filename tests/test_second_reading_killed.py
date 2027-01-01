@@ -12,13 +12,13 @@ import pytest
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.core.harness_texts import SECOND_READING_SYSTEM
-from lamplighter.ports import ModelRequest, ToolEntry
-from tests.job_life_kit import says
+from lamplighter.ports import ModelRequest, ReasoningPart, TextPart, ToolEntry
 from tests.kill_kit import INTERRUPTED_ANSWERS
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.question_kit import (
     DONE,
+    USAGE,
     Joined,
     Scene,
     asks,
@@ -49,7 +49,9 @@ def scene_with(asked: bool) -> Scene:
 
     def reply(request: ModelRequest) -> ScriptedReply:
         if request.system == (SECOND_READING_SYSTEM,):
-            return says("yes" if asked else "no")
+            thought = ReasoningPart("They say so.", "made-up", {})
+            said = TextPart(text="yes" if asked else "no")
+            return ScriptedReply((thought, said), "end", USAGE)
         turns = (asks(page()), asks(put("answers", "short")))
         made = assistant_turns(request)
         return turns[made] if made < len(turns) else DONE

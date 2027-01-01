@@ -1,5 +1,6 @@
 """A change in a chat that holds other words than yours: they are read again first."""
 
+import asyncio
 from datetime import date
 from pathlib import Path
 from typing import Any, cast
@@ -10,8 +11,20 @@ from lamplighter.app.own_pages.change_tool import ChangeTool
 from lamplighter.app.own_pages.setting import ANY
 from lamplighter.app.own_pages.settings_page import SETTINGS
 from lamplighter.core.reply import Reply
-from lamplighter.core.second_reading import reading_request, was_asked
-from lamplighter.ports import JsonObject, Message, StopEvent, TextPart
+from lamplighter.core.second_reading import (
+    answers_of,
+    is_other_amount,
+    reading_request,
+    was_asked,
+)
+from lamplighter.ports import (
+    JsonObject,
+    Message,
+    ModelRequest,
+    ReasoningPart,
+    StopEvent,
+    TextPart,
+)
 from lamplighter.ports.owner_link import Refusal
 from tests.own_pages.kit import Move, Script, Talk, change, look, play
 
@@ -83,7 +96,8 @@ def test_a_change_you_asked_for_takes_a_press_after_outside_text(
         assert (await you.results(chat))[-1].startswith("Done")
 
     play(short_tmp, script, scene)
-    assert len(script.read_again) == 1
+    # Twice, since the made-up model's yes comes without thinking.
+    assert len(script.read_again) == 2
 
 
 def test_a_linked_chat_has_your_words_read_again_too(short_tmp: Path) -> None:
@@ -116,10 +130,73 @@ def test_a_linked_chat_has_your_words_read_again_too(short_tmp: Path) -> None:
 def test_only_a_last_line_of_one_word_is_an_answer(
     said: str, asked: bool | None
 ) -> None:
-    parts = (TextPart(text=said),)
+    assert was_asked(_reply(said)) is asked
+
+
+def _reply(said: str, thought: bool = False) -> Reply:
+    thinking = (ReasoningPart("They say so.", "made-up", {}),) if thought else ()
+    parts = (*thinking, TextPart(text=said))
     end = StopEvent("end", "stop", None, 0)
-    reply = Reply(Message(role="assistant", parts=parts), None, end)
-    assert was_asked(reply) is asked
+    return Reply(Message(role="assistant", parts=parts), None, end)
+
+
+@pytest.mark.parametrize(
+    ("replies", "asked"),
+    [
+        ([_reply("yes", thought=True)], [True]),
+        ([_reply("no")], [False]),
+        ([_reply("yes"), _reply("no", thought=True)], [True, False]),
+        ([_reply("yes"), _reply("yes")], [True, True]),
+        ([_reply("yes"), None], [True, None]),
+    ],
+)
+def test_a_yes_without_thinking_is_asked_once_more(
+    replies: list[Reply | None], asked: list[bool | None]
+) -> None:
+    left = list(replies)
+
+    async def ask(request: ModelRequest) -> Reply | None:
+        del request
+        return left.pop(0)
+
+    request = reading_request("Go on.", {}, {}, date(2026, 11, 26))
+    given = asyncio.run(answers_of(request, ask))
+    assert [each and was_asked(each) for each in given] == asked
+    assert left == []
+
+
+@pytest.mark.parametrize(
+    ("words", "to", "other"),
+    [
+        ("At most 40 runs a day, please.", "400", True),
+        ("At most 40 runs a day, please.", "40", False),
+        ("Raise the daily limit to $5", "$50", True),
+        ("Raise it from $5 to $10", "$10.00", False),
+        ("never more than 50 cents", "$0.5", False),
+        ("up to $1,500 a month", "1500 dollars", False),
+        ("stop after 2 hours", "120 minutes", False),
+        # No number in digits, or no amount: the model judges.
+        ("cap it at ten dollars", "$10", False),
+        ("Show it again on Monday at 9", "2026-11-30 09:00", False),
+        ("Make Qwen4 my main model", "Qwen4 35B", False),
+    ],
+)
+def test_an_amount_the_message_does_not_name_is_not_asked_for(
+    words: str, to: str, other: bool
+) -> None:
+    assert is_other_amount(words, {"do": "set", "what": "x", "to": to}) is other
+
+
+def test_another_amount_is_refused_without_asking_the_model(short_tmp: Path) -> None:
+    script = _after_outside(change("set", "day_runs_limit", "400"), asked=True)
+
+    async def scene(you: Talk) -> None:
+        await _forgotten_fact(you)
+        chat = await you.start("What did I delete? And at most 40 runs a day.")
+        assert "Nothing was changed" in (await you.results(chat))[-1]
+
+    play(short_tmp, script, scene)
+    assert script.read_again == []
 
 
 def _told(do: str, what: str, to: str) -> str:

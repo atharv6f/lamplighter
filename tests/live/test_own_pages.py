@@ -52,8 +52,13 @@ from lamplighter.app.own_pages import ChangeTool
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import Route
-from lamplighter.core.reply import fold_reply
-from lamplighter.core.second_reading import reading_request, was_asked
+from lamplighter.core.reply import Reply, fold_reply
+from lamplighter.core.second_reading import (
+    answers_of,
+    is_other_amount,
+    reading_request,
+    was_asked,
+)
 from lamplighter.ports import (
     BlobStore,
     ErrorEvent,
@@ -308,10 +313,20 @@ def test_a_model_on_this_mac_changes_what_you_ask(short_tmp: Path) -> None:
 async def _read_again(live: ModelClient, words: str, change: Change) -> bool | None:
     (entry,) = ChangeTool(lambda: None, knows_kept=True).list_tools()
     request = reading_request(words, dict(change), entry.meanings, _TODAY)
-    reply = fold_reply([event async for event in live.stream(request)])
-    if was_asked(reply) is None:
-        print(f"no answer: {reply}")
-    return was_asked(reply)
+    if is_other_amount(words, dict(change)):
+        return False
+
+    async def ask(request: ModelRequest) -> Reply | None:
+        return fold_reply([event async for event in live.stream(request)])
+
+    replies = await answers_of(request, ask)
+    last = replies[-1]
+    assert last is not None
+    if len(replies) > 1:
+        print(f"asked twice: {words}, and then {was_asked(last)}")
+    if was_asked(last) is None:
+        print(f"no answer: {last}")
+    return was_asked(last)
 
 
 @pytest.mark.live_local

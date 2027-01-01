@@ -10,9 +10,10 @@ The answer is saved, so a run that goes on after a kill doesn't ask again.
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date
+from decimal import Decimal
 
 from lamplighter.core.event_types import SECOND_READING, SPEND_NOTED
 from lamplighter.core.harness_texts import SECOND_READING_SYSTEM
@@ -36,6 +37,7 @@ from lamplighter.ports import (
     Message,
     ModelRequest,
     NewEvent,
+    ReasoningPart,
     TextPart,
     ToolEntry,
     utc_text,
@@ -48,6 +50,10 @@ DEADLINE_MS = 120_000
 # What its last line says. A model of this Mac often wrote the call of a tool as text
 # here, and a word can't be written wrong.
 _ANSWERS = {"yes": True, "no": False}
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_AMOUNT = re.compile(rf"\$?({_NUMBER.pattern})(?: ?[a-z]+)?", re.IGNORECASE)
+# Asks a model one thing. None is for an asking that was cut short.
+type Ask = Callable[[ModelRequest], Awaitable[Reply | None]]
 _HOLDS = re.compile(r"\{what\}|\{to\}")
 
 
@@ -145,6 +151,41 @@ def was_asked(reply: Reply) -> bool | None:
     return _ANSWERS.get(last.strip(" .*\"'").casefold())
 
 
+def is_other_amount(words: str, change: JsonObject) -> bool:
+    """Say whether the change sets an amount, and the message names only others.
+
+    A model can take 400 for 40, and this needs none. A message that writes no number
+    in digits, such as "ten dollars", is for the model to judge.
+    """
+    wanted = _AMOUNT.fullmatch(str(change.get("to", "")).strip())
+    said = [_number(each) for each in _NUMBER.findall(words)]
+    if wanted is None or not said:
+        return False
+    # 50 cents may be written as 0.5 dollars, and 2 hours as 120 minutes.
+    meant = {number * unit for number in said for unit in (1, Decimal("0.01"), 60)}
+    return _number(wanted[1]) not in meant
+
+
+def _number(text: str) -> Decimal:
+    return Decimal(text.replace(",", ""))
+
+
+async def answers_of(request: ModelRequest, ask: Ask) -> tuple[Reply | None, ...]:
+    """Ask, and ask again after a yes that came with no thinking. The last one counts.
+
+    The model of this Mac now and then answers at once, and its one wrong yes in 92
+    was such an answer. None stands for an asking that was cut short.
+    """
+    first = await ask(request)
+    if first is None or not was_asked(first) or _thought(first):
+        return (first,)
+    return (first, await ask(request))
+
+
+def _thought(reply: Reply) -> bool:
+    return any(isinstance(part, ReasoningPart) for part in reply.message.parts)
+
+
 async def read_again(
     session_id: str,
     view: RunView,
@@ -161,19 +202,24 @@ async def read_again(
         raise ValueError("a call is made by a model the run chose")
     call, entry = asked
     words = newest_words(view, events)
-    if not words:
+    change = call.call.arguments or {}
+    if not words or is_other_amount(words, change):
         return await _save(session_id, view, (_answer(view, call, False, deps),), deps)
     named = spec.model(view.route.model)
     day = deps.clock.now().astimezone(deps.zone() or UTC).date()
-    request = reading_request(words, call.call.arguments or {}, entry.meanings, day)
+    request = reading_request(words, change, entry.meanings, day)
     request = replace(request, max_output=own_output(named.profile, MAX_OUTPUT))
-    reply = await ask_aside(session_id, named, request, spec, deps)
-    if reply is None or reply == "gave_way":
-        return None
-    saved = (_spent(view, named, reply, deps),)
-    if not is_stopped(reply):
-        saved = (_answer(view, call, was_asked(reply), deps), *saved)
-    return await _save(session_id, view, saved, deps)
+
+    async def ask(request: ModelRequest) -> Reply | None:
+        reply = await ask_aside(session_id, named, request, spec, deps)
+        return None if reply == "gave_way" else reply
+
+    replies = await answers_of(request, ask)
+    saved = tuple(_spent(view, named, each, deps) for each in replies if each)
+    last = replies[-1]
+    if last is not None and not is_stopped(last):
+        saved = (_answer(view, call, was_asked(last), deps), *saved)
+    return await _save(session_id, view, saved, deps) if saved else None
 
 
 def _answer(view: RunView, call: OpenCall, asked: bool | None, deps: Deps) -> NewEvent:
