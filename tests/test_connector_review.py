@@ -474,11 +474,12 @@ def test_a_tool_a_job_may_send_with_says_how(tmp_path: Path) -> None:
     review.server.tools[1] = note
     review.write(HTTP_FILE + SENDS)
     review.run()
-    assert (
+    said = (
         "  A job may send with it by itself, to a place you agree to with the job:"
-        " title names the place, body is the text, and notes__list_notes looks the"
-        " place up."
-    ) in review.said
+        " title names the place, and body is what it says there."
+    )
+    found = "  notes__list_notes looks the place up."
+    assert said in review.said and found in review.said
 
 
 def test_an_undo_says_which_list_of_its_result_it_gathers_from(

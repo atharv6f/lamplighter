@@ -33,6 +33,10 @@ public enum SetPermissionsWords {
     /// Under it: what counts as sensitive.
     public static let sensitiveActions: AppWords =
         "Sensitive actions: permanent deletion, automatic sending by jobs, new permissions"
+    /// Under what each kind may do, since "Ask" there doesn't stop a job.
+    public static let jobs: AppWords =
+        "Jobs don't stop to ask. Your yes to a job covers what it reads and what it does in its "
+        + "work folder. Never still stops it."
     /// The group of what the owner said yes to for good.
     public static let alwaysAllowed: AppWords = "Always allowed"
     /// The group of the owner's rules that ask or refuse.

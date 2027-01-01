@@ -13,6 +13,7 @@ from lamplighter.app.send_places import (
     CANT_SEND,
     KEPT_HERE,
     NO_ACCOUNT,
+    NO_ADDRESS,
     NOT_LOOKED_UP,
     NOT_THERE,
     SendPlaces,
@@ -25,6 +26,7 @@ from lamplighter.ports import (
     Plan,
     ScheduledJob,
     SendLine,
+    SendRule,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -32,7 +34,7 @@ from lamplighter.ports import (
 )
 from tests.job_tools_kit import JobsBench
 from tests.saved_jobs_kit import jobs_on
-from tests.send_kit import CLUB, LINE, RULE, SEND
+from tests.send_kit import CLUB, FINDS, LINE, RULE, SEND
 from tests.sqlite.helpers import opened
 from tests.test_job_changing import MARKS, changed, planned
 from tests.test_propose_job import ZONE, propose, proposed, tool
@@ -119,7 +121,7 @@ def jobs_at(store: Path) -> tuple[ScheduledJob, ...]:
 def test_a_place_the_account_knows_by_that_name_gives_a_line() -> None:
     slack = Slack(FOUND + OTHER)
     assert looked_up(slack) == (LINE,)
-    assert slack.asked == [(RULE.look_up, {"query": "book-club"})]
+    assert slack.asked == [(FINDS.tool, {"query": "book-club"})]
     bare = looked_up(slack, name="book-club", most=3)
     assert bare == (SendLine(SEND, CLUB, "book-club", 3),)
 
@@ -149,6 +151,48 @@ def test_a_place_the_account_does_not_clearly_name_so_gives_none(answer: str) ->
     assert looked_up(Slack(answer)) == said
 
 
+EMAIL = "mail__send_email"
+TO_ONE = SendRule("to", ("subject", "body"), None)
+
+
+class Mail(Slack):
+    """A made-up mail account, which has no names for its places."""
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        send = super().list_tools()[0]
+        spec = dataclasses.replace(send.spec, name=EMAIL)
+        return (dataclasses.replace(send, spec=spec, sends=TO_ONE),)
+
+
+def addressed(to: str, *rules: Rule) -> tuple[SendLine, ...] | str | Failure:
+    asked: JsonValue = [{"account": "mail", "to": to, "name": "Your landlord"}]
+    mail = Mail()
+    found = asyncio.run(places(mail, True, *rules).lines(asked, {"mail": (EMAIL,)}))
+    assert mail.asked == []
+    return found
+
+
+def test_an_email_address_is_shown_as_it_stands_and_by_no_other_name() -> None:
+    line = SendLine(EMAIL, "mira@example.com", "mira@example.com", 1)
+    assert addressed("mira@example.com") == (line,)
+
+
+@pytest.mark.parametrize(
+    "to",
+    [
+        "Mira",
+        "Mira <mira@example.com>",
+        "mira@example.com, paul@example.com",
+        "mira@example.com\n",
+        "mira@example",
+        # The first letter of the last one is Russian.
+        "\u0430nna@example.com",
+    ],
+)
+def test_what_is_not_one_plain_address_gives_no_line(to: str) -> None:
+    assert addressed(to) == NO_ADDRESS.format(to=to)
+
+
 def test_a_name_with_letters_of_two_alphabets_gives_no_line() -> None:
     # Two of its letters are Russian, and it looks the same.
     sly = "#b\u043e\u043ek-club"
@@ -162,8 +206,8 @@ def test_a_name_with_letters_of_two_alphabets_gives_no_line() -> None:
 @pytest.mark.parametrize(
     ("rule", "asks"),
     [
-        (Rule(ACCOUNT_ANSWER, "ask", tool=RULE.look_up), True),
-        (Rule("mine", "deny", tool=RULE.look_up), True),
+        (Rule(ACCOUNT_ANSWER, "ask", tool=FINDS.tool), True),
+        (Rule("mine", "deny", tool=FINDS.tool), True),
         (Rule(ACCOUNT_ANSWER, "ask", tool="slack__read_channel"), False),
     ],
 )

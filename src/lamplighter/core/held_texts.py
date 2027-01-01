@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from lamplighter.core.answered_calls import AnsweredCall, answered_calls
 from lamplighter.core.event_types import SEND_READ
 from lamplighter.core.run_view import call_key
+from lamplighter.core.send_call import place_in, text_in
 from lamplighter.ports import Event, ToolCallPart, from_stored
 
 # What makes two calls the same change.
@@ -20,10 +21,13 @@ type ChangeKey = tuple[str, str, str]
 class SendRead:
     """What the reading of one text found, as `send_read` saves it.
 
-    `place` is the argument that names where it goes. `reasons` are why it is
-    held, none for a text that may go out, and `told` what the reading wrote about
-    it. With `may_rewrite` the model is told them and may write the text once more;
-    without it you are asked at once.
+    `place` is the argument that names where it goes, and `said_in` those that hold
+    the text. `reasons` are why it is held, none for a text that may go out, and
+    `told` what the reading wrote about it. With `may_rewrite` the model is told them
+    and may write the text once more, unless an earlier hold used that up; without it
+    you are asked at once. `only_new_words` says that nothing else holds it than words
+    that weren't read. Such a hold doesn't use it up, so at most three texts are read
+    for one place.
     """
 
     call_id: str
@@ -32,9 +36,11 @@ class SendRead:
     place: str
     to: str
     text: str
+    said_in: tuple[str, ...]
     reasons: tuple[str, ...] = ()
     told: tuple[str, ...] = ()
     may_rewrite: bool = True
+    only_new_words: bool = False
 
 
 def reads_of_sends(events: Iterable[Event]) -> tuple[SendRead, ...]:
@@ -57,25 +63,36 @@ def held_back(
     """Give each change of `asked` that was held, with those made in its place.
 
     `events` are those of one follow-up or of several. A change that ran or that you
-    answered after it was held is not among them: its newest answer counts.
+    answered after it was held is not among them: its newest answer counts. Nor is one
+    made in its place that was held too: nothing came of that one.
     """
     newest: dict[ChangeKey, AnsweredCall] = {}
     for call in answered_calls(events):
         newest[change_key(call)] = call
     found: dict[ChangeKey, tuple[AnsweredCall, ...]] = {}
-    for read in reads_of_sends(events):
+    held = [read for read in reads_of_sends(events) if read.reasons]
+    for read in held:
         there = {
             key: call
             for key, call in newest.items()
-            if call.name == read.tool and call.arguments.get(read.place) == read.to
+            if call.name == read.tool
+            and place_in(call.arguments.get(read.place)) == read.to
         }
-        instead = tuple(call for key, call in there.items() if key not in asked)
-        held = (
-            key
-            for key in asked & set(there)
-            if there[key].harness == "denied"
-            and read.reasons
-            and read.text in there[key].arguments.values()
+        instead = tuple(
+            call
+            for key, call in there.items()
+            if key not in asked and not any(_was_held(call, each) for each in held)
         )
-        found.update(dict.fromkeys(held, instead))
+        back = (key for key in asked & set(there) if _was_held(there[key], read))
+        found.update(dict.fromkeys(back, instead))
     return found
+
+
+def _was_held(call: AnsweredCall, read: SendRead) -> bool:
+    # A rule of yours refuses with the same word, and such a call has no reading.
+    return (
+        call.harness == "denied"
+        and call.name == read.tool
+        and place_in(call.arguments.get(read.place)) == read.to
+        and text_in(call.arguments, read.said_in) == read.text
+    )

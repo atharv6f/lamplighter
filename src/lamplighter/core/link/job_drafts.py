@@ -216,9 +216,11 @@ def _own_words(name: str, job: records.Job) -> tuple[records.MarkedText, ...]:
 
 
 def _place_text(place: records.JobSend) -> str:
-    # The place's id stands beside its name, since a name can be another's too.
+    # The place's id stands beside its name, since a name can be another's too. An
+    # address has no other name.
     times = f"at most {place.most} in a run"
-    return f"{place.name} ({place.to}), with {place.tool}, {times}"
+    shown = place.to if place.name == place.to else f"{place.name} ({place.to})"
+    return f"{shown}, with {place.tool}, {times}"
 
 
 def _difference_line(difference: Difference) -> records.MarkedText:

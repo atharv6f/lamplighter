@@ -85,6 +85,7 @@ private struct SetPermissionsWorkGroup: View {
                 }
             }
         }
+        Phrase(SetPermissionsWords.jobs, .note)
         if case .disabled(let off) = listed.set {
             Phrase(off.controlsOffWords, .note)
         }

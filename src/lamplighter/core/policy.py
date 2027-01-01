@@ -178,6 +178,10 @@ _PAGE_REASON = (
     "new mail started this job, and this page's address is in nothing it was told"
     " or has read. A web search can still find the page"
 )
+_STEERED_REASON = (
+    "new mail started this job, so no text you write leaves this Mac but a web"
+    " search. A page the job was told of can be opened with web_fetch"
+)
 _SHELL = "shell"
 _GIT = "git"
 # What git only looks with. A command that goes ahead can't write in a `.git`
@@ -187,6 +191,7 @@ _GIT_LOOKS = frozenset(
 )
 _NO_UNDO_REASON = "nothing here could take it back afterwards"
 _SEARCH = "web_search"
+_FETCH = "web_fetch"
 _MARKS_REASON = "a job or a skill must carry this session's own marks"
 
 # Whether an earlier attempt of the job already changed the call's target, and if
@@ -426,7 +431,9 @@ def _read_in_a_job(action: Action, context: PolicyContext, found: Decision) -> D
     # a read to an address that the model made up from what it has read.
     steered = context.started_by_mail and action.seen_by_others
     if steered and action.tool != _SEARCH and not context.page_given:
-        return Decision("deny", LEFT_OUT, _PAGE_REASON)
+        # A helper is given a text and no address, so its reason names none.
+        reason = _PAGE_REASON if action.tool == _FETCH else _STEERED_REASON
+        return Decision("deny", LEFT_OUT, reason)
     if found.decision == "allow":
         return found
     return Decision("allow", JOB_SET_UP, _SET_UP_REASON)

@@ -41,6 +41,7 @@ from lamplighter.ports import (
     RepairOf,
     ScheduledJob,
     Sender,
+    SendLine,
     WorkspaceAsk,
     WorkspaceInfo,
     WorkspaceRequest,
@@ -263,8 +264,22 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
     agreed = _AGREED if job.permission_mode == "auto" else ""
     return (
         f"{_FIRST_WORDS}{job.id}, {started} {mode}.{mail_words(row.mail)} Nobody is"
-        f" watching.{coding}{agreed}{over}]"
+        f" watching.{coding}{agreed}{_places_words(job.sends)}{over}]"
     )
+
+
+def _places_words(places: Sequence[SendLine]) -> str:
+    # The brief may say "Mira" alone, and a run knows no address it wasn't told.
+    if not places:
+        return ""
+    told = "; ".join(
+        f"{line.tool} to {_place_words(line)}, {line.most} in a run" for line in places
+    )
+    return f" The places it may send to: {told}."
+
+
+def _place_words(line: SendLine) -> str:
+    return line.to if line.name == line.to else f"{line.name} ({line.to})"
 
 
 def mail_words(mail: Sequence[ArrivedMail]) -> str:
