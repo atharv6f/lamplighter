@@ -86,7 +86,17 @@ def test_whole_days_end_on_the_day_after_the_last() -> None:
         ("gmail", {**EMAIL, "to": []}, "gmail needs to"),
         ("gmail", {**EMAIL, "to": [{"email": LEE}]}, "to must be a list"),
         ("gmail", {**EMAIL, "to": 7}, "to must be a list"),
+        ("gmail", {**EMAIL, "to": f"{LEE}, ada@halyard.example"}, "to must be a list"),
+        ("gmail", {**EMAIL, "subject": "Picnic\nBcc: x"}, "must be one line"),
         ("gmail", {**EMAIL, "text": ""}, "gmail needs text"),
+        (
+            "notion",
+            {
+                "title": "x",
+                "text": 'See <page url="https://notion.example/1">it</page>',
+            },
+            "Notion's own page tag",
+        ),
         ("gmail", {**EMAIL, "subject": 7}, "subject must be text"),
         ("calendar", {**LUNCH, "start": "noon"}, "must be written like"),
         ("calendar", {**LUNCH, "start": "2026-03-02T12:00Z"}, "must be written like"),
@@ -111,6 +121,9 @@ def test_anything_else_is_refused_with_why(
     assert isinstance(refused, ProposalRefused) and why in refused.why
 
 
-@pytest.mark.parametrize("text", ["", "{", "[" * 100_000])
+@pytest.mark.parametrize(
+    "text",
+    ["", "{", "[" * 100_000, r'{"\ud800": "1"}', r'{"to": "a@b.example\udc00"}'],
+)
 def test_what_is_no_form_at_all_is_refused(text: str) -> None:
     assert isinstance(proposed_call("gmail", text), ProposalRefused)

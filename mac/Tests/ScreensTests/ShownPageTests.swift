@@ -6,6 +6,7 @@ import AppKit
 import Foundation
 import LinkRecords
 import PDFKit
+import SwiftUI
 import TestKit
 import Testing
 import WebKit
@@ -51,6 +52,27 @@ private func shown(
                 id: "p-000000000001", kind: "page", parent: nil, name: "", settings: settings,
                 body: ["html": .string(html)])
         ])
+}
+
+/// The app's window at a made-up page beside its chat.
+@MainActor private func frameOfAPage(_ file: String) throws -> ShellFrame {
+    let mac = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()  // ScreensTests
+        .deletingLastPathComponent()  // Tests
+        .deletingLastPathComponent()
+    return try Fixture(contentsOf: mac.appendingPathComponent("Fixtures/pages/" + file))
+        .pictureFrame()
+}
+
+/// A window off every screen with a part of the app in it.
+@MainActor private func windowOfTheApp(_ view: NSView) -> NSWindow {
+    let window = NSWindow(
+        contentRect: NSRect(x: -9000, y: -9000, width: 1440, height: 900),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    window.orderFrontRegardless()
+    return window
 }
 
 private let socket = "/made-up/service.sock"
@@ -250,6 +272,74 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(
             try await comesTrue { await ask(view, "return document.title") == "done true" })
         #expect(proposed == [#"gmail {"to":["lee@halyard.example"]}"#])
+    }
+
+    /// The strip over the page is what hears how far it is.
+    @Test(.timeLimit(.minutes(1))) func thePageHearsOnceTheStripKnows() async throws {
+        let rig = try await Rig()
+        let context = ShellWindow.picture(of: try frameOfAPage("Chat.page.json")).context
+        let sending = ArtifactSending(of: page, loader: rig.loader, acts: rig.acts)
+        let strip = SendingStrip(
+            shown: shown("<p>One</p>"), sending: sending,
+            back: ComingBack(
+                loader: rig.loader, acts: rig.acts, apps: nil, ids: CountingIds()),
+            files: [], context: context, changed: {})
+        let window = windowOfTheApp(NSHostingView(rootView: strip))
+        defer { window.close() }
+        let asked = Task { await sending.propose(.gmail, "{}", version: 1) }
+        let its = SendId(rawValue: "k-1")
+        let session = SessionId(rawValue: "k-session")
+        try await rig.answer(
+            "artifact.send", ArtifactSendReturns(send: its, session: session, atPos: 1))
+        func isNow(_ state: SendState) async throws {
+            try await rig.answer(
+                "artifact.sends",
+                ArtifactSendsReturns(
+                    sends: [
+                        ArtifactSend(
+                            id: its, version: 1, place: .gmail, at: Time(Date()),
+                            session: session, state: state, canUndo: false)
+                    ], atPos: 1))
+        }
+        try await isNow(.asking)
+        #expect(try await comesTrue { sending.place == nil && sending.isAskingForThePage })
+        window.contentView?.layoutSubtreeIfNeeded()
+        async let read: Void = sending.readAgain()
+        try await isNow(.sent)
+        await read
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(await asked.value == .done("true"))
+        #expect(!sending.isAskingForThePage)
+    }
+
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [("Chat.page.json", true), ("Chat.pageAsks.json", false)])
+    func aPageTakesNoPressWhileItsQuestionWaits(_ file: String, _ takes: Bool) async throws {
+        let host = NSHostingView(
+            rootView: ShellWindow.picture(of: try frameOfAPage(file))
+                .frame(width: 1440, height: 900))
+        host.frame = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let window = windowOfTheApp(host)
+        defer { window.close() }
+        func web(in view: NSView) -> WKWebView? {
+            (view as? WKWebView) ?? view.subviews.lazy.compactMap { web(in: $0) }.first
+        }
+        #expect(
+            try await comesTrue {
+                host.layoutSubtreeIfNeeded()
+                return web(in: host).map { $0.bounds.height > 200 } ?? false
+            })
+        let view = try #require(web(in: host))
+        // Near its foot, where no card and no question stands.
+        let low = view.isFlipped ? view.bounds.maxY - 20 : 20
+        let place = view.convert(NSPoint(x: view.bounds.midX, y: low), to: host.superview)
+        let isCovered = { host.hitTest(place).map { !$0.isDescendant(of: view) } ?? true }
+        #expect(
+            try await comesTrue {
+                host.layoutSubtreeIfNeeded()
+                return isCovered() != takes
+            })
     }
 
     @Test(.timeLimit(.minutes(1))) func todayIsTheDayOnThisMac() async throws {

@@ -94,6 +94,7 @@ struct SendingStrip: View {
             Task { await back.look(at: sending.copies) }
         }
         .onChange(of: sending.copies) { sending.tellThePage() }
+        .onChange(of: sending.press?.state) { Task { await sending.pressChanged() } }
         .onChange(of: undo.putBack) { Task { await sending.readAgain() } }
     }
 

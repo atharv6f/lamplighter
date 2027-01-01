@@ -7,14 +7,21 @@ would not show.
 """
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import cast
 
-from lamplighter.ports import HandedCall, JsonObject, JsonValue, SendPlace
+from lamplighter.ports import HandedCall, JsonObject, SendPlace
 
 _DAY_CHARS = len("2026-01-31")
+# A list of addresses in one text would be one wrong address to Gmail, and a subject
+# of two lines is none. Both are said before you are asked.
+_ADDRESS = re.compile(r"[^\s,;<>]+@[^\s,;<>]+")
+# Notion reads these as things that are there already, by their address, and a page
+# should only add words.
+_TAGS = re.compile(r"<\s*/?\s*(page|database|data-source|synced_block)", re.IGNORECASE)
 _NOT_A_FORM = "What to do must be an object, such as {title: ..., text: ...}."
 _NO_TIME = (
     "start and end must be written like 2026-01-31T09:30, or both like 2026-01-31"
@@ -66,6 +73,8 @@ def proposed_call(place: SendPlace, text: str) -> HandedCall | ProposalRefused:
 def _read(text: str) -> JsonObject | None:
     try:
         value: object = json.loads(text)
+        # Half of a letter, which a script can write, can't be sent or saved.
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
     except (ValueError, RecursionError):
         return None
     return cast(JsonObject, value) if isinstance(value, dict) else None
@@ -76,11 +85,11 @@ _PEOPLE = "to"
 
 def _email(filled: JsonObject) -> HandedCall | ProposalRefused:
     people = filled[_PEOPLE]
-    listed: list[JsonValue] = [people] if isinstance(people, str) else []
-    if isinstance(people, list):
-        listed = people
-    if not listed or not all(isinstance(each, str) for each in listed):
+    listed = people if isinstance(people, list) else [people]
+    if not all(isinstance(each, str) and _ADDRESS.fullmatch(each) for each in listed):
         return ProposalRefused("to must be a list of email addresses.")
+    if len(str(filled["subject"]).splitlines()) != 1:
+        return ProposalRefused("subject must be one line.")
     arguments: JsonObject = {
         "to": listed,
         "subject": filled["subject"],
@@ -128,7 +137,9 @@ def _times(start: str, end: str) -> JsonObject | ProposalRefused:
     }
 
 
-def _notion_page(filled: JsonObject) -> HandedCall:
+def _notion_page(filled: JsonObject) -> HandedCall | ProposalRefused:
+    if found := _TAGS.search(str(filled["text"])):
+        return ProposalRefused(f"text can't hold Notion's own {found[1].lower()} tag.")
     page: JsonObject = {
         "properties": {"title": filled["title"]},
         "content": filled["text"],

@@ -66,6 +66,10 @@ struct AskCardView: View {
                         card.finger?.isNotReady(question.id)
                     }
                 }
+                .simultaneousGesture(
+                    TapGesture().onEnded { card.armed.pressedEarly() },
+                    including: card.armed.isArmed ? .subviews : .all
+                )
                 .onAppear { card.armed.appeared() }
                 .onDisappear {
                     card.armed.gone()

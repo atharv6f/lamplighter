@@ -27,7 +27,7 @@ private func copy(
 /// The sending of an artifact on a link, with a service the test plays.
 @MainActor private final class Desk {
     let rig = ActRig(capabilities: ["link", "sessions", "artifacts", "connections"])
-    let farEnd: PipeFarEnd
+    private(set) var farEnd: PipeFarEnd
     private(set) var sending: ArtifactSending!
 
     /// `accounts` are those connected. Nil leaves them unknown.
@@ -41,6 +41,14 @@ private func copy(
         await read
         if let accounts { await connected(accounts, first: true) }
     }
+
+    /// The link drops before the press is answered, and comes back.
+    func dropped() async {
+        _ = await sentCall(farEnd)
+        await farEnd.close()
+    }
+
+    func back() async { farEnd = await rig.link.connect() }
 
     nonisolated func listed(_ copies: [ArtifactSend]) -> ArtifactSendsReturns {
         ArtifactSendsReturns(sends: copies, atPos: 1)
@@ -366,6 +374,44 @@ private let email = #"{"to":["lee@halyard.example"],"subject":"Picnic","text":"A
         }
         #expect(await asked.value == .refused("made-up words"))
         #expect(desk.sending.step(asked: [:]) == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPressThatEndsByItselfIsGoneOnFrom() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        await desk.dropped()
+        while desk.sending.press?.state != .notConfirmed { await Task.yield() }
+        // It goes once more by itself, and nobody waits for that.
+        print(1); await desk.back(); print(2)
+        let call = await sentCall(desk.farEnd)
+        #expect(call["method"] == .string("artifact.send"))
+        await desk.farEnd.write(
+            resultLine(
+                callNumber(call),
+                ArtifactSendReturns(
+                    send: SendId(rawValue: "k-1"), session: itsSession, atPos: 2)))
+        print(3, desk.sending.press?.state as Any)
+        while desk.sending.press?.state != .done { await Task.yield() }
+        print(4)
+        async let heard: Void = desk.sending.pressChanged()
+        async let twice: Void = desk.sending.pressChanged()
+        _ = await desk.answer("artifact.sends") {
+            resultLine($0, desk.listed([copy("k-1", .sent, place: .gmail)]))
+        }
+        _ = await (heard, twice)
+        #expect(await asked.value == .done("true"))
+        #expect(desk.sending.place == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPressNobodyKnowsTheEndOfIsNotToldAsNo() async {
+        let desk = await Desk(accounts: [madeUpConnector("gmail")])
+        let asked = Task { await desk.sending.propose(.gmail, email, version: 4) }
+        await desk.dropped()
+        while desk.sending.press?.state != .notConfirmed { await Task.yield() }
+        #expect(desk.sending.isAskingForThePage)
+        desk.sending.leave()
+        #expect(await asked.value == .refused(ActWords.notConfirmed.text + "."))
+        #expect(!desk.sending.isAskingForThePage)
     }
 
     @Test(.timeLimit(.minutes(1))) func anAppThatIsMissingIsConnectedFirstOrLeft() async {

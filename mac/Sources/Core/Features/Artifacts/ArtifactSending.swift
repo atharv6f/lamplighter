@@ -74,9 +74,8 @@ public enum SendStep: Sendable, Equatable {
     private var madeHere: Set<SendId> = []
     /// The copies whose line the owner closed.
     private var closed: Set<SendId> = []
-    /// What a button on the page proposes to do in `place`, as JSON text. Nil for
-    /// a copy.
-    private var proposal: String?
+    /// What a button on the page proposes to do in `place`. Nil for a copy.
+    private var proposal: Proposal?
     /// The page's script, which waits to hear whether that was done.
     private var page: Waiting?
     /// An older copy that the owner went back to.
@@ -84,6 +83,12 @@ public enum SendStep: Sendable, Equatable {
 
     /// Whether the app on this Mac did not open the copy made for it.
     public private(set) var couldNotOpen = false
+
+    /// What is proposed, as JSON text, and the page's version that did.
+    private struct Proposal {
+        let form: String
+        let version: Int
+    }
 
     /// A page that waits, and the copy it waits for once there is one.
     private struct Waiting {
@@ -185,7 +190,7 @@ public enum SendStep: Sendable, Equatable {
             return .refused(MadePageWords.actsOneAtATime.text)
         }
         self.place = place
-        proposal = form
+        proposal = Proposal(form: form, version: version)
         return await withCheckedContinuation { continuation in
             page = Waiting(tell: continuation)
             Task { await goOn(version: version) }
@@ -205,6 +210,17 @@ public enum SendStep: Sendable, Equatable {
         default: break
         }
     }
+
+    /// Whether the page's last press still waits for the owner. Until then the page
+    /// takes no presses.
+    public var isAskingForThePage: Bool {
+        if isProposal { return true }
+        guard let state = shownCopy?.state else { return false }
+        return [.starting, .asking].contains(state)
+    }
+
+    /// The refusals of a proposal that only who wrote the page can mend.
+    private static let forThePage = ["bad_change", "run_open", "bad_request", "too_large"]
 
     /// The page is gone from the screen, and nobody waits any more.
     public func pageClosed() { answerThePage(.done("false")) }
@@ -248,8 +264,8 @@ public enum SendStep: Sendable, Equatable {
         press = control
         await control.press(
             ArtifactSendParams(
-                artifact: read.artifact, version: version, place: place, people: people,
-                what: proposal))
+                artifact: read.artifact, version: proposal?.version ?? version, place: place,
+                people: people, what: proposal?.form))
         await came(of: control)
     }
 
@@ -260,6 +276,14 @@ public enum SendStep: Sendable, Equatable {
         await came(of: press)
     }
 
+    /// The press came to an end by itself, as when its answer was late or the link
+    /// came back.
+    public func pressChanged() async {
+        if let press { await came(of: press) }
+    }
+
+    /// Goes on from a press that came to an end. Two can hear of the same end, and
+    /// only the first does something.
     private func came(of control: SendControl) async {
         guard control === press else { return }
         if case .refused(let refusal) = control.state, refusal.refusal?.reason == "no_account" {
@@ -268,14 +292,15 @@ public enum SendStep: Sendable, Equatable {
             return
         }
         if isProposal, case .refused(let refused) = control.state,
-            let refusal = refused.refusal, ["bad_change", "run_open"].contains(refusal.reason)
+            let refusal = refused.refusal, Self.forThePage.contains(refusal.reason)
         {
             // It is for whoever wrote the page, and the owner can do nothing.
             answerThePage(.refused(refusal.message.text))
             return leave()
         }
-        guard case .done = control.state, let made = control.result else { return }
-        madeHere.insert(made.send)
+        guard case .done = control.state, let made = control.result,
+            madeHere.insert(made.send).inserted
+        else { return }
         page?.send = made.send
         wentBackTo = nil
         await readAgain()
@@ -348,6 +373,8 @@ public enum SendStep: Sendable, Equatable {
 
     /// The owner left the send before anything was asked.
     public func leave() {
+        // Nobody knows whether the service has it, so the page isn't told "no".
+        let isUnsure = [.notConfirmed, .ended(.forgotten)].contains(press?.state)
         press?.leave()
         press = nil
         place = nil
@@ -355,7 +382,8 @@ public enum SendStep: Sendable, Equatable {
         people = nil
         saidNoAccount = false
         typedPeople = ""
-        if page?.send == nil { answerThePage(.done("false")) }
+        guard page?.send == nil else { return }
+        answerThePage(isUnsure ? .refused(ActWords.notConfirmed.text + ".") : .done("false"))
     }
 
     /// The owner closed the line of a copy.

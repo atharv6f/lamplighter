@@ -374,6 +374,7 @@ struct ArtifactPanel: View {
                 PageView(
                     artifact: shown, shown: page, ask: chat?.ask, comments: beside, context: context
                 )
+                .overlay { if sending?.isAskingForThePage == true { HeldPage() } }
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,

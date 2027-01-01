@@ -195,6 +195,8 @@ public typealias PageProposes = @MainActor (SendPlace, String) async -> PageAnsw
         let answer = await proposes(place, form)
         // The owner's yes was a press too, so the page may save what came of it.
         if answer == .done("true") { pressed() }
+        // A press on the page while it waited was about what stood there then.
+        mayWrite = false
         return answer
     }
 

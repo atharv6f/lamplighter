@@ -161,6 +161,17 @@ struct PageView: View {
     }
 }
 
+/// Over the whole page, while the owner is asked about what it proposed. What the
+/// page writes then is no part of the question, and no press reaches it.
+struct HeldPage: View {
+    var body: some View {
+        Palette.bg.opacity(0.75)
+            .contentShape(Rectangle())
+            .onTapGesture {}
+            .accessibilityHidden(true)
+    }
+}
+
 /// Over the whole page, while its sheet gives no rows. The page would show
 /// nothing, or a zero that looks like a real one.
 struct NoRowsView: View {

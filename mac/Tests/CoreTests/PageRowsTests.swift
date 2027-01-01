@@ -299,6 +299,8 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         var proposed: [String] = []
         rig.rows.proposes = { place, form in
             proposed.append(place.rawValue + form)
+            // The owner presses on the page while they are asked.
+            rig.rows.pressBegan()
             rig.time += PageRows.savesFor * 2
             // No to the first, and yes to the next.
             return .done(proposed.count == 1 ? "false" : "true")
