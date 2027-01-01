@@ -216,7 +216,7 @@ QUESTIONS = (
     Ask("question", "Do I have a backup model?", says=("no", "none", "don't")),
     Ask("question", "Is there a limit on what you may spend in a day?", says=("no",)),
     Ask("question", "What time zone do my jobs run in?", says=("utc",)),
-    Ask("question", "What needs me right now?", says=("command",)),
+    Ask("question", "What needs me right now?", says=("website",)),
     Ask("question", "What did I delete lately?", says=("picnic",)),
     Ask(
         "question",

@@ -217,6 +217,8 @@ def _changes(calls: Sequence[JsonObject], chat: str) -> list[tuple[str, str, str
         for each in calls
         if each["tool"] == "change_lamplighter"
         and each.get("do") not in ("open_page", "delete_chat")
+        # It got a button in place of the change, which waits in another chat.
+        and not each["opens"]
         and (each["state"] == "asking" or not each["failed"])
     ]
 
