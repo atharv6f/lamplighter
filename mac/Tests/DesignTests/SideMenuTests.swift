@@ -1,6 +1,5 @@
-// The side menu in a short window: the lists keep room for the places and the
-// first chats, however little height the window offers and however much needs
-// the owner.
+// The side menu in a short window: the list keeps room for its first rows,
+// however little height the window offers and however long the list is.
 
 import AppKit
 import SwiftUI
@@ -11,11 +10,11 @@ import Testing
 @MainActor @Test func theListsKeepTheirRoomInAShortWindow() {
     let menu = SideMenu {
         EmptyView()
-    } top: {
-        EmptyView()
     } places: {
         EmptyView()
-    } chats: {
+    } tabs: {
+        EmptyView()
+    } list: {
         // Chats taller than any short window.
         Color.clear.frame(height: 600)
     } foot: {
@@ -27,25 +26,23 @@ import Testing
     #expect(least >= sideMenuListLeastHeight)
 }
 
-@MainActor @Test func whatNeedsTheOwnerDoesNotMakeTheLeastWindowTaller() {
-    func least(needs: CGFloat) -> CGFloat {
+@MainActor @Test func aLongListDoesNotMakeTheLeastWindowTaller() {
+    func least(list: CGFloat) -> CGFloat {
         let menu = SideMenu {
             EmptyView()
-        } top: {
-            EmptyView()
-        } needs: {
-            Color.clear.frame(height: needs)
         } places: {
             EmptyView()
-        } chats: {
+        } tabs: {
             EmptyView()
+        } list: {
+            Color.clear.frame(height: list)
         } foot: {
             EmptyView()
         }
         let host = NSHostingController(rootView: menu.frame(width: 280))
         return host.sizeThatFits(in: CGSize(width: 280, height: 0)).height
     }
-    #expect(least(needs: 900) == least(needs: 40))
+    #expect(least(list: 900) == least(list: 40))
 }
 
 /// How far the menu's chats are scrolled from their top.
@@ -63,11 +60,11 @@ import Testing
 @MainActor private func scrolled(showing shown: Int?) async throws -> CGFloat {
     let menu = SideMenu(shown: shown.map { AnyHashable($0) }) {
         EmptyView()
-    } top: {
-        EmptyView()
     } places: {
         EmptyView()
-    } chats: {
+    } tabs: {
+        EmptyView()
+    } list: {
         ForEach(0..<40, id: \.self) { row in
             Text(verbatim: "Chat \(row)").frame(height: 30).id(AnyHashable(row))
         }

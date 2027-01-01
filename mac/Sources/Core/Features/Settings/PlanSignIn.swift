@@ -26,6 +26,14 @@ public enum PlanSignInStage: Sendable, Equatable {
     /// The account is there.
     case added
 
+    /// Whether the row that signs in says what it waits for.
+    public var isWaiting: Bool {
+        switch self {
+        case .inBrowser, .checking, .notTold: true
+        case .ready, .failed, .notUsable, .welcome, .added: false
+        }
+    }
+
     /// Whether the owner waits, so nothing else can be started.
     var isBusy: Bool { self == .inBrowser || self == .checking }
 }

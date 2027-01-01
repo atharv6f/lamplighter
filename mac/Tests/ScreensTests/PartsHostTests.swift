@@ -14,8 +14,8 @@ private let composerLine = PartLine(
     into: .home, kind: .homeComposer, screens: ["MainMadeUp"], needs: "made_up")
 private let folderRow = PartLine(
     into: .home, kind: .sideFolders, screens: ["MainMadeUp"], needs: "made_up_folders")
-private let newFolder = PartLine(
-    into: .home, kind: .sideChatsHeading, screens: ["MainMadeUp"], needs: "made_up_folders")
+private let chatsRow = PartLine(
+    into: .home, kind: .sideChats, screens: ["MainMadeUp"], needs: "made_up_folders")
 
 @MainActor private func view(of line: PartLine) -> PartViewLine {
     PartViewLine(line: line) { _ in AnyView(EmptyView()) }
@@ -33,8 +33,8 @@ private let newFolder = PartLine(
 }
 
 @Test func theSideMenuPlugsInItsPartsOnceTheirCapabilityIsListed() {
-    let lines = RouteLines(routes: [], parts: [startLine, folderRow, newFolder])
+    let lines = RouteLines(routes: [], parts: [startLine, folderRow, chatsRow])
     #expect(
-        lines.sideMenuParts(offered: ["made_up", "made_up_folders"]) == [folderRow, newFolder])
+        lines.sideMenuParts(offered: ["made_up", "made_up_folders"]) == [folderRow, chatsRow])
     #expect(lines.sideMenuParts(offered: ["made_up"]).isEmpty)
 }

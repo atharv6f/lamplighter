@@ -36,10 +36,14 @@ import Testing
         bringForward: { broughtForward += 1 }, textScale: .constant(1))
     commands.openWhatNeedsYou()
     #expect(navigation.current == .memory)
+    let window = ChatsInOrderWindow.of(navigation, local: [:])
+    #expect(window.list == .chats)
     needsYou.page = .job(JobId(rawValue: "j1"))
     commands.openWhatNeedsYou()
     #expect(navigation.current == .job(JobId(rawValue: "j1")))
     #expect(broughtForward == 2)
+    // The rest is listed beside it.
+    #expect(window.list == .needsYou)
 }
 
 @MainActor @Test func biggerTextKeepsItsWordsAndGrowsItsTypeAndLines() throws {

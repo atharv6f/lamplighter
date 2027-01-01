@@ -2,7 +2,7 @@
   "screen": "FirstModel",
   "route": {
     "setUp": {
-      "page": "model"
+      "page": "chooseModel"
     }
   },
   "now": "2026-12-09T14:15:04Z",
@@ -69,8 +69,8 @@
     }
   },
   "app": {
-    "width": 1440,
-    "height": 900
+    "width": 1000,
+    "height": 680
   },
   "reads": [
     {
@@ -258,6 +258,25 @@
               "page": "https://models.example/docs"
             }
           ],
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.suggest",
+      "answer": {
+        "result": {
+          "memory_bytes": 68719476736,
+          "least_memory_bytes": 17179869184,
+          "suggested": {
+            "short": "Qwen4",
+            "label": "Qwen4 35B",
+            "repo": "example/Qwen4-35B-GGUF",
+            "file": "Qwen4-35B-Q8_0.gguf",
+            "name": "example/Qwen4-35B-GGUF/Qwen4-35B-Q8_0.gguf",
+            "size_bytes": 36000000000,
+            "here": false
+          },
           "at_pos": 120
         }
       }

@@ -54,6 +54,12 @@ import Words
         trail.count > 1
     }
 
+    /// Whether the page shown is a step of the set-up, or was opened from one,
+    /// as an account's page is from the step that connects apps.
+    public var isInSetUp: Bool {
+        trail.contains(where: \.isSetUpPage)
+    }
+
     /// The settings page the page shown was opened from, when the page
     /// shown is not one of the settings, as "Work offline" is
     /// opened from Privacy. The settings' own side menu stays, and "Back"
@@ -240,6 +246,12 @@ extension Route {
     /// whole, with no side menu or bands.
     public var isSetUpPage: Bool {
         if case .setUp = self { return true }
+        return false
+    }
+
+    /// Whether the route is a stop of the tour, which the window draws whole.
+    public var isTour: Bool {
+        if case .tour = self { return true }
         return false
     }
 }

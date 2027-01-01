@@ -20,10 +20,13 @@ from lamplighter.app.connector_switches import (
     switches_path,
     write_answers,
 )
+from lamplighter.app.link.connectors import connectors_mark
 from lamplighter.core import Rule
 from lamplighter.ports import ByYou, Failure, SignedInAs, ThingName
 from lamplighter.ports.owner_records import (
     AccountAnswer,
+    AccountColour,
+    AccountSymbol,
     AccountUse,
     Confirm,
     ConnectorAddParams,
@@ -130,9 +133,17 @@ class Acts:
         name: str | None = None,
         use: AccountUse | None = None,
         main: bool | None = None,
+        symbol: AccountSymbol | None = None,
+        colour: AccountColour | None = None,
     ) -> object:
         params = ConnectorChangeParams(
-            server=server, name=name, use=use, main=main, request_id=self._request()
+            server=server,
+            name=name,
+            use=use,
+            main=main,
+            symbol=symbol,
+            colour=colour,
+            request_id=self._request(),
         )
         return self.bench.link.act("connector.change", params)
 
@@ -600,6 +611,48 @@ def test_the_main_account_is_one_used_when_it_fits(bench: Bench) -> None:
     refused(acts.change("notion", use="named", main=True), "bad_request")
 
 
+def _marks(bench: Bench) -> dict[str, tuple[str | None, str | None]]:
+    return {each.server: (each.symbol, each.colour) for each in bench.listed()}
+
+
+def test_the_mark_you_pick_is_that_accounts_alone(bench: Bench) -> None:
+    acts = _two_notions(bench)
+    # A window that is open reads the list again only when this moves.
+    seen = [connectors_mark(tuple(bench.listed()))]
+    assert _done(acts.change("notion2", symbol="briefcase"))
+    seen.append(connectors_mark(tuple(bench.listed())))
+    assert _done(acts.change("notion2", colour="teal"))
+    seen.append(connectors_mark(tuple(bench.listed())))
+    assert len(set(seen)) == 3
+    letters = (None, None)
+    assert _marks(bench) == {
+        "notes": letters,
+        "notion": letters,
+        "notion2": ("briefcase", "teal"),
+    }
+    # Another name leaves the mark.
+    assert _done(acts.change("notion2", name="Home"))
+    assert _marks(bench)["notion2"] == ("briefcase", "teal")
+
+
+def test_the_letter_takes_the_place_of_a_picture_and_keeps_the_colour(
+    bench: Bench,
+) -> None:
+    acts = _two_notions(bench)
+    acts.change("notion", symbol="house", colour="rust")
+    assert _done(acts.change("notion", symbol="letter"))
+    assert _marks(bench)["notion"] == (None, "rust")
+
+
+def test_a_new_mark_cuts_no_call_a_run_is_making(bench: Bench) -> None:
+    acts = _two_notions(bench)
+    acts.change("notion", symbol="star", colour="blue")
+    assert bench.rebuilt == []
+    # A name is told to runs, so it does build them again.
+    acts.change("notion", symbol="flag", name="Office")
+    assert bench.rebuilt == ["built again"]
+
+
 def test_using_an_account_in_more_chats_asks_strongly(bench: Bench) -> None:
     acts = _two_notions(bench)
     acts.change("notion2", use="private")
@@ -665,14 +718,17 @@ def test_what_you_change_of_an_account_is_kept_beside_it(bench: Bench) -> None:
     acts.change("notion2", name="Home")
     acts.change("notion2", name="Home")
     acts.change("notion2", main=True)
+    acts.change("notion2", symbol="leaf")
     assert _changes_of(bench, "notion2") == [
         ("changed", {"name": "Personal"}, {"name": "Home"}),
         ("changed", {"main": False}, {"main": True}),
+        ("changed", {"symbol": None}, {"symbol": "leaf"}),
     ]
     assert _changes_of(bench, "notion") == []
     # A disconnected account leaves only what was done, and none of its names.
     acts.remove("notion2")
     assert _changes_of(bench, "notion2") == [
+        ("changed", None, None),
         ("changed", None, None),
         ("changed", None, None),
         ("emptied", None, None),
