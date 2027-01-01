@@ -336,3 +336,20 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
     #expect(counted.things.count == rows.count)
 }
+
+@MainActor @Test func theTableOfAllModelsSaysWhatEachCosts() throws {
+    let loader = try frame("SetAllModels").source.loader
+    guard case .listed(let rows) = allModelsState(loader: loader, typed: "") else {
+        Issue.record("SetAllModels drew no table")
+        return
+    }
+    #expect(rows.count > 12)
+    #expect(rows[0].name == RecordText("Claude Opus 5.6"))
+    #expect(rows[0].cost == .prices(input: "$4.00", cached: "$0.20", output: "$20.00"))
+    guard case .listed(let found) = allModelsState(loader: loader, typed: "this mac") else {
+        Issue.record("Typing took the table away")
+        return
+    }
+    #expect(found.map(\.cost) == found.map { _ in .words(AllModelsWords.free) })
+    #expect(!found.isEmpty)
+}
