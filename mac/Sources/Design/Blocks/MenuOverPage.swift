@@ -14,7 +14,7 @@ extension View {
     /// over its control, as far as its foot needs. A menu that can be wider than
     /// a narrow page reads `roomForMenu` and draws itself narrower, and one with
     /// a list in it reads `heightForMenu` and scrolls the list sooner.
-    /// Only a `PlacePage` and a `HomeCentre` draw it.
+    /// Only a `PlacePage`, a `HomeCentre` and a chat's talk draw it.
     public func menuOverPage(
         isOpen: Bool, edge: HorizontalAlignment = .trailing, @ViewBuilder menu: () -> some View
     ) -> some View {

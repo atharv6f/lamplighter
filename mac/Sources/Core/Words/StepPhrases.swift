@@ -291,6 +291,15 @@ private let accountPhrases: [String: StepPhrase] = [
         manyVerb: "Added", manyCalls: ("event", "events"), atWork: "Adding an event",
         atWorkOnAsked: "Adding to Calendar:", didNot: "Didn't add an event",
         didNotOnAsked: "Didn't add to Calendar:", changedWord: "added", kind: .calendar),
+    "saved_drive_copy": StepPhrase(
+        doneOne: "Put 1 copy in Google Drive", pastVerb: "Put a copy in",
+        beforeAsked: "Put a copy in Google Drive:", manyVerb: "Put",
+        manyCalls: ("copy in Google Drive", "copies in Google Drive"),
+        atWork: "Putting a copy in Google Drive",
+        atWorkOnAsked: "Putting a copy in Google Drive:",
+        didNot: "Didn't put a copy in Google Drive",
+        didNotOnAsked: "Didn't put a copy in Google Drive:", changedWord: "copied",
+        act: ("copy", "copies"), kind: .account),
     "searched_notion": StepPhrase(
         doneOne: "Searched Notion", pastVerb: "Searched", beforeAsked: "Searched Notion for",
         manyVerb: "Ran", manyCalls: ("Notion search", "Notion searches"),

@@ -362,8 +362,13 @@ class Lists:
 class Reader:
     """Goes through one document once, and gives its blocks."""
 
-    def __init__(self, package: Package, most_chars: int) -> None:
-        """Note the styles and the lists, which the paragraphs only name."""
+    def __init__(self, package: Package, most_chars: int, bookmark: str) -> None:
+        """Note the styles and the lists, which the paragraphs only name.
+
+        `bookmark` is how the name of a bookmark starts that says which part of a
+        document a block was.
+        """
+        self._bookmark = bookmark
         self.left: set[str] = set()
         self._body = package.body
         self._links = package.links
@@ -395,6 +400,8 @@ class Reader:
             if block is None:
                 empty += 1
                 continue
+            if mark := self._mark(element):
+                block["bookmark"] = mark
             last = found[-1] if found else None
             if block["kind"] == "code" and last and last["kind"] == "code":
                 # Each line of it is a paragraph, and an empty one a line too.
@@ -405,6 +412,11 @@ class Reader:
             if len(found) > _MOST_BLOCKS:
                 raise NotOpened("too_much")
         return found
+
+    def _mark(self, element: Any) -> str | None:
+        """Give the name of the first bookmark of ours in a paragraph or a table."""
+        names = (each.get(f"{W}name", "") for each in element.iter(f"{W}bookmarkStart"))
+        return next((name for name in names if name.startswith(self._bookmark)), None)
 
     def _flat(self, element: Any) -> Iterator[Any]:
         """Give the paragraphs and tables, also those in a box to fill in."""
@@ -776,10 +788,10 @@ def is_code(run: Json) -> bool:
     return "code" in run
 
 
-def answer(data: bytes, most_chars: int, most_unpacked: int) -> Json:
+def answer(data: bytes, most_chars: int, most_unpacked: int, bookmark: str) -> Json:
     """Give the blocks and what is left out, or the problem."""
     try:
-        reader = Reader(opened(data, most_unpacked), most_chars)
+        reader = Reader(opened(data, most_unpacked), most_chars, bookmark)
         return {"blocks": reader.blocks(), "left_out": sorted(reader.left)}
     except NotOpened as problem:
         return {"problem": str(problem)}
@@ -799,10 +811,11 @@ def answer(data: bytes, most_chars: int, most_unpacked: int) -> Json:
 
 def main() -> None:
     """Read the file, and write what it says."""
-    seconds, most_chars, most_unpacked = map(int, sys.argv[1:])
+    seconds, most_chars, most_unpacked = map(int, sys.argv[1:4])
     # The system ends the program then, whatever the reader is doing.
     signal.alarm(seconds)
-    print(json.dumps(answer(sys.stdin.buffer.read(), most_chars, most_unpacked)))
+    data, bookmark = sys.stdin.buffer.read(), sys.argv[4]
+    print(json.dumps(answer(data, most_chars, most_unpacked, bookmark)))
 
 
 if __name__ == "__main__":

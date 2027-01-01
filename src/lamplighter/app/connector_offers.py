@@ -5,7 +5,7 @@ connecting one needs no file of yours. What you do before a sign-in
 depends on what its service lets an app do on its own:
 - Notion registers an app by itself, so there is only the sign-in.
 - Google and Slack know only apps made on their own pages. The one made for
-  Gmail is good for Calendar too.
+  Gmail is good for Calendar and Drive too.
 - GitHub is given a token, made on its own page.
 
 A page that can be opened filled in is given that way, from what the
@@ -45,6 +45,7 @@ class Offer:
 OFFERS = (
     Offer("gmail", "Gmail"),
     Offer("calendar", "Google Calendar", "list_calendars"),
+    Offer("drive", "Google Drive"),
     Offer("notion", "Notion"),
     Offer("slack", "Slack"),
     Offer("github", "GitHub", LIST_REPOSITORIES),
@@ -95,6 +96,7 @@ _AS_YOUR_FILE_SAYS = SetUpStep(
 _ONE_PRESS = {
     "gmail": _GOOGLE_AGAIN,
     "calendar": _GOOGLE_AGAIN,
+    "drive": _GOOGLE_AGAIN,
     "notion": _NOTION,
 }
 # What the rows of GitHub's file need, in the words of GitHub's page.
@@ -174,7 +176,7 @@ def set_up_steps(
         case "slack", "client_id":
             assert isinstance(sign_in, OAuthSignIn), "only OAuth has a client"
             return _slack_app(sign_in)
-        case "gmail" | "calendar", "client_id_and_secret":
+        case "gmail" | "calendar" | "drive", "client_id_and_secret":
             return _GOOGLE_CLIENT
         case _:
             # Your own file asks for something else than the shipped one, so

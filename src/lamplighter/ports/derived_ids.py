@@ -43,6 +43,11 @@ def artifact_part_id_for(key: str, count: int) -> str:
     return "p-" + _hash(["artifact_part", key, count])[:12]
 
 
+def send_id_for(request_id: str) -> str:
+    """Give the id of the copy of an artifact that a press sends out."""
+    return "k-" + _hash(["artifact_send", request_id])[:12]
+
+
 def out_id_for(session_id: str, seq: int) -> str:
     """Give the id of the message to you made from the event at `seq`.
 

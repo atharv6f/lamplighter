@@ -15,6 +15,8 @@ struct ChatBeside {
     let begin: @MainActor (String) -> Void
     /// Puts words of the page shown in its message box.
     let write: @MainActor (String, Artifact) -> Void
+    /// Asks for another kind of artifact made from the one shown.
+    let make: @MainActor (ArtifactType, Artifact) async -> Void
 }
 
 /// An artifact beside its chat.
@@ -29,6 +31,10 @@ struct ArtifactPanel: View {
     @State private var beside: CommentedArtifact
     @State private var versions: EarlierVersions
     @State private var rename: ArtifactRename
+    /// Nil on a source that only reads.
+    @State private var sending: ArtifactSending?
+    @State private var back: ComingBack?
+    @State private var opensIn: [SendOffer] = []
     /// The page of any other artifact. One that can be typed in brings its own.
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
@@ -75,6 +81,17 @@ struct ArtifactPanel: View {
         }
         _versions = State(initialValue: versions)
         _rename = State(initialValue: ArtifactRename(artifact, acts: context.acts))
+        _sending = State(
+            initialValue: context.acts.map {
+                ArtifactSending(
+                    of: artifact, loader: context.source.loader, acts: $0, apps: context.documents)
+            })
+        _back = State(
+            initialValue: context.acts.map {
+                ComingBack(
+                    loader: context.source.loader, acts: $0, apps: context.documents,
+                    ids: context.ids)
+            })
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
@@ -97,6 +114,12 @@ struct ArtifactPanel: View {
             head.background(alignment: .leading) { edge }.zIndex(1)
             VStack(spacing: 0) {
                 ArtifactRenameLines(rename: rename, zone: context.zone)
+                if let sending, let back, versions.shown == nil, case .shown(let shown) = open.state
+                {
+                    SendingStrip(
+                        shown: shown, sending: sending, back: back, files: files(of: shown),
+                        context: context, changed: { [open] in await open.tryAgain() })
+                }
                 if let earlier = versions.shown, !isGone {
                     // Another version is another view.
                     EarlierVersionView(versions: versions, earlier: earlier, context: context)
@@ -114,6 +137,7 @@ struct ArtifactPanel: View {
         .holdingRead(Calls.artifactGet, open.read, in: loader)
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
         .task(id: open.moment) { await open.follow() }
+        .task { opensIn = SendOffer.opening(await context.documents?.installed() ?? []) }
         .task(id: open.moment) { await page.page?.rows.artifactsChanged() }
         .task(id: Drawn(page: openPage, began: beside.began, text: marks)) {
             // Many changes close together are marked once. The page is told what
@@ -241,10 +265,37 @@ struct ArtifactPanel: View {
                     shown: shown, acts: acts,
                     changed: { [open] in await open.tryAgain() }, begin: chat?.begin)
             }
-            SaveAsMenu(files: files(of: shown))
+            SendOrSaveMenu(
+                files: files(of: shown),
+                offers: sending == nil ? [] : SendOffer.offers(for: shown.artifact.type),
+                opened: context.local["artifact.send_open"] == .bool(true),
+                apps: shown.artifact.type == .document ? opensIn : [],
+                lookIn: SendOffer.offers(in: elsewhere, for: shown.artifact.type),
+                look: { place in
+                    guard let copy = elsewhere.first(where: { $0.place == place }) else { return }
+                    sending?.goBack(to: copy)
+                    Task { await back?.look(into: copy) }
+                },
+                send: { place in
+                    Task { await sending?.start(place, version: shown.version) }
+                },
+                make: makes(from: shown))
         }
         EarlierVersionsMenu(versions: versions, context: context)
         ArtifactMoreMenu(artifact: shown.artifact, rename: rename, context: context)
+    }
+
+    /// The copies whose changes come back, but for the one whose line is shown.
+    private var elsewhere: [ArtifactSend] {
+        guard let sending, let back else { return [] }
+        return back.comingBack(of: sending.copies).filter { $0.id != sending.shownCopy?.id }
+    }
+
+    /// Asks the chat for slides or a whiteboard, which only a document has the
+    /// words for.
+    private func makes(from shown: ShownArtifact) -> ((ArtifactType) -> Void)? {
+        guard shown.artifact.type == .document, let chat else { return nil }
+        return { type in Task { await chat.make(type, shown.artifact) } }
     }
 
     private func files(of shown: ShownArtifact) -> [ArtifactFileKind] {

@@ -83,7 +83,7 @@ _OAUTH_KEYS = frozenset(
     }
 )
 _SIGN_IN_KEYS = _OAUTH_KEYS | {"kind", "expires"}
-_SET_KEYS = frozenset({"name", "about"})
+_SET_KEYS = frozenset({"name", "about", "by_hand"})
 _TOOL_KEYS = frozenset(
     {
         "name",
@@ -757,6 +757,7 @@ def _sets(
     names: _SetNames, given: object, rows: Sequence[MappedRow]
 ) -> tuple[ConnectorSet, ...]:
     declared: dict[str, str] = {}
+    by_hand: set[str] = set()
     for place, table in enumerate(
         _tables(given if given is not None else [], "set"), 1
     ):
@@ -770,6 +771,8 @@ def _sets(
         if not isinstance(about, str) or not 1 <= len(about) <= 120:
             raise _Refused(f"set {name}.about", "must be a text of 1 to 120 characters")
         declared[full_name] = about
+        if _flag(table, "by_hand", f"set {name}"):
+            by_hand.add(full_name)
     used = {row.set_name for row in rows}
     for full_name in used - declared.keys():
         if full_name != names.server:
@@ -778,7 +781,9 @@ def _sets(
     empty = sorted(declared.keys() - used)
     if empty:
         raise _Refused(f"set {empty[0]}", "no tool is in it")
-    return tuple(ConnectorSet(name, declared[name]) for name in sorted(declared))
+    return tuple(
+        ConnectorSet(name, declared[name], name in by_hand) for name in sorted(declared)
+    )
 
 
 # The shapes of values.

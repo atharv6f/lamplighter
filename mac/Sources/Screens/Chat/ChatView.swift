@@ -95,6 +95,15 @@ struct ChatView: View {
         if case .string(let model) = context.local["chat.sending_out"] {
             chat.model.ask(.named(model), standard: nil)
         }
+        // Or the menu of "Try again" open: at its ways, at its models, or at
+        // the question before this model answers.
+        if case .string(let place) = context.local["chat.trying_again"],
+            case .shown(let state) = chat.page
+        {
+            for case .runLine(let line) in state.rows { chat.openAgain(line) }
+            chat.again?.picksModel = place == "models"
+            if place != "ways", place != "models" { _ = chat.asksFirst(.by(place)) }
+        }
         _chat = State(initialValue: chat)
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
@@ -291,6 +300,10 @@ struct ChatView: View {
                         write: {
                             showMessageBox(state)
                             chat.write($0, fromAPage: $1)
+                        },
+                        make: {
+                            showMessageBox(state)
+                            await chat.make($0, from: $1)
                         })
                 ) {
                     context.navigation.closeChatPanel(of: state.session)
