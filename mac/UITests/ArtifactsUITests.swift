@@ -29,7 +29,10 @@ final class ArtifactsUITests: XCTestCase {
         let app = launched(on: "Job.keeps")
         let open = app.buttons["Open"]
         XCTAssertTrue(open.waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.buttons["Update now"].exists)
         XCTAssertTrue(app.buttons["Earlier versions"].exists)
+        // Sending it out waits until it is open.
+        XCTAssertFalse(app.buttons["Send or save"].exists)
         XCTAssertTrue(app.webViews.staticTexts["Training log"].waitForExistence(timeout: drawn))
         keepAPicture(of: app, named: "job_keeps")
         open.click()

@@ -744,6 +744,18 @@
           "at_pos": 120
         }
       }
+    },
+    {
+      "method": "artifact.look_up",
+      "params": {
+        "artifact": "a-000000000001"
+      },
+      "answer": {
+        "result": {
+          "looked_at": "2026-12-09T07:00:40Z",
+          "at_pos": 120
+        }
+      }
     }
   ]
 }

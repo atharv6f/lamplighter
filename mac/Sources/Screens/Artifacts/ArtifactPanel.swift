@@ -291,26 +291,34 @@ struct ArtifactPanel: View {
                     shown: shown, acts: acts,
                     changed: { [open] in await open.tryAgain() }, begin: chat?.begin)
             }
-            SendOrSaveMenu(
-                files: files(of: shown),
-                offers: sending == nil ? [] : SendOffer.offers(for: shown.artifact.type),
-                opened: context.local["artifact.send_open"] == .bool(true),
-                apps: shown.artifact.type == .document ? opensIn : [],
-                lookIn: SendOffer.offers(in: elsewhere, for: shown.artifact.type),
-                look: { place in
-                    guard let copy = elsewhere.first(where: { $0.place == place }) else { return }
-                    sending?.goBack(to: copy)
-                    Task { await back?.look(into: copy) }
-                },
-                send: { place in
-                    Task { await sending?.start(place, version: shown.version) }
-                },
-                make: makes(from: shown))
+            // A job's page has little room, and "Open" leads to all of it.
+            if !isInPart { sendOrSave(shown) }
             CommentsMenu(beside: beside)
         }
         EarlierVersionsMenu(versions: versions, context: context)
         ArtifactMoreMenu(artifact: shown.artifact, rename: rename, context: context)
     }
+
+    private func sendOrSave(_ shown: ShownArtifact) -> some View {
+        SendOrSaveMenu(
+            files: files(of: shown),
+            offers: sending == nil ? [] : SendOffer.offers(for: shown.artifact.type),
+            opened: context.local["artifact.send_open"] == .bool(true),
+            apps: shown.artifact.type == .document ? opensIn : [],
+            lookIn: SendOffer.offers(in: elsewhere, for: shown.artifact.type),
+            look: { place in
+                guard let copy = elsewhere.first(where: { $0.place == place }) else { return }
+                sending?.goBack(to: copy)
+                Task { await back?.look(into: copy) }
+            },
+            send: { place in
+                Task { await sending?.start(place, version: shown.version) }
+            },
+            make: makes(from: shown))
+    }
+
+    /// Whether another page shows it among other things.
+    private var isInPart: Bool { if case .open = end { true } else { false } }
 
     /// The copies whose changes come back, but for the one whose line is shown.
     private var elsewhere: [ArtifactSend] {
