@@ -11,15 +11,15 @@ import Testing
         ApprovalCard {
             Phrase("Send email?", .askTitle)
         } menu: {
-            IconView(.more, size: .size18)
+            HStack(spacing: Space.related) {
+                Phrase("Edit", .note, icon: .edit)
+                IconView(.more, size: .size18)
+            }
         } content: {
             Phrase("To sam@example.com", .pairValue)
             Phrase("Subject: Invoices for March", .pairValue)
         } actions: {
             ApprovalButtons {
-                Button("Edit") {}.buttonStyle(.canvas(.soft))
-                    .padding(.leading, -Space.inCard)
-            } answers: {
                 Button("Don't send") {}.buttonStyle(.canvas(.line))
                 Button("Send") {}.buttonStyle(.canvas(.ink))
             }

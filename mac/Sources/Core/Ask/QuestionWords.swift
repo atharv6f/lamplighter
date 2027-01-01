@@ -172,7 +172,7 @@ public enum QuestionWords {
     /// What VoiceOver says for it, since the owner's own message has an "Edit" too.
     public static let editRequest: AppWords = "Edit request"
     /// The control that drops what the owner wrote.
-    public static let cancelEdit: AppWords = "Cancel"
+    public static let discardChanges: AppWords = "Discard changes"
     /// Under a field that holds several values.
     public static let oneOnEachLine: AppWords = "One on each line"
     /// Beside the address an email comes from.

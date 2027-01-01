@@ -1,5 +1,5 @@
-// The card that asks for an approval: a title, perhaps the menu of what is
-// seldom needed at its right, the thing itself, and one row of buttons. The
+// The card that asks for an approval: a title, at its right
+// perhaps what changes it and the menu of what is seldom needed, the thing itself, and one row of buttons. The
 // body is the action, so the card needs no words of its own about it.
 
 import SwiftUI
@@ -44,7 +44,7 @@ public struct ApprovalCard<Title: View, Menu: View, Content: View, Actions: View
     }
 }
 
-/// The buttons of a card: the one that changes it at the left, and the answers at
+/// The buttons of a card: perhaps one that is no answer at the left, the answers at
 /// the right with the main one last.
 public struct ApprovalButtons<Leading: View, Answers: View>: View {
     let leading: Leading
