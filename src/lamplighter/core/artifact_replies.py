@@ -11,7 +11,10 @@ from itertools import pairwise
 
 from lamplighter.core.run_view import CallRecord
 from lamplighter.core.shared_words import shown_words
+from lamplighter.core.sheet import MARK, NUMBER, TABLE
 from lamplighter.ports import (
+    COLUMN,
+    ROW,
     ArtifactAt,
     ArtifactForm,
     ArtifactHead,
@@ -94,6 +97,14 @@ WRITTEN_UNTOLD = (
 # and a model that was not told it had four changes refused before one was right.
 TOLD_WITH_READING: frozenset[ArtifactType] = frozenset({"sheet"})
 HOW_IT_IS_WRITTEN = "How to write it, and any change of it:"
+# A model that read a document beside a sheet wrote "=SUM([Budget!Cost])" into the
+# document as words, and told the owner that the number was live.
+FOLLOWS_A_SHEET = (
+    "In a document here, a number that the sheet works out is written as a link to"
+    " it, [$1,184](<sheet:Budget!Total>), and then it goes on following the sheet."
+    ' That is the tab\'s name, "!", and the name of a number above the table or of a'
+    " column with a total. A formula in a document is only words."
+)
 NOT_MADE = "All but this was changed. Make only this again:"
 SAYS_THAT_ALREADY = "It already says that."
 BACK_ALONE = "Give back_to alone. Make any other change after it."
@@ -144,6 +155,7 @@ NOT_FROM_FILE = (
 NO_FILE = "There is no file {number} in this chat."
 # Parts and results named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
+_OF_A_SHEET = frozenset({TABLE, COLUMN, NUMBER, MARK, ROW})
 _EARLIER = "Earlier versions, for back_to in change_artifact:"
 # A longer list is in the app. Each line is read by every model that reads one.
 _MOST_EARLIER = 8
@@ -154,11 +166,13 @@ class Aside:
     """What a model must hear of beside what a change of its saved.
 
     `theirs` are the parts somebody else changed since it read the artifact,
-    and `not_made` says why of each change that was not made.
+    and `not_made` says why of each change that was not made. `gone` names what
+    was taken out.
     """
 
     theirs: Sequence[str] = ()
     not_made: Sequence[str] = ()
+    gone: Sequence[str] = ()
 
 
 NOTHING_ASIDE = Aside()
@@ -205,10 +219,31 @@ def saved_text(
     if aside.not_made:
         lines += [NOT_MADE, *aside.not_made]
     lines += _named(at, form, changed, "Parts written now:")
+    if aside.gone:
+        lines += ["Taken out now:", *aside.gone]
     lines += _named(
         at, form, aside.theirs, "Changed by somebody else since you read it:"
     )
     return "\n".join(lines)
+
+
+def taken_out(before: ArtifactAt, now: ArtifactAt, form: ArtifactForm) -> list[str]:
+    """Name the parts of a sheet that a change took out.
+
+    A text with some of a table's rows takes the others out. A model that didn't mean
+    that, and isn't told, gives the user a total of rows that are gone.
+    """
+    here = {part.part_id for part in now.parts}
+    gone = [part for part in before.parts if part.part_id not in here]
+    gone_too = {part.part_id for part in gone}
+    lines = [
+        f"- {form.word(before, part)}: {form.label(before, part.part_id)}"
+        for part in gone
+        if part.kind in _OF_A_SHEET and part.parent not in gone_too
+    ]
+    if len(lines) > _MOST_NAMED:
+        lines[_MOST_NAMED:] = [f"- and {len(lines) - _MOST_NAMED} more"]
+    return lines
 
 
 def earlier_text(before: Sequence[ArtifactVersion], zone: tzinfo) -> str:

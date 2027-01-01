@@ -525,7 +525,8 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
         return _failed(saved, replies.NOTHING_CHANGED)
     if not (saved.parts or saved.title or saved.look):
         return _not_changed(replies.SAYS_THAT_ALREADY)
-    aside = replies.Aside(sorted(apart.changed), edited.not_made)
+    gone = replies.taken_out(now, edited.at, form)
+    aside = replies.Aside(sorted(apart.changed), edited.not_made, gone)
     return await _saved(work, form, head.artifact_id, saved, "changed", aside)
 
 
@@ -766,7 +767,7 @@ async def _read(work: _Call) -> ToolResult | Failure:
     earlier = "" if part is not None else await _earlier(work, at)
     if isinstance(earlier, Failure):
         return earlier
-    rules = _rules(work, *types_in(at, part))
+    rules = _rules(work, *types_in(at, part)) + _how_to_follow(work, at)
     text = f"{replies.headed(at)}{earlier}\n\n{shown}{rules}"
     return _told(text, at.head.outside)
 
@@ -790,6 +791,14 @@ def _rules(work: _Call, *types: ArtifactType) -> str:
         ):
             told += f"\n\n{replies.HOW_IT_IS_WRITTEN}\n{how}"
     return told
+
+
+def _how_to_follow(work: _Call, at: ArtifactAt) -> str:
+    """Tell once in a run how a document's number follows the sheet beside it."""
+    told = replies.FOLLOWS_A_SHEET
+    if not {"document", "sheet"} <= set(types_in(at, None)):
+        return ""
+    return "" if replies.was_told(work.view.calls, told) else f"\n\n{told}"
 
 
 async def _find(work: _Call) -> ToolResult | Failure:

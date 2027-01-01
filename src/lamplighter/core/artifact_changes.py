@@ -9,9 +9,8 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
-from typing import cast
 
-from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_edits import object_in, with_edits
 from lamplighter.core.artifact_tabs import tab_holding, tab_view, tabs_of, view_on
 from lamplighter.core.tab_changes import tab_edits
 from lamplighter.core.tabbed_form import TabbedForm
@@ -372,7 +371,7 @@ def _is_a_whole_text(asked: _Asked) -> bool:
     part, text, new = asked.said("part"), asked.said("text"), asked.said("new")
     if part is None or (text is None) == (new is None):
         return False
-    said = _object_in(text or new or "").keys()
+    said = object_in(text or new or "").keys()
     if text is None and not said:
         # `new` is meant for a few words, unless it is an object, as write takes it.
         return False
@@ -461,16 +460,8 @@ def _arrange(asked: _Asked) -> _Done:
     part = next((each for each in asked.at.parts if each.part_id == named), None)
     if part is None or text is None:
         return Refused("arrange needs part and settings.")
-    edits = asked.form.arranged(asked.at, part, _object_in(text), asked.new_id)
+    edits = asked.form.arranged(asked.at, part, object_in(text), asked.new_id)
     return Refused("That part can't be laid out so.") if edits is None else edits
-
-
-def _object_in(text: str) -> JsonObject:
-    try:
-        value: object = json.loads(text)
-    except (ValueError, RecursionError):
-        return {}
-    return cast(JsonObject, value) if isinstance(value, dict) else {}
 
 
 def _move(asked: _Asked) -> _Done:

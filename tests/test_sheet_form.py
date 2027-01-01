@@ -816,6 +816,21 @@ def test_a_color_for_no_row_makes_no_empty_row(text: str) -> None:
     assert isinstance(done, Refused) and "to the id of that row" in done.why
 
 
+def test_some_rows_without_the_columns_take_no_other_rows_out() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    one = '{"rows": [{"Where": "Rail", "Amount": 950}]}'
+    for part in ({"part": table}, {}):
+        asked: list[JsonObject] = [{"do": "write", **part, "text": one}]
+        done = run(edits_for({"sheet": FORM}, at, since(at, at), asked, ids_from(500)))
+        assert isinstance(done, Refused)
+        assert "leaves out 2 of the rows of Receipts" in done.why
+    columns = json.dumps(json.loads(RECEIPTS)["columns"])
+    alone = f'{{"columns": {columns}, {one[1:]}'
+    now = changed(at, {"do": "write", "part": table, "text": alone})
+    assert now is not None and [line[1] for line in cells(now)] == ["Rail"]
+
+
 def test_a_field_written_twice_is_refused() -> None:
     at = colored('{"_mark": "green"}')
     asked: list[JsonObject] = [

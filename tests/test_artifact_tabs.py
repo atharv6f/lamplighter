@@ -254,6 +254,16 @@ def test_a_tab_that_can_not_be_added_says_why(change: JsonObject, says: str) -> 
     assert says in refused(trip(), {"do": "add_tab", **change})
 
 
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [(COSTS, "sheet"), (f'{{"tables": [{COSTS}]}}', "sheet"), (ROUTE, "whiteboard")],
+)
+def test_a_tab_whose_text_shows_its_type_needs_no_type(text: str, kind: str) -> None:
+    at = changed(plan(), {"do": "add_tab", "name": "New", "text": text})
+    assert [tab.type for tab in tabs_of(at)] == ["document", kind]
+    assert "needs type" in refused(plan(), {"do": "add_tab", "text": "Ripe plums"})
+
+
 def test_there_is_a_most_of_tabs() -> None:
     more: JsonObject = {"do": "add_tab", "type": "document"}
     full = changed(plan(), *[more] * (MOST_TABS - 1))

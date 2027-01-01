@@ -204,7 +204,10 @@ class TableReader:
             table = self._with_marks(table, as_list(given["marks"] or [], "`marks`"))
         if given.get("rows") is not None:
             rows = as_list(given["rows"], "`rows`")
-            table = replace(table, rows=self._all_rows(table, rows))
+            full = replace(table, rows=self._all_rows(table, rows))
+            if "columns" not in given:
+                self._none_left_out(table, full)
+            table = full
         return with_view(table, given, self.problems)
 
     def with_columns(
@@ -414,6 +417,21 @@ class TableReader:
                 "take rows out one by one."
             )
         return rows
+
+    def _none_left_out(self, before: SheetTable, now: SheetTable) -> None:
+        """Refuse a text with some of the rows and no columns.
+
+        It is no whole table, so its rows are most likely the ones to change, and the
+        others would be lost.
+        """
+        kept = {row.part_id for row in now.rows}
+        gone = sum(row.part_id not in kept for row in before.rows)
+        if gone:
+            self.problems.add(
+                f"This text leaves out {gone} of the rows of {before.name}. To change "
+                "a row, write to its own id. To take one out, use remove. To have "
+                "these rows alone, write the table with its `columns` too."
+            )
 
     def rows(
         self, table: SheetTable, values: Sequence[JsonValue]
