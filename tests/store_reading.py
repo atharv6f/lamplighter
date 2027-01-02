@@ -27,6 +27,7 @@ from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
+    MailMark,
     OccurrenceRow,
     Outbound,
     SavedFinding,
@@ -101,6 +102,16 @@ def read_unfinished(folder: Path) -> tuple[SessionInfo, ...]:
     try:
         log = SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES)
         return _found(_at_once(log.sessions("unfinished")))
+    finally:
+        connection.close()
+
+
+def read_mail_marks(folder: Path) -> Mapping[tuple[str, str], MailMark]:
+    """Give up to where each job's mail was looked at, by job and account."""
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        return _found(_at_once(SqliteJobLedger(connection).mail_marks()))
     finally:
         connection.close()
 
