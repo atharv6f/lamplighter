@@ -8,7 +8,8 @@ Apple checks too, and signs the list of versions. What it made is in
 sign-in for Apple's check and the key of the list. All three stay in its
 Keychain.
 
-`--sign` names the Developer ID, and `--key` the public half of the list's key.
+`--sign` is the Developer ID's name or fingerprint, and `--key` the public half
+of the list's key.
 """
 
 import argparse
@@ -20,7 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.pack.__main__ import INTO, REPOSITORY
-from scripts.pack.mac_files import run, team_of
+from scripts.pack.mac_files import run
+from scripts.pack.signer import find_signer
 
 RELEASE = REPOSITORY / "mac" / "build" / "release"
 LIST = "versions.xml"
@@ -39,7 +41,10 @@ type Run = Callable[..., str]
 
 @dataclass(frozen=True)
 class Release:
-    """One version: what people see, its whole number, and who signs it."""
+    """One version: what people see, its whole number, and who signs it.
+
+    `identity` is the fingerprint of the certificate.
+    """
 
     version: str
     number: int
@@ -60,9 +65,10 @@ def main() -> None:
     parser.add_argument("--sign", required=True, metavar="IDENTITY")
     parser.add_argument("--key", required=True, metavar="PUBLIC_KEY")
     args = parser.parse_args()
-    if team_of(args.sign) is None:
+    signer = find_signer(args.sign, run)
+    if signer.team is None:
         parser.error("only a Developer ID makes an app that opens on other Macs")
-    make(Release(args.version, args.number, args.sign, args.key), RELEASE)
+    make(Release(args.version, args.number, signer.identity, args.key), RELEASE)
 
 
 def make(release: Release, into: Path, run: Run = run) -> None:

@@ -583,8 +583,8 @@ def _lines_changed(before: ScheduledJob, after: ScheduledJob) -> list[str]:
 
 
 def _undo(change: _Change, now: datetime) -> JsonObject | None:
-    # None for a change that gives the job more to use, or takes away what you agreed
-    # to, which is only made on your yes.
+    # None for a change that gives the job more to use, takes away what you agreed to,
+    # or sends words kept on this Mac out, which is only made on your yes.
     if not only_time_or_words(change.before, change.after, now):
         return None
     before, after = change.before, job_hash(job_json(change.after))

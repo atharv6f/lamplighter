@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import HELPER
 from lamplighter.app.app_build import (
     APP,
     BUILD_S,
@@ -31,8 +30,6 @@ from tests.update_clones import (
     made_clones,
     write_app,
 )
-
-SIGNER = "Developer ID Application: Made Up (MADEUP0000)"
 
 
 @pytest.fixture
@@ -98,7 +95,7 @@ def test_the_app_is_built_first_then_both_move_and_the_service_restarts(
     built_at: list[tuple[str, str, float]] = []
 
     def watched(line: list[str], folder: Path | None, seconds: float) -> Ran:
-        if line[0] == "make":
+        if line[:2] == ["make", "mac-app"]:
             assert folder == both.app_clone / NEXT
             assert both.head(folder) == newest
             built_at.append((both.head(), both.head(both.app_clone), seconds))
@@ -138,40 +135,38 @@ def test_the_next_update_builds_in_the_same_folder_and_drops_the_older_app(
     assert app_revision(app.with_name(REPLACED)) == second
 
 
-def test_the_new_app_is_signed_as_the_one_it_replaces(both: Clones) -> None:
-    newer(both)
-    both.signed = Ran(0, f"Authority={SIGNER}\nAuthority=Made Up Root\n")
-    assert update(both.mac(), idle) == 0
-    built = str(both.app_clone / NEXT / APP)
-    signing = [line for line in both.lines if line[0] == "codesign"]
-    assert signing[1][-3:] == ["--sign", SIGNER, built]
-    assert signing[2] == ["codesign", "--verify", "--deep", "--strict", built]
-
-
-def test_the_app_for_reminders_inside_is_signed_first_and_keeps_what_it_may(
-    both: Clones,
-) -> None:
-    newer(both)
-    both.signed = Ran(0, f"Authority={SIGNER}\n")
-    both.has_reminders = True
-    assert update(both.mac(), idle) == 0
-    built = both.app_clone / NEXT / APP
-    signing = [line for line in both.lines if line[0] == "codesign"]
-    assert signing[1][-4:] == [
-        "--preserve-metadata=entitlements",
-        "--sign",
-        SIGNER,
-        str(built / HELPER),
-    ]
-    assert signing[2][-3:] == ["--sign", SIGNER, str(built)]
-    assert "--preserve-metadata=entitlements" not in signing[2]
-
-
-def test_an_app_signed_for_this_mac_only_stays_so(both: Clones) -> None:
+def test_the_new_version_signs_its_app_as_the_one_it_replaces(both: Clones) -> None:
     newer(both)
     assert update(both.mac(), idle) == 0
-    signing = [line[1] for line in both.lines if line[0] == "codesign"]
-    assert signing == ["-dvv", "--verify"]
+    (signing,) = (line for line in both.lines if "scripts.pack.sign_like" in line)
+    old = both.app_clone / APP
+    assert signing[-2:] == [str(both.app_clone / NEXT / APP), str(old)]
+    lines = [line[:2] for line in both.lines]
+    built, started = (lines.index(["make", it]) for it in ("mac-app", "mac-app-starts"))
+    assert built < both.lines.index(signing) < started
+
+
+def test_a_new_app_that_does_not_start_replaces_nothing(both: Clones) -> None:
+    before = both.head()
+    newer(both)
+    both.start = Ran(-6, "Library not loaded: made up\n")
+    mac = both.mac()
+    assert update(mac, idle) == 1
+    assert mac.failures[0][0] == "program_failed"
+    assert "Library not loaded" in both.err.getvalue()
+    assert both.head() == both.head(both.app_clone) == before
+    assert app_revision(both.app_clone / APP) == before
+
+
+def test_the_new_app_has_the_id_and_name_of_the_one_it_replaces(both: Clones) -> None:
+    app = both.app_clone / APP
+    write_app(app, both.head(), str(both.app_clone), "made.up.older", "Older App")
+    newer(both)
+    assert update(both.mac(), idle) == 0
+    assert app_revision(app) == both.head()
+    said = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    assert said["CFBundleIdentifier"] == "made.up.older"
+    assert said["CFBundleName"] == "Older App"
 
 
 def test_an_app_that_does_not_build_leaves_everything_as_it_was(both: Clones) -> None:
@@ -327,10 +322,10 @@ def test_a_program_that_cannot_run_is_named(clones: Clones) -> None:
     )
 
 
-def test_an_app_whose_signature_cannot_be_read_is_not_replaced(both: Clones) -> None:
+def test_an_app_that_could_not_be_signed_replaces_nothing(both: Clones) -> None:
     newest = newer(both)
     git(both.app_clone, "fetch", "-q")
-    both.signed = Ran(1, "Made-up: not signed at all.\n")
+    both.signing = Ran(1, "Made-up: not signed at all.\n")
     mac = both.mac()
     assert next_app(mac, both.app_clone, both.app_clone / APP, newest) is None
     assert mac.failures[0][0] == "program_failed"

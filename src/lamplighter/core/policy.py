@@ -345,7 +345,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     which keep the table's answer. A standing one the table allows or asks about asks,
     and so does a change that others can see. No table can make any of them looser. A
     change of a skill or a job is the one standing change that keeps the table's
-    answer, when you can take it back in the chat and nothing but you led to it.
+    answer, when you can take it back in the chat and nothing but you led to it. A
+    skill of a kept session asks, since every chat can use it, on any model.
 
     An allow given to a call that `needs_an_undo` names holds only when there is an
     undo for it. The caller finds out, and asks as `NO_UNDO` when there is none.
@@ -623,9 +624,12 @@ def no_undo(tool: str) -> Decision:
 
 def _standing_ask(tool: str, context: PolicyContext) -> Decision | None:
     # None for a change that keeps the table's answer. A job's run has nobody there
-    # to see what it changed, so it never has one.
+    # to see what it changed, so it never has one. Nor has a skill of a run kept on
+    # this Mac: a model elsewhere could read it in the next chat. A job can: one whose
+    # new words would go to such a model has no undo, so it asks.
+    lets_words_out = context.kept_here and tool in _SKILL_TOOLS
     if tool in _UNDONE_IN_THE_CHAT and not (
-        context.steered or context.in_job or context.kept_here
+        context.steered or context.in_job or lets_words_out
     ):
         return None
     if context.tainted:
