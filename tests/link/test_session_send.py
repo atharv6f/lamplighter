@@ -22,7 +22,16 @@ from lamplighter.ports import (
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import SessionSendParams
-from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, local_first, run
+from tests.link.chat_kit import (
+    CLIENT,
+    ChatBench,
+    bench_without_a_model,
+    chat_bench,
+    local_first,
+    run,
+    using,
+)
+from tests.link.version_kit import GOOD
 
 CHAT = "sess-chat"
 
@@ -351,3 +360,26 @@ def test_the_reader_wires_no_parts_for_a_message(tmp_path: Path) -> None:
     # The reader serves reads alone, so `session.send` is not offered there.
     sources = cast(Any, SimpleNamespace(service=None))
     assert wire_sessions(sources) is None
+
+
+@pytest.mark.parametrize("safe", [False, True])
+def test_a_message_before_a_model_is_chosen_stays_with_you(
+    tmp_path: Path, safe: bool
+) -> None:
+    bench = bench_without_a_model(tmp_path)
+    bench.service.safe = safe
+    bench.started(CHAT)
+    refused = _refused(_send(bench), "no_model")
+    assert refused.effect == "none"
+    assert "Settings, Models" in refused.message.text
+    assert bench.rows() == []
+    assert bench.service.woken == []
+
+
+def test_the_same_message_goes_once_a_model_is_chosen(tmp_path: Path) -> None:
+    bench = bench_without_a_model(tmp_path)
+    bench.started(CHAT)
+    _refused(_send(bench), "no_model")
+    using(bench, GOOD)
+    _answer(_send(bench, request_id="req-2"))
+    assert len(bench.rows()) == 1

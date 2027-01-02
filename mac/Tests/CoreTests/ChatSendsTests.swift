@@ -165,6 +165,17 @@ func aSendRefusedAtTheCapThatSavedNothingOffersTheCap() async throws {
     #expect(rig.sends.givenBack?.text == "Plan a made-up trip")
 }
 
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aSendBeforeAModelIsChosenGivesTheTextBackAndOffersTheModels() async throws {
+    let rig = try SendRig()
+    await rig.send(
+        "Plan a made-up trip", answer: refused("no_model", effect: .none, kind: .invalidInput))
+    #expect(rig.sends.rows.isEmpty)
+    #expect(rig.sends.refused?.after.message?.text == "made-up words")
+    #expect(rig.sends.refused?.after.needsModel == true)
+    #expect(rig.sends.givenBack?.text == "Plan a made-up trip")
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func theNextPressTakesTheLastRefusalAway() async throws {
     let rig = try SendRig()
     await rig.send("Plan a made-up trip", answer: refused("cap_reached", effect: .none))

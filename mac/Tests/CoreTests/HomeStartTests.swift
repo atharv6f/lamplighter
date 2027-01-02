@@ -427,3 +427,27 @@ func aFirstMessageOnItsWayIsNotSentFromAPageOpenedMeanwhile()
     await farEnd.write(resultLine(callNumber(line), started))
     await sent
 }
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aFirstMessageBeforeAModelIsChosenWaitsInTheBoxForIt() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(
+        acts: rig.runner, navigation: Navigation(), unsent: rig.runner.newChat)
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send(sendOut: false)
+    let line = await sentCall(farEnd)
+    await farEnd.write(
+        refusalLine(callNumber(line), madeUpRefusal("no_model", kind: .invalidInput)))
+    await sent
+    let after = start.control.flatMap {
+        startAfter($0.state, canTryAgain: $0.canTryAgain, proofNotPossible: $0.proofNotPossible)
+    }
+    #expect(after?.needsModel == true)
+    // The owner goes to the models and comes back.
+    start.leave()
+    let again = HomeStart(
+        acts: rig.runner, navigation: Navigation(), unsent: rig.runner.newChat)
+    #expect(again.draft == "Plan the made-up trip")
+    #expect(again.hasMessage)
+}

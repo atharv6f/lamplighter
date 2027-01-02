@@ -17,16 +17,20 @@ struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vi
     /// the control: a start that opens its chat once saved.
     var confirm: (@MainActor () async -> Void)?
     var tryAgain: (@MainActor () async -> Void)?
+    /// Opens the models, for an act that sends a message.
+    let openModels: (@MainActor () -> Void)?
 
     init(
         control: ActControl<Params, Returns>,
         confirm: (@MainActor () async -> Void)? = nil,
         tryAgain: (@MainActor () async -> Void)? = nil,
+        openModels: (@MainActor () -> Void)? = nil,
         pressAgain: (@MainActor () -> Void)?
     ) {
         self.control = control
         self.confirm = confirm
         self.tryAgain = tryAgain
+        self.openModels = openModels
         self.pressAgain = pressAgain
     }
 
@@ -45,7 +49,7 @@ struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vi
             control.state, canTryAgain: control.canTryAgain,
             proofNotPossible: control.proofNotPossible)
         {
-            ActAfterLines(after, drawing: offers) { offer in
+            ActAfterLines(after, drawing: offers, openModels: openModels) { offer in
                 switch offer {
                 case .pressAgain: pressAgain?()
                 case .tryAgain:

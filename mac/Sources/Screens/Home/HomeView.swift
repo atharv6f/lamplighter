@@ -262,7 +262,10 @@ struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View
             control.state, canTryAgain: control.canTryAgain,
             proofNotPossible: control.proofNotPossible)
         {
-            ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
+            ActAfterLines(
+                after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved],
+                openModels: context.openModels
+            ) { offer in
                 switch offer {
                 case .pressAgain:
                     let sendOut = context.source.loader.sendsOut(start) != nil

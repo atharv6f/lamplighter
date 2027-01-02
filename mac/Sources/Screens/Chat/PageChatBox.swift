@@ -74,7 +74,7 @@ struct PageChatStartBox<Controls: View>: View {
                 AnswerOverBox(start: start, chat: chat, context: context)
                     .id(chat.session)
             }
-            PageChatStartAfter(start: start, sendAgain: send)
+            PageChatStartAfter(start: start, sendAgain: send, openModels: context.openModels)
         } controls: {
             controls
         }
@@ -102,12 +102,14 @@ struct PageChatStartBox<Controls: View>: View {
 struct PageChatStartAfter: View {
     let start: PageChatStart
     let sendAgain: @MainActor () -> Void
+    let openModels: (() -> Void)?
 
     var body: some View {
         if let control = start.control {
             PageActAfter(
                 control: control, confirm: { await start.confirm() },
-                tryAgain: { await start.tryAgain() }, pressAgain: sendAgain)
+                tryAgain: { await start.tryAgain() }, openModels: openModels,
+                pressAgain: sendAgain)
         }
     }
 }

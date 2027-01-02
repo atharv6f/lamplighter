@@ -10,10 +10,11 @@ from collections.abc import Awaitable, Callable
 
 from lamplighter.app.link.attached import NOTHING_ATTACHED, Attached
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.free_run import begins_free
 from lamplighter.core.link import money_is_used_up, no_run_may_start
-from lamplighter.ports import Failure, HowToAnswer, Inbound, Sender
+from lamplighter.ports import Failure, HowToAnswer, Inbound, Sender, rollout_state
 from lamplighter.ports.inbox_check import check_accept
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import Session
@@ -32,6 +33,10 @@ LOCAL_MODEL_DOWN = (
     "The model on this Mac isn't answering, and nothing was sent to another one."
     " Your message is saved, and the run it starts ends at once. Run it again"
     " once the model answers."
+)
+NO_MODEL = (
+    "No model is chosen yet, so nothing was sent. Choose one under Settings, Models,"
+    " then send this again."
 )
 # The start of the name the service's watch gives each model on this Mac:
 # "Local model", or "Local model <name>" when there is more than one.
@@ -89,6 +94,22 @@ def unfit(row: Inbound, max_record_bytes: int) -> Refusal | None:
     if problem.kind == "too_large":
         return refusal("too_large", f"The message is over {max_record_bytes} bytes.")
     return refusal("bad_request", problem.message)
+
+
+async def no_model_chosen(context: LinkContext) -> Refusal | None | Failure:
+    """Give the refusal for a message no model could answer yet, or None.
+
+    Before a first model is chosen no run can start, so the lane would use the
+    message up and its chat would show nothing. Refused before it is saved, it
+    stays in the box it was typed in. That holds in safe mode too: a message
+    kept there would be used up the same way once you leave it.
+    """
+    rows = await version_stores(context).rollout.rows()
+    if isinstance(rows, Failure):
+        return rows
+    if rollout_state(rows).active is not None:
+        return None
+    return refusal("no_model", NO_MODEL)
 
 
 async def why_it_ends(

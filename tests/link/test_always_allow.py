@@ -46,9 +46,7 @@ TOUCH = records.PresenceProof(kind="presence", by="touch_id")
 
 @pytest.fixture
 def bench(tmp_path: Path) -> ChatBench:
-    made = chat_bench(tmp_path)
-    put_in_use(_stores(made))
-    return made
+    return chat_bench(tmp_path)
 
 
 def _stores(bench: ChatBench) -> VersionStores:

@@ -15091,6 +15091,7 @@ CALLS = {
         confirm="none",
         safe_mode="kept",
         reasons=(
+            "no_model",
             "local_model_down",
             "cap_reached",
             "no_key",
@@ -15106,6 +15107,7 @@ CALLS = {
         confirm="none",
         safe_mode="kept",
         reasons=(
+            "no_model",
             "local_model_down",
             "cap_reached",
             "changed_since_shown",
@@ -15284,6 +15286,7 @@ CALLS = {
         confirm="none",
         safe_mode="refused",
         reasons=(
+            "no_model",
             "no_such_repo",
             "cap_reached",
             "local_model_down",
@@ -15301,6 +15304,7 @@ CALLS = {
         confirm="none",
         safe_mode="refused",
         reasons=(
+            "no_model",
             "no_such_repo",
             "no_github_name",
             "cap_reached",
@@ -15317,6 +15321,7 @@ CALLS = {
         confirm="none",
         safe_mode="refused",
         reasons=(
+            "no_model",
             "copy_held",
             "goes_out",
             "copy_problem",
@@ -17981,6 +17986,7 @@ CAPABILITIES = {
 REASONS = {
     "bad_change": ReasonRow("bad_change", "invalid_input", False),
     "look_up_failed": ReasonRow("look_up_failed", "unavailable", False),
+    "no_model": ReasonRow("no_model", "invalid_input", False),
     "bad_image": ReasonRow("bad_image", "invalid_input", False),
     "bad_file": ReasonRow("bad_file", "invalid_input", False),
     "not_settled": ReasonRow("not_settled", "conflict", False),

@@ -380,7 +380,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "no_key", "goes_out"]))
+            reasons: ["no_model", "local_model_down", "cap_reached", "no_key", "goes_out"]))
 
     /// Send a message to a session. It is saved before the call returns. Sent while a run is open,
     /// it joins that run or starts the next, as today. Sent while a question is open, it sets the
@@ -393,7 +393,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "goes_out"]))
+            reasons: ["no_model", "local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "goes_out"]))
 
     /// Say no to the offer under a chat's newest reply. It goes away, and the same thing is not
     /// offered again.
@@ -586,7 +586,7 @@ public enum Calls {
             capability: "coding",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem", "no_key", "goes_out"]))
+            reasons: ["no_model", "no_such_repo", "cap_reached", "local_model_down", "copy_problem", "no_key", "goes_out"]))
 
     /// Start a review of one pull request, or of a branch against a base. It needs no message.
     public static let codeReview =
@@ -597,7 +597,7 @@ public enum Calls {
             capability: "coding",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["no_such_repo", "no_github_name", "cap_reached", "local_model_down", "copy_problem"]))
+            reasons: ["no_model", "no_such_repo", "no_github_name", "cap_reached", "local_model_down", "copy_problem"]))
 
     /// Start a new coding session in a copy from before.
     public static let codeCarryOn =
@@ -608,7 +608,7 @@ public enum Calls {
             capability: "coding",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["copy_held", "goes_out", "copy_problem"]))
+            reasons: ["no_model", "copy_held", "goes_out", "copy_problem"]))
 
     /// The working copies, each with the session that holds it.
     public static let copyList =

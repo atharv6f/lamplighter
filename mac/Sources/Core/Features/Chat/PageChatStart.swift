@@ -10,7 +10,7 @@ import LinkRecords
 import Observation
 
 /// The thing whose page is open.
-public enum PageThing: Sendable, Equatable {
+public enum PageThing: Sendable, Hashable {
     /// A job. The chat is about it.
     case job(JobId)
     /// A saved fact. The chat is about it.
@@ -53,6 +53,13 @@ public enum PageThing: Sendable, Equatable {
     }
 }
 
+/// Where a box is: on a thing's page, on one of Lamplighter's own, in a folder.
+struct PageBoxPlace: Hashable {
+    let thing: PageThing?
+    let page: BoxPage?
+    let folder: FolderId?
+}
+
 /// The box at a page's foot, and the act that starts its chat.
 @MainActor @Observable public final class PageChatStart {
     /// What the owner typed, after the words the box begins with.
@@ -73,6 +80,9 @@ public enum PageThing: Sendable, Equatable {
     @ObservationIgnored private let answersHere: (@MainActor (SessionId) -> OpenChat)?
     /// The words already in the box, which the owner may change or delete.
     private let beginning: String
+    /// Where the page opened the box, by which its words are kept.
+    private let place: PageBoxPlace
+    @ObservationIgnored private let acts: ActRunner?
 
     /// The box of the page, on the source whose runner this is. It opens with
     /// `beginning` typed in it, so what is sent is always what the owner saw.
@@ -87,7 +97,9 @@ public enum PageThing: Sendable, Equatable {
         self.answersHere = answersHere
         self.folder = folder
         self.beginning = beginning
-        draft = beginning
+        place = PageBoxPlace(thing: thing, page: page, folder: folder)
+        self.acts = acts
+        draft = acts?.pageDrafts[place] ?? beginning
         control = acts?.control(for: Calls.sessionStart)
         self.navigation = navigation
     }
@@ -160,7 +172,10 @@ public enum PageThing: Sendable, Equatable {
     }
 
     /// The owner left the page. Nothing more is sent by itself.
+    /// Words that no model could answer yet are kept: the owner goes to choose
+    /// one and comes back to send them.
     public func leave() {
+        acts?.pageDrafts[place] = hasMessage && needsModel ? draft : nil
         control?.leave()
         closeAnswer()
     }
@@ -175,6 +190,11 @@ public enum PageThing: Sendable, Equatable {
     public func tryAgain() async {
         await control?.tryAgain()
         openIfStarted()
+    }
+
+    private var needsModel: Bool {
+        guard case .refused(let refusal)? = control?.state else { return false }
+        return refusedAfter(refusal).needsModel
     }
 
     private func openIfStarted() {

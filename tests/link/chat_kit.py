@@ -77,7 +77,7 @@ from tests.file_readers import FAKE_READERS
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
-from tests.link.version_kit import put_in_use, version_stores
+from tests.link.version_kit import GOOD, put_in_use, version_stores
 from tests.no_links import NoLinks
 from tests.settings_text import with_local_first
 from tests.sqlite.helpers import opened
@@ -286,7 +286,12 @@ def rows_kept(bench: ChatBench) -> list[bool]:
 
 
 def chat_bench(tmp_path: Path) -> ChatBench:
-    """Give a bench on a new store file in `tmp_path`."""
+    """Give a bench on a new store file in `tmp_path`, with made-up settings in use."""
+    return using(bench_without_a_model(tmp_path), GOOD)
+
+
+def bench_without_a_model(tmp_path: Path) -> ChatBench:
+    """Give a bench as a new Mac is before a first model is chosen."""
     connection = opened(tmp_path / "state.db")
     clock = FakeClock()
     log = SqliteEventLog(connection, {}, LIMIT)
