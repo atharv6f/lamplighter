@@ -69,6 +69,7 @@ ASK_YOU_SPEC = ToolSpec(
                 "items": {"type": "string", "minLength": 1, "maxLength": 80},
                 "minItems": 2,
                 "maxItems": 3,
+                "description": "A few words each, at most 80 characters.",
             },
             "several": {
                 "type": "boolean",

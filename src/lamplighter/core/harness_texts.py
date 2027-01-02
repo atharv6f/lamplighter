@@ -1722,13 +1722,10 @@ READ_PAGES_DESCRIPTION = (
 
 # The same, for a run that has sites to offer the reader.
 READ_PAGES_SITES_DESCRIPTION = (
-    "Start a reader: a separate run with a real browser, which reads web pages"
-    " for you and reports back. Use it when a page needs scripts, links or a"
-    " sign-in; use web_fetch for one plain page. The reader sees only task, so"
-    " put in it everything it needs and nothing private: a page it opens can read"
-    " and send on its brief. With site, it uses your sign-in to that site and"
-    " reaches only that site, and it asks the person before each page it opens"
-    " there. Its report is text from outside."
+    "Start a reader: a separate run with a real browser, which reads web pages for you"
+    " and reports back. Use it when a page needs scripts, clicks or a sign-in. For one"
+    " plain page use web_fetch. With site, it uses the user's sign-in to that site and"
+    " reaches only that site, and it asks the user before each page it opens there."
 )
 
 READ_PAGES_BRIEF_LINE = (
