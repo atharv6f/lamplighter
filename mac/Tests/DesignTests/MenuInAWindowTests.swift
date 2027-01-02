@@ -1,6 +1,7 @@
 // A menu is seen whole in a real window wherever its control stands: under a
 // short talk or the end of a long one, in the card over a chat's message box,
-// and in the foot of another page.
+// and in the foot of another page. Under a short talk it opens close to its
+// control, near the top of the page.
 
 import AppKit
 import SwiftUI
@@ -51,9 +52,10 @@ private struct MadeUpChatPage: View {
     }
 }
 
-/// Opens a page in a window that is never shown, and waits for its menu to be
-/// there whole. The menu is given a while to come to its place.
-@MainActor private func showsTheWholeMenu(_ page: some View) async throws -> Bool {
+/// Where the whole menu of a page shows in its window, from the foot up, or nil
+/// when it is not there or a part of it is cut off. The window is never shown,
+/// and the menu is given a while to come to its place.
+@MainActor private func placeOfTheWholeMenu(_ page: some View) async throws -> CGRect? {
     let window = NSWindow(
         contentRect: CGRect(x: 0, y: 0, width: 800, height: 700), styleMask: [.borderless],
         backing: .buffered, defer: false)
@@ -63,10 +65,11 @@ private struct MadeUpChatPage: View {
         window.contentView?.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(20))
     }
-    guard let menu = entries(under: window.contentView) else { return false }
+    guard let menu = entries(under: window.contentView) else { return nil }
     let seen = menu.convert(menu.visibleRect, to: nil)
-    return menu.bounds.height == 190 && seen.height >= 189
-        && CGRect(x: 0, y: 0, width: 800, height: 700).insetBy(dx: -1, dy: -1).contains(seen)
+    let inWindow = CGRect(x: 0, y: 0, width: 800, height: 700).insetBy(dx: -1, dy: -1)
+    guard menu.bounds.height == 190, seen.height >= 189, inWindow.contains(seen) else { return nil }
+    return seen
 }
 
 @MainActor private func entries(under view: NSView?) -> MadeUpEntriesView? {
@@ -81,16 +84,24 @@ private struct MadeUpChatPage: View {
 /// The talk is shorter than its window, fills it nearly, or is longer.
 @MainActor @Test(arguments: [0, 1, 4, 8, 9, 10, 11, 12, 40])
 func aMenuUnderAnAnswerIsSeenWhole(rows: Int) async throws {
-    #expect(try await showsTheWholeMenu(MadeUpChatPage(rows: rows, isInTheCard: false)))
+    #expect(try await placeOfTheWholeMenu(MadeUpChatPage(rows: rows, isInTheCard: false)) != nil)
 }
 
 @MainActor @Test func aMenuInTheCardOverTheMessageBoxIsSeenWhole() async throws {
-    #expect(try await showsTheWholeMenu(MadeUpChatPage(rows: 2, isInTheCard: true)))
+    #expect(try await placeOfTheWholeMenu(MadeUpChatPage(rows: 2, isInTheCard: true)) != nil)
 }
 
 @MainActor @Test func aMenuInTheFootOfAPageIsSeenWhole() async throws {
     let page = PlacePage("Made-up page", foot: { OpenControl() }) {
         Text(verbatim: "Made-up row")
     }
-    #expect(try await showsTheWholeMenu(page))
+    #expect(try await placeOfTheWholeMenu(page) != nil)
+}
+
+/// The head of the page takes about 60 points, the room over the talk 24, and
+/// the menu opens 40 under the top of its control.
+@MainActor @Test func aShortTalkStartsUnderTheHead() async throws {
+    let menu = try #require(
+        try await placeOfTheWholeMenu(MadeUpChatPage(rows: 0, isInTheCard: false)))
+    #expect(700 - menu.maxY < 160)
 }
