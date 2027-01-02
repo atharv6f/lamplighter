@@ -71,7 +71,7 @@ private struct MadeUpChatPage: View {
     let cut = menu.enclosingScrollView.map { $0.convert($0.bounds, to: nil) } ?? .infinite
     let inWindow = CGRect(x: 0, y: 0, width: 800, height: 700)
     let room = inWindow.intersection(cut).insetBy(dx: -1, dy: -1)
-    return place.height == 190 && room.contains(place) ? place : nil
+    return abs(place.height - 190) < 0.5 && room.contains(place) ? place : nil
 }
 
 @MainActor private func entries(under view: NSView?) -> MadeUpEntriesView? {
