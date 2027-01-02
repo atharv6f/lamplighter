@@ -99,7 +99,8 @@ def unreadable_rollout_line(text: str) -> str:
     """Say what is wrong with a whole line that is not a row, after `Line N of FILE`.
 
     A row's `v` grows whenever its shape grows, so a line of a higher `v`
-    was written by a newer build, and an older one cannot read it.
+    was written by a newer build, and an older one cannot read it. An
+    override kept its `v` when it got `from_chat`.
     """
     try:
         plain = read_saved_json(text)

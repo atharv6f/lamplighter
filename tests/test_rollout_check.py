@@ -10,6 +10,7 @@ from lamplighter.ports import (
     Approval,
     CandidateRow,
     Failure,
+    FromChat,
     GatePassedMove,
     MoveRow,
     PromotedMove,
@@ -83,6 +84,13 @@ def test_an_override_from_before_chats_made_skills_reads_as_made_by_you() -> Non
     plain = json.loads(rollout_row_text(row))
     del plain["body"]["from_chat"]
     assert read_rollout_row(json.dumps(plain)) == row
+
+
+def test_an_override_that_a_chat_made_keeps_its_chat() -> None:
+    row = override(FIRST, None)
+    asked = FromChat("trip-plans", "s-1", "r-1", "Made the skill.")
+    made = dataclasses.replace(row, body=dataclasses.replace(row.body, from_chat=asked))
+    assert read_rollout_row(rollout_row_text(made)) == made
 
 
 def test_an_override_that_lacks_any_other_field_is_no_row() -> None:
