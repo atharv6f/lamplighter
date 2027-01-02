@@ -43,7 +43,11 @@ class ReadAhead:
 
     - A call of a model here, through a client that `goes_first` gave, ends the
       reading before it is sent. The server stops at the end of the piece it is
-      on and keeps what it read by then, so a new chat goes on from there.
+      on, about two seconds later at most with Qwen4.
+    - A call that starts with the very text being read, as a new chat's does,
+      waits for the end of the reading. Reading that text is its own first work,
+      and a server may keep a call that is cut and the next one in two places,
+      so the next would read all of it again.
     - No reading starts while such a call is going on, or while `may_read` says no.
     - A reading that was ended, or that failed, is tried again, `_TRIES` times in
       all. It isn't when a chat made the last call: that one read the same text.
@@ -55,6 +59,7 @@ class ReadAhead:
         self._may_read = may_read
         self._calls = 0
         self._last_call: ModelRequest | None = None
+        self._being_read: ModelRequest | None = None
         self._reading: asyncio.Task[bool] | None = None
 
     def goes_first(self, models: ModelSet) -> ModelSet:
@@ -67,12 +72,13 @@ class ReadAhead:
 
     @contextlib.asynccontextmanager
     async def call(self, request: ModelRequest) -> AsyncGenerator[None]:
-        """End the reading, and start none while entered, for a call of `request`."""
+        """Have the reading over, and start none while entered, to send `request`."""
         self._calls += 1
         self._last_call = request
         try:
             if self._reading is not None:
-                self._reading.cancel()
+                if not _same_start(self._being_read, request):
+                    self._reading.cancel()
                 await asyncio.wait({self._reading})
             yield
         finally:
@@ -97,7 +103,7 @@ class ReadAhead:
             # When the service stops, it is this wait that is cancelled.
             reading.cancel()
             await asyncio.wait({reading})
-            self._reading = None
+            self._reading = self._being_read = None
         return not reading.cancelled() and reading.result()
 
     async def _read_now(self, new_chat: NewChat) -> bool:
@@ -113,8 +119,10 @@ class ReadAhead:
         if starts_on_this_mac(spec):
             spec, deps = parts.spec(True), parts.private_deps
         first = await new_chat_request(spec, deps)
-        if first is None or self._was_read(first.request):
+        # Reading again what a chat read since could push its words out of the server.
+        if first is None or _same_start(self._last_call, first.request):
             return True
+        self._being_read = first.request
         # Called past `_GoesFirst`, which would end this very reading.
         client = deps.models[first.model]
         called = client.client if isinstance(client, _GoesFirst) else client
@@ -126,18 +134,14 @@ class ReadAhead:
                     return False
         return True
 
-    def _was_read(self, request: ModelRequest) -> bool:
-        # Reading it again could push that chat's own words out of the server.
-        last = self._last_call
-        return last is not None and (last.tools, last.system) == (
-            request.tools,
-            request.system,
-        )
+
+def _same_start(one: ModelRequest | None, other: ModelRequest) -> bool:
+    return one is not None and (one.tools, one.system) == (other.tools, other.system)
 
 
 @dataclass(frozen=True, slots=True)
 class _GoesFirst:
-    """A model here whose every call ends the reading first. Satisfies ModelClient."""
+    """A model here whose every call comes after the reading. Satisfies ModelClient."""
 
     client: ModelClient
     ahead: ReadAhead

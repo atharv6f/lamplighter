@@ -14,7 +14,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.own_context import NOTHING_OF_YOURS, OwnContext
 from lamplighter.app.own_files import read_own_folder
 from lamplighter.app.owner import Owner, write_owner
-from lamplighter.app.read_ahead import AGAIN_AFTER_S, LOOK_EVERY_S, ReadAhead
+from lamplighter.app.read_ahead import AGAIN_AFTER_S, LOOK_EVERY_S, NewChat, ReadAhead
 from lamplighter.app.service import ServiceParts, run_service
 from lamplighter.ports import (
     ErrorEvent,
@@ -35,6 +35,7 @@ from tests.service_kit import (
     ZONE,
     Served,
     answers,
+    deps_given,
     ended,
     sent_starting,
     served,
@@ -203,7 +204,7 @@ def test_a_paid_model_is_sent_nothing(
     assert scene.model.noted == []
 
 
-def test_a_chat_ends_the_reading_before_its_own_call(
+def test_a_new_chat_waits_for_the_reading_of_its_own_start(
     short_tmp: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     scene = scene_on(short_tmp, monkeypatch, HERE)
@@ -212,13 +213,46 @@ def test_a_chat_ends_the_reading_before_its_own_call(
     async def act() -> None:
         await until(lambda: noted == ["reading begins"], "read ahead")
         made.api.message("Hello.")
-        # The clock stands still, so the chat waited for no time at all.
+        # The chat's turn has begun, and its call is held back.
+        await until_in_time(lambda: bool(given), made.clock, "start the chat")
+        await made.clock.advance(1.0)
+        assert noted == ["reading begins"]
+        scene.model.read.set()
         await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
-        # The chat read the same text itself, so nothing is left to read.
         await made.clock.advance(3 * AGAIN_AFTER_S)
 
+    given = deps_given(monkeypatch)
     play(scene, act)
     assert noted == ["reading begins", "reading ends", "call begins", "call ends"]
+
+
+def test_a_new_chat_goes_on_when_the_reading_it_waits_for_is_ended(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scene = scene_on(short_tmp, monkeypatch, HERE)
+    made, noted = scene.made, scene.model.noted
+    aheads: list[ReadAhead] = []
+    plain = ReadAhead.run
+
+    async def noting(ahead: ReadAhead, new_chat: NewChat) -> None:
+        aheads.append(ahead)
+        await plain(ahead, new_chat)
+
+    monkeypatch.setattr(ReadAhead, "run", noting)
+    given = deps_given(monkeypatch)
+
+    async def act() -> None:
+        await until(lambda: noted == ["reading begins"], "read ahead")
+        made.api.message("Hello.")
+        await until_in_time(lambda: bool(given), made.clock, "start the chat")
+        await made.clock.advance(1.0)
+        # Another call, such as an offer's, starts with other text.
+        async with aheads[0].call(ANY_CALL):
+            pass
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+
+    play(scene, act)
+    assert noted[:3] == ["reading begins", "reading ends", "call begins"]
 
 
 def test_a_job_ends_the_reading_before_its_own_call(
