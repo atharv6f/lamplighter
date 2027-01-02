@@ -739,7 +739,7 @@ class CountedWorkspace:
 
     async def mark_kept_here(self, workspace_id: str, at: str) -> None | Failure:
         return await self.counter.around(
-            "workspace.mark_private",
+            "workspace.mark_kept_here",
             lambda: self.inner.mark_kept_here(workspace_id, at),
         )
 

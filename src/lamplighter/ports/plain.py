@@ -46,9 +46,9 @@ def from_stored[T](record_type: type[T], data: JsonValue) -> T:
 
     A field the record does not have is ignored, because newer code may have
     added it. A field saved under its first name is read as that field. One
-    the record has and the data lacks takes the record's
-    default, because older code did not know it. Raises ValueError when a
-    field with no default is missing or a value has the wrong type.
+    the record has and the data lacks takes the record's default, because
+    older code did not know it. Raises ValueError when a field with no
+    default is missing or a value has the wrong type.
     """
     return cast(T, _read(record_type, data, _stored_record))
 

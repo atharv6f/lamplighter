@@ -46,13 +46,15 @@ def _run_started_from_3(payload: JsonObject, at: str) -> JsonObject:
 
 
 def _run_started_from_4(payload: JsonObject, at: str) -> JsonObject:
-    # A run of a coding chat also keeps its copy and the ask it was made from,
-    # and each has the mark of its own.
+    # A run of a coding chat also holds its copy and what the copy was made
+    # from, and each has the mark of its own.
     named = _kept_here_from_private(payload, at)
-    for part in ("workspace", "asked"):
-        inner = named.get(part)
-        if isinstance(inner, dict):
-            named = {**named, part: _kept_here_from_private(inner, at)}
+    copy, asked = named.get("workspace"), named.get("asked")
+    if isinstance(copy, dict):
+        named = {**named, "workspace": _kept_here_from_private(copy, at)}
+    if isinstance(asked, dict) and isinstance(asked["request"], dict):
+        request = _kept_here_from_private(asked["request"], at)
+        named = {**named, "asked": {**asked, "request": request}}
     return named
 
 

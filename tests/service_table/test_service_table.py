@@ -934,7 +934,7 @@ NOT_YET: dict[str, str] = {
     "workspace.discard": "no scenario discards a copy",
     "log.append:screen_result": "no scenario's service has the screen on",
     "workspace.export": "the made-up tests runner exports nothing",
-    "workspace.mark_private": "no coding run is on a model of this Mac",
+    "workspace.mark_kept_here": "no coding run is on a model of this Mac",
     "workspace.send_out": "no scenario works on a model of this Mac",
     "saved_jobs.keep_here": "no scenario works on a model of this Mac",
     "workspace.mark_tainted": "no coding run reads outside text",

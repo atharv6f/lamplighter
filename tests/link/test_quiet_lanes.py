@@ -194,7 +194,7 @@ def test_the_chat_asked_about_is_this_chat(tmp_path: Path, name: str | None) -> 
 
 
 @pytest.mark.parametrize(
-    ("private", "called"),
+    ("kept_here", "called"),
     [(False, "the job garden-notes"), (True, "a job kept on this Mac")],
 )
 def test_a_job_s_run_is_named_by_its_job_unless_it_is_kept_here(

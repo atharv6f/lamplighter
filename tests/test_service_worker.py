@@ -546,7 +546,9 @@ def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:
             {"channel": "terminal", "mode": None},
             at,
         )
-        cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
+        cut_off = NewEvent(
+            RUN_STARTED, READ_VERSION[RUN_STARTED], OPEN_RUN, at, run_id="r1"
+        )
         saved = await made.loop.log.append("sess-a", (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None
@@ -854,7 +856,9 @@ def test_a_job_s_session_left_open_by_a_kill_keeps_its_due_time_s_place() -> Non
             at,
         )
         opened = {**OPEN_RUN, "trigger": "job"}
-        cut_off = NewEvent(RUN_STARTED, 4, opened, at, run_id="r1")
+        cut_off = NewEvent(
+            RUN_STARTED, READ_VERSION[RUN_STARTED], opened, at, run_id="r1"
+        )
         saved = await made.loop.log.append(JOB_SESSION, (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None

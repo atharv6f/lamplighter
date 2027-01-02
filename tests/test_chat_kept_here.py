@@ -27,7 +27,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.main import build_models, chat_parts, rollout_ledger
 from lamplighter.app.model_set import ModelSet
 from lamplighter.core import UPCASTERS
-from lamplighter.core.harness_texts import private_no_model_notice
+from lamplighter.core.harness_texts import kept_no_model_notice
 from lamplighter.ports import (
     Event,
     Failure,
@@ -260,7 +260,7 @@ def test_a_chat_kept_here_with_its_server_down_asks_no_other_model(
     made.health.answer = DOWN
     code, screen, _ = made.run(SESSION)
     assert code == 0
-    assert private_no_model_notice(1) in screen
+    assert kept_no_model_notice(1) in screen
     assert (made.local.requests, made.frontier.requests) == ([], [])
     assert "model_request" not in {e.type for e in made.events()}
 
@@ -288,6 +288,6 @@ def test_the_repos_settings_keep_a_kept_chat_on_this_mac_with_its_server_stopped
     finally:
         asyncio.run(_closed(built))
     assert code == 0
-    assert private_no_model_notice(1) in screen
+    assert kept_no_model_notice(1) in screen
     assert made.frontier.requests == []
     assert "model_request" not in {e.type for e in made.events()}

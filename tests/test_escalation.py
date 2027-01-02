@@ -18,9 +18,9 @@ from lamplighter.core import (
 from lamplighter.core.day_tally import NONE_REACHED, CapsReached
 from lamplighter.core.harness_texts import (
     daily_dollars_notice,
+    kept_no_model_notice,
     no_key_notice,
     no_model_notice,
-    private_no_model_notice,
     with_repeat_warning,
 )
 from lamplighter.core.run_spec import RunSpec
@@ -341,7 +341,7 @@ def test_a_kept_run_whose_local_model_is_down_calls_nothing() -> None:
         assert await ladder.end() == ("failed", "no_model")
         assert await ladder.reasons() == []
         assert (ladder.local.requests, ladder.frontier.requests) == ([], [])
-        assert await ladder.said() == [private_no_model_notice(1)]
+        assert await ladder.said() == [kept_no_model_notice(1)]
 
     asyncio.run(scenario())
 

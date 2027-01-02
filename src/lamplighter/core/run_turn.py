@@ -46,10 +46,10 @@ from lamplighter.core.files_here import FilesReader, WithFilesHere
 from lamplighter.core.given_addresses import SEARCH_THE_WEB, texts_that_give
 from lamplighter.core.handed_call import HANDED
 from lamplighter.core.harness_texts import (
-    kept_here_no_model_notice,
+    all_work_here_no_model_notice,
+    kept_no_model_notice,
     no_key_notice,
     no_model_notice,
-    private_no_model_notice,
 )
 from lamplighter.core.heard import (
     heard_in,
@@ -613,10 +613,10 @@ def _calls_here(view: RunView, spec: RunSpec) -> bool:
 def _no_model_end(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) -> EndRun:
     # A kept session says so first: it stays so whatever the switch.
     if is_kept(view, spec):
-        notice = private_no_model_notice(len(answer.ladder))
+        notice = kept_no_model_notice(len(answer.ladder))
         return EndRun("failed", "no_model", "notice", notice)
     if deps.keep_here():
-        notice = kept_here_no_model_notice(len(answer.ladder))
+        notice = all_work_here_no_model_notice(len(answer.ladder))
         return EndRun("failed", "no_model", "notice", notice)
     # Only a hosted model ever has no client, and only for want of its key.
     keyless = [name for name in answer.ladder if name not in deps.models]

@@ -160,14 +160,20 @@ def test_a_run_saved_as_private_reads_up_as_kept_here_with_its_copy(kept: bool) 
     saved: JsonObject = {
         "private": kept,
         "workspace": {"workspace_id": "w1", "private": kept},
-        "asked": {"repo": "shop", "private": kept},
+        "asked": {
+            "workspace_id": "w1",
+            "request": {"repo": "shop", "private": kept},
+        },
     }
     assert upcast(RUN_STARTED, 4, saved, AT, UPCASTERS) == (
         READ_VERSION[RUN_STARTED],
         {
             "kept_here": kept,
             "workspace": {"workspace_id": "w1", "kept_here": kept},
-            "asked": {"repo": "shop", "kept_here": kept},
+            "asked": {
+                "workspace_id": "w1",
+                "request": {"repo": "shop", "kept_here": kept},
+            },
         },
     )
     alone: JsonObject = {"private": kept, "workspace": None}

@@ -139,7 +139,7 @@ def test_a_new_run_asks_each_model_and_saves_its_first_choice() -> None:
     last = events[-1]
     assert (last.type, last.v, last.run_id, last.step) == (
         ROUTE_DECIDED,
-        1,
+        2,
         "run-1",
         None,
     )

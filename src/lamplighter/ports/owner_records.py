@@ -374,7 +374,7 @@ type MarkerKind = Literal[
     "context_shortened",
     "context_too_large",
     "carried_on",
-    "marked_private",
+    "marked_kept_here",
     "read_outside",
     "answer_not_taken",
 ]
@@ -384,7 +384,7 @@ MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
     "context_shortened",
     "context_too_large",
     "carried_on",
-    "marked_private",
+    "marked_kept_here",
     "read_outside",
     "answer_not_taken",
 )
