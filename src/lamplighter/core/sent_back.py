@@ -28,7 +28,10 @@ from lamplighter.ports import Effect, Event
 
 # The tools that write what a job is to do. Their names are written here too,
 # since core imports neither an adapter nor the app.
-_WRITE_JOBS = ("propose_job", "change_job", "set_up_check", "change_check")
+SET_UP_CHECK = "set_up_check"
+_WRITE_JOBS = ("propose_job", "change_job", SET_UP_CHECK, "change_check")
+# After a call of one of these somebody will tell you, or you said no to it.
+_SEES_TO_IT = (*_WRITE_JOBS, "set_reminder")
 
 
 def why_sent_back(
@@ -37,6 +40,7 @@ def why_sent_back(
     spec: RunSpec,
     effects: Sequence[Effect],
     heard: Heard,
+    asked_to_be_told: bool = False,
 ) -> str | None:
     """Give the note a whole reply goes back to the model with, or None.
 
@@ -49,6 +53,8 @@ def why_sent_back(
     text, unless it is near a limit. A job's
     own run goes back when it never said how the job went, unless it is near a
     limit. `heard` is what the days the reply names are held against.
+    `asked_to_be_told` says that you may have asked to be told of what is yet to
+    come, and that the run can set that up.
     """
     reasons: list[str] = []
     unread = opened_and_not_used(view, spec)
@@ -58,6 +64,8 @@ def why_sent_back(
         reasons.append(harness_texts.CLAIMED_AND_NOT_DONE)
     if spec.kind == "comment" and _kept_no_change(view, spec):
         reasons.append(NOTHING_CHANGED_YET)
+    if asked_to_be_told and _nobody_would_tell(text, view):
+        reasons.append(harness_texts.NOBODY_WOULD_TELL)
     days = _days_look_wrong(text, view, effects, heard)
     if days is not None:
         reasons.append(harness_texts.wrong_day_said(days))
@@ -93,6 +101,12 @@ def _days_look_wrong(
     if len(dated) != 1 or not named or named & dated[0]:
         return None
     return f"The change you made is on {' or '.join(day_names(dated[0]))}."
+
+
+def _nobody_would_tell(text: str, view: RunView) -> bool:
+    # A reply that asks you something goes on once you have answered.
+    asks = text.rstrip().endswith("?")
+    return not asks and all(call.key[0] not in _SEES_TO_IT for call in view.calls)
 
 
 def _kept_no_change(view: RunView, spec: RunSpec) -> bool:

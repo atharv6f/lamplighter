@@ -50,7 +50,8 @@ _REACHES_OTHERS = re.compile(
 # A question for the page itself, which a search may find: "Which page? Paste the link."
 _ASKS_FOR_A_PAGE = re.compile(
     r"\b(?:paste|send|give|share|what(?:['’]s| is)?|which)\b[^.?!]{0,60}?"
-    r"\b(?:link|url|page|web ?site|web address)\b",
+    r"\b(?:link|url|page|web ?site|web address)\b"
+    r"|\b(?:link|url|page|web ?site|web address),? if you (?:know|have)\b",
     re.IGNORECASE,
 )
 # Shorter words, such as "the" or "at", stand in most messages by chance.

@@ -273,7 +273,13 @@ SEARCHED = ToolCallPart("s1", "web_search", {})
 
 
 @pytest.mark.parametrize(
-    "asked", ["Which page should I watch?", "Where is it? Best if you paste the link."]
+    "asked",
+    [
+        "Which page should I watch?",
+        "Where is it? Best if you paste the link.",
+        "Which ferry should I watch for a free place? (The port, and the page if you"
+        " know it.)",
+    ],
 )
 def test_a_question_for_a_page_goes_back_once_until_the_web_is_searched(
     asked: str,

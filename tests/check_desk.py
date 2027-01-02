@@ -104,6 +104,10 @@ class CheckDesk:
             self.spec, connector_sets=(mail,), preloaded_sets=("gmail",)
         )
 
+    def without_checks(self) -> None:
+        """Take the tools for checks away from the model."""
+        self.loop = dataclasses.replace(self.loop, tools=self._mail())
+
     def write(self, text: str, *replies: ScriptedReply, chat: str = CHAT) -> None:
         """Send a message in the chat, and carry its run on as far as it goes."""
         self.script = list(replies)

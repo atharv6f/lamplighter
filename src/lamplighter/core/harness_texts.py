@@ -808,6 +808,14 @@ CLAIMED_AND_NOT_DONE = (
 )
 
 
+NOBODY_WOULD_TELL = (
+    "The user may have asked to be told of something from now on, and nothing is set"
+    " up, so nobody would tell them. If so, set it up now with set_up_check, or with"
+    " propose_job or set_reminder where one fits better. What you found is only how it"
+    " stands today. If they asked only about now, or you can't, say the same again."
+)
+
+
 def wrong_day_said(reason: str) -> str:
     """Tell the model its closing words name a day that looks wrong."""
     return f"It names a day that looks wrong. {reason}"

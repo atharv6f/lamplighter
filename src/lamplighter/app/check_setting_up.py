@@ -25,6 +25,7 @@ from lamplighter.core.event_types import REPLY_READY, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.job_state import job_state
 from lamplighter.core.strange_letters import STRANGE_LETTERS, strange_letters
 from lamplighter.core.watch_words import WatchWords, watch_words
+from lamplighter.core.wish_to_be_told import names_only_a_source, wish_of
 from lamplighter.ports import (
     RUN_STARTED,
     WEEKDAYS,
@@ -74,6 +75,11 @@ ASK_FIRST = (
     " answer. If their words do leave something out, ask nothing and send this same"
     " call again."
     " Take nothing out of it that they did say."
+)
+ASK_NOW = (
+    'Not set up yet. They wrote "{wish}", which names only what to watch, so how you'
+    " would pick what is worth telling is a guess. Ask them that with ask_you, with"
+    " several, and with amounts in the answers where amounts matter."
 )
 STARTED = (
     "Started the check {id}. {words} What it finds it tells here. The card shows all"
@@ -138,12 +144,12 @@ _SPEC = ToolSpec(
 @dataclass(frozen=True, slots=True)
 class _Asked:
     # The job of the check a call asks for, and how often it would have told you.
-    # `was_weighed` says that you were asked something for it, or that the model was
-    # told to weigh whether to ask.
+    # `turned_back` is what the model is told when it has to weigh first whether to ask
+    # you something, or None.
     job: ScheduledJob
     last_month: int | None
     words: WatchWords
-    was_weighed: bool
+    turned_back: str | None
 
 
 class CheckSetups:
@@ -195,8 +201,8 @@ class CheckSetups:
         asked = await self._asked(arguments)
         if not isinstance(asked, _Asked):
             return asked
-        if not asked.was_weighed:
-            return refused(ASK_FIRST)
+        if asked.turned_back is not None:
+            return refused(asked.turned_back)
         said = asked.words.text
         if asked.last_month is not None:
             said = f"{said} Last month: {asked.last_month}."
@@ -291,7 +297,7 @@ class CheckSetups:
                 HAS_ONE.format(id=same.id, words=self._words(same, now).text)
             )
         last_month = _counted(arguments, job.watch, events)
-        return _Asked(job, last_month, self._words(job, now), _was_weighed(events))
+        return _Asked(job, last_month, self._words(job, now), _turned_back(events))
 
     def _job_of(
         self, arguments: JsonObject, chat: str, used: Collection[str]
@@ -373,19 +379,23 @@ def _share_a_source(one: Watch, other: Watch) -> bool:
     return bool(ats[0] & ats[1]) or (one.is_wide and other.is_wide)
 
 
-def _was_weighed(events: Sequence[Event]) -> bool:
+def _turned_back(events: Sequence[Event]) -> str | None:
     # Since the chat's last check started: what was asked for that one says nothing of
-    # the next.
+    # the next. Each text is given once, so a model that is sure gets its check.
+    told: list[str] = []
     for event in reversed(events):
         if event.type == REPLY_READY and event.payload.get("run_detail") == ASKED:
-            return True
+            return None
         if event.type == TOOL_RESULT:
             text = str(event.payload.get("text"))
-            if text == ASK_FIRST:
-                return True
             if text.startswith(_STARTED_BEGINS):
-                return False
-    return False
+                break
+            told.append(text)
+    if ASK_FIRST not in told:
+        return ASK_FIRST
+    wish = wish_of(events)
+    now = ASK_NOW.format(wish=wish)
+    return now if names_only_a_source(wish) and now not in told else None
 
 
 def _counted(
