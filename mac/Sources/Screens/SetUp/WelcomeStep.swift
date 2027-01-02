@@ -9,6 +9,7 @@ import Words
 /// The welcome. A picture has no flow, so its press does nothing.
 struct WelcomeStep: View {
     let flow: SetUpFlow?
+    let state: WatcherState
 
     var body: some View {
         StreetStep(scene: .welcome) {
@@ -20,7 +21,9 @@ struct WelcomeStep: View {
                 if let failure = flow?.failure { FailedStep(failure: failure) }
             } buttons: {
                 StreetPress(SetUpWords.getStarted, .main) { Task { await flow?.getStarted() } }
-                    .disabled(flow?.working == true)
+                    // Until the watcher says this Mac is not set up, the press would
+                    // be refused.
+                    .disabled(flow?.working == true || state == .connecting)
             }
             .comesUpAfterTheLamp()
         }

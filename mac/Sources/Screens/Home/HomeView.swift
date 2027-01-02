@@ -48,6 +48,8 @@ struct HomeView: View {
                 start.pickOrLetGo(repo: repo)
             }
         }
+        // It can also show what the owner had typed.
+        if case .string(let typed) = context.local["home.typed"] { start.draft = typed }
         _start = State(initialValue: start)
         let answering = NewChatAnswering(
             start: start, acts: context.acts, loader: context.source.loader)
@@ -262,7 +264,10 @@ struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View
             control.state, canTryAgain: control.canTryAgain,
             proofNotPossible: control.proofNotPossible)
         {
-            ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
+            ActAfterLines(
+                after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved],
+                openModels: context.openModels
+            ) { offer in
                 switch offer {
                 case .pressAgain:
                     let sendOut = context.source.loader.sendsOut(start) != nil

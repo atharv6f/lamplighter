@@ -130,6 +130,48 @@ func aMessageSentWhileAFactIsOpenInItsListIsAboutThatFact() async {
     #expect(navigation.current == page)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedStartThatWasSavedLeavesNothingToSendTwice()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = PageChatStart(
+        on: .job(JobId(rawValue: "tea-notes")), beginning: "About this: ", acts: rig.runner,
+        navigation: Navigation())
+    start.draft = "About this: why now?"
+    async let sent: Void = start.send(sendOut: false)
+    let line = await sentCall(farEnd)
+    let refused = madeUpRefusal("local_model_down", kind: .unavailable, effect: .done)
+    await farEnd.write(refusalLine(callNumber(line), refused))
+    await sent
+    #expect(start.draft == "About this: ")
+    #expect(!start.maySend)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [("no_model", true), ("no_such", false)])
+func wordsNoModelCouldAnswerAreThereAgainWhenTheOwnerComesBack(reason: String, kept: Bool) async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    func open(_ job: String) -> PageChatStart {
+        PageChatStart(
+            on: .job(JobId(rawValue: job)), beginning: "About this: ", acts: rig.runner,
+            navigation: Navigation())
+    }
+    let start = open("tea-notes")
+    start.draft = "About this: why now?"
+    async let sent: Void = start.send(sendOut: false)
+    let line = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(line), madeUpRefusal(reason, kind: .invalidInput)))
+    await sent
+    start.leave()
+    #expect(rig.runner.holdsUnsent == kept)
+    #expect(open("tea-notes").draft == (kept ? "About this: why now?" : "About this: "))
+    #expect(open("another").draft == "About this: ")
+    // Left without a send, they go as they do from any page.
+    open("tea-notes").leave()
+    #expect(!rig.runner.holdsUnsent)
+}
+
 @MainActor @Test func anEmptyBoxOnAPageHasNothingToSend() {
     let start = PageChatStart(
         on: .job(JobId(rawValue: "tea-notes")), acts: nil, navigation: Navigation())

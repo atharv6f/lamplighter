@@ -39,15 +39,9 @@ private struct LinksPickOver: View {
 
     var body: some View {
         if let typed = picking.typedAfterAt {
-            // A line of no height at the composer's top edge carries the card
-            // above it, so what is typed stays in sight.
-            Color.clear
-                .frame(width: LinksPickCard.width, height: 0)
-                .overlay(alignment: .bottomLeading) {
-                    LinksPickCard(typed: typed, picking: picking, context: context)
-                        .padding(.bottom, Space.blocks)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            ListOverComposer(width: LinksPickCard.width) {
+                LinksPickCard(typed: typed, picking: picking, context: context)
+            }
         }
     }
 }
@@ -90,11 +84,15 @@ private struct LinksPickCard: View {
         } else if choices.isEmpty, linksOffered(state) != nil {
             Phrase(LinksWords.nothingFits, .itemDetail).padding(Space.blocks)
         }
-        ForEach(Array(choices.enumerated()), id: \.element.link) { index, choice in
-            LinksPickRow(
-                choice: choice, isHighlighted: index == picking.links.highlighted,
-                detail: LinksWords.detail(of: choice, now: context.now(), in: context.zone)
-            ) { picking.pick(choice) }
+        ListOverComposerRows(
+            highlighted: choices.dropFirst(picking.links.highlighted).first?.link
+        ) {
+            ForEach(Array(choices.enumerated()), id: \.element.link) { index, choice in
+                LinksPickRow(
+                    choice: choice, isHighlighted: index == picking.links.highlighted,
+                    detail: LinksWords.detail(of: choice, now: context.now(), in: context.zone)
+                ) { picking.pick(choice) }
+            }
         }
     }
 }

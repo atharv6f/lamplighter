@@ -78,6 +78,18 @@ import Testing
     #expect(rig.here == .home)
 }
 
+@MainActor @Test func aModelPassedOverCanStillBeTaken() {
+    let rig = WayRig()
+    rig.way.begin()
+    rig.way.pass(.checkMac)
+    rig.way.lookForModelAgain()
+    #expect(rig.here == .setUp(.checkMac))
+    // A set-up left here goes on here, not at the step after.
+    #expect(!rig.settings.value(of: .setUpPastCheck))
+    rig.way.pass(.checkMac, .chooseModel)
+    #expect(rig.here == .setUp(.connectApps))
+}
+
 @MainActor @Test func aSkippedModelIsRememberedAndTheSetUpGoesOn() {
     let rig = WayRig()
     rig.way.begin()

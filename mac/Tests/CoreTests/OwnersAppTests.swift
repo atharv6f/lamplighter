@@ -39,6 +39,12 @@ private struct NoHomeFolder: FileFacts {
     func userNumber() -> Int { tree.userNumber() }
 }
 
+private func commandFile(_ built: BuiltWith) -> PathFacts {
+    PathFacts(
+        path: built.commandPath, kind: .file, ownerNumber: 501, permissions: 0o755,
+        accessListAllowsWriting: false)
+}
+
 @MainActor private final class AppRig {
     let clock = HandClock(
         startingAt: Date(timeIntervalSince1970: 1_796_854_504), zone: "Europe/Lisbon")
@@ -54,7 +60,7 @@ private struct NoHomeFolder: FileFacts {
     let app: OwnersApp
 
     init(
-        commandThere: Bool = true, showsDeveloper: Bool = false,
+        commandThere: Bool = true, serviceHasRun: Bool = true, showsDeveloper: Bool = false,
         built: BuiltWith = built, agent: AgentInMemory? = nil,
         updater: VersionList? = nil
     ) {
@@ -64,12 +70,14 @@ private struct NoHomeFolder: FileFacts {
             tree.add(folder(path))
         }
         tree.add(folder(trialFolder, mode: 0o700))
-        if commandThere {
+        if serviceHasRun {
+            tree.add(folder(home + "/.lamplighter", mode: 0o700))
             tree.add(
                 PathFacts(
-                    path: built.commandPath, kind: .file, ownerNumber: 501, permissions: 0o755,
-                    accessListAllowsWriting: false))
+                    path: home + "/.lamplighter/heartbeat", kind: .file, ownerNumber: 501,
+                    permissions: 0o600, accessListAllowsWriting: false))
         }
+        if commandThere { tree.add(commandFile(built)) }
         commands = ScriptedCommands(
             clock: clock,
             programs: [
@@ -467,6 +475,58 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     following.cancel()
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aNewMacOpensAtTheWelcomeBeforeTheWatcherAnswers()
+    async
+{
+    #expect(AppRig().app.navigation.current == .home)
+    let rig = AppRig(commandThere: false, serviceHasRun: false)
+    #expect(rig.app.navigation.current == .setUp(.welcome))
+    #expect(rig.app.isSettingUp)
+    #expect(rig.app.watcher.state == .connecting)
+    let following = Task { await rig.app.followSetUp() }
+    let running = Task { await rig.app.watcher.run() }
+    await waitUntil { rig.app.watcher.state != .connecting }
+    for _ in 0..<100 { await Task.yield() }
+    #expect(rig.app.navigation.current == .setUp(.welcome))
+    running.cancel()
+    following.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aWelcomeOpenedByMistakeGivesWayToTheHomePage() async
+{
+    // The service runs, but has not had its first tick.
+    let rig = AppRig(serviceHasRun: false)
+    await rig.transport.listen(on: OwnersApp.mainSocket(files: rig.tree))
+    let following = Task { await rig.app.followSetUp() }
+    let running = Task { await rig.app.watcher.run() }
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    #expect(rig.app.navigation.current == .setUp(.welcome))
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "watch"])))
+    let open = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(open), MadeUp.snapshot(head: 1, status: MadeUp.status("serving"))))
+    await waitUntil { rig.app.navigation.current == .home }
+    #expect(rig.app.navigation.current == .home)
+    running.cancel()
+    following.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aWelcomeGivesWayWhenTheServiceCannotBeAskedAbout()
+    async
+{
+    // The command answers with a line that is not the service's state.
+    let rig = AppRig(serviceHasRun: false)
+    let following = Task { await rig.app.followSetUp() }
+    let running = Task { await rig.app.watcher.run() }
+    await waitUntil { rig.app.navigation.current == .home }
+    #expect(rig.app.watcher.state == .connecting)
+    #expect(rig.app.watcher.stateStepFailure != nil)
+    #expect(rig.app.navigation.current == .home)
+    running.cancel()
+    following.cancel()
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aSetUpPageAlreadyOpenStays() async {
     let rig = AppRig(commandThere: false)
     let running = Task { await rig.app.watcher.run() }
@@ -475,6 +535,31 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     let following = Task { await rig.app.followSetUp() }
     for _ in 0..<100 { await Task.yield() }
     #expect(rig.app.navigation.current == .setUp(.chooseModel))
+    running.cancel()
+    following.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aServiceThatDoesNotStartLeadsBackToTheWelcome() async
+{
+    let rig = AppRig(commandThere: false)
+    rig.app.switches.set(.settingUp, to: true)
+    rig.app.navigation.openTop(.setUp(.connectApps))
+    let following = Task { await rig.app.followSetUp() }
+    let running = Task { await rig.app.watcher.run() }
+    await waitUntil { rig.app.navigation.current == .setUp(.welcome) }
+    #expect(rig.app.navigation.current == .setUp(.welcome))
+    #expect(rig.app.setUp.failure?.saying == .words(InstalledServiceWords.didNotStart))
+    // The press there begins the set-up anew.
+    #expect(!rig.app.switches.value(of: .settingUp))
+    // It starts after all, found as the Mac wakes: the steps go on, since a
+    // press would be refused.
+    rig.tree.add(commandFile(built))
+    await rig.transport.listen(on: OwnersApp.mainSocket(files: rig.tree))
+    rig.app.watcher.tryAgain()
+    await serve(await rig.transport.nextFarEnd(), needing: [])
+    await waitUntil { rig.app.navigation.current != .setUp(.welcome) }
+    #expect(rig.app.navigation.current == .setUp(.checkMac))
+    #expect(rig.app.setUp.failure == nil)
     running.cancel()
     following.cancel()
 }
@@ -556,6 +641,18 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
             == .setUp(.checkMac))
 }
 
+/// Answers the app as a service that serves, with this needing the owner.
+private func serve(_ farEnd: PipeFarEnd, needing attention: [AttentionEntry]) async {
+    let hello = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "watch"])))
+    let open = await sentCall(farEnd)
+    let snapshot = MadeUp.snapshot(
+        head: 1, status: MadeUp.status("serving"), attention: attention)
+    await farEnd.write(resultLine(callNumber(open), snapshot))
+    await farEnd.write(
+        Array(#"{"jsonrpc":"2.0","method":"watch.caught_up","params":{"pos":1}}"#.utf8) + [10])
+}
+
 /// The app started again with its set-up left at the apps, once the service
 /// serves with this needing the owner.
 @MainActor private func startedAgain(needing attention: [AttentionEntry]) async -> AppRig {
@@ -568,15 +665,8 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     let following = Task { await rig.app.followSetUp() }
     let running = Task { await rig.app.watcher.run() }
     let farEnd = await rig.transport.nextFarEnd()
-    let hello = await sentCall(farEnd)
     #expect(rig.app.navigation.current == .home, "the service has not answered")
-    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "watch"])))
-    let open = await sentCall(farEnd)
-    let snapshot = MadeUp.snapshot(
-        head: 1, status: MadeUp.status("serving"), attention: attention)
-    await farEnd.write(resultLine(callNumber(open), snapshot))
-    await farEnd.write(
-        Array(#"{"jsonrpc":"2.0","method":"watch.caught_up","params":{"pos":1}}"#.utf8) + [10])
+    await serve(farEnd, needing: attention)
     await waitUntil { rig.app.watcher.state == .serving }
     for _ in 0..<100 { await Task.yield() }
     running.cancel()

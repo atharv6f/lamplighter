@@ -22,6 +22,9 @@ import Ports
     private var controls: [WeakControl] = []
     /// What the owner typed in each chat and has not sent.
     private var drafts: [SessionId: ChatDraft] = [:]
+    /// What the owner typed in the boxes of pages they left to choose a first
+    /// model, by the page, so the words are there when they come back.
+    var pageDrafts: [PageBoxPlace: String] = [:]
     /// What the owner wrote on the home page for a new chat and has not sent.
     public private(set) lazy var newChat = NewChatDraft(attachments: attachments())
     /// The yeses that wait a few seconds before they are sent. They are kept
@@ -71,7 +74,8 @@ import Ports
     /// a new one, or said a yes that still waits. It is held in memory only,
     /// so it goes when the app closes.
     public var holdsUnsent: Bool {
-        newChat.isWritten || held.isWaiting || drafts.values.contains { $0.isWritten }
+        newChat.isWritten || held.isWaiting || !pageDrafts.isEmpty
+            || drafts.values.contains { $0.isWritten }
     }
 
     /// The Mac is going to sleep. No act whose last press came before it is

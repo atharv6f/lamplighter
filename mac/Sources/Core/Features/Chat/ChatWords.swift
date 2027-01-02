@@ -342,8 +342,6 @@ public enum ChatWords {
     static func undoChanges(_ count: Int) -> AppWords {
         count == 1 ? "Undo 1 change" : "Undo \(countWords(count)) changes"
     }
-    /// Under the name of what one change of a run touched.
-    static let changedOne: AppWords = "Changed"
     /// Under a command a run ran.
     static let ranOne: AppWords = "Ran"
     /// Under what a reminder says.

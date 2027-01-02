@@ -47,6 +47,8 @@ public struct ShellWindow: View {
     let built: Set<RouteName>
     /// Whether the set-up's street is drawn as it ends, as a picture shows it.
     let streetStandsStill: Bool
+    /// Whether a sheet lies over the window.
+    @State private var isCovered = false
 
     /// The shell, drawn from the frame. `startService` runs `service_start`
     /// from the reader's band, `backToMine` leaves the trial copy (nil where
@@ -101,6 +103,8 @@ public struct ShellWindow: View {
                 shell
             }
         }
+        // The sheet itself is drawn over this, further down.
+        .liesBehindASheet(isCovered)
         .windowSheet(search) { $0 }
         // Asked for where it can't be drawn, it would open by itself later,
         // over whatever the owner is doing then.
@@ -109,6 +113,11 @@ public struct ShellWindow: View {
         }
         .windowSheet(context.deletionAsked) { context.question($0) }
         .environment(\.streetStandsStill, streetStandsStill)
+        .backgroundPreferenceValue(WindowSheetKey.self) { sheet in
+            Color.clear.onChange(of: sheet != nil, initial: true) { _, isOpen in
+                isCovered = isOpen
+            }
+        }
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in
             sheet?.view
         }

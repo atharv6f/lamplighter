@@ -98,6 +98,23 @@ final class DeleteUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Move"].firstMatch.waitForNonExistence(timeout: drawn))
     }
 
+    @MainActor func testTheKeysStayInTheQuestion() {
+        let app = open("ChatDelete.json")
+        let question = app.staticTexts["Delete this chat?"]
+        XCTAssertTrue(question.waitForExistence(timeout: drawn))
+        // Shift-Tab goes round to the question's last button, and not to the
+        // page behind it. The chat is at work, so "Delete" says why it can't go.
+        app.typeKey(.tab, modifierFlags: .shift)
+        app.typeKey(.space, modifierFlags: [])
+        XCTAssertTrue(
+            app.showing("Work is going on in this chat.").waitForExistence(timeout: drawn))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
+        // The page has its keys again, and its message box takes them.
+        app.typeText("After the question")
+        XCTAssertEqual(app.textViews["Message"].value as? String, "After the question")
+    }
+
     @MainActor func testAJobsPageAsksBeforeTheJobGoes() {
         let app = open("Job.deleting.json")
         let question = app.staticTexts["Delete this job?"]

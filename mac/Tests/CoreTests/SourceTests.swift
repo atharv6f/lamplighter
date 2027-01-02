@@ -90,6 +90,18 @@ private func answer(to read: String) -> any Encodable {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
+func aReadAskedBeforeTheFirstLinkIsSentOnceThereIsOne() async {
+    let rig = SourceRig(.service, capabilities: ["link"])
+    let loader = rig.source.loader
+    // A screen that is open while the service is still starting.
+    await loader.open(Calls.folderList, FolderListParams())
+    #expect(loader.state(Calls.folderList, FolderListParams()) == .failed(.notLinked))
+    let farEnd = await rig.connect()
+    #expect(Set(await rig.link(farEnd, answering: 2)) == ["status.get", "folder.list"])
+    #expect(loader.state(Calls.folderList, FolderListParams()).answer != nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
 func theFirstLinkOpensTheBaseReadsAndTheNextSendsThemAgain()
     async
 {

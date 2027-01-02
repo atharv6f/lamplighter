@@ -16,7 +16,9 @@ struct CheckStep: View {
     init(context: ScreenContext) {
         self.context = context
         // A picture's fixture says whether "Check" was pressed.
-        _asked = State(initialValue: context.local["setUp.asked"] == .bool(true))
+        _asked = State(
+            initialValue: context.setUp?.mayLookForModels
+                ?? (context.local["setUp.asked"] == .bool(true)))
         let way = context.setUpWay
         // The model that was found is the one chosen, so the next step is done
         // too.
@@ -75,7 +77,7 @@ struct CheckStep: View {
 
     @ViewBuilder private func buttons(_ stage: MacCheckStage) -> some View {
         switch stage {
-        case .asking: StreetPress(SetUpWords.check, .main) { asked = true }
+        case .asking: StreetPress(SetUpWords.check, .main) { look() }
         case .couldNotRead: StreetPress(SetUpWords.tryAgain, .main) { lookAgain() }
         case .unseen(_, let why) where why.mayPass:
             StreetPress(SetUpWords.check, .main) { lookAgain() }
@@ -97,6 +99,11 @@ struct CheckStep: View {
     private var skip: some View { StreetPress(SetUpWords.skip) { goOn() } }
 
     private func goOn() { context.setUpWay.pass(.checkMac) }
+
+    private func look() {
+        asked = true
+        context.setUp?.mayLookForModels = true
+    }
 
     private func lookAgain() {
         let loader = context.source.loader

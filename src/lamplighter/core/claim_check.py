@@ -7,6 +7,7 @@ happened, and never that it was the right one: it is necessary only.
 
 from collections.abc import Sequence
 
+from lamplighter.core.thing_touched import tool_and_target
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -53,7 +54,7 @@ def claim_check(result: JobResult) -> CheckVerdict:
 
 
 def change_name(change: Change) -> str:
-    """Name a change as the evidence does: its tool and what it touched.
+    """Name a change as the evidence does: a skill or a job, or its tool and target.
 
     A command is named by its command line, cut to 200 characters.
     """
@@ -62,7 +63,7 @@ def change_name(change: Change) -> str:
         if len(line) > MOST_COMMAND_CHARS_SHOWN:
             line = line[:MOST_COMMAND_CHARS_SHOWN] + "..."
         return f'shell "{line}"'
-    return f"{change.tool} {change.target}"
+    return tool_and_target(change.tool, change.target)
 
 
 def _last_of_each_group(changes: Sequence[Change]) -> list[Change]:

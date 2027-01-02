@@ -23,6 +23,13 @@ final class SetUpUITests: XCTestCase {
         sees("You're all set.", in: app)
     }
 
+    @MainActor func testTheChoiceOfAModelLeadsBackToTheOneThatWasFound() {
+        let app = launched(on: "FirstCheck.found")
+        press("Use another", in: app)
+        press("Back", in: app)
+        sees("You already have", in: app)
+    }
+
     @MainActor func testTheTourShowsFourPagesAndEndsAtHome() {
         let app = launched(on: "FirstReady")
         press("Show me around", in: app)

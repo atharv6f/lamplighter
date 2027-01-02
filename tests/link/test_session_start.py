@@ -24,12 +24,15 @@ from lamplighter.ports.owner_wire import to_wire
 from tests.link.chat_kit import (
     CLIENT,
     ChatBench,
+    as_set_up,
+    bench_without_a_model,
     chat_bench,
     local_first,
     rows_kept,
     run,
     using,
 )
+from tests.link.version_kit import GOOD
 from tests.settings_text import with_paid_first
 
 TEXT = "Plan the made-up trip."
@@ -220,3 +223,20 @@ def test_a_chat_filed_in_a_folder_that_is_not_there_is_refused(
 ) -> None:
     _refused(_start_filed(bench, "fold-1"), "no_such")
     assert bench.rows() == [] and bench.requests() == 0
+
+
+def test_a_chat_begun_before_a_model_is_chosen_is_not_made(tmp_path: Path) -> None:
+    bench = bench_without_a_model(tmp_path)
+    assert _refused(_start(bench), "no_model").effect == "none"
+    assert bench.rows() == [] and not bench.events(side_log_id(STARTED))
+    assert _answer(_start(using(bench, GOOD)))["kept"] is False
+
+
+def test_after_set_up_without_a_model_a_start_is_refused_and_not_saved(
+    bench: ChatBench,
+) -> None:
+    as_set_up(bench)
+    assert _refused(_start(bench), "no_model").effect == "none"
+    assert bench.rows() == [] and not bench.events(side_log_id(STARTED))
+    bench.service.not_fetched = frozenset()
+    assert _answer(_start(bench))["kept"] is False

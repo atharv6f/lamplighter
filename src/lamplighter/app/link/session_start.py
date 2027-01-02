@@ -12,7 +12,13 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
 from lamplighter.app.link.kept_here import reach_of_new
-from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
+from lamplighter.app.link.mac_rows import (
+    MAC_CHANNEL,
+    mac_message,
+    no_model_chosen,
+    unfit,
+    why_it_ends,
+)
 from lamplighter.core import mode_changed
 from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
 from lamplighter.core.link import (
@@ -138,9 +144,13 @@ async def new_session_plan(
     `answer(session, kept)` gives the act's result from the new session as
     the list shows it, and whether its message is only kept, as in safe
     mode. Refused as `session.send` is for a message the inbox would not
-    take. At the cap, or kept on this Mac with its model down, the
-    session is saved and the answer says why its run ends.
+    take, and before a first model is chosen. At the cap, or kept on this Mac
+    with its model down, the session is saved and the answer says why its run
+    ends.
     """
+    unanswerable = await no_model_chosen(context, beside.model)
+    if unanswerable is not None:
+        return unanswerable
     session_id = row.conversation
     problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:

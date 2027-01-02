@@ -81,7 +81,7 @@ public struct ApprovalButtons<Leading: View, Answers: View>: View {
 public struct TickRow<Label: View>: View {
     @Binding var isOn: Bool
     let label: Label
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
 
     /// The box and its label.
     public init(isOn: Binding<Bool>, @ViewBuilder label: () -> Label) {

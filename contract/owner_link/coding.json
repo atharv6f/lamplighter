@@ -254,6 +254,7 @@
    "confirm": "none",
    "safe_mode": "refused",
    "reasons": [
+    "no_model",
     "no_such_repo",
     "cap_reached",
     "local_model_down",
@@ -293,6 +294,7 @@
    "confirm": "none",
    "safe_mode": "refused",
    "reasons": [
+    "no_model",
     "no_such_repo",
     "no_github_name",
     "cap_reached",
@@ -336,6 +338,7 @@
    "confirm": "none",
    "safe_mode": "refused",
    "reasons": [
+    "no_model",
     "copy_held",
     "goes_out",
     "copy_problem"

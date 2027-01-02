@@ -163,6 +163,14 @@ public struct InTheStore: Sendable, Equatable {
         await sendAgain(entries.values.filter { $0.screens > 0 })
     }
 
+    /// Sends every read again that an open screen holds and that failed.
+    func sendTheFailed() async {
+        await sendAgain(
+            entries.values.filter { entry in
+                if case .failed = entry.state { entry.screens > 0 } else { false }
+            })
+    }
+
     /// The status changed. Once it is `serving`, every read refused with
     /// `not_ready` is sent again.
     public func statusChanged() async {

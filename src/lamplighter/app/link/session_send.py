@@ -15,6 +15,7 @@ from lamplighter.app.link.mac_rows import (
     MAC_CHANNEL,
     as_set,
     mac_message,
+    no_model_chosen,
     unfit,
     why_it_ends,
 )
@@ -24,6 +25,7 @@ from lamplighter.core.live_path import live_path
 from lamplighter.ports import (
     ActChange,
     Failure,
+    Inbound,
     inbound_event_id,
     thing_name,
     utc_text,
@@ -51,9 +53,10 @@ async def session_send(
     talk to or a message the inbox would refuse, `no_such` for an image
     or a file that is not here or a linked thing that is gone, `goes_out`
     for one kept on this Mac that needs your yes, `too_large` for one over
-    the inbox's bound. At the cap, or in a session kept on this Mac with the
-    model there down, the message is saved and the answer says so. In safe
-    mode it is saved and kept, and nothing is refused for what holds now.
+    the inbox's bound, `no_model` before a first model is chosen, in safe mode
+    too. At the cap, or in a session kept on this Mac with the model there
+    down, the message is saved and the answer says so. In safe mode it is
+    saved and kept, and nothing is refused for what holds now.
     A pressed answer is refused as `not_open` once its question is closed.
     A message you changed is planned by `send_changed`, with its refusals.
     """
@@ -85,6 +88,9 @@ async def _send_new(
     session: records.Session,
     head: int,
 ) -> Plan | Refusal | Failure:
+    unanswerable = await no_model_chosen(context, session.model)
+    if unanswerable is not None:
+        return unanswerable
     events = await context.log.read(session.id, 0)
     if isinstance(events, Failure):
         return events
@@ -115,11 +121,18 @@ async def _send_new(
     problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
+    return await _saved(context, row, session, head)
+
+
+async def _saved(
+    context: LinkContext, row: Inbound, session: records.Session, head: int
+) -> Plan | Failure:
+    # The save of the row, with the reason when its run would end at once.
     service = await context.feed.parts.service_now()
     if isinstance(service, Failure):
         return service
     result = records.SessionSendReturns(
-        message=inbound_event_id(MAC_CHANNEL, params.request_id),
+        message=inbound_event_id(MAC_CHANNEL, row.native_id),
         kept=service.safe,
         at_pos=0,
     )
@@ -131,12 +144,12 @@ async def _send_new(
     why = (
         None
         if service.safe
-        else await why_it_ends(context, reach.kept, session.model, starts_run)
+        else await why_it_ends(context, row.kept_here, session.model, starts_run)
     )
     if isinstance(why, Failure):
         return why
     way = Saved(change, result) if why is None else SavedRefusal(change, why)
-    return Plan(way, state="", session_id=params.session)
+    return Plan(way, state="", session_id=session.id)
 
 
 async def after_send(

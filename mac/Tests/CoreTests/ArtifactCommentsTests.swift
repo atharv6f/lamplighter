@@ -743,6 +743,52 @@ private let map = PartId(rawValue: "p-0000000000a2")
     #expect(rig.comments.shown == nil)
 }
 
+@Test(
+    arguments: [
+        // Words in a line: beside them, level with the line.
+        (PlaceInPage(left: 40, top: 100, width: 60, height: 20), 100, 96),
+        // Words over more lines: beside the first.
+        (PlaceInPage(left: 40, top: 100, width: 300, height: 90), 340, 100),
+        // No room beside it: over it, or under it at the top of the page.
+        (PlaceInPage(left: 40, top: 100, width: 350, height: 20), 362, 72),
+        (PlaceInPage(left: 40, top: 10, width: 350, height: 20), 362, 30),
+        (PlaceInPage(left: 40, top: -50, width: 420, height: 90), 372, 40),
+        // The line is cut by the edge of the page.
+        (PlaceInPage(left: 40, top: -6, width: 60, height: 20), 100, 0),
+        (PlaceInPage(left: 40, top: 290, width: 60, height: 20), 100, 272),
+    ] as [(PlaceInPage, Double, Double)])
+func theButtonCoversNoneOfTheWordsMarked(place: PlaceInPage, left: Double, top: Double) {
+    let at = place.buttonBesideWords(side: 28, in: (400, 300))
+    #expect(at == (left, top))
+    let isClear =
+        at.left >= place.right || at.left + 28 <= place.left || at.top >= place.bottom
+        || at.top + 28 <= place.top
+    #expect(isClear)
+}
+
+@Test func wordsThatFillThePageHaveTheButtonOnTheirFirstLine() {
+    let all = PlaceInPage(left: 0, top: -50, width: 400, height: 900)
+    #expect(all.buttonBesideWords(side: 28, in: (400, 300)) == (372, 0))
+    // A panel too narrow for the button itself.
+    #expect(all.buttonBesideWords(side: 28, in: (-10, 300)) == (0, 0))
+    #expect(all.buttonOnCorner(side: 28, in: (-10, 300)) == (0, 0))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func onlyMarkedWordsHaveTheButtonBesideThem()
+    async throws
+{
+    let rig = await Beside()
+    try await rig.shows(.document)
+    #expect(rig.beside.button(side: 28, in: (400, 300)) == nil)
+    rig.comments.press(press(part(1).rawValue, words: ""), in: try artifactShown())
+    rig.beside.heard(#"{"say":"places","places":{"pressed":[40,100,60,20]}}"#)
+    // The pointer gets to it from inside the part.
+    #expect(try #require(rig.beside.button(side: 28, in: (400, 300))) == (86, 86))
+    rig.comments.press(press(part(1).rawValue, words: "bread"), in: try artifactShown())
+    rig.beside.heard(#"{"say":"places","places":{"pressed":[40,100,60,20]}}"#)
+    #expect(try #require(rig.beside.button(side: 28, in: (400, 300))) == (100, 96))
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func theButtonKeepsTheWordsThatAreMarked()
     async throws
 {

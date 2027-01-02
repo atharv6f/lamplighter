@@ -1,8 +1,9 @@
 // The app "Lamplighter": the owner's own. It builds the adapters, hands them
-// to the core, opens the window and puts the lamp in the menu bar. It is the only place, with the trial
-// app, where an adapter is built. It reads no launch argument and nothing
-// from the environment: the checkout's folder is written into it when it is
-// built. An installed app has none, and carries the service inside it.
+// to the core, opens the window and puts the lamp in the menu bar. It is the
+// only place, with the trial app, where an adapter is built. It reads nothing
+// from the environment, and one launch argument, which ends it. The checkout's
+// folder is written into it when it is built. An installed app has none, and
+// carries the service inside it.
 
 import AppKit
 import AppUpdating
@@ -12,15 +13,34 @@ import MacAdapters
 import Screens
 import SwiftUI
 
-/// The owner's app.
+/// Where the app starts.
 @main
+enum Start {
+    /// Opens the app, or ends at once when it was started only to see that it can be.
+    ///
+    /// macOS loads every library of the app before this runs, and ends an app that
+    /// has one it refuses. So an update tries the new app with `--only-load`, which
+    /// opens nothing and reads nothing of the owner's, before it replaces this one.
+    @MainActor static func main() {
+        if CommandLine.arguments.dropFirst() == ["--only-load"] { return }
+        LamplighterApp.main()
+    }
+}
+
+/// The owner's app.
 struct LamplighterApp: App {
     @NSApplicationDelegateAdaptor private var dockAndMenuBar: DockAndMenuBar
-    @State private var app = Self.makeApp()
+    @State private var app: OwnersApp
     /// The owner's text size from the View menu, kept between runs.
     @KeptTextScale private var textScale
 
+    /// Worked out once: a later size is the window's own to keep.
+    private let firstSize: CGSize
+
     init() {
+        let app = Self.makeApp()
+        _app = State(initialValue: app)
+        firstSize = app.isSettingUp ? setUpWindowSize : firstWindowSize
         putBackNoKeptWindows()
     }
 
@@ -35,8 +55,9 @@ struct LamplighterApp: App {
                 navigation: { app.frame.navigation }, needsYouFirst: { app.frame.needsYouFirst },
                 bringForward: { app.bringWindowForward() }, textScale: $textScale)
         }
-        // At first, the canvas's size; the screen makes it smaller if need be.
-        .defaultSize(width: 1440, height: 900)
+        // At first, the canvas's size, or the set-up's on a Mac that needs it;
+        // the screen makes it smaller if need be.
+        .defaultSize(firstSize)
         // What the window held is not saved between runs, so no chat is
         // written to disk to restore it. Its size and place are kept above.
         .restorationBehavior(.disabled)

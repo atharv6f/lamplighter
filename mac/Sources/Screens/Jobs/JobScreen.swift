@@ -119,6 +119,8 @@ struct JobScreen: View {
         }
     }
 
+    private var isAllPaused: Bool { context.source.store.status?.pausedSince != nil }
+
     private var isAtWork: Bool {
         jobWorking(job, in: context.source.store.status) != nil
     }
@@ -154,12 +156,13 @@ struct JobScreen: View {
     }
 
     private func page(_ facts: JobFacts, results: JobResultsList) -> some View {
+        let shown = jobPartsShown(facts, results: results, needsYou: needsYouNow)
         let layout = jobPageLayout(
-            arranging.drawn(over: facts.layout), waitsForYou: waitsForYou)
+            arranging.drawn(over: facts.layout), waitsForYou: waitsForYou,
+            shown: results == .loading ? nil : shown)
         let parts = JobPartsOnPage(
             drawn: JobPageDrawn(layout: layout, saved: facts.layout, jobHash: facts.jobHash),
-            shown: jobPartsShown(facts, results: results, needsYou: needsYouNow),
-            arranging: arranging, desk: desk)
+            shown: shown, arranging: arranging, desk: desk)
         return PlacePage(
             title: {
                 VStack(alignment: .leading, spacing: Space.inControl) {
@@ -189,7 +192,7 @@ struct JobScreen: View {
                     context: context)
             }
         ) {
-            now
+            now(facts)
             JobPageParts(page: parts) { part($0, facts, results: results, in: layout) }
         }
         .onChange(of: facts.jobHash) {
@@ -218,15 +221,17 @@ struct JobScreen: View {
         }
     }
 
-    /// What is so at this moment: a change that waits, how the last press
-    /// went, and the run at work.
-    @ViewBuilder private var now: some View {
+    /// What is so at this moment: that all is paused, a change that waits, how the
+    /// last press went, and the run at work.
+    @ViewBuilder private func now(_ facts: JobFacts) -> some View {
+        // A job that is over waits for nothing, until it is asked to run.
+        if isAllPaused, facts.going != .over || isStarting { JobsPausedNotice(context: context) }
         if changeWaits {
             Notice(JobsWords.changeWaiting) {
                 TextLink(JobsWords.openTheChange) { context.navigation.open(.jobEdit(job)) }
             }
         }
-        if isStarting { Phrase(JobsWords.starting, .note) }
+        if isStarting { Phrase(JobControls.startingWords(context.source.store.status), .note) }
         JobAfterView(controls: controls)
         if let live = liveRun() {
             JobLiveView(context: context, job: live.job, working: live.working)

@@ -7,8 +7,9 @@ import Words
 
 /// The menu as it is drawn, and the name on its button.
 public struct AnswerMenu: Sendable, Equatable {
-    /// The model that answers, which the button names.
-    public let model: RecordText
+    /// The model that answers, which the button names. Nil while the one set
+    /// can't, and another is there to pick.
+    public let model: RecordText?
     /// The models to pick from. Nil where another cannot be picked at all, as
     /// in a chat that works on a repository.
     public let list: ModelPickList?
@@ -70,24 +71,41 @@ struct AnswerMenuInputs {
     var typed = ""
 }
 
-/// The menu. None before a model can answer.
+/// The menu. None before a model can answer, or is on its way.
 func answerMenu(_ inputs: AnswerMenuInputs) -> AnswerMenu? {
     let sources = inputs.sources
     guard let name = inputs.used.models.main,
         let model = sources.models.models.first(where: { $0.name == name })
     else { return nil }
+    let everyModel = answerModels(chosen: name, mostUsed: inputs.mostUsed, sources)
+    let answering = inputs.standIn ?? model
+    let isNamed = answering.canAnswer || sources.isOnItsWay(answering)
+    // Set-up's first settings name a model before the owner has any.
+    guard isNamed || everyModel.hasAnother(than: name) else { return nil }
     let list =
         inputs.typed.contains { !$0.isWhitespace }
-        ? modelPickList(for: .main, from: inputs.used, typed: inputs.typed)
-        : answerModels(chosen: name, mostUsed: inputs.mostUsed, sources)
-    let answering = inputs.standIn ?? model
+        ? modelPickList(for: .main, from: inputs.used, typed: inputs.typed) : everyModel
     let levels = answering.thinking.filter { AnswerMenuWords.thinkingLevel.known($0) != nil }
     return AnswerMenu(
-        model: modelShown(answering), list: inputs.takesModel ? list : nil,
+        model: isNamed ? modelShown(answering) : nil, list: inputs.takesModel ? list : nil,
         canPick: inputs.canPick, standardName: sources.models.main, levels: levels,
         how: HowAnswered(
             thinking: thinkingUsed(inputs.how.thinking, by: levels), answers: inputs.how.answers),
         forNewChats: forNewChats(name, inputs))
+}
+
+extension ModelSources {
+    /// Whether the model is being downloaded.
+    fileprivate func isOnItsWay(_ model: Model) -> Bool {
+        downloads.contains { $0.model == model.name && $0.state != .failed }
+    }
+}
+
+extension ModelPickList {
+    /// Whether it has a model besides this one of the settings.
+    fileprivate func hasAnother(than name: String) -> Bool {
+        groups.contains { $0.rows.contains { $0.pick != .named(name) } }
+    }
 }
 
 /// What a model does when told to think so much: the same, or the nearest
@@ -190,6 +208,8 @@ extension ReadLoader {
 public enum AnswerMenuWords {
     /// What VoiceOver calls the button.
     public static let button: AppWords = "Model"
+    /// On the button while the model that is set can't answer.
+    public static let choose: AppWords = "Choose a model"
     /// Over the levels.
     public static let thinking: AppWords = "Thinking"
     /// Over the lengths.

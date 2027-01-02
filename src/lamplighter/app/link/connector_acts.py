@@ -41,6 +41,7 @@ from lamplighter.app.link.connector_shown import may_allow, tools_hash
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.saved_job import saved_job
+from lamplighter.app.link.tool_titles import plain_names
 from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.core import Account, escaped
 from lamplighter.core.link import Difference, marked
@@ -213,7 +214,7 @@ async def connector_set_answers(
     ]
     lines = [
         f"Let your chats and jobs do more in {files.account.called}?",
-        *given_lines(files.server, more, answers),
+        *given_lines(files.account, more, answers),
     ]
     return Plan(
         way=Written(write),
@@ -340,7 +341,7 @@ def _first_lines(
     lines = [
         f"Let your chats use {whose(files.account)}?",
         "A job can only use the tools its brief names.",
-        *given_lines(files.server, tools, answers),
+        *given_lines(files.account, tools, answers),
     ]
     return tuple(marked(line, "harness") for line in lines)
 
@@ -372,8 +373,8 @@ def _approve_lines(
         ("Allowed more", more),
     ):
         if named:
-            lines.append(f"{label}: {_named(files.server, named)}.")
-    lines += given_lines(files.server, (*news, *more), answered[1])
+            lines.append(f"{label}: {_named(files.account, named)}.")
+    lines += given_lines(files.account, (*news, *more), answered[1])
     return tuple(marked(line, "harness") for line in lines)
 
 
@@ -382,7 +383,7 @@ def _is_more(before: AccountAnswer, after: AccountAnswer) -> bool:
 
 
 def given_lines(
-    server: str, tools: Sequence[ConnectorTool], answers: Answers
+    account: Account, tools: Sequence[ConnectorTool], answers: Answers
 ) -> list[str]:
     """Say what a run may do with the tools: by itself, after asking, or not at all.
 
@@ -394,14 +395,11 @@ def given_lines(
     never = [tool for tool in tools if tool.answer == "never"]
     lines: list[str] = []
     if by_itself:
-        lines.append(f"Without asking you: {_named(server, by_itself)}.")
+        lines.append(f"Without asking you: {_named(account, by_itself)}.")
     if asking:
-        lines.append(
-            "Asking you first:"
-            f" {', '.join(_with_who_sees(server, tool) for tool in asking)}."
-        )
+        lines.append(f"Asking you first: {_with_who_sees(account, asking)}.")
     if never:
-        lines.append(f"Never used: {_named(server, never)}.")
+        lines.append(f"Never used: {_named(account, never)}.")
     held = [
         tool
         for tool in tools
@@ -410,7 +408,7 @@ def given_lines(
     for answer, label in _ONCE_LET.items():
         named = [tool for tool in held if answers.get(tool.name) == answer]
         if named:
-            lines.append(f"{label}: {_named(server, named)}.")
+            lines.append(f"{label}: {_named(account, named)}.")
     return lines
 
 
@@ -422,17 +420,15 @@ def whose(account: Account) -> str:
     return f"{account.title} ({escaped(account.address)})"
 
 
-def _named(server: str, tools: Sequence[ConnectorTool]) -> str:
-    return ", ".join(_plain_name(server, tool) for tool in tools)
+def _named(account: Account, tools: Sequence[ConnectorTool]) -> str:
+    return ", ".join(name for name, _ in plain_names(account, tools))
 
 
-def _plain_name(server: str, tool: ConnectorTool) -> str:
-    return tool.name.removeprefix(f"{server}__").replace("_", " ")
-
-
-def _with_who_sees(server: str, tool: ConnectorTool) -> str:
-    seen = " (others can see it)" if tool.seen_by_others else ""
-    return _plain_name(server, tool) + seen
+def _with_who_sees(account: Account, tools: Sequence[ConnectorTool]) -> str:
+    return ", ".join(
+        f"{name} (others can see it)" if seen else name
+        for name, seen in plain_names(account, tools)
+    )
 
 
 ACTS: Mapping[str, ActRow] = {

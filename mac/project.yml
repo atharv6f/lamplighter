@@ -16,16 +16,16 @@ settings:
     SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
     GCC_TREAT_WARNINGS_AS_ERRORS: YES
     # The hardened runtime stops other code from being put into the running
-    # app. It is on in every build, and no entitlement makes an exception.
+    # app. It is on in every build.
     ENABLE_HARDENED_RUNTIME: YES
-    # Signed for this Mac only ("-"). A build for the owner's Mac may name
-    # his own identity on the command line instead.
+    # Signed for this Mac only ("-"). The packing and an update from a
+    # checkout sign the built app again, with a certificate if there is one.
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
     DEVELOPMENT_TEAM: ""
     # The app is not sandboxed: it must run the `lamplighter` command. The
     # sandbox's setting is left unset, which is off, so nothing about the
-    # sandbox can reach the owner's app's entitlements, which must be empty.
+    # sandbox can reach the owner's app's entitlements.
     ENABLE_USER_SCRIPT_SANDBOXING: YES
   configs:
     Release:
@@ -48,12 +48,18 @@ targets:
         PRODUCT_NAME: Lamplighter
         # A build from a checkout has a name and an id of its own, so macOS never
         # takes it for the installed app, or its rights for that app's. The
-        # packing gives the installed app its own.
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.dev
+        # packing gives the installed app its own, and an update from a checkout
+        # gives the id and the name of the app it replaces.
+        LAMPLIGHTER_ID: io.github.atharv6f.lamplighter.dev
+        LAMPLIGHTER_NAME: Lamplighter Dev
+        PRODUCT_BUNDLE_IDENTIFIER: $(LAMPLIGHTER_ID)
         INFOPLIST_FILE: App/Info.plist
+        # One exception to the hardened runtime: it loads only libraries of the
+        # app's own team, and a build signed for this Mac has no team, so it would
+        # refuse the Sparkle inside it. An app signed with a team loses it.
         CODE_SIGN_ENTITLEMENTS: App/Lamplighter.entitlements
         # Signed for this Mac only, Xcode would add the entitlement that lets
-        # a debugger attach to the running app. The owner's app has none.
+        # a debugger attach to the running app. The owner's app must not have it.
         CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         # The checkout's folder, written into the app's Info.plist when it is
         # built: the folder above this file. The app takes the ".." out.

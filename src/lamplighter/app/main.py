@@ -348,7 +348,12 @@ from lamplighter.app.config_commands import (
     add_config_parts,
     config_command,
 )
-from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.config_record import (
+    config_record,
+    read_draft,
+    refused_config,
+    why_refused,
+)
 from lamplighter.app.connector_commands import (
     ConnectorParts,
     check_command,
@@ -573,6 +578,7 @@ from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.app.tried_server import TriedServer, start_tried
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
+from lamplighter.app.updated_clone import clone_start
 from lamplighter.app.weights_fetch import FetchParts, fetch, plan
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import IMAGE_PYTHON, TESTS_RUNS, TESTS_USER, TrialRecord
@@ -659,6 +665,7 @@ from lamplighter.ports import (
     canonical_json,
     config_record_id,
     is_account_id,
+    is_missing,
     repos_in,
     thing_name,
     utc_text,
@@ -2007,8 +2014,8 @@ def _service(
     # Each of them may be missing: the service starts, so the app can tell
     # you which one it needs, and takes it up once you add it.
     keys = _every_key(secrets)
-    token = _read(secrets, TOKEN_NAME)
-    ping_url = _read(secrets, PING_NAME)
+    token = read_if_set(secrets, TOKEN_NAME)
+    ping_url = read_if_set(secrets, PING_NAME)
     # Before any file is made, the log's among them.
     os.umask(0o077)
     # From here on, every log line and traceback is scrubbed of all of them.
@@ -2050,15 +2057,15 @@ def _service(
 def _version_start(
     config: Config, place: Place, settings: Path
 ) -> VersionStart | Literal["older"] | Failure | None:
-    """Prepare this start of an installed app's version, or give None in a clone.
+    """Prepare this start of a version, or give None when a clone's is not new.
 
-    It comes before anything reads the store, since a version that didn't work
-    may have left it changed, and that is put back here.
+    It comes before anything reads the store, since a version of the installed app
+    that didn't work may have left it changed, and that is put back here.
     """
     build = CODE.build
-    if build is None:
-        return None
     store = Path(config.store.dir)
+    if build is None:
+        return clone_start(_version_stores(settings, place), store)
     versions = Versions(
         folder=Path(os.path.expanduser(VERSIONS_FOLDER)),
         number=build.number,
@@ -2367,7 +2374,13 @@ def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
         return resume(mac, store)
     if args.action == "check":
         # The settings were loaded before any command ran, so getting here
-        # means they load; a file that does not raises its ValueError.
+        # means they load; a file that does not raises its ValueError. An update
+        # puts them in use as well, which asks more of them.
+        draft = read_draft(args.config)
+        refused = draft if isinstance(draft, str) else why_refused(draft.record)
+        if refused is not None:
+            mac.err.write(f"{refused}\n")
+            return 1
         mac.out.write(f"The settings in {args.config} load.\n")
         return 0
     if args.action == "stop":
@@ -2441,10 +2454,13 @@ def _phoenix_viewer(config: Config) -> Callable[[str], PhoenixViewer] | None:
     return lambda address: PhoenixViewer(address, http)
 
 
-def _read(secrets: SecretStore, name: str) -> Secret | None:
-    # A secret the service can run without: a missing one turns its part off.
+def read_if_set(secrets: SecretStore, name: str) -> Secret | None:
+    """Read a secret the service can run without: a missing one turns its part off."""
     found = secrets.get(name)
     if isinstance(found, Failure):
+        if is_missing(found):
+            _log.info("The Keychain item %s is not set.", name)
+            return None
         _log.warning("The Keychain item %s could not be read: %s", name, found.kind)
         return None
     return found
@@ -2860,7 +2876,7 @@ def _keys(config: Config, secrets: SecretStore) -> ModelKeys | Failure:
     keys: list[Secret | None] = []
     for name in providers_of(config):
         if name != needed:
-            keys.append(_read(secrets, name))
+            keys.append(read_if_set(secrets, name))
             continue
         found = secrets.get(name)
         if isinstance(found, Failure):
@@ -2875,7 +2891,9 @@ def _every_key(secrets: SecretStore) -> ModelKeys:
     """Read the key of every provider and of every account you added."""
     accounts = read_accounts(secrets)
     names = (*PROVIDERS, *accounts)
-    return held_keys(*[_read(secrets, name) for name in names], addresses=accounts)
+    return held_keys(
+        *[read_if_set(secrets, name) for name in names], addresses=accounts
+    )
 
 
 def guarded_keys(
@@ -2923,7 +2941,7 @@ def chatgpt_plan(
 def _guarded_all(secrets: SecretStore) -> Redaction:
     # The scrub of every secret the Keychain has, used by this command or not.
     names = (*SECRET_NAMES, OLD_GIT_TOKEN, *read_accounts(secrets))
-    return guarded(*_with_tokens([_read(secrets, name) for name in names]))
+    return guarded(*_with_tokens([read_if_set(secrets, name) for name in names]))
 
 
 def _notices(config: Config, key_in_shell: bool) -> None:

@@ -537,7 +537,7 @@ struct ChatAbove: View {
         if let refused = chat.sends?.refused {
             // A refused send offers no press of its own: the text is back in
             // the box, and Return sends it again.
-            ActAfterLines(refused.after, drawing: []) { _ in }
+            ActAfterLines(refused.after, drawing: [], openModels: context.openModels) { _ in }
             if refused.offersTheCap, context.opens(.settings(.usageLimits)) {
                 Button(ChatWords.changeLimit.text) {
                     context.navigation.open(.settings(.usageLimits))

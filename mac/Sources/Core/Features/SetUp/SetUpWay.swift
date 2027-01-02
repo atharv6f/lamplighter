@@ -41,6 +41,12 @@ extension SetUpPage {
         goOn()
     }
 
+    /// Back to the welcome, whose press begins the set-up anew.
+    public func startOver() {
+        switches.set(.settingUp, to: false)
+        navigation.openTop(.setUp(.welcome))
+    }
+
     /// The owner is done with these steps, or skipped them. Outside the set-up,
     /// where the app asks only for a model, the look for one is followed by the
     /// choice, and then the owner goes home.
@@ -53,6 +59,13 @@ extension SetUpPage {
             if let behind = page.behind { switches.set(behind, to: true) }
         }
         goOn()
+    }
+
+    /// Back from the choice of a model to the look for one on this Mac, whose
+    /// model the owner passed over.
+    public func lookForModelAgain() {
+        switches.set(.setUpPastCheck, to: false)
+        navigation.openTop(.setUp(.checkMac))
     }
 
     /// The owner wants no model now. The app remembers it, and asks again by

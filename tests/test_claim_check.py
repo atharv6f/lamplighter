@@ -143,6 +143,19 @@ def test_commands_are_grouped_by_their_line_not_by_their_target() -> None:
     assert texts(changes) == ['shell "mkdir out": it did not happen.']
 
 
+def test_a_skill_or_a_job_is_named_by_the_name_you_know_it_by() -> None:
+    made = change(1, "skill:short-letters", happened=False, tool="propose_skill")
+    job = change(2, "job:morning-list", happened=False, tool="change_job")
+    assert texts((made, job)) == [
+        "the skill short-letters: it did not happen.",
+        "the job morning-list: it did not happen.",
+    ]
+    # A file of such a name is a file.
+    assert texts((change(3, "job:a", happened=False),)) == [
+        "write_file job:a: it did not happen."
+    ]
+
+
 def test_a_long_command_line_is_named_cut_to_two_hundred_characters() -> None:
     line = "echo " + "x" * 300
     named = change_name(command(1, line))

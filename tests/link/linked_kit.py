@@ -18,6 +18,7 @@ from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.wire_memory import MemoryParts
+from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.readers import ArtifactReader, ChatReader, FactReader, JobReader
 from lamplighter.ports import (
     RUN_END,
@@ -69,6 +70,7 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
         ChatLinkParts(SqliteLinkStore(bench.connection), memory.store, artifacts, jobs),
         things,
         own.get(VersionStores),
+        own.get(ModelsParts),
     ]
     bench.context = replace(bench.context, own=OwnParts(parts))
     return bench

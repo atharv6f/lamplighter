@@ -10,6 +10,7 @@ import re
 from collections.abc import Sequence
 
 from lamplighter.core.claim_check import SHELL
+from lamplighter.core.thing_touched import tool_and_target
 from lamplighter.ports import CLAIMS, TESTS_PREFIX, Change, CheckVerdict
 
 MOST_PHRASES = 10
@@ -146,7 +147,9 @@ def _not_passed(verdict: CheckVerdict) -> str:
 
 
 def _phrase(change: Change) -> str:
-    verb = _VERBS.get(change.tool) or change.tool
+    verb = _VERBS.get(change.tool)
+    if verb is None:
+        return one_line(tool_and_target(change.tool, change.target))
     return one_line(f"{verb} {change.target}")
 
 

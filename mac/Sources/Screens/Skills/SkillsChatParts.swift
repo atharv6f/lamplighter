@@ -77,22 +77,14 @@ private struct SkillsPickOver: View {
 
     var body: some View {
         if let typed = skillPickQuery(picking.draft), typed != closedAt {
-            // The host lays the list over the composer's top edge. A line of
-            // no height there carries the card above it, foot down, so the
-            // typed "/" stays in sight. An alignment guide on the card would
-            // not reach the composer through the part host.
-            Color.clear
-                .frame(width: 420, height: 0)
-                .overlay(alignment: .bottomLeading) {
-                    SkillsPickCard(
-                        typed: typed, picking: picking, context: context,
-                        close: { closedAt = typed }
-                    )
-                    .padding(.bottom, Space.blocks)
-                    .fixedSize(horizontal: false, vertical: true)
-                    // Typed anew later, the same word opens the list.
-                    .onAppear { closedAt = nil }
-                }
+            ListOverComposer(width: SkillsPickCard.width) {
+                SkillsPickCard(
+                    typed: typed, picking: picking, context: context,
+                    close: { closedAt = typed }
+                )
+                // Typed anew later, the same word opens the list.
+                .onAppear { closedAt = nil }
+            }
         }
     }
 }
@@ -103,6 +95,9 @@ private struct SkillsPickCard: View {
     let picking: any SkillPicking
     let context: ScreenContext
     let close: () -> Void
+
+    static let width: CGFloat = 420
+
     /// The row that Return picks.
     @State private var highlighted = 0
 
@@ -121,10 +116,13 @@ private struct SkillsPickCard: View {
             ) { rows in
                 if rows.isEmpty {
                     Phrase(SkillsWords.noSkillFits, .itemDetail).padding(Space.blocks)
-                }
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    SkillsPickRowView(row: row, isHighlighted: index == highlighted) {
-                        picking.pick(row.name)
+                } else {
+                    ListOverComposerRows(highlighted: highlighted, spacing: Space.inControl) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                            SkillsPickRowView(row: row, isHighlighted: index == highlighted) {
+                                picking.pick(row.name)
+                            }
+                        }
                     }
                 }
             }
@@ -140,7 +138,7 @@ private struct SkillsPickCard: View {
             .padding(.bottom, Space.inControl)
         }
         .padding(Space.related)
-        .frame(width: 420, alignment: .leading)
+        .frame(width: Self.width, alignment: .leading)
         .background(shape.fill(Palette.sheet).dropShadow(.card))
         .overlay(shape.strokeBorder(Palette.line))
         .liesOverThePage()

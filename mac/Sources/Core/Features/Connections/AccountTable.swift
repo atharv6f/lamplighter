@@ -3,6 +3,8 @@
 // there. The service says which accounts there are and which tools each has.
 // This table only says it better, so a tool it does not know, or one whose
 // record says something else, is drawn from its record.
+// The card that asks for the owner's yes has the same titles from the service, in
+// tool_titles.py, and a test there holds the two equal.
 
 import LinkRecords
 import Words

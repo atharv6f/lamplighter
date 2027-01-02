@@ -16,7 +16,7 @@ public enum StreetButtonKind: Sendable {
 /// Draws a button of the set-up.
 public struct StreetButtonStyle: ButtonStyle {
     let kind: StreetButtonKind
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
 
     /// The look of a kind.
     public init(_ kind: StreetButtonKind) {
@@ -71,7 +71,7 @@ public struct StreetButtonStyle: ButtonStyle {
 private struct StreetButtonFace<Face: View>: View {
     let held: Bool
     @ViewBuilder let face: Face
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
     @State private var hovering = false
 
     var body: some View {
