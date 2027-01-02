@@ -255,8 +255,28 @@ def test_a_look_that_was_hard_to_read_already_can_change_in_the_rest(
     pale = {"text": "#eeeeee"}
     asked = call("make_artifact", type="document", title="Picnic", text=PLAN, look=pale)
     artifact_id = saved(chat.run(asked)[0])[0]
-    chat.run(change(artifact_id, 1, look={"heading_size": 40}))
+    (result,) = chat.run(change(artifact_id, 1, look={"heading_size": 40}))
     assert now(chat, artifact_id).look.heading_size == 40
+    assert "hard to read" not in str(result["text"])
+
+
+def test_a_color_hard_to_read_is_told_once_and_not_after_each_change(
+    chat: ArtifactChat,
+) -> None:
+    pale = {"text": "#eeeeee"}
+    text = '{"name": "Costs", "columns": [{"name": "What"}], "rows": []}'
+    asked = call("make_artifact", type="sheet", title="Costs", text=text, look=pale)
+    (made,) = chat.run(asked)
+    assert "hard to read" in str(made["text"])
+    artifact_id = saved(made)[0]
+    table = now(chat, artifact_id).parts[0].part_id
+    # What is wrong in the sheet itself is still told.
+    wrong = '{"columns": [{"name": "Twice", "formula": "=1/0"}], "rows": [{}]}'
+    more: JsonObject = {"do": "add", "after": table, "text": wrong}
+    (result,) = chat.run(change(artifact_id, 1, more))
+    said = str(result["text"])
+    assert said.startswith("Saved") and "What is wrong in it:" in said
+    assert "hard to read" not in said
 
 
 @pytest.mark.parametrize("look", [PLAIN, LETTER, REPORT])
