@@ -53,10 +53,14 @@ struct ModelPickRows: View {
         } else {
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        // A group is told by its first model, so a pick in it
-                        // does not make it a new one, which would scroll away.
-                        ForEach(list.groups, id: \.rows.first?.pick) { group in models(of: group) }
+                    Group {
+                        if list.isLong {
+                            LazyVStack(alignment: .leading, spacing: 0) { groups }
+                        } else {
+                            // All of it is made at once: the menu counts these
+                            // rows among its entries, for the arrow keys.
+                            VStack(alignment: .leading, spacing: 0) { groups }
+                        }
                     }
                     // The stack is an element of its own to VoiceOver; named, it
                     // is the list that holds the models.
@@ -86,6 +90,12 @@ struct ModelPickRows: View {
     /// be far down among an account's.
     private var toBeSeen: ModelPick? {
         highlighted.map { rows[$0].pick } ?? rows.first(where: \.isChosen)?.pick
+    }
+
+    private var groups: some View {
+        // A group is told by its first model, so a pick in it does not make it a
+        // new one, which would scroll away.
+        ForEach(list.groups, id: \.rows.first?.pick) { group in models(of: group) }
     }
 
     @ViewBuilder private func models(of group: ModelPickGroup) -> some View {
