@@ -190,7 +190,7 @@ def _also(
                 step=f"{fold.session_id}/{seq}/{place}",
                 tool=call.name,
                 label=step_label(call.name),
-                target=step_target(own.get("target")),
+                target=step_target(call.name, own.get("target")),
                 account=_account_of(fold, call),
                 action_class=action_class,
                 arguments=_arguments(call),
@@ -306,7 +306,7 @@ def _question(
         label=step_label(call.name),
         # Saved with the question since it was first shown by its parts: a
         # question saved before has none, and its client shows its summary.
-        target=step_target(payload.get("target")),
+        target=step_target(call.name, payload.get("target")),
         action_class=action_class,
         deletes=_said(payload, "deletes"),
         arguments=_arguments(call),

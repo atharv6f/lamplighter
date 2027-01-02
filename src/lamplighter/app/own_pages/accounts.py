@@ -86,7 +86,8 @@ async def look(asking: Asking) -> Look | Refusal | Failure:
             return tools
         name = called(asking, each.server)
         lines.append(f"{name} ({each.server}): {_STATES[each.state]}.{_said(tools)}")
-        links.append(PageLink(PAGE, name, each.server, _STATES[each.state]))
+        state = _STATES[each.state]
+        links.append(PageLink(PAGE, name, each.server, state, note_outside=False))
     # The count, so that "this account" is never asked about where there is one.
     text = "\n".join([COUNT.format(count=len(lines)), *lines]) if lines else NONE_YET
     return Look(text + ONLY_THEM, tuple(links))

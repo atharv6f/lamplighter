@@ -22,11 +22,12 @@ def _page_link(link: PageLink) -> records.PageLink:
     # A row about one thing holds its name, which may have come from outside. A
     # page's own button has the harness's words.
     source = "harness" if link.id is None else "outside"
+    note_source = "outside" if link.note_outside else "harness"
     return records.PageLink(
         page=cast(records.OwnPage, link.page),
         id=link.id,
         title=marked(link.title, source),
-        note=None if link.note is None else marked(link.note, "outside"),
+        note=None if link.note is None else marked(link.note, note_source),
         act=link.act,
     )
 

@@ -37,6 +37,10 @@ def test_a_look_gives_what_may_be_done_with_each_tool(
         assert [(each.page, each.id) for each in step.pages] == [
             ("connections", "notes")
         ]
+        # The state is in the harness's own words, and the name is not.
+        [row] = step.pages
+        assert row.note is not None
+        assert (row.title.source, row.note.source) == ("outside", "harness")
 
     play(short_tmp, [look("connections")], scene, bench.parts)
 
