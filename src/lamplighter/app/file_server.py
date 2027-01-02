@@ -84,11 +84,13 @@ class FileServerParts:
     clock: Clock
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class _Running:
     file: ServedFile
     child: subprocess.Popen[bytes]
     socket: Path
+    # False until it has answered once, which is when the model is loaded.
+    is_up: bool = False
 
 
 class FileServer:
@@ -130,11 +132,13 @@ class FileServer:
     ) -> AsyncGenerator[Path | Failure]:
         """Keep a server of the file up while entered, and give its socket.
 
-        It gives a failure when none answers within the seconds.
+        It gives a failure when none answers within the seconds. A server that is
+        still loading when its call is cancelled goes on loading: the next call for
+        the file waits for what is left, and one for another file stops it.
         """
         try:
-            async with asyncio.timeout(seconds), self._turn:
-                socket = await self._socket_of(file)
+            async with asyncio.timeout(seconds) as limit, self._turn:
+                socket = await self._in_time(file, limit)
         except TimeoutError:
             socket = _failed("timeout", "The model did not start in time.")
         if isinstance(socket, Failure):
@@ -149,6 +153,18 @@ class FileServer:
             if self._calls == 0:
                 self._idle.set()
 
+    async def _in_time(
+        self, file: ServedFile, limit: asyncio.Timeout
+    ) -> Path | Failure:
+        """Give the server's socket, and stop one that isn't up within the limit."""
+        try:
+            return await self._socket_of(file)
+        except asyncio.CancelledError:
+            running = self._running
+            if limit.expired() and running is not None and not running.is_up:
+                await self._stopped()
+            raise
+
     async def _socket_of(self, file: ServedFile) -> Path | Failure:
         running = self._running
         if (
@@ -156,7 +172,7 @@ class FileServer:
             and running.file == file
             and running.child.poll() is None
         ):
-            return running.socket
+            return await self._once_up(running)
         await self._idle.wait()
         await self._stopped()
         why = self.ready(file)
@@ -175,16 +191,17 @@ class FileServer:
 
     async def _started(self, program: Path, file: ServedFile) -> Path | Failure:
         socket = self._parts.folder() / _SOCKET
-        running = _Running(file, self._child(program, file, socket), socket)
-        self._running = running
-        try:
-            failed = await self._answered(running)
-        except BaseException:
-            # A call given up while it waited leaves no half-started server.
-            await self._stopped()
-            raise
+        self._running = _Running(file, self._child(program, file, socket), socket)
+        return await self._once_up(self._running)
+
+    async def _once_up(self, running: _Running) -> Path | Failure:
+        """Give the server's socket once it answers, or why it stopped."""
+        failed = None if running.is_up else await self._answered(running)
         # One that ended by itself is cleared away by the next call.
-        return socket if failed is None else failed
+        if failed is not None:
+            return failed
+        running.is_up = True
+        return running.socket
 
     def _child(
         self, program: Path, file: ServedFile, socket: Path
