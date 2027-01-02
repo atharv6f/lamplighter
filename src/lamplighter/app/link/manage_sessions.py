@@ -63,6 +63,7 @@ from lamplighter.ports.owner_records import (
     SessionRenameReturns,
 )
 
+CHECK_LOOKING = "A check in this chat is looking now. Try again once it is done."
 # The words for each check that keeps a session from being deleted, by the
 # name the store gives it, with the refusal's reason. An open run's words are
 # worked out from what the run waits for.
@@ -70,6 +71,7 @@ _KEPT_BY = {
     "effects": ("not_settled", "An action of this chat has an outcome not yet known."),
     "unsent": ("not_settled", "A message of this chat to you is not yet sent."),
     "occurrences": ("not_settled", "This chat is a job's run not yet settled."),
+    "looks": ("not_settled", CHECK_LOOKING),
     "waiting_message": ("not_settled", "A message of this chat still waits."),
 }
 SIGN_IN_FIRST = (
@@ -351,6 +353,7 @@ ACTS: Mapping[str, ActRow] = {
     "session.export": ActRow(handler=session_export),
     # A turn of the chat writes the chat's rows and its helpers' as it goes, so
     # a delete waits for that turn, and none starts until the rows are gone.
-    # Other chats and jobs go on: they write rows of their own.
+    # Other chats and jobs go on, as they write rows of their own. A look of a
+    # check in the chat does not, so the store refuses the delete during one.
     "session.delete": ActRow(handler=session_delete, waits_for=TurnsOfItsSession()),
 }
