@@ -17,6 +17,8 @@ from lamplighter.core.event_types import (
     SESSION_STARTED,
     TOOL_RESULT,
 )
+from lamplighter.core.job_runs import brief_alone
+from lamplighter.core.reply_footer import above_footer
 from lamplighter.ports import (
     COMMENT_CHANNEL,
     HANDED_CHANNEL,
@@ -133,8 +135,21 @@ LIMIT ?
 """
 )
 
+# A text as it was saved, which is what a model reads in a past chat.
+_SAVED = "json_extract(e.payload, '$.text')"
+
+# A text as its chat shows it to you, and the function in SQL that gives it.
+_SHOWN_TEXT = "lamplighter_shown_text"
+_SHOWN = f"""{_SHOWN_TEXT}({_SAVED}, json_extract(e.payload, '$.footer'),
+  json_extract(e.payload, '$.job_id'))"""
+
+# Not a message that is the harness's line for its model: no chat shows it.
+# `user_message` in core/link/project_message.py leaves out the same ones.
+_IN_VIEW = """AND json_extract(e.payload, '$.follow_up') IS NULL
+  AND json_extract(e.payload, '$.found') IS NULL"""
+
 _FOUND = """
-SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type,
+SELECT e.session_id, e.event_id, e.at, {text}, e.type,
   json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'),
   {pressed}, {kept_here},
   {once}, {may_hold_outside}, {replaced}
@@ -148,13 +163,13 @@ ORDER BY e.pos DESC LIMIT ?
 """
 # Read row by row, so a common word is found without going through the whole log.
 _CHATS = f"""{YOUR_ACTS} {_FOUND} FROM events AS e
-WHERE {_IS_TEXT} {_A_CHAT}
+WHERE {_IS_TEXT} {_IN_VIEW} {_A_CHAT}
 ORDER BY e.pos DESC
 """
 # Only the sessions of one job's runs are read.
 _RUNS = f"""{YOUR_ACTS} {_FOUND}
 FROM occurrences AS o CROSS JOIN events AS e ON e.session_id = o.session_id
-WHERE o.job_id = ? AND {_IS_TEXT}
+WHERE o.job_id = ? AND {_IS_TEXT} {_IN_VIEW}
 ORDER BY e.pos DESC LIMIT 1
 """
 _JOBS = """SELECT job_id FROM jobs WHERE json_extract(setup, '$.watch') IS NULL
@@ -165,8 +180,9 @@ class SqliteSessionSearch:
     """Reads the events table to find words. Satisfies SessionSearch."""
 
     def __init__(self, connection: sqlite3.Connection) -> None:
-        """Read through `connection`, which gains the fold it needs."""
+        """Read through `connection`, which gains the functions it needs."""
         add_casefold(connection)
+        connection.create_function(_SHOWN_TEXT, 3, _shown_text, deterministic=True)
         self._connection = connection
 
     async def names(
@@ -199,7 +215,8 @@ class SqliteSessionSearch:
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
         """Give the messages and replies that hold every word, newest first."""
-        return self._found(_filled(_TEXTS.replace("{only}", ""), words), words, limit)
+        sql = _filled(_TEXTS.replace("{only}", ""), _SAVED, words)
+        return self._found(sql, words, limit)
 
     async def open_texts(
         self, words: Sequence[str], limit: int
@@ -207,7 +224,7 @@ class SqliteSessionSearch:
         """Give as `texts` does, with those that are `once_kept` left out first."""
         kept = f"{kept_now('e.session_id')} OR {ever_kept('e.session_id')}"
         sql = _TEXTS.replace("{only}", f"AND NOT ({kept})")
-        return self._found(_filled(sql, words), words, limit)
+        return self._found(_filled(sql, _SAVED, words), words, limit)
 
     def _found(
         self, sql: str, words: Sequence[str], limit: int
@@ -222,7 +239,7 @@ class SqliteSessionSearch:
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
         """Give the newest text that holds every word in each chat, newest first."""
-        sql = _filled(_CHATS, words)
+        sql = _filled(_CHATS, _SHOWN, words)
 
         def body(c: sqlite3.Connection) -> tuple[FoundText, ...]:
             found: dict[str, FoundText] = {}
@@ -239,7 +256,7 @@ class SqliteSessionSearch:
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundInRun, ...] | Failure:
         """Give the newest text that holds every word in each job's runs."""
-        sql = _filled(_RUNS, words)
+        sql = _filled(_RUNS, _SHOWN, words)
 
         def body(c: sqlite3.Connection) -> tuple[FoundInRun, ...]:
             found = [
@@ -253,8 +270,10 @@ class SqliteSessionSearch:
         return read(self._connection, _SOURCE, body)
 
 
-def _filled(sql: str, words: Sequence[str]) -> str:
+def _filled(sql: str, text: str, words: Sequence[str]) -> str:
+    # `text` is the SQL of what is both looked in and given.
     return sql.format(
+        text=text,
         kept_here=kept_now("e.session_id"),
         once=ever_kept("e.session_id"),
         may_hold_outside=_MAY_HOLD_OUTSIDE.format(
@@ -267,7 +286,7 @@ def _filled(sql: str, words: Sequence[str]) -> str:
         replaced=_REPLACED.format(message=USER_MESSAGE),
         message=USER_MESSAGE,
         reply=REPLY_READY,
-        holds=holds_every("json_extract(e.payload, '$.text')", len(words)),
+        holds=holds_every(text, len(words)),
         session="e.session_id",
         started=SESSION_STARTED,
         helpers=_HELPERS,
@@ -288,6 +307,14 @@ def _found_text(row: Sequence[Any]) -> FoundText:
         may_hold_outside=may_hold_outside,
         replaced=replaced,
     )
+
+
+def _shown_text(text: object, footer: str | None, job_id: str | None) -> str | None:
+    # The chat's page leaves out a reply's footer, and the line for the model
+    # over a job's brief.
+    if not isinstance(text, str):
+        return None
+    return above_footer(text if job_id is None else brief_alone(text), footer)
 
 
 def _outside(event: str) -> str:

@@ -83,11 +83,17 @@ class World:
         assert not isinstance(stream, Failure), stream
         return stream[-1].event_id
 
-    def said(self, session: str, text: str, outside: bool = False) -> str:
+    def said(
+        self,
+        session: str,
+        text: str,
+        outside: bool = False,
+        more: JsonObject | None = None,
+    ) -> str:
         """Save a message of yours, or one passing on outside text."""
         # A message's id is made from its channel and its own id there.
         own_id = inbound_event_id("mac", f"n-{text}")
-        payload: JsonObject = {"text": text, "outside": outside}
+        payload: JsonObject = {"text": text, "outside": outside, **(more or {})}
         return self.save(session, USER_MESSAGE, payload, event_id=own_id)
 
     def replied(self, session: str, text: str, kind: str = "reply") -> str:
@@ -517,6 +523,53 @@ def test_a_text_of_a_chat_has_the_marks_it_has_among_the_texts(world: World) -> 
     [found] = world.chats("plan")
     assert (found,) == world.texts("plan")
     assert found.kept_here and found.source == "outside"
+
+
+def test_a_reply_is_found_by_what_its_chat_shows_and_not_by_its_footer(
+    world: World,
+) -> None:
+    words = "The morning list is set up.\n\n[Changed: this line is the model's own.]"
+    footer = (
+        "[Changed: propose_job job:morning-list.]\n[Undo at the Mac: made-up undo.]"
+    )
+    payload: JsonObject = {
+        "text": f"{words}\n\n{footer}",
+        "footer": footer,
+        "kind": "reply",
+        "held": False,
+    }
+    world.save("sess-a", REPLY_READY, payload)
+    assert world.chats("propose_job") == world.chats("undo") == ()
+    assert world.chats("morning", "undo") == ()
+    [found] = world.chats("morning")
+    assert found.text == words
+    # A model that looks in past chats reads what was changed.
+    [told] = world.texts("propose_job")
+    assert told.text == payload["text"]
+
+
+def test_a_brief_is_found_without_the_line_over_it(world: World) -> None:
+    run(set_jobs(world.connection, [job("kettles")]))
+    session = ran(world, "kettles", "2026-12-01T09:00:00.000Z")
+    line = "[Scheduled job kettles, started at a made-up time. Nobody is watching.]"
+    world.said(session, f"{line}\nLook for a blue one.", more={"job_id": "kettles"})
+    assert world.runs("watching") == ()
+    [found] = world.runs("blue")
+    assert found.text.text == "Look for a blue one."
+
+
+@pytest.mark.parametrize("mark", ["follow_up", "found"])
+def test_a_message_the_harness_wrote_for_the_model_is_not_found(
+    world: World, mark: str
+) -> None:
+    run(set_jobs(world.connection, [job("kettles")]))
+    of_a_run = ran(world, "kettles", "2026-12-01T09:00:00.000Z")
+    world.said("sess-a", "Go on with the kettle", more={mark: {"made": "up"}})
+    world.said(of_a_run, "Go on with that kettle", more={mark: {"made": "up"}})
+    assert world.chats("kettle") == world.runs("kettle") == ()
+    # One that says it is none of these is yours.
+    yours = world.said("sess-a", "Is the kettle on?", more={mark: None})
+    assert [found.event_id for found in world.chats("kettle")] == [yours]
 
 
 def test_a_helper_s_words_are_never_found(world: World) -> None:

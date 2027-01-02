@@ -29,7 +29,8 @@ final class ArtifactsUITests: XCTestCase {
         let app = launched(on: "Job.keeps")
         let open = app.links["Open"]
         XCTAssertTrue(open.waitForExistence(timeout: drawn))
-        XCTAssertTrue(app.buttons["Update now"].exists)
+        // It comes once the service has said when the page was last looked up.
+        XCTAssertTrue(app.buttons["Update now"].waitForExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Earlier versions"].exists)
         // Sending it out waits until it is open.
         XCTAssertFalse(app.buttons["Send or save"].exists)

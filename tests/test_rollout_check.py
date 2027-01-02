@@ -1,6 +1,7 @@
 """The rollout ledger's rules: each refuses a row no other rule refuses."""
 
 import dataclasses
+import json
 from collections.abc import Callable, Sequence
 
 import pytest
@@ -9,12 +10,15 @@ from lamplighter.ports import (
     Approval,
     CandidateRow,
     Failure,
+    FromChat,
     GatePassedMove,
     MoveRow,
     PromotedMove,
     Proposer,
     RolloutRow,
+    read_rollout_row,
     refused_rollout_row,
+    rollout_row_text,
 )
 from tests.rollout_kit import (
     FIRST,
@@ -73,6 +77,27 @@ def started() -> list[RolloutRow]:
 def test_a_whole_rollout_and_every_kind_of_row_is_let_through() -> None:
     rows = whole_rollout()
     let_through([*rows, tag(), tag(None, SECOND), source(), proposal_refused()])
+
+
+def test_an_override_from_before_chats_made_skills_reads_as_made_by_you() -> None:
+    row = override(FIRST, None)
+    plain = json.loads(rollout_row_text(row))
+    del plain["body"]["from_chat"]
+    assert read_rollout_row(json.dumps(plain)) == row
+
+
+def test_an_override_that_a_chat_made_keeps_its_chat() -> None:
+    row = override(FIRST, None)
+    asked = FromChat("trip-plans", "s-1", "r-1", "Made the skill.")
+    made = dataclasses.replace(row, body=dataclasses.replace(row.body, from_chat=asked))
+    assert read_rollout_row(rollout_row_text(made)) == made
+
+
+def test_an_override_that_lacks_any_other_field_is_no_row() -> None:
+    plain = json.loads(rollout_row_text(override(FIRST, None)))
+    del plain["body"]["from_chat"], plain["body"]["reason"]
+    with pytest.raises(ValueError, match="reason"):
+        read_rollout_row(json.dumps(plain))
 
 
 def agent_skill(proposer: Proposer) -> CandidateRow:

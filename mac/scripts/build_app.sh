@@ -9,7 +9,8 @@
 # The owner's app says which commit it was built from, and runs its commands
 # from the checkout it was built in. `lamplighter service update` builds in a
 # folder of its own for the checkout the app is used from, so it gives both,
-# as APP_REVISION and APP_CHECKOUT.
+# as APP_REVISION and APP_CHECKOUT. APP_ID and APP_NAME are those of the app
+# it replaces, which a build would otherwise give itself.
 
 set -eu
 
@@ -35,6 +36,8 @@ xcodebuild \
     -quiet \
     LAMPLIGHTER_CHECKOUT="$checkout" \
     LAMPLIGHTER_REVISION="$revision" \
+    ${APP_ID:+LAMPLIGHTER_ID="$APP_ID"} \
+    ${APP_NAME:+LAMPLIGHTER_NAME="$APP_NAME"} \
     build
 
 # The app is moved, not copied, so the Mac holds one copy of it. macOS

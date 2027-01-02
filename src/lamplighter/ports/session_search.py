@@ -66,7 +66,7 @@ class SessionSearch(Protocol):
     - `names` reads each session's name now: the newest `session_named` in
       its side log that names it. A name taken away is no name.
     - `texts` reads your messages and the replies, as their events saved
-      them.
+      them, with what only a model is told.
     - A session is kept here when a run of it was since you last sent it to a
       model elsewhere, or when its old Private switch was turned on since.
     - What marks a session as having read outside text marks a text too: the
@@ -76,7 +76,9 @@ class SessionSearch(Protocol):
       one before it.
     - `chats` gives one text of each chat, its newest that holds every word.
       A run of a job is no chat. `runs` does the same for each job that is
-      saved now, over the sessions of its runs.
+      saved now, over the sessions of its runs. Both look in and give a text as
+      its chat shows it to you: a reply without its footer, a job's brief
+      without the line over it, and no message the harness wrote for the model.
     - Nothing deleted is found. That covers what a deleted thing leaves behind:
       the runs of a deleted job. A helper's session outlives its chat too, so no
       helper's words are found at all.
