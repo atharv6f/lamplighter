@@ -138,11 +138,10 @@ def _part(helper: str) -> str:
 
 
 def _sign(code: Path, identity: str, *more: str) -> None:
-    # Apple's server gives the time, which Apple's check asks for. A signature
-    # for this Mac alone has none.
-    stamp = "none" if identity == ADHOC else ""
-    words: Sequence[str] = [f"--timestamp={stamp}"] if stamp else ["--timestamp"]
-    run(
-        *("codesign", "--force", "--options", "runtime", *words, *more),
-        *("--sign", identity, str(code)),
-    )
+    # The hardened runtime loads only libraries of the program's own team, and a
+    # signature for this Mac alone names none. Apple's server gives the time,
+    # which Apple's check asks for.
+    words: Sequence[str] = ("--timestamp", "--options", "runtime")
+    if identity == ADHOC:
+        words = ("--timestamp=none",)
+    run("codesign", "--force", *words, *more, "--sign", identity, str(code))
