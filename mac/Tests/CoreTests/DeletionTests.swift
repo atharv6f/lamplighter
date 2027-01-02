@@ -286,7 +286,8 @@ private let gone = Change.sessionDeleted(SessionDeleted(session: invoices))
     _ rig: ActRig
 ) -> (window: DeletionAsked, store: Store, chat: ChatDelete) {
     let store = Store()
-    let shown = MadeUp.session(invoices.rawValue)
+    // Something is saved in it: a chat with nothing saved can't be deleted yet.
+    let shown = MadeUp.session(invoices.rawValue, with: ["newest_pos": .int(42)])
     store.applyRead(SessionListReturns(sessions: [shown], atPos: 42))
     let window = DeletionAsked.of(Navigation(), local: [:])
     let chat = ChatDelete(of: shown, in: store, acts: rig.runner)
