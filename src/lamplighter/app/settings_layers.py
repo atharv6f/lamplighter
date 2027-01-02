@@ -82,7 +82,7 @@ def _without(value: Any, path: _Keys, marks: _Marks) -> Any:
 
 
 def _value_over(ours: object, yours: object, path: _Keys, marks: _Marks) -> object:
-    if isinstance(ours, dict) and isinstance(yours, dict):
+    if _both_tables(ours, yours):
         return _over(cast(Doc, ours), cast(Doc, yours), path, marks)
     mine, theirs = _named(yours), _named(ours)
     if path in marks.whole or mine is None or theirs is None:
@@ -93,6 +93,10 @@ def _value_over(ours: object, yours: object, path: _Keys, marks: _Marks) -> obje
         if (*path, name) not in marks.removed
     }
     return list({**kept, **mine}.values())
+
+
+def _both_tables(ours: object, yours: object) -> bool:
+    return isinstance(ours, dict) and isinstance(yours, dict)
 
 
 def _changes(ours: Doc, wanted: Doc, at: _Keys, marks: _Marks) -> Doc:
@@ -112,7 +116,7 @@ def _changes(ours: Doc, wanted: Doc, at: _Keys, marks: _Marks) -> Doc:
 def _value_changes(
     ours: object, value: object, path: _Keys, marks: _Marks, changes: Doc
 ) -> None:
-    if not isinstance(value, dict) or not isinstance(ours, dict):
+    if not _both_tables(ours, value):
         _list_changes(ours, value, path, marks, changes)
         return
     inner = _changes(cast(Doc, ours), cast(Doc, value), path, marks)
