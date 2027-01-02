@@ -222,8 +222,9 @@ ASKED = (
 )
 
 
-async def skill_problem(name: str) -> str | None:
+async def skill_problem(name: str, kept_here: bool) -> str | None:
     """Say why no job can work by the skill, as the service does."""
+    del kept_here
     return skill_not_in_use(name, NAMES)
 
 

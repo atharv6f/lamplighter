@@ -156,12 +156,14 @@ import Words
     /// whose that is. The page says so while it is written, and sending it is
     /// the owner's yes. Nil when it sends none.
     public var sendsOut: JobsLine? {
-        source.loader.willBeSent(links.all, to: source.paidModel(of: session))
+        source.loader.willBeSent(
+            links.all, skill: pickedSkill, to: source.paidModel(of: session))
     }
 
     /// The same for the message the owner is changing.
     public var changeSendsOut: JobsLine? {
-        source.loader.willBeSent(edit?.links ?? [], to: source.paidModel(of: session))
+        source.loader.willBeSent(
+            edit?.links ?? [], skill: edit?.skill, to: source.paidModel(of: session))
     }
 
     private var hasWords: Bool {
@@ -180,11 +182,13 @@ import Words
         let skill = pickedSkill
         let added = attachments?.take() ?? []
         let sendOut = sendsOut != nil
+        let lettingOut = source.loader.goesOut(skill, to: source.paidModel(of: session))
         let linked = links.take()
         draft = ""
         pickedSkill = nil
         await sends.send(
-            text, skill: skill, attachments: added, links: linked, sendOut: sendOut)
+            text, skill: skill, attachments: added, links: linked, sendOut: sendOut,
+            lettingOut: lettingOut)
         takeBack()
     }
 
@@ -411,7 +415,7 @@ import Words
             once.model.map { source.loader.paidModel(own: $0) } ?? source.paidModel(of: session)
         guard let paid else { return nil }
         let isWholeChat = source.store.sessions[session]?.keptHere == true
-        let linked = source.loader.willBeSent(message.links, to: paid)
+        let linked = source.loader.willBeSent(message.links, skill: message.skill, to: paid)
         guard isWholeChat || linked != nil else { return nil }
         return AnswerSendsOut(paid: paid, isWholeChat: isWholeChat, linked: linked)
     }
@@ -430,17 +434,24 @@ import Words
     {
         guard let sends else { return .isBack }
         edit.isSent()
+        let paid =
+            once?.model.map { source.loader.paidModel(own: $0) } ?? source.paidModel(of: session)
+        let lettingOut = sendOut ? source.loader.goesOut(edit.skill, to: paid) : nil
         if let since = edit.since, await !since.undone() {
             edit.isBack(nil)
             return .isBack
         }
         version = nil
-        guard let back = await sends.send(edit, sendOut: sendOut, once: once) else { return .sent }
+        guard
+            let back = await sends.send(
+                edit, sendOut: sendOut, lettingOut: lettingOut, once: once)
+        else { return .sent }
         guard case .shown(let state) = page, state.rows.contains(where: { $0.shows(edit.message) })
         else { return .isGone(back) }
         edit.isBack(back.refusal)
         sends.saidRefusal()
         await source.loader.askAgain(of: edit.links)
+        await source.loader.askAgain(of: edit.skill)
         await edit.since?.readAgain()
         return .isBack
     }

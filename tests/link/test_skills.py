@@ -12,12 +12,13 @@ from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.app import skill_draft
 from lamplighter.app.config_record import Draft, own_folder_of, read_draft
 from lamplighter.app.folder_writes import write_own_file
+from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link import skills
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.deleted import deleted_list
 from lamplighter.app.link.skills import skill_get, skill_list, skills_mark
 from lamplighter.app.own_context import loadable
-from lamplighter.app.own_files import ReadSkill
+from lamplighter.app.own_files import ReadSkill, open_view
 from lamplighter.app.skill_header import skill_file_text, with_outside_mark
 from lamplighter.app.skill_history import skill_rev, skill_texts
 from lamplighter.app.skill_tools import SkillTools
@@ -950,3 +951,108 @@ def test_a_skill_with_other_texts_is_read_with_them(tmp_path: Path) -> None:
     ]
     # The sites are named for a skill you did not write yourself.
     assert read.websites == ()
+
+
+# A skill a chat on this Mac wrote.
+
+
+def let_out(link: VersionLink, name: str = "careful") -> object:
+    return link.act("skill.let_out", name=name)
+
+
+def kept_skill(link: VersionLink, before: str | None = None) -> None:
+    """Have a skill with words of a chat on this Mac, in place of `before` if given."""
+    if before is not None:
+        save(link, before)
+        later(link)
+        changes: JsonValue = [{"old": before.strip(), "new": WORDS.strip()}]
+        made_in_a_chat(
+            link,
+            "change_skill",
+            skill="careful",
+            changes=changes,
+            what_changed="Read it all",
+            kept_here=True,
+        )
+    else:
+        made_in_a_chat(
+            link,
+            "propose_skill",
+            name="careful",
+            description=LINE,
+            body=WORDS,
+            kept_here=True,
+        )
+    later(link)
+
+
+def read_elsewhere(link: VersionLink) -> list[str]:
+    """Give the text of each skill as a model that isn't on this Mac may load it."""
+    views = [open_view(each) for each in own_skills(link)]
+    return [each.body for each in views if each is not None]
+
+
+def test_a_skill_let_out_is_every_models_and_no_new_version(tmp_path: Path) -> None:
+    for before in (None, OTHER_WORDS):
+        link = in_use_link(tmp_path / str(before is None))
+        kept_skill(link, before)
+        kept = got(link)
+        assert kept.skill.kept_here and listed(link).skills == (kept.skill,)
+        assert read_elsewhere(link) == ([] if before is None else [before])
+        skill = saved_skill(let_out(link))
+        assert skill["kept_here"] is False
+        assert read_elsewhere(link) == [WORDS]
+        after = got(link)
+        assert after.versions == kept.versions and after.text == kept.text
+        assert after.skill == dataclasses.replace(kept.skill, kept_here=False)
+        assert not (skill_file(link).parent / "SHARED.md").exists()
+
+
+def test_letting_out_a_skill_every_model_reads_changes_nothing(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    rows = rows_of(link.stores)
+    assert saved_skill(let_out(link))["kept_here"] is False
+    assert rows_of(link.stores) == rows
+    refused(let_out(link, "gone"), "no_such")
+
+
+def test_a_skill_let_out_while_turned_off_stays_off(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    kept_skill(link)
+    assert saved_skill(switch(link, False))["kept_here"] is True
+    skill = saved_skill(let_out(link))
+    assert (skill["on"], skill["kept_here"]) == (False, False)
+    assert saved_skill(switch(link, True))["kept_here"] is False
+
+
+def test_your_edit_of_a_skill_kept_here_stays_here(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    kept_skill(link, OTHER_WORDS)
+    rev = got(link).skill.skill_rev
+    edited = WORDS + "And say what you changed.\n"
+    assert saved_skill(save(link, edited, rev))["kept_here"] is True
+    assert read_elsewhere(link) == [OTHER_WORDS]
+
+
+def test_going_back_gives_each_text_as_it_was_last(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    kept_skill(link, OTHER_WORDS)
+    kept, (first,) = got(link).skill.skill_rev, got(link).versions
+    found = saved_skill(link.act("skill.go_back", name="careful", to=first.skill_rev))
+    assert found["kept_here"] is False and read_elsewhere(link) == [OTHER_WORDS]
+    later(link)
+    found = saved_skill(link.act("skill.go_back", name="careful", to=kept))
+    assert found["kept_here"] is True and read_elsewhere(link) == [OTHER_WORDS]
+
+
+def test_a_deleted_skill_kept_here_stays_so_and_comes_back_so(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    kept_skill(link)
+    link.act("skill.remove", name="careful")
+    kept = asyncio.run(link.context.own.get(KeptThings).store.kept())
+    assert not isinstance(kept, Failure)
+    assert [(each.name.id, each.kept_here) for each in kept] == [("careful", True)]
+    later(link)
+    bring_back(link)
+    assert got(link).skill.kept_here and read_elsewhere(link) == []

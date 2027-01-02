@@ -68,6 +68,7 @@ private struct TryAgainMenu: View {
             }
         }
         .holdingChanges(since: again.since, of: chat.session, in: context.source)
+        .holdingSkills(in: context.source.loader)
     }
 
     @ViewBuilder private var ways: some View {

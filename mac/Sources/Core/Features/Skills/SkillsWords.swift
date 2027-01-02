@@ -110,6 +110,10 @@ public enum SkillsWords {
     public static let after: AppWords = "after"
     /// The press that opens a skill's form.
     public static let edit: AppWords = "Edit"
+    /// On the page of a skill that only models on this Mac may read.
+    public static let onlyOnThisMac: AppWords = "Only for models on this Mac"
+    /// Lets every other model read it too.
+    public static let allowAllModels: AppWords = "Allow all models"
     /// Why "Edit" is off on a skill whose whole text did not come.
     public static let onlyItsStartCame: AppWords =
         "Only the start of this skill came, and an edit starts from all of it."

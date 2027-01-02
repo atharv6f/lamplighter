@@ -16,7 +16,7 @@ from pathlib import Path
 
 from lamplighter.adapters import SystemClock, SystemIds
 from lamplighter.adapters.builtin_tools import WebAccess, closed_web
-from lamplighter.app.chat import Stores, run_spec
+from lamplighter.app.chat import Stores, run_spec, with_skills_here
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import build_models, builtin_tooling, guarded, sqlite_stores
@@ -86,6 +86,7 @@ class LiveChat:
     the settings' routes. `drop_texts` are system texts to take out of the
     run's spec, for a run under an older prompt. `web` is made-up web access, in
     place of none. `clock` is the time the chat goes by, in place of the Mac's.
+    `kept_here` runs it as the service runs a chat on a model on this Mac.
     """
 
     def __init__(
@@ -97,6 +98,7 @@ class LiveChat:
         drop_texts: Sequence[str] = (),
         web: WebAccess | None = None,
         clock: Clock | None = None,
+        kept_here: bool = False,
     ) -> None:
         real = Path(os.path.realpath(folder))
         loaded = load_config(SETTINGS)
@@ -128,8 +130,10 @@ class LiveChat:
             self.config, self.clock, web or closed_web(), work
         )(opened.blobs)
         close_at_end(self.tooling.close)
+        if kept_here:
+            self.tooling = with_skills_here(self.tooling, self.config)
         spec = run_spec(
-            self.config, self.tooling, code_revision(REPO_ROOT), kept_here=False
+            self.config, self.tooling, code_revision(REPO_ROOT), kept_here=kept_here
         )
         missing = [text for text in drop_texts if text not in spec.system_texts]
         assert not missing, "a text to take out is not in the run's spec"

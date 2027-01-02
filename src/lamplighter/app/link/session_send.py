@@ -91,7 +91,9 @@ async def _send_new(
     reach = await reach_in(context, session.id, params.send_out)
     if isinstance(reach, Failure):
         return reach
-    added = await attached(context, params.images, params.files, params.links, reach)
+    added = await attached(
+        context, params.images, params.files, params.links, params.skill, reach
+    )
     if isinstance(added, Refusal | Failure):
         return added
     unlinkable = links_itself(added.links, session)

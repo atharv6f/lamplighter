@@ -4,6 +4,7 @@ from lamplighter.adapters.builtin_tools.image_use import ImageUse
 from lamplighter.adapters.builtin_tools.load_skill import (
     LoadableSkill,
     body_text,
+    loaded_skill,
     reference_text,
 )
 from lamplighter.adapters.builtin_tools.pdf_text import PROGRAM as PDF_PROGRAM
@@ -44,6 +45,7 @@ __all__ = [
     "body_text",
     "builtin_entries",
     "closed_web",
+    "loaded_skill",
     "open_existing",
     "open_folder",
     "open_work_folder",

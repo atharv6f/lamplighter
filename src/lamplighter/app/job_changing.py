@@ -305,7 +305,9 @@ class JobChanges:
         """
         skill = arguments.get("skill")
         if skill:
-            unknown = await self._parts.skill_problem(str(skill))
+            unknown = await self._parts.skill_problem(
+                str(skill), arguments.get("kept_here") is True
+            )
             if unknown is not None:
                 return refused(unknown) if isinstance(unknown, str) else unknown
         unclear = await self._once_or_always(arguments)

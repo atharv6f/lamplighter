@@ -31,17 +31,17 @@ type PageToKeep = Callable[[str, bool], Awaitable[ArtifactHead | str | Failure]]
 class JobToolsParts:
     """What the job tools of one kind of chat read and write.
 
-    `folder` is the store's, which holds the checks folder. `saved` keeps the
-    jobs. `account_tools(kept_here)` gives the names of the tools of each account
-    that a job kept on this Mac may use, or any other, by what the account is
-    called there. `skill_problem` says why no job can work by a skill, or None when
-    one can. `page_to_keep(id, kept_here)` gives the artifact that a job is to keep up
-    to date, or says why it can't. `places` looks up the places a job may send to by
-    itself. `asker` is the kind of run the chat has, which says whether it may know of
-    a job kept on this Mac. `starts_here(model)` says whether a job with this model of
-    its own, or None for your main one, starts on a model on this Mac now. `models`
-    gives the models a job can be given. `phone_paired()` says whether a phone is
-    there to get a reply.
+    `folder` is the store's, which holds the checks folder. `saved` keeps the jobs.
+    `account_tools(kept_here)` gives the names of the tools of each account that a job
+    kept on this Mac may use, or any other, by what the account is called there.
+    `skill_problem(name, kept_here)` says why no job can work by a skill, or None when
+    one can, for a job kept on this Mac or any other. `page_to_keep(id, kept_here)`
+    gives the artifact that a job is to keep up to date, or says why it can't. `places`
+    looks up the places a job may send to by itself. `asker` is the kind of run the chat
+    has, which says whether it may know of a job kept on this Mac. `starts_here(model)`
+    says whether a job with this model of its own, or None for your main one, starts on
+    a model on this Mac now. `models` gives the models a job can be given.
+    `phone_paired()` says whether a phone is there to get a reply.
     """
 
     folder: Path
@@ -50,7 +50,7 @@ class JobToolsParts:
     log: EventLog
     clock: Clock
     account_tools: Callable[[bool], Mapping[str, Sequence[str]]]
-    skill_problem: Callable[[str], Awaitable[str | Failure | None]]
+    skill_problem: Callable[[str, bool], Awaitable[str | Failure | None]]
     page_to_keep: PageToKeep
     places: FindPlaces
     asker: Asker

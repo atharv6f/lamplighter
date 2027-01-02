@@ -53,7 +53,7 @@ class LoadableSkill:
     by_others: bool = False
 
 
-def load_skill(skills: Sequence[LoadableSkill], arguments: JsonObject) -> ToolResult:
+def loaded_skill(skills: Sequence[LoadableSkill], arguments: JsonObject) -> ToolResult:
     """Give a skill's body, or one of its references, or an error result."""
     by_name = {skill.name: skill for skill in skills}
     name, file = arguments.get("name"), arguments.get("file")

@@ -624,13 +624,10 @@ def no_undo(tool: str) -> Decision:
 
 def _standing_ask(tool: str, context: PolicyContext) -> Decision | None:
     # None for a change that keeps the table's answer. A job's run has nobody there
-    # to see what it changed, so it never has one. Nor has a skill of a run kept on
-    # this Mac: a model elsewhere could read it in the next chat. A job can: one whose
-    # new words would go to such a model has no undo, so it asks.
-    lets_words_out = context.kept_here and tool in _SKILL_TOOLS
-    if tool in _UNDONE_IN_THE_CHAT and not (
-        context.steered or context.in_job or lets_words_out
-    ):
+    # to see what it changed, so it never has one. A run kept on this Mac is as any
+    # other: its skill is kept here too, and a job whose new words would go to a model
+    # elsewhere has no undo, so it asks.
+    if tool in _UNDONE_IN_THE_CHAT and not (context.steered or context.in_job):
         return None
     if context.tainted:
         return Decision(
@@ -638,11 +635,6 @@ def _standing_ask(tool: str, context: PolicyContext) -> Decision | None:
             TAINTED_STANDING,
             "this session has read text from outside, and this call sets up or changes"
             " a job, a skill or a folder of this Mac",
-        )
-    if context.kept_here and tool not in _JOB_WORDS:
-        # The words come from a run kept on this Mac, and the yes lets them out.
-        return Decision(
-            "ask", STANDING_CHANGE, "every chat can use this skill, on any model"
         )
     return _ALWAYS_ASKED
 

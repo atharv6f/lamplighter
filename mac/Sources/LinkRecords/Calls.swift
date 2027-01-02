@@ -2766,6 +2766,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_skill"]))
 
+    /// Let every model read a skill that only models on this Mac could. Chats and jobs on other
+    /// models use its text from then on.
+    public static let skillLetOut =
+        Call<SkillLetOutParams, SkillLetOutReturns>(
+        row: CallRow(
+            name: "skill.let_out",
+            kind: CallKind.act,
+            capability: "skills",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_skill"]))
+
     /// Remove a skill from use. It takes power away, so it is a press. It is kept for 30 days, and
     /// `deleted.bring_back` puts it back in use.
     public static let skillRemove =
@@ -3102,6 +3114,7 @@ public enum Calls {
         skillSave.row,
         skillGoBack.row,
         skillSwitch.row,
+        skillLetOut.row,
         skillRemove.row,
         skillLookLink.row,
         skillLookFile.row,

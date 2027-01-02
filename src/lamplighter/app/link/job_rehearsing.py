@@ -18,7 +18,8 @@ class JobRehearsing:
     health of each model that a rehearsal kept on this Mac may call on the
     config in use, or None when no config is in use. It is given the job's own
     model, or None for your main one.
-    `skills` gives the names of the skills in use there, or None the same way,
+    `skills` gives the names of the skills in use there that a run kept on this Mac
+    can load, or any other run, as it is told, or None the same way,
     and `profiles` what each model of that config can do.
     `wake` wakes the workers, which carry the rehearsal on as any session.
     `stop` asks a session's run to stop, once its stop row is in the inbox.
@@ -28,7 +29,7 @@ class JobRehearsing:
     local_models: Callable[
         [str | None], Awaitable[Mapping[str, HealthCheck] | None | Failure]
     ]
-    skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
+    skills: Callable[[bool], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
     stop: Callable[[str], None]

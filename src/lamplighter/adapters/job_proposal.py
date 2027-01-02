@@ -294,7 +294,8 @@ class JobProposals:
     job's replies can go to your phone. `account_tools(kept_here)` gives the
     names of the tools of each account connected now, by what a kept chat,
     or any other, calls the account.
-    `skill_problem` says why no job can work by a skill, or None when one can.
+    `skill_problem(name, kept_here)` says why no job can work by a skill, or None when
+    one can, for a job kept on this Mac or any other.
     `page_to_keep(id, kept_here)` gives the artifact that a job is to keep up to
     date, or says why it can't.
     `places(asked, accounts)` looks up the places a job may send to by itself, each in
@@ -308,7 +309,7 @@ class JobProposals:
         zone: Callable[[], str | None],
         phone_paired: Callable[[], bool],
         account_tools: Callable[[bool], Mapping[str, Sequence[str]]],
-        skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        skill_problem: Callable[[str, bool], Awaitable[str | Failure | None]],
         page_to_keep: Callable[[str, bool], Awaitable[ArtifactHead | str | Failure]],
         places: Callable[
             [JsonValue, Mapping[str, Sequence[str]]],
@@ -375,7 +376,9 @@ class JobProposals:
             return _refused(unfit)
         skill = arguments.get(_SKILL)
         if skill:
-            unknown = await self._skill_problem(str(skill))
+            unknown = await self._skill_problem(
+                str(skill), arguments.get("kept_here") is True
+            )
             if unknown is not None:
                 return _refused(unknown) if isinstance(unknown, str) else unknown
         job = await self._job_of(arguments)

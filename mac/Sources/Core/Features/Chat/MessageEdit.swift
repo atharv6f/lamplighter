@@ -29,7 +29,7 @@ import Observation
 
     /// The skill the owner had picked for the message, which goes with it
     /// again.
-    let skill: SkillName?
+    public let skill: SkillName?
 
     /// Opens the message with its own words, images, files and skill. `linked`
     /// is what the service says of the things the chat links.

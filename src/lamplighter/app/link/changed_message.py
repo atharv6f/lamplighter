@@ -191,7 +191,13 @@ async def _row(
 ) -> Inbound | Refusal | Failure:
     payload, reach = earlier.message.payload, goes.reach
     added = await attached(
-        context, params.images, params.files, params.links, reach, payload
+        context,
+        params.images,
+        params.files,
+        params.links,
+        params.skill,
+        reach,
+        payload,
     )
     if isinstance(added, Refusal | Failure):
         return added

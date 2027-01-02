@@ -57,8 +57,10 @@ from tests.service_table.scenarios import (
     CHECK_FINDS,
     CODING,
     DELETED,
+    DELETED_BESIDE_A_JOB,
     EMPTIED,
     JOB_ON_TIME,
+    JOB_READS,
     KEPT_JOB_REFUSED,
     LONG_RUN,
     MAIL_PAST_THE_CAP,
@@ -529,6 +531,23 @@ def test_a_deleted_chat_is_kept_whole_and_the_next_message_starts_a_new_one() ->
     assert took == ["Hi.", "One more thing."]
     [deleted] = of(saved.events[service_session_id()], "session_deleted")
     assert deleted.payload["session"] == deleter.chat
+
+
+def test_a_chat_is_deleted_at_once_while_a_job_works_and_the_job_goes_on() -> None:
+    world = calm(DELETED_BESIDE_A_JOB)
+    deleter = world.deleter
+    assert deleter is not None and deleter.deleted is not None
+    # The service refused none of your presses.
+    assert deleter.tries == 0
+    saved = world.saved()
+    assert deleter.chat not in saved.events
+    [deleted] = of(saved.events[service_session_id()], "session_deleted")
+    [job] = saved.occurrences
+    log = saved.events[job.session_id or ""]
+    [began], [ended] = of(log, "run_started"), of(log, "run_end")
+    assert began.pos < deleted.pos < ended.pos
+    assert job.state == "ok"
+    assert len(of(log, "tool_result")) == JOB_READS
 
 
 def test_a_chat_named_and_moved_while_it_asks_keeps_both_and_its_yes_runs() -> None:

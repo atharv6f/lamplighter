@@ -458,7 +458,7 @@ class JobsPlace:
         self,
         chat: LiveChat,
         worlds: ConnectedWorlds,
-        skill_problem: Callable[[str], Awaitable[str | None]] = any_skill,
+        skill_problem: Callable[[str, bool], Awaitable[str | None]] = any_skill,
     ) -> None:
         self.folder = Path(chat.config.store.dir)
         self.ledger = InMemoryJobLedger()

@@ -101,7 +101,7 @@ def tool(
     zone: str | None = ZONE,
     phone_paired: bool = True,
     accounts: Mapping[str, Sequence[str]] = ACCOUNTS,
-    skills: Callable[[str], Awaitable[str | Failure | None]] = any_skill,
+    skills: Callable[[str, bool], Awaitable[str | Failure | None]] = any_skill,
     pages: PageToKeep = any_page,
     saved: JobStore | None = None,
     places: FindPlaces = no_places,
@@ -390,7 +390,8 @@ def test_a_job_with_a_skill_no_job_can_work_by_is_not_asked_about(
     down = Failure(kind="unavailable", effect="none", message="x", source="test")
     problems: dict[str, str | Failure] = {"gone": "No such skill.", "unread": down}
 
-    async def skills(name: str) -> str | Failure | None:
+    async def skills(name: str, kept_here: bool) -> str | Failure | None:
+        del kept_here
         return problems.get(name)
 
     made = tool(tmp_path, skills=skills)

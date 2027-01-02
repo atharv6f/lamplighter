@@ -17,8 +17,8 @@ extension SkillsViews {
     }
 
     /// The skill picked, in the composer.
-    @MainActor static let picked = PartViewLine(line: SkillsRoutes.picked) { _ in
-        AnyView(SkillsPicked())
+    @MainActor static let picked = PartViewLine(line: SkillsRoutes.picked) { context in
+        AnyView(SkillsPicked(context: context))
     }
 
     /// The list over the home page's composer.
@@ -28,8 +28,8 @@ extension SkillsViews {
     }
 
     /// The skill picked, in the home page's composer.
-    @MainActor static let homePicked = PartViewLine(line: SkillsRoutes.homePicked) { _ in
-        AnyView(SkillsHomePicked())
+    @MainActor static let homePicked = PartViewLine(line: SkillsRoutes.homePicked) { context in
+        AnyView(SkillsHomePicked(context: context))
     }
 
     /// The skill on the card.
@@ -188,22 +188,24 @@ private struct SkillsPickRowView: View {
 /// In a chat's composer, the skill picked for the next message, and the
 /// control that drops it.
 struct SkillsPicked: View {
+    let context: ScreenContext
     @Environment(\.chatPart) private var chat
 
     var body: some View {
         if let open = chat?.chat {
-            SkillsPickedLine(picking: open)
+            SkillsPickedLine(picking: open, context: context)
         }
     }
 }
 
 /// The same in the home page's composer, for the chat's first message.
 struct SkillsHomePicked: View {
+    let context: ScreenContext
     @Environment(\.homeStartState) private var start
 
     var body: some View {
         if let start {
-            SkillsPickedLine(picking: start)
+            SkillsPickedLine(picking: start, context: context)
         }
     }
 }
@@ -211,6 +213,7 @@ struct SkillsHomePicked: View {
 /// The skill picked, while there is one, and the control that drops it.
 private struct SkillsPickedLine: View {
     let picking: any SkillPicking
+    let context: ScreenContext
 
     var body: some View {
         if let skill = picking.pickedSkill {
@@ -221,6 +224,7 @@ private struct SkillsPickedLine: View {
                     picking.pickedSkill = nil
                 }
             }
+            .holdingSkills(in: context.source.loader)
         }
     }
 }

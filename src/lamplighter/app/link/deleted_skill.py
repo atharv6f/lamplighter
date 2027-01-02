@@ -17,7 +17,12 @@ from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
 from lamplighter.app.own_files import SKILL_FILE, SKILLS
-from lamplighter.app.skill_draft import name_of_deleted, skill_files, with_skill_files
+from lamplighter.app.skill_draft import (
+    name_of_deleted,
+    open_skills,
+    skill_files,
+    with_skill_files,
+)
 from lamplighter.app.skill_history import puts_in_use, skill_texts
 from lamplighter.core.link import marked
 from lamplighter.ports import (
@@ -25,6 +30,7 @@ from lamplighter.ports import (
     ByYou,
     DeletedThing,
     Failure,
+    JsonObject,
     ThingName,
     thing_name,
     utc_text,
@@ -33,12 +39,17 @@ from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import DeletedBringBackReturns
 
 
-def skill_set_aside(context: LinkContext, name: str, config: str) -> ActChange:
-    """Give the change that keeps a skill, whose files the config `config` holds."""
+def skill_set_aside(
+    context: LinkContext, name: str, config: str, record: JsonObject
+) -> ActChange:
+    """Give the change that keeps a skill, whose files `record`, config `config`, holds.
+
+    One that no model elsewhere could read stays so, its name too.
+    """
     at = utc_text(context.clock.now())
-    # A skill is never kept here: every run may load it.
+    kept_here = name not in open_skills(record)
     thing = DeletedThing(
-        ThingName("skill", name), name, False, at, kept={"config": config}
+        ThingName("skill", name), name, kept_here, at, kept={"config": config}
     )
     return ActChange(set_aside=(thing,))
 
@@ -65,7 +76,7 @@ async def skill_not_kept(
         if name in skill_texts(record):
             if known is not None and put.at <= known.at:
                 return None
-            return skill_set_aside(context, name, put.config)
+            return skill_set_aside(context, name, put.config, record)
     return None
 
 

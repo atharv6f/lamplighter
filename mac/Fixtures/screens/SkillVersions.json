@@ -405,6 +405,7 @@
               "asked": false
             },
             "on": true,
+            "kept_here": false,
             "chats": 3
           },
           "text": {

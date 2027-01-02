@@ -21,6 +21,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteFindingStore,
     SqliteInbox,
+    SqliteJobLedger,
     SqliteJobStore,
     SqliteOutbox,
 )
@@ -50,6 +51,7 @@ from tests.memory_kit import YOU
 from tests.schedule_kit import job
 from tests.sqlite.helpers import AT, failure_of, note, opened, run
 from tests.store_samples import DONE, action, inbound
+from tests.test_job_runs import row_of as job_row
 from tests.watch_kit import check_job, finding
 
 LIMIT = 20_000
@@ -274,6 +276,33 @@ def test_a_check_goes_and_comes_back_with_its_chat(world: World) -> None:
     assert "the-lease" not in repr(after["links"])
     world.save(ActChange(restore=(CHAT,)))
     assert world.rows() == before
+
+
+def test_a_chat_is_not_deleted_while_its_check_looks_so_what_it_finds_is_kept(
+    world: World,
+) -> None:
+    full_chat(world, "sess-a")
+    with_a_check(world)
+    ledger = SqliteJobLedger(world.connection)
+    # The checks of both chats look, each in a session of its own.
+    looks = [
+        dataclasses.replace(
+            job_row(), key=f"{name}@1", job_id=name, session_id=f"look-{name}"
+        )
+        for name in (check_job().id, "other")
+    ]
+    assert run(ledger.record_tick(looks, {}, ())) is None
+
+    refused = world.refused(ActChange(delete=session_delete("sess-a")))
+    assert (refused.kind, refused.detail) == ("conflict", {"check": "looks"})
+
+    late = finding("late")
+    assert run(SqliteFindingStore(world.connection).save((late,))) is None
+    assert run(ledger.move(looks[0].key, "ok", None, AT)) is None
+    # The other chat's check still looks, and holds nothing here.
+    world.save(ActChange(delete=session_delete("sess-a")))
+    world.save(ActChange(restore=(CHAT,)))
+    assert "late" in {row[0] for row in world.rows()["findings"]}
 
 
 def test_a_check_is_emptied_with_its_chat(world: World) -> None:

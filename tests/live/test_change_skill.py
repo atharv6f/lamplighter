@@ -354,13 +354,16 @@ def is_right(ask: Ask, bodies: dict[str, str], proposed: int) -> bool:
     )
 
 
+NO_KEY = Secret("anthropic", "a-key-of-a-test")
+
+
 async def one_chat(folder: Path, model: str, ask: Ask, anew: bool) -> dict[str, object]:
     """Say each text in a new chat and yes to every question, and judge what is left."""
     folder.mkdir()
     skills = Skills(folder)
     await skills.put_in_use()
     live_chat.SETTINGS = skills.settings
-    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
+    chat = LiveChat(folder, NO_KEY, model=model, kept_here=True)
     chat.write("supplier.txt", PAGE)
     models = one_at_a_time(chat)
     given = os.environ.get("LAMPLIGHTER_MEASURE_DEFINITIONS")
@@ -417,7 +420,7 @@ async def one_chat(folder: Path, model: str, ask: Ask, anew: bool) -> dict[str, 
 async def in_a_new_chat(folder: Path, model: str, ask: Ask) -> str:
     """Give the made-up work to a new chat, whose skills are read from your folder."""
     folder.mkdir()
-    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
+    chat = LiveChat(folder, NO_KEY, model=model, kept_here=True)
     models = one_at_a_time(chat)
     try:
         await chat.say(models, "m0", ask.anew or "", ask.skill)

@@ -10,11 +10,10 @@ from lamplighter.adapters.builtin_tools import closed_web
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.main import builtin_tooling, tools_in_folders
-from lamplighter.app.open_folder_tool import OPEN_FOLDER
 from lamplighter.app.opened_folders import ToolsOn, UndoInFolders
 from lamplighter.app.service import never_opened
 from lamplighter.app.shared_work_folder import SharedWorkFolder
-from lamplighter.core.disk_folders import LAMPLIGHTERS_OWN
+from lamplighter.core.disk_folders import LAMPLIGHTERS_OWN, OPEN_FOLDER
 from lamplighter.ports import (
     ActChange,
     BlobStore,

@@ -9436,6 +9436,10 @@ public struct Skill: Codable, Sendable, Equatable {
     /// False when the owner turned it off. It is kept, and nothing uses it.
     public let on: Bool
 
+    /// True when a chat on a model on this Mac wrote it, and no other model may read it yet. Chats
+    /// and jobs on other models use its last text from before, or none.
+    public let keptHere: Bool
+
     /// For a skill someone else wrote, the link or the file it was added from.
     public let cameFrom: MarkedText?
 
@@ -9465,7 +9469,7 @@ public struct Skill: Codable, Sendable, Equatable {
     public let skillRev: Rev
 
     /// Makes the record from its fields.
-    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, on: Bool, cameFrom: MarkedText? = nil, writtenBy: MarkedText? = nil, inUseSince: Time? = nil, loaded: Int? = nil, chats: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil, problem: MarkedText? = nil, skillRev: Rev) {
+    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, on: Bool, keptHere: Bool, cameFrom: MarkedText? = nil, writtenBy: MarkedText? = nil, inUseSince: Time? = nil, loaded: Int? = nil, chats: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil, problem: MarkedText? = nil, skillRev: Rev) {
         self.name = name
         self.description = description
         self.author = author
@@ -9474,6 +9478,7 @@ public struct Skill: Codable, Sendable, Equatable {
         self.readOutside = readOutside
         self.candidate = candidate
         self.on = on
+        self.keptHere = keptHere
         self.cameFrom = cameFrom
         self.writtenBy = writtenBy
         self.inUseSince = inUseSince
@@ -9494,6 +9499,7 @@ public struct Skill: Codable, Sendable, Equatable {
         case readOutside = "read_outside"
         case candidate
         case on
+        case keptHere = "kept_here"
         case cameFrom = "came_from"
         case writtenBy = "written_by"
         case inUseSince = "in_use_since"

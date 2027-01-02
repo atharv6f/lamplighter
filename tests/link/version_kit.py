@@ -74,6 +74,7 @@ from lamplighter.ports.owner_records import (
     RuleRemoveParams,
     SkillAddParams,
     SkillGoBackParams,
+    SkillLetOutParams,
     SkillRemoveParams,
     SkillSaveParams,
     SkillSwitchParams,
@@ -112,6 +113,7 @@ PARAMS: dict[str, Any] = {
     "deleted.bring_back": DeletedBringBackParams,
     "deleted.empty": DeletedEmptyParams,
     "skill.switch": SkillSwitchParams,
+    "skill.let_out": SkillLetOutParams,
     "skill.add": SkillAddParams,
     "model.choose": ModelChooseParams,
     "model.assign": ModelAssignParams,
@@ -233,6 +235,14 @@ def put_in_use(stores: VersionStores) -> str:
     refused = asyncio.run(stores.rollout.append(row))
     assert refused is None, refused
     return config_id
+
+
+def skill_in_use(stores: VersionStores, name: str, file: str) -> None:
+    """Put a skill with this whole SKILL.md in your folder and in use."""
+    folder = stores.own_dir / "skills" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "SKILL.md").write_text(file)
+    put_in_use(stores)
 
 
 async def _no_status() -> Status | Failure:
