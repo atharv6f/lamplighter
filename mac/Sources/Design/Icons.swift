@@ -113,6 +113,7 @@ enum IconDrawing: Hashable {
 }
 
 extension Icon {
+    /// What the icon is drawn from.
     var drawing: IconDrawing {
         switch self {
         case .newChat: .own("new-chat")

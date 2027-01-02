@@ -1,9 +1,9 @@
 // The lamp that says how the service is, wherever the app draws it: beside
 // the app's name, over a greeting, at the foot of the menu bar's panel, and in
-// the menu bar itself (MenuBarLamp.swift). It is the street lamp of the app's icon with two panes
-// of glass, and what it says is in their shape, never in the colour alone.
+// the menu bar itself (MenuBarLamp.swift). It is the street lamp of the app's
+// icon with two panes of glass, and what it says is in their shape, never in
+// the colour alone.
 
-import AppKit
 import SwiftUI
 
 /// How the lamp is drawn.

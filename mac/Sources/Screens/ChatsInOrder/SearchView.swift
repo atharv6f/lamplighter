@@ -266,6 +266,7 @@ private func icon(of kind: FoundKind) -> Icon {
 private func icon(of page: SearchPage) -> Icon {
     switch page.route {
     case .jobs: .jobs
+    case .artifacts: .artifacts
     case .memory: .memory
     case .skills: .skills
     case .connections: .connections
