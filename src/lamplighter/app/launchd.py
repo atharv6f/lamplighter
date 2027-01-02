@@ -64,24 +64,15 @@ type Runner = Callable[[Sequence[str], Path | None, float], Ran]
 
 
 def run_program(line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
-    """Run a line of one of six programs, with no input, within `seconds`.
+    """Run a line of one of four programs, with no input, within `seconds`.
 
     It gives the status and the output and errors together. Only `launchctl`,
-    `codesign`, `security`, `make`, `git` and `uv` are run, each named here, so no other
-    line can start.
+    `make`, `git` and `uv` are run, each named here, so no other line can start.
     """
     program, args = line[0], list(line[1:])
     try:
         if program == "launchctl":
             done = subprocess.run(["/bin/launchctl", *args], **_quiet(folder, seconds))
-        elif program == "codesign":
-            done = subprocess.run(
-                ["/usr/bin/codesign", *args], **_quiet(folder, seconds)
-            )
-        elif program == "security":
-            done = subprocess.run(
-                ["/usr/bin/security", *args], **_quiet(folder, seconds)
-            )
         elif program == "make":
             env = _with_your_name()
             done = subprocess.run(
