@@ -456,7 +456,8 @@ private let nowhere = NSPoint(x: 860, y: 20)
             #expect(try await comesTrue { !board.said.isEmpty })
             let new = try #require(board.added)
             #expect(new.shape == .note && new.text == words && new.from == nil)
-            #expect(new.place.width == 130 && new.place.height == 110)
+            // A place keeps its edges, so its size can be off by a rounding.
+            #expect(abs(new.place.width - 130) < 0.01 && abs(new.place.height - 110) < 0.01)
             board.forget()
             try await board.drawAgain()
         }
