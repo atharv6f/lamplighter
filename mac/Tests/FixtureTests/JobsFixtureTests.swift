@@ -334,6 +334,27 @@ private func line(_ line: JobsLine) -> String {
     #expect(facts.goesOnBy == "Resume")
 }
 
+@MainActor @Test func theNewJobPictureHasBothHalvesWhileAllIsPaused() throws {
+    let frame = try screenFixture("Job.notRunYet").pictureFrame()
+    let loader = frame.source.loader
+    let job = JobId(rawValue: "release-watch")
+    let state = jobState(
+        job: loader.state(Calls.jobGet, JobGetParams(job: job)),
+        runs: loader.list(Calls.jobRuns, JobRunsParams(job: job)),
+        accounts: [], sessions: frame.source.store.sessions, now: frame.now(), zone: frame.zone)
+    guard case .loaded(let facts, let results) = state else {
+        Issue.record("The page is \(state)")
+        return
+    }
+    let shown = jobPartsShown(facts, results: results, needsYou: nil)
+    let layout = jobPageLayout(facts.layout, waitsForYou: false, shown: shown)
+    #expect(layout.left.filter(shown.contains) == [.comingUp])
+    #expect(layout.right.filter(shown.contains) == [.whatItMayDo])
+    let status = frame.source.store.status
+    #expect(status?.pausedSince != nil)
+    #expect(JobControls.startingWords(status) == JobsWords.startsOnceResumed)
+}
+
 @MainActor @Test func theFinishedJobPictureAsksWhetherItIs() throws {
     let frame = try screenFixture("Job.finished").pictureFrame()
     let job = JobId(rawValue: "release-watch")
@@ -419,7 +440,7 @@ private func line(_ line: JobsLine) -> String {
         Issue.record("The picture has no job")
         return
     }
-    let layout = jobPageLayout(answer.job.layout, waitsForYou: false)
+    let layout = jobPageLayout(answer.job.layout, waitsForYou: false, shown: nil)
     #expect(layout[.left].first == .comingUp)
     #expect(layout[.right] == [.doneLately])
     #expect(line(layout.name(of: .comingUp)) == "Watch for these")
