@@ -78,7 +78,7 @@ private struct ChoiceRow: View {
     let words: MarkedText
     let isMarked: Bool?
     let press: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
     @State private var hovering = false
 
     var body: some View {

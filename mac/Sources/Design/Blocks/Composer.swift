@@ -173,7 +173,7 @@ public struct SendButton: View {
     let tip: AppWords
     let action: () -> Void
     @Environment(\.ground) private var ground
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
 
     /// The button of a kind, named by `words`, with its tooltip.
     public init(

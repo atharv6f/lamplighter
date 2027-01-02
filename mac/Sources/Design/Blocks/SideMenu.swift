@@ -121,10 +121,25 @@ extension View {
     /// The ground, the width and the line at the right that both side menus
     /// share.
     fileprivate func sideMenuFrame(top: CGFloat) -> some View {
-        padding(.top, top)
+        modifier(SideMenuFrame(top: top))
+    }
+}
+
+private struct SideMenuFrame: ViewModifier {
+    let top: CGFloat
+    @Environment(\.textScale) private var scale
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, top)
             .padding(.horizontal, Space.blocks)
             .padding(.bottom, Space.inCard)
-            .frame(minWidth: 240, maxWidth: 280, maxHeight: .infinity, alignment: .top)
+            // With bigger text it gives way less to a wide page: at its least
+            // width the app's name broke in two and the lists' names shrank.
+            .frame(
+                minWidth: min(240 * max(1, scale), 280), maxWidth: 280, maxHeight: .infinity,
+                alignment: .top
+            )
             .background(Palette.side)
             .overlay(alignment: .trailing) {
                 Rectangle().fill(Palette.line).frame(width: 1)

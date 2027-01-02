@@ -40,7 +40,7 @@ public enum ButtonHeight: Sendable {
 public struct CanvasButtonStyle: ButtonStyle {
     let kind: ButtonKind
     let height: ButtonHeight
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
 
     /// The look of a kind at a height.
     public init(_ kind: ButtonKind, height: ButtonHeight = .regular) {
@@ -110,7 +110,7 @@ private struct CanvasButtonFace<Face: View>: View {
     let shade: Color
     let held: Bool
     let face: Face
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
     @State private var hovering = false
 
     init(shade: Color, held: Bool, @ViewBuilder face: () -> Face) {

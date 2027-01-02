@@ -201,6 +201,11 @@ final class WalledWebView: WKWebView {
     let copyWatch = CopyWatch()
     /// Told each time the keyboard goes to another part of the app.
     var keyboardLeft: @MainActor () -> Void = {}
+    /// Whether the keyboard may come to the page. SwiftUI turns off only its
+    /// own controls behind an open question, and Tab went on into the page.
+    var takesKeys = true
+
+    override var acceptsFirstResponder: Bool { takesKeys && super.acceptsFirstResponder }
 
     override func resignFirstResponder() -> Bool {
         let left = super.resignFirstResponder()

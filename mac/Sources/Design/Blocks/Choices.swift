@@ -30,7 +30,7 @@ public struct PickButtonStyle: ButtonStyle {
 /// them. With a list behind it, it carries the mark that a list opens.
 public struct SettingWordStyle: ButtonStyle {
     let opensList: Bool
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
 
     /// The words, then the mark. While it can't be pressed it is paler, since
     /// there is no box to change.

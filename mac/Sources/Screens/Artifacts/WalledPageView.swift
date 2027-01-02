@@ -56,5 +56,7 @@ private struct WebViewHolder: NSViewRepresentable {
     let view: WalledWebView
 
     func makeNSView(context: Context) -> WalledWebView { view }
-    func updateNSView(_ nsView: WalledWebView, context: Context) {}
+    func updateNSView(_ nsView: WalledWebView, context: Context) {
+        nsView.takesKeys = context.environment.isEnabled
+    }
 }
