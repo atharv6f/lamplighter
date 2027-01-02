@@ -14,13 +14,25 @@ import Words
     panel.begin { response in
         guard response == .OK, let url = panel.url else { return }
         do {
-            // All of it or nothing: what stood there stays when the write fails.
-            try fileWrapper(of: file.holds).write(
-                to: url, options: .atomic, originalContentsURL: nil)
+            try write(file.holds, to: url) {
+                try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+            }
         } catch {
             NSAlert(error: error).runModal()
         }
     }
+}
+
+/// Writes the file or the folder at the place the owner said. `toTrash` moves
+/// what is at a place to the Trash.
+func write(_ holds: FileToSave.Holds, to url: URL, toTrash: (URL) throws -> Void) throws {
+    // "Replace" on a folder takes out all that is in it, files of the owner's
+    // own too. So they can be had back, and nothing is written if they can't.
+    if case .files = holds, FileManager.default.fileExists(atPath: url.path) {
+        try toTrash(url)
+    }
+    // All of it or nothing: a file that stood there stays when the write fails.
+    try fileWrapper(of: holds).write(to: url, options: .atomic, originalContentsURL: nil)
 }
 
 /// The panel with the file's name and kind in it.
