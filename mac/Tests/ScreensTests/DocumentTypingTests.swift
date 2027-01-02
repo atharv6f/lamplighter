@@ -27,6 +27,7 @@ private func table(_ rows: [[String]]) -> String {
     private let view: WKWebView
     private let window: NSWindow
     private let heard: Heard
+    private let chat: NSTextField
 
     @MainActor private final class Heard {
         var texts: [String] = []
@@ -42,6 +43,7 @@ private func table(_ rows: [[String]]) -> String {
         await page.show("<main data-version=\"1\">\(content)</main>")
         view = try #require(page.view)
         window = ScreensTests.window(showing: view)
+        chat = try box(beside: view)
         let page = page
         #expect(try await comesTrue { page.state == .open })
     }
@@ -80,6 +82,19 @@ private func table(_ rows: [[String]]) -> String {
         _ = try await page.call("keyboardLeft", of: DocumentOnPage.scriptName)
         return try await asks()
     }
+
+    /// Gives the keyboard to the document, or to the chat beside it.
+    func keyboard(goesTo place: Place) {
+        window.makeFirstResponder(place == .chat ? chat : view)
+    }
+
+    enum Place { case document, chat }
+
+    /// Whether what is typed goes in the chat's box.
+    func chatKeepsTheKeyboard() async throws -> Bool { try await keepsTheKeyboard(chat) }
+
+    /// Types a letter with the keyboard, wherever the caret is.
+    func typeKey(_ code: UInt16, _ letter: String) throws { try key(code, letter, in: window) }
 
     /// What the page asks to be saved next.
     func asks() async throws -> DocumentSaid {
@@ -152,6 +167,30 @@ private func table(_ rows: [[String]]) -> String {
         try await page.type("er", at: "[data-part=a]")
         let said = try await page.savesAsTheKeyboardLeaves()
         #expect(said.version == 1 && said.typed.count == 1)
+    }
+
+    /// The document took the keyboard back from the chat when it was saved
+    /// together with what somebody else had changed.
+    @Test(.timeLimit(.minutes(1))) func theKeyboardStaysInTheChatWhenOthersChangeTheDocument()
+        async throws
+    {
+        let page = try await TypedPage(text("a", "Bring a rope.") + text("b", "And a map."))
+        defer { page.close() }
+        page.keyboard(goesTo: .document)
+        try await page.type(" Blue", at: "[data-part=a]")
+        page.keyboard(goesTo: .chat)
+        _ = try await page.asks()
+        try await page.fill(3, text("a", "Bring a rope. Blue") + text("b", "And two maps."))
+        try await page.tell("saved", DocumentSaved(version: 3, added: [], holdsMore: true))
+        let both = ["Bring a rope. Blue", "And two maps."]
+        #expect(try await comesTrue { try await page.words() == both })
+        #expect(try await page.chatKeepsTheKeyboard())
+
+        // Back in the document, one types on where one was.
+        page.keyboard(goesTo: .document)
+        try page.typeKey(7, "x")
+        let more = ["Bring a rope. Bluex", "And two maps."]
+        #expect(try await comesTrue { try await page.words() == more })
     }
 
     @Test(.timeLimit(.minutes(1))) func bothHalvesOfASplitTextKeepWhatIsTypedInThem()

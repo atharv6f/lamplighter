@@ -144,19 +144,6 @@ private func answers() -> [HeldAnswer] {
     return found
 }
 
-/// Presses a key on the page, as the keyboard does.
-@MainActor private func key(_ code: UInt16, _ letter: String, in window: NSWindow) throws {
-    for kind in [NSEvent.EventType.keyDown, .keyUp] {
-        let event = try #require(
-            NSEvent.keyEvent(
-                with: kind, location: .zero, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, characters: letter, charactersIgnoringModifiers: letter,
-                isARepeat: false, keyCode: code))
-        window.sendEvent(event)
-    }
-}
-
 /// What the page's script said, and the page, which nobody else keeps.
 @MainActor private final class Heard {
     var said: [String] = []
@@ -217,6 +204,53 @@ private func answers() -> [HeldAnswer] {
         _ = try await page.call("keyboardLeft", of: SheetScript.name)
         #expect(
             try await comesTrue { heard.said == ["{\"part\":\"\(cell)\",\"typed\":\"4\"}"] })
+    }
+
+    /// Who types in a cell and goes on in the chat is there when the answer comes.
+    /// The sheet took the keyboard back then, and the question went in the cell.
+    @Test(.timeLimit(.minutes(2)), arguments: ["fill", "refused"])
+    func theKeyboardStaysInTheChatWhenACellIsAnswered(answer: String) async throws {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        let sheet = SheetPage.content(
+            of: try JSONDecoder().decode([ShownTable].self, from: Data(tables.utf8)),
+            canWrite: true)
+        await page.show("<main>\(sheet)</main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        let chat = try box(beside: view)
+        #expect(try await comesTrue { page.state == .open })
+        let cell = "p-000000000021.p-00000000000b"
+        try await press("[data-part='\(cell)']", in: view, clicks: 2)
+        let chosen = """
+            const at = document.activeElement
+            return at.tagName + ' ' + (at.closest('td')?.dataset.part ?? '')
+            """
+        #expect(try await comesTrue { await ask(view, chosen) == "INPUT \(cell)" })
+        window.makeFirstResponder(view)
+        try key(21, "4", in: window)
+        let typed = "return document.querySelector('td input')?.value"
+        #expect(try await comesTrue { await ask(view, typed) == "4" })
+        window.makeFirstResponder(chat)
+        #expect(try await comesTrue { heard.said.count == 1 })
+        let text = answer == "fill" ? sheet : SheetScript.why(cell, "No amount.")
+        _ = try await page.call(answer, of: SheetScript.name, with: text)
+        #expect(try await keepsTheKeyboard(chat))
+        #expect(heard.said.count == 1)
+        // A cell that wasn't saved still has what was typed.
+        #expect(await ask(view, typed) == (answer == "fill" ? nil : "4"))
+
+        // Back in the sheet, one goes on at that cell.
+        window.makeFirstResponder(view)
+        try key(56, "", in: window)
+        let back = answer == "fill" ? "TD \(cell)" : "INPUT \(cell)"
+        #expect(try await comesTrue { await ask(view, chosen) == back })
     }
 
     @Test(.timeLimit(.minutes(2))) func whatIsTypedAfterTabGoesInTheNextCell() async throws {
