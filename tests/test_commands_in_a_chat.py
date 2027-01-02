@@ -25,6 +25,7 @@ from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, of_type, typed
 from tests.run_history import SESSION, SPEC, inbound
 from tests.test_job_asks_nothing import MadeUpTools
+from tests.test_tree_copy import RefusesSecrets
 from tests.test_tree_copy import command as ran_in
 from tests.waiting_clock import JumpingPastThreadsClock
 
@@ -111,15 +112,24 @@ class RanInAFolder(Folder):
     ("line", "offered"),
     [
         ("echo one line > made.txt", True),
+        # It gave an error, and changed something before it did.
+        ("echo one line > made.txt; exit 1", True),
         ("cat kept.txt", False),
         ("rm gone.txt", False),
+        # No undo can put these back.
+        ("mkfifo pipe", False),
+        ("echo made-up > .git/config", False),
+        ("echo made-up > secret.txt", False),
     ],
 )
-def test_the_app_offers_an_undo_of_a_command_that_changed_the_folder(
+def test_the_app_offers_an_undo_of_a_command_that_can_be_put_back(
     tmp_path: Path, line: str, offered: bool
 ) -> None:
     (tmp_path / "kept.txt").write_bytes(b"Made-up words.\n")
-    ended, events = in_a_chat(RanInAFolder(gave=(ran_in(tmp_path, line),)), line)
+    (tmp_path / "secret.txt").write_bytes(b"made-up-secret\n")
+    (tmp_path / ".git").mkdir()
+    ran = ran_in(tmp_path, line, RefusesSecrets())
+    ended, events = in_a_chat(RanInAFolder(gave=(ran,)), "made-up command")
     assert isinstance(ended, TurnEnd)
     state = new_fold(SESSION, Outside())
     for event in events:

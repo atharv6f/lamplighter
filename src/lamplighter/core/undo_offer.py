@@ -35,7 +35,7 @@ from lamplighter.ports import (
 NOTHING_IN_SCOPE = "Nothing in that run changed anything that undo looks at."
 NOTHING_IN_EFFECT = (
     "Effect {effect_id} has nothing to undo: it only read, it is an undo's own,"
-    " it is undone already, or it did not happen."
+    " it is undone already, it changed nothing, or it did not happen."
 )
 CUT_OFF = (
     "An undo of this session was cut off. It is finished now: {undone} put back,"

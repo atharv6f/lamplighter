@@ -90,5 +90,5 @@ def _has_whole_recipe(effect: Effect) -> bool:
     return (
         undo is not None
         and undo.get("kind") in WHOLE_RECIPES
-        and undo.get("changed") is not False
+        and undo.get("changes") != "none"
     )

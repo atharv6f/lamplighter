@@ -13,9 +13,16 @@ from lamplighter.core.event_types import (
     UNDO_PLANNED,
 )
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.link.project_undo import can_undo
 from lamplighter.ports import Event, ToolCallPart, event_id_for
 from lamplighter.ports.json_value import JsonObject, JsonValue
-from lamplighter.ports.owner_records import ItemChange, RunChange, StepItem, UndoItem
+from lamplighter.ports.owner_records import (
+    ItemChange,
+    RunChange,
+    SessionKind,
+    StepItem,
+    UndoItem,
+)
 from tests.link.made_events import SESSION, Log, at
 from tests.link.run_record_kit import DONE_RUN
 
@@ -292,3 +299,20 @@ def test_a_command_with_a_copy_can_be_undone_until_it_is() -> None:
     state = fold(state, planned).fold
     state = fold(state, _undone(log, planned, undone=[8])).fold
     assert state.run is not None and not state.run.can_undo
+
+
+def test_only_the_command_with_a_copy_is_kept_for_an_undo() -> None:
+    assert _changed(Log(), "irreversible", undo_kept=True).undo_kept == {8}
+
+
+@pytest.mark.parametrize("write_class", ["irreversible", "compensable"])
+@pytest.mark.parametrize("kind", ["coding", "review"])
+def test_in_a_working_copy_only_a_change_of_an_account_can_be_undone(
+    kind: SessionKind, write_class: str
+) -> None:
+    of_account = write_class == "compensable"
+    state = _changed(Log(), write_class, undo_kept=not of_account)
+    assert state.session is not None and state.run is not None
+    assert can_undo(state, state.run.id)
+    session = replace(state.session, session_kind=kind)
+    assert can_undo(replace(state, session=session), state.run.id) is of_account

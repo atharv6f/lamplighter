@@ -15,9 +15,15 @@ import stat
 from typing import Any, Literal, cast
 
 from lamplighter.adapters.builtin_tools.file_change import NEW_SUFFIX, write_beside
+from lamplighter.adapters.builtin_tools.tree_changes import (
+    GIT,
+    NO_COPY,
+    changed_paths,
+    in_git,
+    why_lost,
+)
 from lamplighter.adapters.builtin_tools.tree_copy import (
     MOST_ENTRIES,
-    differ,
     entry_in,
     folder_entries,
     path_entry,
@@ -39,17 +45,9 @@ from lamplighter.ports import (
     on_the_way,
 )
 
-NO_COPY = "it has no copy of what was there"
 ON_ITS_PAGE = "the skill's page keeps the old text"
 TOO_LARGE = "the folder was too large to copy"
 ANOTHER_FOLDER = "it changed another work folder"
-GIT = "it changed git's own files"
-NOT_A_FILE = "it changed something that is not a file, a folder or a link"
-NOT_KEPT = {
-    "secret": "a file it changed holds a secret, so no copy was kept",
-    "too_large": "a file it changed was too large to keep",
-    "changing": "a file it changed was being written while it was copied",
-}
 FOLDER_TOO_LARGE = (
     f"The work folder has more than {MOST_ENTRIES:,} entries or 1 GiB, so undo"
     " cannot check it."
@@ -113,7 +111,7 @@ class BuiltinUndoer:
     ) -> PutBack | Failure:
         """Make the path its `before` side, when it is now its `after` side."""
         parts = _parts(path)
-        if _in_git(path):
+        if in_git(path):
             return PutBack("failed", f"{path} is in git's own files")
         now = await asyncio.to_thread(_now_at, self._work, path)
         if isinstance(now, PutBack):
@@ -136,12 +134,8 @@ class BuiltinUndoer:
             return after
         if before is None or after is None:
             return ChangeSet(reason=NO_COPY)
-        changed = sorted(
-            path
-            for path in before.keys() | after.keys()
-            if differ(before.get(path), after.get(path))
-        )
-        reason = _command_reason(changed, before, after)
+        changed = changed_paths(before, after)
+        reason = why_lost(changed, before, after)
         if reason is not None:
             return ChangeSet(reason=reason)
         return ChangeSet(
@@ -199,31 +193,9 @@ def _file_tool_change(
 
 
 def _checked(changes: tuple[PathChange, ...]) -> ChangeSet:
-    if any(_in_git(change.path) for change in changes):
+    if any(in_git(change.path) for change in changes):
         return ChangeSet(reason=GIT)
     return ChangeSet(changes=changes)
-
-
-def _in_git(path: str) -> bool:
-    # Case is not compared, as macOS does not: `.GIT` is the same folder.
-    return any(part.lower() == ".git" for part in path.split("/"))
-
-
-def _command_reason(
-    changed: list[str], before: dict[str, JsonObject], after: dict[str, JsonObject]
-) -> str | None:
-    """Give the first reason a command's changes cannot be undone, or None."""
-    if any(_in_git(path) for path in changed):
-        return GIT
-    for path in changed:
-        sides = (before.get(path), after.get(path))
-        if any(side is not None and side.get("kind") == "other" for side in sides):
-            return NOT_A_FILE
-    for path in changed:
-        old = before.get(path)
-        if old is not None and old.get("kind") == "file" and old.get("kept") != "yes":
-            return NOT_KEPT.get(str(old.get("kept")), NO_COPY)
-    return None
 
 
 def _side(raw: JsonObject | None) -> Entry | None:

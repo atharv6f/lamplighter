@@ -17,6 +17,7 @@ import stat
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.adapters.builtin_tools.tree_changes import changed_paths, why_lost
 from lamplighter.adapters.builtin_tools.work_paths import WorkFolder
 from lamplighter.ports import BlobHandle, BlobStore, Failure, JsonObject
 
@@ -124,8 +125,8 @@ class FolderCopies:
         It is `no_copy` when either walk was past the bounds. None when the
         "after" manifest could not be saved: the command has run, so its
         result stands. An effect with no recipe is one undo says it has no
-        copy of, and the run's reply says so under "Cannot undo". `changed`
-        says whether the command left the folder another than it was.
+        copy of, and the run's reply says so under "Cannot undo". `changes`
+        says whether the command changed anything, and if that can be put back.
         """
         if before is None:
             return NO_COPY
@@ -141,10 +142,7 @@ class FolderCopies:
             "root": self._work.root,
             "before": _handle_json(before.manifest),
             "after": _handle_json(after),
-            "changed": any(
-                differ(before.entries.get(path), walked.entries.get(path))
-                for path in before.entries.keys() | walked.entries.keys()
-            ),
+            "changes": _told(before.entries, walked.entries),
         }
 
     async def _keep(self, path: str, read: _File) -> Kept | Failure:
@@ -182,22 +180,13 @@ class FolderCopies:
         return await self._blobs.put(text.encode("ascii"), MANIFEST_TYPE)
 
 
-def differ(one: JsonObject | None, other: JsonObject | None) -> bool:
-    """Say whether a command changed a path, comparing its two manifest entries.
-
-    Two `other` entries never differ, so a pipe the command did not touch
-    is not its change. `blob` and `kept` say how a copy was kept, and are
-    not part of what the path is.
-    """
-    if one is None or other is None:
-        return one is not other
-    if one.get("kind") != other.get("kind"):
-        return True
-    fields = {"dir": ("mode",), "file": ("hash", "mode"), "link": ("to",)}
-    return any(
-        one.get(name) != other.get(name)
-        for name in fields.get(str(one.get("kind")), ())
-    )
+def _told(
+    before: dict[str, JsonObject], after: dict[str, JsonObject]
+) -> Literal["none", "kept", "lost"]:
+    changed = changed_paths(before, after)
+    if not changed:
+        return "none"
+    return "kept" if why_lost(changed, before, after) is None else "lost"
 
 
 def _is_lost(entry: JsonObject) -> bool:

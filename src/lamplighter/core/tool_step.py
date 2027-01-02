@@ -376,7 +376,7 @@ def _folder_kept(undo: JsonObject | None) -> bool:
     return (
         undo is not None
         and undo.get("kind") == "restore_tree"
-        and undo.get("changed") is True
+        and undo.get("changes") == "kept"
     )
 
 
