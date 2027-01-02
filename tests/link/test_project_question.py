@@ -131,6 +131,19 @@ def test_a_question_is_named_by_what_its_call_would_do_and_touch() -> None:
     assert (question.target.text, question.target.source) == ("notes/plan.txt", "model")
 
 
+def test_a_job_s_question_and_step_name_the_job_alone() -> None:
+    log = Log()
+    state = new_fold(SESSION, Outside())
+    change = ToolCallPart(id="call-1", name="change_job", arguments={"job": "tea"})
+    for event in (log.started(), log.run(), log.asked_model(), log.replied(change)):
+        state = fold(state, event).fold
+    asked = log.question(state.reply.seq if state.reply else 0, target="job:tea")
+    folded = fold(state, asked)
+    target = _question(folded).target
+    assert target is not None and target.text == "tea"
+    assert folded.fold.steps[0].target == target
+
+
 def test_a_built_in_tool_s_question_has_its_fixed_name() -> None:
     log = Log()
     state = new_fold(SESSION, Outside())
