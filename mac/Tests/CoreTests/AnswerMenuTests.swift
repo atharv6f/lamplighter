@@ -43,6 +43,25 @@ private func picks(_ menu: AnswerMenu?) -> [ModelPick] {
     #expect(menu(from: ModelsMadeUp.sources(ModelsMadeUp.models([]))) == nil)
 }
 
+@Test func aModelThatIsNotThereIsNotNamed() throws {
+    // As set-up leaves the settings when the owner skips the choice.
+    let absent = Model(
+        name: "absent", onThisMac: true, priced: false, here: false, thinking: [])
+    func menu(_ models: [Model], coming: DownloadState? = nil) -> AnswerMenu? {
+        let sources = ModelsMadeUp.sources(
+            ModelsMadeUp.models(models, main: "absent"),
+            downloads: coming.map { [ModelsMadeUp.download($0, model: "absent")] } ?? [])
+        return CoreTests.menu(from: sources)
+    }
+    #expect(menu([absent]) == nil)
+    // Another can be picked in its place.
+    let choosing = try #require(menu([absent, other]))
+    #expect(choosing.model == nil && picks(choosing).contains(.named("other")))
+    // One on its way is named, and one whose download failed is not.
+    #expect(menu([absent], coming: .downloading)?.model == modelShown(absent))
+    #expect(menu([absent], coming: .failed) == nil)
+}
+
 @Test func aNewChatNamesTheModelThatStandsInForOneAway() throws {
     let away = Model(
         name: "away", onThisMac: true, priced: false, up: false,
