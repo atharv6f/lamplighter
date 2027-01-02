@@ -78,7 +78,9 @@ public struct KeptVersionOnDisk: KeptVersion {
         do {
             try files.copyItem(at: kept, to: fresh)
             // The copy is what goes in place, so the copy is what is checked.
-            guard versionNumber(of: fresh) == number, hasSigner(of: app, fresh) else { return }
+            guard versionNumber(of: fresh) == number, await hasSigner(of: app, fresh) else {
+                return
+            }
             _ = try files.replaceItemAt(app, withItemAt: fresh)
         } catch { return }
         await open(app)

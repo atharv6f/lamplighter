@@ -96,7 +96,7 @@ private func kept(_ made: AppFolder, _ opened: Opened) -> KeptVersionOnDisk {
     let opened = Opened()
     #expect(await place(made, opened).moveToApplications())
     #expect(await opened.places.map(\.path) == [made.placed.path])
-    #expect(hasSigner(of: made.app, made.placed))
+    #expect(await hasSigner(of: made.app, made.placed))
     for file in [made.placed, made.part(of: made.placed)] {
         #expect(getxattr(file.path, "com.apple.quarantine", nil, 0, 0, 0) == -1)
     }

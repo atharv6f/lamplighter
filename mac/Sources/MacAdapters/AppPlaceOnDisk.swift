@@ -49,8 +49,8 @@ public struct AppPlaceOnDisk: AppPlace {
         guard !isTaken || bundleId(of: place) == bundleId(of: app) else { return false }
         await endTheOthers()
         // Dragged in by hand an older one is no newer one's replacement.
-        if isNewer(place) { return await open(place) }
-        guard putCopy(at: place) else { return false }
+        if await isNewer(place) { return await open(place) }
+        guard await putCopy(at: place) else { return false }
         return await open(place)
     }
 
@@ -73,14 +73,15 @@ public struct AppPlaceOnDisk: AppPlace {
         return made == nil ? nil : last
     }
 
-    private func isNewer(_ other: URL) -> Bool {
+    private func isNewer(_ other: URL) async -> Bool {
         guard let theirs = versionNumber(of: other), let ours = versionNumber(of: app) else {
             return false
         }
-        return theirs > ours && hasSigner(of: app, other)
+        guard theirs > ours else { return false }
+        return await hasSigner(of: app, other)
     }
 
-    private func putCopy(at place: URL) -> Bool {
+    private func putCopy(at place: URL) async -> Bool {
         let files = FileManager.default
         guard
             let beside = try? files.url(
@@ -93,7 +94,7 @@ public struct AppPlaceOnDisk: AppPlace {
             try files.copyItem(at: app, to: fresh)
             // The owner let this app open. Its copy is checked to be the same
             // one before macOS is told not to ask about it again.
-            guard hasSigner(of: app, fresh) else { return false }
+            guard await hasSigner(of: app, fresh) else { return false }
             takeOffDownloadMark(fresh)
             if files.fileExists(atPath: place.path) {
                 _ = try files.replaceItemAt(place, withItemAt: fresh)

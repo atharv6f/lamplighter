@@ -5,7 +5,15 @@ import Security
 
 /// Whether the copy is whole and has the signer of the app `ours`, which is what
 /// that app asks of anything that claims to be it.
-func hasSigner(of ours: URL, _ copy: URL) -> Bool {
+func hasSigner(of ours: URL, _ copy: URL) async -> Bool {
+    // macOS checks the files side by side and waits for them all. Waiting on one
+    // of Swift's own few threads, it could wait for work that gets no thread.
+    await withCheckedContinuation { answer in
+        DispatchQueue.global().async { answer.resume(returning: checkSigner(ours, copy)) }
+    }
+}
+
+private func checkSigner(_ ours: URL, _ copy: URL) -> Bool {
     var app: SecStaticCode?
     var asked: SecRequirement?
     var other: SecStaticCode?
