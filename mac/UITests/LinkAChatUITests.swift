@@ -52,4 +52,29 @@ final class LinkAChatUITests: XCTestCase {
         XCTAssertEqual(
             box.value as? String, "@dinner What did we say about the menu in ")
     }
+
+    @MainActor func testAListOnTheHomePageFitsAboveTheBox() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [
+            // The box holds "@", and the list eight chats, which is the most.
+            "--fixture", screens.appendingPathComponent("Main.linking.json").path,
+            "-ApplePersistenceIgnoreState", "YES",
+        ]
+        app.launch()
+        let first = row("Dinner on Friday", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.textViews["Message"].waitForExistence(timeout: drawn))
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(first.frame.minY, window.minY, "The first row is whole")
+        XCTAssertTrue(first.isHittable)
+
+        // The keys bring a row further down into sight.
+        for _ in 1...7 { app.typeKey(.downArrow, modifierFlags: []) }
+        XCTAssertTrue(row("Paint for the kitchen", in: app).isHittable)
+    }
+
+    @MainActor private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
 }

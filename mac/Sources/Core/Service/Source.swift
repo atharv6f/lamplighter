@@ -61,13 +61,16 @@ import Ports
     }
 
     /// The source has linked. The first time, the base reads are opened and
-    /// held. After that, every read an open screen holds is sent again, the
-    /// base reads among them. Only the main source reads the enrolled keys,
-    /// since the key signs for no other.
+    /// held, and what a screen asked for in vain before is sent. After that,
+    /// every read an open screen holds is sent again, the base reads among
+    /// them. Only the main source reads the enrolled keys, since the key signs
+    /// for no other.
     public func linked() async {
         guard linkedBefore else {
             linkedBefore = true
+            async let early: Void = loader.sendTheFailed()
             await loader.openBaseReads(signsWithTheKey: role == .service)
+            await early
             return
         }
         await loader.reconnected()

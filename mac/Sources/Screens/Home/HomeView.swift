@@ -48,6 +48,8 @@ struct HomeView: View {
                 start.pickOrLetGo(repo: repo)
             }
         }
+        // It can also show what the owner had typed.
+        if case .string(let typed) = context.local["home.typed"] { start.draft = typed }
         _start = State(initialValue: start)
         let answering = NewChatAnswering(
             start: start, acts: context.acts, loader: context.source.loader)
