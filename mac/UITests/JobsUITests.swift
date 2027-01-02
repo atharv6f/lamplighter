@@ -3,7 +3,7 @@
 // the form, which opens its list and takes a choice; what New job opens; a job
 // opened from its card, whose menu holds what can be done with it; an earlier
 // result picked on that page; the menu while a run works, which offers no second
-// run; a part of the page moved by its menu and by a drag, and renamed; and how the
+// run; the model it runs on, picked there; a part of the page moved by its menu and by a drag, and renamed; and how the
 // job works. Each audit judges the page only; the side menu beside it is the shell's, and its
 // audit is the shell's. Contrast is left to the Design tests' contrast check,
 // which reads the colours the blocks draw.
@@ -73,6 +73,21 @@ final class JobsUITests: XCTestCase {
         // Its name holds the line under it too.
         let end = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'End'"))
         XCTAssertTrue(end.firstMatch.exists)
+    }
+
+    @MainActor func testTheModelAJobRunsOnIsPickedOnItsPage() throws {
+        let app = launched(on: "Job")
+        let model = app.buttons.matching(
+            NSPredicate(format: "label == 'Model' AND value BEGINSWITH 'Claude Opus 5.6'")
+        ).firstMatch
+        XCTAssertTrue(model.waitForExistence(timeout: drawn))
+        app.bringAboveTheMessageBox(model)
+        model.click()
+        let other = app.buttons["Qwen4 35B"]
+        XCTAssertTrue(other.waitForExistence(timeout: drawn))
+        XCTAssertTrue(other.isHittable)
+        other.click()
+        XCTAssertTrue(other.waitForNonExistence(timeout: drawn))
     }
 
     @MainActor func testAPartMovesFromItsMenuAndCanGoBack() throws {

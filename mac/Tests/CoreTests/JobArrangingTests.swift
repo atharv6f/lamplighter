@@ -8,7 +8,7 @@ import Testing
 @testable import Core
 
 private let job = JobId(rawValue: "release-watch")
-private let start = jobPageLayout(nil, waitsForYou: false)
+private let start = jobPageLayout(nil, waitsForYou: false, shown: nil)
 private let moved = start.moving(.comingUp, to: JobPartPlace(.left, before: nil))
 
 private func params(_ line: [String: Json]) -> [String: Json] {

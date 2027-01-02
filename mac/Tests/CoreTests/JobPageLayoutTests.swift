@@ -12,7 +12,7 @@ import Words
     import CoreGraphics
 #endif
 
-private let start = jobPageLayout(nil, waitsForYou: false)
+private let start = jobPageLayout(nil, waitsForYou: false, shown: nil)
 private let every = Set(JobPart.known)
 
 /// The sides of a layout, each as the names of its parts.
@@ -27,13 +27,27 @@ private func sides(_ layout: JobLayout) -> [[String]] {
             ["done_lately", "coming_up", "what_it_may_do"], [],
         ])
     #expect(
-        sides(jobPageLayout(nil, waitsForYou: true)) == [
+        sides(jobPageLayout(nil, waitsForYou: true, shown: nil)) == [
             ["headline"], ["needs_you", "done_lately", "what_it_may_do"],
             ["page", "result", "coming_up"], [],
         ])
     // The owner's own stays as it is, whatever waits.
     let own = start.takingOff(.comingUp)
-    #expect(jobPageLayout(own, waitsForYou: true) == own)
+    #expect(jobPageLayout(own, waitsForYou: true, shown: nil) == own)
+}
+
+@Test func aJobThatHasNotRunYetLeavesNoHalfOfItsPageEmpty() {
+    let notRun: Set<JobPart> = [.headline, .comingUp, .whatItMayDo]
+    let page = jobPageLayout(nil, waitsForYou: false, shown: notRun)
+    #expect(page.left.filter(notRun.contains) == [.comingUp])
+    #expect(page.right.filter(notRun.contains) == [.whatItMayDo])
+    // One that is paused has nothing coming up.
+    let paused = jobPageLayout(nil, waitsForYou: false, shown: [.headline, .whatItMayDo])
+    #expect(paused.left.last == .whatItMayDo)
+    // With a result it is every job's page again, and while that is read too.
+    #expect(jobPageLayout(nil, waitsForYou: false, shown: notRun.union([.result])) == start)
+    let own = start.moving(.comingUp, to: JobPartPlace(.top, before: nil))
+    #expect(jobPageLayout(own, waitsForYou: false, shown: notRun) == own)
 }
 
 @Test func aPartMovesBeforeAnotherAndKeepsEveryOther() {
