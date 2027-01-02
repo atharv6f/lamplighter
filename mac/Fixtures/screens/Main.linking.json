@@ -17,7 +17,8 @@
       "models",
       "manage_sessions",
       "chat_model",
-      "audit"
+      "audit",
+      "links"
     ],
     "limits": {
       "frame_bytes": 1048576,
