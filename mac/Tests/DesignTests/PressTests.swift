@@ -107,6 +107,15 @@ import Testing
     #expect(!keys.menu.takes(MenuWatchView.down, inWindow: keys.window.windowNumber + 1))
 }
 
+@MainActor @Test func aMenuOverTheMessageBoxTakesItsKeysToo() {
+    let keys = MenuKeys()
+    keys.composer.frame = CGRect(x: 0, y: 120, width: 400, height: 60)
+    #expect(keys.takes(MenuWatchView.down))
+    #expect(keys.takes(MenuWatchView.returnKey))
+    #expect(keys.moves == [1])
+    #expect(keys.presses == 1)
+}
+
 @MainActor @Test func aWordBeingComposedKeepsItsKeys() {
     let keys = MenuKeys()
     keys.composer.setMarkedText(
@@ -126,7 +135,7 @@ import Testing
 
 @MainActor @Test func aFieldInTheMenuKeepsItsKeys() {
     let keys = MenuKeys()
-    let name = PlainTextView(frame: CGRect(x: 110, y: 110, width: 180, height: 24))
+    let name = NSTextView(frame: CGRect(x: 110, y: 110, width: 180, height: 24))
     keys.window.contentView?.addSubview(name)
     keys.window.makeFirstResponder(name)
     #expect(!keys.takes(MenuWatchView.down))

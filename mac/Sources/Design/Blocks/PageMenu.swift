@@ -228,11 +228,12 @@ final class MenuWatchView: NSView {
     }
 
     /// Whether the keyboard is in a field that lies in the menu. This view
-    /// lies behind the whole card.
+    /// lies behind the whole card. The message box is never one, also when the
+    /// menu lies over it, as the one beside the send button does.
     private func isTypingInside(_ window: NSWindow) -> Bool {
-        guard let typing = window.firstResponder as? NSTextView, typing.isEditable else {
-            return false
-        }
+        guard let typing = window.firstResponder as? NSTextView, typing.isEditable,
+            !(typing is PlainTextView)
+        else { return false }
         return convert(bounds, to: nil).intersects(typing.convert(typing.bounds, to: nil))
     }
 
