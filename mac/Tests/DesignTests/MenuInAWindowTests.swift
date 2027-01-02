@@ -66,10 +66,12 @@ private struct MadeUpChatPage: View {
         try await Task.sleep(for: .milliseconds(20))
     }
     guard let menu = entries(under: window.contentView) else { return nil }
-    let seen = menu.convert(menu.visibleRect, to: nil)
-    let inWindow = CGRect(x: 0, y: 0, width: 800, height: 700).insetBy(dx: -1, dy: -1)
-    guard menu.bounds.height == 190, seen.height >= 189, inWindow.contains(seen) else { return nil }
-    return seen
+    let place = menu.convert(menu.bounds, to: nil)
+    // AppKit doesn't say that a scroll view cuts off what runs out of it.
+    let cut = menu.enclosingScrollView.map { $0.convert($0.bounds, to: nil) } ?? .infinite
+    let inWindow = CGRect(x: 0, y: 0, width: 800, height: 700)
+    let room = inWindow.intersection(cut).insetBy(dx: -1, dy: -1)
+    return place.height == 190 && room.contains(place) ? place : nil
 }
 
 @MainActor private func entries(under view: NSView?) -> MadeUpEntriesView? {
