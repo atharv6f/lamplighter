@@ -203,6 +203,14 @@ def test_opening_any_account_has_one_fixed_name() -> None:
         assert _step(fold(state, _intent(log, call))).label == "opened_account"
 
 
+def test_opening_a_folder_of_the_mac_is_not_opening_an_account() -> None:
+    log = Log()
+    asked: JsonObject = {"path": "~/Documents/made-up", "access": "read"}
+    call = ToolCallPart(id="call-1", name="open_folder", arguments=asked)
+    state, _ = _replied(log, call)
+    assert _step(fold(state, _intent(log, call))).label == "asked_for_folder"
+
+
 def test_a_tool_with_no_fixed_name_is_named_as_used() -> None:
     log = Log()
     call = ToolCallPart(id="call-1", name="made_up_server__lookup", arguments={})

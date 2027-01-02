@@ -22,6 +22,7 @@ from lamplighter.core.accounts import (
     server_of,
 )
 from lamplighter.core.answered_calls import answered_calls
+from lamplighter.core.disk_folders import OPEN_FOLDER
 from lamplighter.core.event_types import MODEL_RESPONSE
 from lamplighter.core.policy import Verdict
 from lamplighter.core.reply import Reply
@@ -205,8 +206,11 @@ def app_it_opens(name: str) -> str:
 
 
 def opens_account(name: str) -> bool:
-    """Say whether a tool of this name opens an account. Nothing else is so named."""
-    return name.startswith(_OPEN)
+    """Say whether a tool of this name opens an account.
+
+    One other tool is so named: the one that opens a folder of this Mac.
+    """
+    return name.startswith(_OPEN) and name != OPEN_FOLDER
 
 
 def app_opened_by(name: str, sets: Sequence[GrantedSet]) -> str | None:

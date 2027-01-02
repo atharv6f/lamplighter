@@ -12,8 +12,13 @@ from typing import cast
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_tools_parts import skill_not_in_use
 from lamplighter.app.own_files import SKILL_FILE
-from lamplighter.app.skill_draft import skill_files, with_skill_text
-from lamplighter.app.skill_header import SkillFile, read_skill_file, with_outside_mark
+from lamplighter.app.skill_draft import open_skills, skill_files, with_skill_text
+from lamplighter.app.skill_header import (
+    SkillFile,
+    read_skill_file,
+    with_kept_mark,
+    with_outside_mark,
+)
 from lamplighter.app.skill_history import skill_texts
 from lamplighter.app.skill_writes import (
     Before,
@@ -30,9 +35,19 @@ CHANGED = (
     "Changed the skill {name}. From the next message on, every chat and job that"
     " uses it works this way. Its text now:"
 )
+CHANGED_HERE = (
+    "Changed the skill {name}. From the next message on, every chat and job on a model"
+    " on this Mac that uses it works this way. Those on other models do so once the"
+    " person allows it on the skill's page. Its text now:"
+)
 EDITED_BY_HAND = (
     "The person has edited the file of that skill, and the edit is not in use yet, so"
     " nothing was changed. They can put it in use, or take it out, on the Skills page."
+)
+# Said to a model that was given an earlier text of the skill, and isn't told so.
+ONLY_BY_HAND = (
+    "That skill can't be changed from this chat, so nothing was saved. The person can"
+    " change it on the Skills page."
 )
 # The most characters of the old lines, and of the new, in one change.
 _MOST_OLD, _MOST_NEW = 4_000, 20_000
@@ -104,10 +119,17 @@ def changed_skill(before: Before, arguments: JsonObject) -> SkillWrite | ToolRes
     name = text_in(arguments, "skill")
     in_use = skill_texts(before.record)
     # One you turned off is in no chat's list, so no chat changes it.
-    on = [each for each, text in in_use.items() if _header(text).on]
+    on = {each: text for each, text in in_use.items() if _header(text).on}
+    kept_here = arguments.get("kept_here") is True
+    if not kept_here:
+        # A chat that another model reads is never told of what is kept here.
+        for_any = open_skills(before.record)
+        on = {each: text for each, text in on.items() if each in for_any}
     unknown = skill_not_in_use(name, on)
     if unknown is not None:
         return refused(unknown)
+    if not kept_here and _header(in_use[name]).kept_here:
+        return refused(ONLY_BY_HAND)
     after = _changed_file(in_use[name], arguments)
     if isinstance(after, ToolResult):
         return after
@@ -128,7 +150,7 @@ def changed_skill(before: Before, arguments: JsonObject) -> SkillWrite | ToolRes
         after=after,
         record=record,
         chat=from_chat(name, text_in(arguments, "what_changed"), arguments),
-        told=CHANGED.format(name=name),
+        told=(CHANGED_HERE if kept_here else CHANGED).format(name=name),
     )
 
 
@@ -140,7 +162,9 @@ def _changed_file(text: str, arguments: JsonObject) -> str | ToolResult:
     if isinstance(body, ToolResult):
         return body
     after = text.removesuffix(held.body) + body
-    return with_outside_mark(after) if arguments.get("outside") is True else after
+    if arguments.get("outside") is True:
+        after = with_outside_mark(after)
+    return with_kept_mark(after) if arguments.get("kept_here") is True else after
 
 
 def _changed_body(

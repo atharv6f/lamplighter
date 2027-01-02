@@ -144,7 +144,7 @@ class BuiltinTools:
         if name == "read_output":
             return await read_output.read_output(self._blobs, arguments)
         if name == load_skill.NAME:
-            return load_skill.load_skill(self._skills, arguments)
+            return load_skill.loaded_skill(self._skills, arguments)
         if name == "read_file":
             cap = self._settings.output_cap_chars
             return await read_file.read_file(

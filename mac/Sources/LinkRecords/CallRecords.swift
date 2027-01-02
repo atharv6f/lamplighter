@@ -10380,6 +10380,44 @@ public struct SkillSwitchReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Let every model read a skill that only models on this Mac could. Chats and jobs on other models
+/// use its text from then on.
+public struct SkillLetOutParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let name: SkillName
+
+    /// Makes the record from its fields.
+    public init(name: SkillName) {
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+    }
+}
+
+/// Let every model read a skill that only models on this Mac could. Chats and jobs on other models
+/// use its text from then on.
+public struct SkillLetOutReturns: Codable, Sendable, Equatable {
+    /// The skill as it now is.
+    public let skill: Skill
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(skill: Skill, atPos: Pos) {
+        self.skill = skill
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case skill
+        case atPos = "at_pos"
+    }
+}
+
 /// Remove a skill from use. It takes power away, so it is a press. It is kept for 30 days, and
 /// `deleted.bring_back` puts it back in use.
 public struct SkillRemoveParams: Codable, Sendable, Equatable {

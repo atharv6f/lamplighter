@@ -48,7 +48,7 @@ public enum PageThing: Sendable, Equatable {
             SessionStartParams(
                 text: text, about: OpenThing(aboutKind: .fact, id: id.rawValue), sendOut: yes)
         case .skill(let name):
-            SessionStartParams(text: text, skill: name)
+            SessionStartParams(text: text, skill: name, sendOut: yes)
         }
     }
 }
@@ -69,6 +69,7 @@ public enum PageThing: Sendable, Equatable {
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     @ObservationIgnored private let navigation: Navigation
+    @ObservationIgnored private let acts: ActRunner?
     /// Opens a chat over the box. Nil where the chat opens in its own page.
     @ObservationIgnored private let answersHere: (@MainActor (SessionId) -> OpenChat)?
     /// The words already in the box, which the owner may change or delete.
@@ -90,6 +91,7 @@ public enum PageThing: Sendable, Equatable {
         draft = beginning
         control = acts?.control(for: Calls.sessionStart)
         self.navigation = navigation
+        self.acts = acts
     }
 
     /// Whether there is a message to send: a draft with more than spaces, and
@@ -125,6 +127,7 @@ public enum PageThing: Sendable, Equatable {
         guard let control, maySend else { return }
         if answer == nil, let chat { show(chat) }
         if let answer { return await goOn(in: answer) }
+        if sendOut, case .skill(let name) = thing { await acts?.letOut(name) }
         await control.press(firstMessage(sendOut: sendOut))
         openIfStarted()
     }

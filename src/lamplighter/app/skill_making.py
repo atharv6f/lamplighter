@@ -9,8 +9,17 @@ from collections.abc import Mapping
 
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.own_files import SKILL_FILE
-from lamplighter.app.skill_draft import name_of_deleted, skill_files, with_skill_text
-from lamplighter.app.skill_header import skill_file_text, with_outside_mark
+from lamplighter.app.skill_draft import (
+    is_kept,
+    name_of_deleted,
+    skill_files,
+    with_skill_text,
+)
+from lamplighter.app.skill_header import (
+    skill_file_text,
+    with_kept_mark,
+    with_outside_mark,
+)
 from lamplighter.app.skill_history import skill_texts
 from lamplighter.app.skill_writes import (
     Before,
@@ -19,16 +28,33 @@ from lamplighter.app.skill_writes import (
     refused,
     text_in,
 )
-from lamplighter.ports import DeletedStore, Failure, JsonObject, ToolResult, ToolSpec
+from lamplighter.ports import (
+    DeletedStore,
+    Failure,
+    JsonObject,
+    ToolResult,
+    ToolSpec,
+    thing_name,
+)
 
 PROPOSE_SKILL = "propose_skill"
 MADE = (
     "Made the skill {name}. It is in use now, in this chat too, so don't load it"
     " here. Its text:"
 )
+# What a model elsewhere may not read yet is said, so the chat promises no more.
+MADE_HERE = (
+    "Made the skill {name}. It is in use now, in this chat too, so don't load it"
+    " here. Only models on this Mac use it, until the person allows other models on"
+    " the skill's page. Its text:"
+)
 TAKEN = (
     "A skill named {name} is in use already, so nothing was saved. change_skill"
     " changes that one. A new skill needs another name."
+)
+# Said where the chat may not know what the other skill is.
+NAME_TAKEN = (
+    "No new skill can be named {name}, so nothing was saved. Give it another name."
 )
 NOT_IN_USE_YET = (
     "The person has a skill named {name} in their folder that isn't in use, so"
@@ -42,8 +68,8 @@ _MOST_CHARS = 40_000
 SPEC = ToolSpec(
     PROPOSE_SKILL,
     "Make a new skill: its name, the one line that says when to use it, and its"
-    " instructions. It is in use at once, in this chat and every other, and the"
-    " person can undo it. If text from outside led to it, they are asked first."
+    " instructions. It is in use at once, and the person can undo it. If text from"
+    " outside led to it, they are asked first."
     " Write the whole skill in one call.",
     {
         "type": "object",
@@ -87,9 +113,12 @@ async def new_skill(
         return refused(ONE_LINE)
     if not body.strip():
         return refused(NO_WORDS)
-    if name in skill_texts(before.record):
-        return refused(TAKEN.format(name=name))
-    gone = await name_of_deleted(deleted, name)
+    kept_here = arguments.get("kept_here") is True
+    held = skill_texts(before.record).get(name)
+    if held is not None:
+        known = kept_here or not is_kept(held)
+        return refused((TAKEN if known else NAME_TAKEN).format(name=name))
+    gone = await _gone(deleted, name, kept_here)
     if isinstance(gone, Failure):
         return gone
     if gone is not None:
@@ -97,6 +126,8 @@ async def new_skill(
     text = skill_file_text(name, description, body)
     if arguments.get("outside") is True:
         text = with_outside_mark(text)
+    if kept_here:
+        text = with_kept_mark(text)
     if not _is_free(skill_files(before.draft, name), text):
         return refused(NOT_IN_USE_YET.format(name=name))
     record = with_skill_text(before.record, name, text)
@@ -110,8 +141,24 @@ async def new_skill(
         after=text,
         record=record,
         chat=from_chat(name, _SAID, arguments),
-        told=MADE.format(name=name),
+        told=(MADE_HERE if kept_here else MADE).format(name=name),
     )
+
+
+async def _gone(
+    deleted: DeletedStore, name: str, kept_here: bool
+) -> str | None | Failure:
+    # Why the name of a skill you deleted is not free. A chat another model reads is
+    # not told of one that only a model on this Mac could read.
+    why = await name_of_deleted(deleted, name)
+    skill = thing_name("skill", name)
+    if kept_here or skill is None or not isinstance(why, str):
+        return why
+    known = await deleted.get(skill)
+    if isinstance(known, Failure):
+        return known
+    hidden = known is not None and known.kept_here
+    return NAME_TAKEN.format(name=name) if hidden else why
 
 
 def _is_free(copy: Mapping[str, str], text: str) -> bool:

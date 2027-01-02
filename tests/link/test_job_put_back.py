@@ -27,6 +27,8 @@ from lamplighter.app.link.job_put_back import (
     TIME_PASSED,
 )
 from lamplighter.app.link.saved_job import NO_SUCH_JOB
+from lamplighter.app.link.skill_reach import JOBS_STAYS
+from lamplighter.app.skill_header import skill_file_text, with_kept_mark
 from lamplighter.core.job_put_back import what_changed
 from lamplighter.core.kept_artifact import keep_from_now
 from lamplighter.ports import (
@@ -50,6 +52,7 @@ from lamplighter.ports.owner_records import Confirm, PresenceProof
 from scripts.made_up_jobs import jobs_in
 from tests.artifact_kit import ARTIFACT, YOU
 from tests.link.job_act_bench import JobActBench, job_act_bench
+from tests.link.version_kit import put_in_use, skill_in_use
 from tests.page_kit import make_page, make_sheet
 from tests.settings_text import with_paid_first
 
@@ -325,6 +328,41 @@ def test_a_model_is_given_and_taken_away_by_a_press(bench: Bench) -> None:
     assert bench.job("notes") == dataclasses.replace(NOTES, model="local")
     bench.answered("job.use_model", "req-2", job="notes", model="")
     assert bench.job("notes") == NOTES
+
+
+def test_a_job_gets_a_paid_model_only_once_that_model_may_read_its_skill(
+    bench: Bench,
+) -> None:
+    file = skill_file_text("trips", "How to plan a trip.", "Pack light.\n")
+    stores = bench.version
+    skill_in_use(stores, "trips", with_kept_mark(file))
+    mine = dataclasses.replace(NOTES, skill="trips", model="local")
+    bench.change(mine)
+    found = bench.refused("job.use_model", job="notes", model="frontier")
+    assert found.message.text == JOBS_STAYS.format("trips")
+    assert bench.job("notes") == mine
+    # An earlier text of it that every model may read is enough to go on with.
+    (stores.own_dir / "skills" / "trips" / "SHARED.md").write_text(file)
+    put_in_use(stores)
+    bench.answered("job.use_model", "req-2", job="notes", model="frontier")
+    assert bench.job("notes").model == "frontier"
+
+
+def test_a_job_does_not_go_back_to_a_skill_its_model_may_not_read(bench: Bench) -> None:
+    file = skill_file_text("trips", "How to plan a trip.", "Pack light.\n")
+    stores = bench.version
+    skill_in_use(stores, "trips", with_kept_mark(file))
+    bench.change(dataclasses.replace(NOTES, skill="trips"))
+    bench.change(NOTES)
+    shown = bench.hash_of("notes")
+    found = bench.refused("job.put_back", job="notes", job_hash=shown)
+    assert (found.reason, found.message.text) == (
+        "goes_out",
+        JOBS_STAYS.format("trips"),
+    )
+    skill_in_use(stores, "trips", file)
+    bench.back("req-2")
+    assert bench.job("notes").skill == "trips"
 
 
 @pytest.mark.parametrize("model", ["frontier", ""])

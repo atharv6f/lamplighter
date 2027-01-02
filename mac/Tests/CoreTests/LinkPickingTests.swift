@@ -289,7 +289,7 @@ func aNewChatIsSentWithItsLinksAndTheOwnersYes(saidSo: Bool) async {
 }
 
 /// An open chat on a source whose service the test plays.
-@MainActor private final class LinkChatRig {
+@MainActor final class LinkChatRig {
     let transport = PipeTransport(listeningOn: [loaderSocket])
     let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
     let source: Source
@@ -394,7 +394,7 @@ func aChatThatStaysOnThisMacAsksNothing(isKept: Bool) async {
     await sent
 }
 
-private func said(_ line: JobsLine) -> String {
+func said(_ line: JobsLine) -> String {
     line.pieces.map { piece in
         switch piece {
         case .words(let words): words.text

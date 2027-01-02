@@ -125,6 +125,11 @@ public enum SendingWords {
         AccountLine(before: "This memory will be sent to ", account: paid.receiver, after: ".")
     }
 
+    /// In the box of a skill's page.
+    static func thisSkill(to paid: PaidModel) -> AccountLine {
+        AccountLine(before: "This skill will be sent to ", account: paid.receiver, after: ".")
+    }
+
     /// Under the model of a job that ran on this Mac so far.
     public static func whatTheJobRead(to paid: PaidModel) -> AccountLine {
         AccountLine(

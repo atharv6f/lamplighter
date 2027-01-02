@@ -68,7 +68,7 @@ async def job_rehearse(
     job = found.job
     cannot = await cap_reached(context, rehearsing, job.kept_here, job.model)
     if cannot is None and job.skill is not None:
-        cannot = await _skill_gone(rehearsing, job.skill)
+        cannot = await _skill_gone(rehearsing, job.skill, job.kept_here)
     if cannot is None:
         cannot = await _repo_or_model_gone(parts, rehearsing, job)
     if cannot is None and job.kept_here:
@@ -91,11 +91,11 @@ async def job_rehearse(
 
 
 async def _skill_gone(
-    rehearsing: JobRehearsing, skill: str
+    rehearsing: JobRehearsing, skill: str, kept_here: bool
 ) -> Refusal | Failure | None:
     # The job's own runs are refused without it, so a rehearsal that went on
     # would show what the job never does.
-    names = await rehearsing.skills()
+    names = await rehearsing.skills(kept_here)
     if isinstance(names, Failure):
         return names
     if names is not None and skill in names:

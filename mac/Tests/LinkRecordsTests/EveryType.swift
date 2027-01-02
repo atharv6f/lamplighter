@@ -698,6 +698,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "SkillGoBackReturns": { try JSONEncoder().encode(try JSONDecoder().decode(SkillGoBackReturns.self, from: $0)) },
     "SkillSwitchParams": { try JSONEncoder().encode(try JSONDecoder().decode(SkillSwitchParams.self, from: $0)) },
     "SkillSwitchReturns": { try JSONEncoder().encode(try JSONDecoder().decode(SkillSwitchReturns.self, from: $0)) },
+    "SkillLetOutParams": { try JSONEncoder().encode(try JSONDecoder().decode(SkillLetOutParams.self, from: $0)) },
+    "SkillLetOutReturns": { try JSONEncoder().encode(try JSONDecoder().decode(SkillLetOutReturns.self, from: $0)) },
     "SkillRemoveParams": { try JSONEncoder().encode(try JSONDecoder().decode(SkillRemoveParams.self, from: $0)) },
     "SkillRemoveReturns": { try JSONEncoder().encode(try JSONDecoder().decode(SkillRemoveReturns.self, from: $0)) },
     "SkillLookLinkParams": { try JSONEncoder().encode(try JSONDecoder().decode(SkillLookLinkParams.self, from: $0)) },

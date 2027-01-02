@@ -396,6 +396,7 @@
             "not_measured": false,
             "read_outside": false,
             "on": true,
+            "kept_here": false,
             "came_from": {
               "source": "outside",
               "text": "github.com/open-skills/meeting-notes",
