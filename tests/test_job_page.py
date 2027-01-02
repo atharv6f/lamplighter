@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core import job_run_spec
+from lamplighter.core.artifact_looks import look_faults
 from lamplighter.core.artifact_tabs import tabs_of
 from lamplighter.core.page_rows import may_hold_rows
 from lamplighter.ports import (
@@ -91,13 +92,15 @@ def test_a_run_hears_of_its_job_before_its_colors(page: JobPage) -> None:
         assert said == replies.refused(replies.ROWS_ONLY, replies.NOTHING_CHANGED)
 
 
-def test_a_run_is_not_told_of_a_look_it_can_t_put_right(page: JobPage) -> None:
+def test_a_change_of_rows_is_not_told_of_a_look_that_was_there(page: JobPage) -> None:
     wrong = "is hard to read"
+    assert look_faults(page.world.now(SHEET_ID).look)
     in_a_run = page.said(page.changing(page.add(squat(62))))
     assert in_a_run.startswith("Saved") and wrong not in in_a_run
     row = page.run(ends(), says("Done."))
     page.ask(row, "It was 64.", page.changing(page.add(squat(64))))
-    assert wrong in plain_text(page.results(row)[-1])
+    asked = plain_text(page.results(row)[-1])
+    assert asked.startswith("Saved") and wrong not in asked
 
 
 def test_a_run_puts_no_earlier_version_back(page: JobPage) -> None:
