@@ -96,16 +96,16 @@ _SCHEMA: JsonObject = {
                 " never be used. bring_back: take one thing out of Deleted. open_page:"
                 " a button to the page for what only the user can do: answer a"
                 " question that waits, keys, sign in again, pair a phone, or turn off"
-                " the fingerprint check, which is Touch ID."
+                " Require authentication, which is the fingerprint check."
             ),
         },
         "what": {
             "type": "string",
             "description": "The setting's name, or the id look_at_lamplighter gives."
             " For a chat: this, or its id. For open_page: general, models"
-            " (their keys too), permissions (Touch ID too), privacy (other saved"
-            " keys), notifications, usage, phone, connections, deleted, needs_you,"
-            " sent_and_changed.",
+            " (their keys too), permissions (Require authentication too), privacy"
+            " (other saved keys), notifications, usage, phone, connections, deleted,"
+            " needs_you, sent_and_changed.",
         },
         "to": {
             "type": "string",
