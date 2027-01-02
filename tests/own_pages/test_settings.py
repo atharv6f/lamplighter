@@ -34,6 +34,8 @@ def test_a_look_gives_every_setting_with_what_it_is_and_may_be(short_tmp: Path) 
         in lines
     )
     assert "- frontier: paid, with no key yet" in lines
+    # The setting goes by the name its page gives it.
+    assert "Require authentication" in text and "Touch ID" not in text
 
 
 @pytest.mark.parametrize(
