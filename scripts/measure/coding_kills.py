@@ -108,7 +108,7 @@ from tests.pty_terminal import Terminal
 
 SHOP = "shop"
 SAVES_FIRST = ("run_tests", "review_change")
-# The settings' one route for every session but a private one.
+# The settings' one route for every session but a kept one.
 LOCAL_ROUTE = ('models = ["frontier"]', 'models = ["local"]')
 # The frontier model's table starts so; the settings refuse a model no
 # route names, so it goes with its route.

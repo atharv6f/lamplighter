@@ -160,7 +160,7 @@ async def _put_job_back(own: OwnStores, change: OwnChange) -> Compensated | Fail
     if was.starts != job.starts and never_runs(was, now):
         return _left(NO_TIME_LEFT)
     # What the job holds now stays marked for what it has read since.
-    kept = dataclasses.replace(was, private=job.private, outside=job.outside)
+    kept = dataclasses.replace(was, kept_here=job.kept_here, outside=job.outside)
     put = JobPut(kept, change.after, ByYou(_UNDO))
     saved = await own.jobs.put(put, utc_text(now))
     if isinstance(saved, Failure):

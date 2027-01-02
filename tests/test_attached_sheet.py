@@ -166,15 +166,15 @@ class Desk:
         self,
         sheet: JsonObject = SHEET,
         by: ChangedBy = YOU,
-        private: bool = False,
+        kept_here: bool = False,
     ) -> None:
         """Save a sheet that you or a session made."""
         numbers = iter(range(1, 1_000))
         parts = FORM.read(json.dumps(sheet), lambda: part_id(next(numbers)))
         assert not isinstance(parts, Unreadable), parts
         made = replace(new(*parts), type="sheet", title="January: receipts", by=by)
-        if private:
-            made = replace(made, asker="private_run")
+        if kept_here:
+            made = replace(made, asker="kept_run")
         saved = run(self.world.store.make(made))
         assert not isinstance(saved, Failure), saved
 
@@ -299,7 +299,7 @@ def test_the_file_has_the_sheets_of_every_tab(desk: Desk) -> None:
 def test_a_sheet_kept_on_this_mac_is_named_to_you_and_not_to_the_model(
     desk: Desk,
 ) -> None:
-    desk.has_sheet(by=ByRun("s-kept", "r-1"), private=True)
+    desk.has_sheet(by=ByRun("s-kept", "r-1"), kept_here=True)
     desk.said(ASK, OPEN, with_sheet(), spec=SPEC)
     result = desk.last()
     assert "No artifact has the id" in str(result["text"])

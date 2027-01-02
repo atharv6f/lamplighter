@@ -329,7 +329,7 @@ def test_one_look_asks_once_for_all_the_comments_of_a_chat(tmp_path: Path) -> No
         await kit.until(asked)
         # Once for the look. The other three are of the one that began: before
         # its message, before its turn, and for the turn itself.
-        assert len(kit.private_spec) == 4
+        assert len(kit.kept_spec) == 4
 
     asyncio.run(scenario())
 
@@ -356,16 +356,16 @@ def test_everything_of_a_long_document_is_not_replaced(tmp_path: Path) -> None:
 
 def test_a_helper_on_a_model_here_keeps_what_it_changed_here(tmp_path: Path) -> None:
     kit = made(tmp_path)
-    kit.spec = on_this_mac(SPEC, private=False)
+    kit.spec = on_this_mac(SPEC, kept_here=False)
 
     async def scenario() -> None:
         comment_id = await kit.add(1, "Louder", ONE)
         await kit.until_answered()
         (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
-        assert began.payload["private"] is True
+        assert began.payload["kept_here"] is True
         head = await kit.world.library.head(ARTIFACT)
         assert head is not None and not isinstance(head, Failure)
-        assert head.private
+        assert head.kept_here
 
     asyncio.run(scenario())
 
@@ -374,7 +374,7 @@ def test_a_helper_goes_on_here_once_you_choose_a_main_model_elsewhere(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     kit = made(tmp_path)
-    kit.spec = on_this_mac(SPEC, private=False)
+    kit.spec = on_this_mac(SPEC, kept_here=False)
     accept = kit.loop.inbox.accept
 
     async def accept_then_choose(message: Inbound) -> object:
@@ -389,7 +389,7 @@ def test_a_helper_goes_on_here_once_you_choose_a_main_model_elsewhere(
         # Its message waits for a run that is kept, and gets one.
         await kit.until_answered()
         (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
-        assert began.payload["private"] is True
+        assert began.payload["kept_here"] is True
 
     asyncio.run(scenario())
 
@@ -404,18 +404,18 @@ def test_a_chat_or_artifact_kept_here_keeps_its_helpers_here(tmp_path: Path) -> 
         assert await kit.loop.log.append(side_log_id(CHAT), (turned,), 0) == 1
         comment_id = await kit.add(1, "Louder", ONE)
         await kit.until_answered()
-        assert set(kit.private_spec) == {True}
+        assert set(kit.kept_spec) == {True}
         (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
-        assert began.payload["private"] is True
+        assert began.payload["kept_here"] is True
         head = await kit.world.library.head(ARTIFACT)
         assert head is not None and not isinstance(head, Failure)
-        assert head.private
+        assert head.kept_here
 
         # In another chat, the artifact alone keeps its helpers here now.
-        kit.private_spec.clear()
+        kit.kept_spec.clear()
         await kit.add(2, "Louder", TWO, chat=None)
         await kit.until_answered()
-        assert set(kit.private_spec) == {True}
+        assert set(kit.kept_spec) == {True}
 
     asyncio.run(scenario())
 
@@ -437,7 +437,7 @@ def test_two_at_once_on_this_mac_and_none_while_a_chat_has_the_model(
     tmp_path: Path,
 ) -> None:
     kit = made(tmp_path, seconds=10)
-    kit.spec = on_this_mac(SPEC, private=False)
+    kit.spec = on_this_mac(SPEC, kept_here=False)
 
     async def scenario() -> None:
         for number, part in enumerate((ONE, TWO, THREE), start=1):

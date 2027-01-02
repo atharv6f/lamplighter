@@ -70,7 +70,7 @@ def with_chat_model(spec: RunSpec, name: str | None) -> RunSpec:
     """Give the spec with the chat's own model first, and your backup after it.
 
     A model your settings no longer name, or one that no longer takes tool
-    calls there, is passed over, so the main model answers. A private run
+    calls there, is passed over, so the main model answers. A kept run
     takes it only when it is on this Mac.
     """
     routes = _routes_with(spec.routes, profiles(spec), name)
@@ -85,7 +85,7 @@ def kept_ladder(
     `routes` and `known` are a config's, and `name` is the chat's or the
     job's own model, or None for your main one.
     """
-    route = route_for(_routes_with(routes, known, name), private=True)
+    route = route_for(_routes_with(routes, known, name), kept_here=True)
     return tuple(model for _, model in allowed(route, known, stays_on_mac=True))
 
 

@@ -137,7 +137,7 @@ async def folder_remove(
     if isinstance(chats, Failure):
         return chats
     at = utc_text(context.clock.now())
-    # A folder is never private: you alone file chats in one.
+    # A folder is never kept here: you alone file chats in one.
     folder = ThingName("folder", found.folder_id)
     thing = DeletedThing(folder, found.name, False, at, kept={"chats": [*chats]})
     change = ActChange(

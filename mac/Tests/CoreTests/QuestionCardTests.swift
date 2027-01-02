@@ -572,6 +572,9 @@ private func skillQuestion(changes: String) -> Question {
         "arguments": .array([
             argument("skill", "trip-plan"), argument("changes", changes),
             argument("what_changed", "Went by train"), argument("outside", "true"),
+            argument("kept_here", "true"),
+            // An older question's name for it.
+            argument("private", "true"),
         ]),
     ])
 }

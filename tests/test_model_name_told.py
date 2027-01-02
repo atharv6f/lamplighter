@@ -8,7 +8,7 @@ from lamplighter.core.prompt_front import Front, front_texts, texts_for
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.session_front import after_a_switch, shared_texts
 from lamplighter.ports import ModelRequest, TextPart, Usage
-from tests.ladder_kit import DOWN, FRONTIER, LADDER, LOCAL, SteeredHealth, private
+from tests.ladder_kit import DOWN, FRONTIER, LADDER, LOCAL, SteeredHealth, kept_here
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest, ScriptedReply
 from tests.run_history import SESSION, History, inbound
@@ -157,6 +157,6 @@ def test_a_private_message_is_answered_by_a_model_told_it_is_on_this_mac() -> No
         )
         chat = Chat()
         assert told(await chat.says(paid_first)).startswith(AWAY)
-        assert told(await chat.says(private(paid_first))).startswith(HERE)
+        assert told(await chat.says(kept_here(paid_first))).startswith(HERE)
 
     asyncio.run(scenario())

@@ -15,7 +15,7 @@ from lamplighter.app.link.chat_model import A_CHAT, GOES_OUT
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.sessions import session_get
 from lamplighter.app.link.wire_models import ModelsParts
-from lamplighter.core import private_now, session_is_private
+from lamplighter.core import kept_now, session_is_kept
 from lamplighter.core.event_types import (
     CHAT_MODEL_SET,
     CHAT_SENT_OUT,
@@ -81,7 +81,7 @@ def bench_with(folder: Path, *keys: str, copy: JsonObject | None = None) -> Chat
     own = OwnParts([bench.context.own.get(ChatParts), stores, models])
     bench.context = dataclasses.replace(bench.context, own=own)
     bench.started(CHAT)
-    began: JsonObject = {**RUN_START, "private": False, "workspace": copy}
+    began: JsonObject = {**RUN_START, "kept_here": False, "workspace": copy}
     bench.save(CHAT, RUN_STARTED, began, run_id="run-1")
     bench.save(CHAT, RUN_END, RUN_DONE, run_id="run-1")
     return bench
@@ -134,7 +134,7 @@ def test_setting_it_to_what_it_is_saves_nothing(bench: ChatBench) -> None:
 
 
 def test_an_open_run_keeps_the_model_it_started_with(bench: ChatBench) -> None:
-    bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": False}, run_id="run-2")
+    bench.save(CHAT, RUN_STARTED, {**RUN_START, "kept_here": False}, run_id="run-2")
     refused(set_model(bench, "local"), "run_open")
     assert changes(bench) == []
 
@@ -142,7 +142,7 @@ def test_an_open_run_keeps_the_model_it_started_with(bench: ChatBench) -> None:
 def test_a_chat_s_own_run_sets_the_model_its_next_one_begins_with(
     bench: ChatBench,
 ) -> None:
-    bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": False}, run_id="run-2")
+    bench.save(CHAT, RUN_STARTED, {**RUN_START, "kept_here": False}, run_id="run-2")
     params = SessionSetModelParams(session=CHAT, model="local", request_id="req-chat")
     assert shown(run(bench.runner(ACTS).run("session.set_model", params, A_CHAT)))
     assert run(model_now(CHAT, bench.log)) == "local"
@@ -238,13 +238,13 @@ def test_a_chat_on_its_own_model_here_starts_with_the_usual_one_down(
 
 def kept_run(bench: ChatBench, run_id: str) -> None:
     """Save one whole run of the chat on a model on this Mac."""
-    bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": True}, run_id=run_id)
+    bench.save(CHAT, RUN_STARTED, {**RUN_START, "kept_here": True}, run_id=run_id)
     bench.save(CHAT, RUN_END, RUN_DONE, run_id=run_id)
 
 
 def kept(bench: ChatBench) -> bool | Failure:
     """Say whether the chat's next run is kept on this Mac."""
-    return run(private_now(CHAT, bench.events(CHAT), bench.log))
+    return run(kept_now(CHAT, bench.events(CHAT), bench.log))
 
 
 def side_types(bench: ChatBench) -> list[str]:
@@ -263,12 +263,12 @@ def test_a_chat_kept_here_goes_elsewhere_only_by_your_yes(
     assert kept(bench) is True and len(changes(bench)) == 1
     found = set_model(bench, model, send_out=True)
     assert shown(found) == model
-    assert cast(JsonObject, cast(JsonObject, found)["session"])["private"] is False
+    assert cast(JsonObject, cast(JsonObject, found)["session"])["kept_here"] is False
     assert kept(bench) is False
     # The yes is saved first: a reader never sees the new model on a kept chat.
     assert side_types(bench)[-2:] == [CHAT_SENT_OUT, CHAT_MODEL_SET]
     # What other chats go by has not changed.
-    assert session_is_private(bench.events(CHAT))
+    assert session_is_kept(bench.events(CHAT))
 
 
 def test_a_job_s_session_is_sent_out_too_once_its_run_is_over(
@@ -278,7 +278,7 @@ def test_a_job_s_session_is_sent_out_too_once_its_run_is_over(
     job = job_session_id("morning-mail:made-up")
     began: JsonObject = {"channel": "jobs", "conversation": job, "mode": "auto"}
     bench.save(job, SESSION_STARTED, began)
-    bench.save(job, RUN_STARTED, {**RUN_START, "private": True}, run_id="run-j")
+    bench.save(job, RUN_STARTED, {**RUN_START, "kept_here": True}, run_id="run-j")
     bench.save(job, RUN_END, RUN_DONE, run_id="run-j")
     refused(set_model(bench, "frontier", session=job), "goes_out")
     sent = set_model(bench, "frontier", session=job, send_out=True)
@@ -328,7 +328,7 @@ def test_a_run_that_starts_just_before_the_save_stops_the_yes(
         start = NewEvent(
             RUN_STARTED,
             READ_VERSION[RUN_STARTED],
-            {**RUN_START, "private": True},
+            {**RUN_START, "kept_here": True},
             utc_text(bench.clock.now()),
             run_id="run-3",
         )
@@ -354,7 +354,7 @@ def test_a_message_that_waits_goes_first(bench: ChatBench) -> None:
         text="My made-up salary is 10.",
         sent_at=now,
         received_at=now,
-        private=True,
+        kept_here=True,
     )
     assert not isinstance(run(bench.inbox.accept(row)), Failure)
     refused(set_model(bench, "frontier", send_out=True), "run_open")

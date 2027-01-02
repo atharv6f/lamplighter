@@ -74,7 +74,7 @@ def empty() -> ArtifactAt:
         made_at="2026-12-27T08:00:00.000Z",
         changed_at="2026-12-27T08:00:00.000Z",
         deleted_at=None,
-        private=False,
+        kept_here=False,
         outside=False,
     )
     return ArtifactAt(head=head, version=1, look=PLAIN, parts=())

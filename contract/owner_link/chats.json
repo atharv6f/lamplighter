@@ -83,7 +83,7 @@
     "context_shortened": "Older parts of the conversation were summarised or dropped to fit the model.",
     "context_too_large": "The conversation could not be made to fit the model.",
     "carried_on": "The service carried this run on after a restart.",
-    "marked_private": "The working copy was marked as kept on this Mac.",
+    "marked_kept_here": "The working copy was marked as kept on this Mac.",
     "read_outside": "The session read outside text for the first time.",
     "answer_not_taken": "An answer arrived that could not be taken: late, typed where a press was needed, or without its proof."
    }
@@ -174,7 +174,7 @@
      "Where its replies and questions are pushed now."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
      "Whether it is kept on this Mac: a model on this Mac was set to answer it, and the owner hasn't sent it to another one since. Only a model on this Mac answers it then."
     ],

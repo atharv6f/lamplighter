@@ -17,7 +17,7 @@ from lamplighter.core.comment_tab import commented_tab
 from lamplighter.core.comment_undo import left_to_take_back, undo_edits
 from lamplighter.core.link import marked_up_to_limit
 from lamplighter.core.page_rows import sheet_named
-from lamplighter.core.session_privacy import private_now
+from lamplighter.core.session_privacy import kept_now
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactChange,
@@ -342,7 +342,7 @@ async def _undo(
             change_id=f"undo:{comment.comment_id}:{params.after}:{params.up_to or 0}",
             edits=undo_edits(versions, params.up_to),
             by=ByYou(client),
-            # A chat that was deleted can't say if it was private. The
+            # A chat that was deleted can't say if it was kept here. The
             # artifact keeps its own mark, and an Undo brings in no words.
             asker="you" if isinstance(asker, Refusal) else asker,
             outside=False,
@@ -376,7 +376,7 @@ async def comment_delete(
     async def write() -> Saved | Failure:
         at = utc_text(context.clock.now())
         deleting = context.own.get(KeptThings).comments
-        change = await deleting.change(comment, head.private, ByYou(client), at)
+        change = await deleting.change(comment, head.kept_here, ByYou(client), at)
         if isinstance(change, Failure):
             return change
         return Saved(change, ArtifactCommentDeleteReturns(at_pos=0))
@@ -475,10 +475,10 @@ async def _asker_beside(
     events = await context.log.read(session_id, 0)
     if isinstance(events, Failure):
         return events
-    kept = await private_now(session_id, events, context.log)
+    kept = await kept_now(session_id, events, context.log)
     if isinstance(kept, Failure):
         return kept
-    return "private_run" if kept else "you"
+    return "kept_run" if kept else "you"
 
 
 def _refused(failed: Failure) -> Refusal | Failure:

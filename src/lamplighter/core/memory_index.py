@@ -37,17 +37,17 @@ class IndexText:
 def memory_index(
     stored: Sequence[MemoryItem],
     budget_tokens: int,
-    private: bool,
+    kept_here: bool,
     bytes_per_token: int,
 ) -> IndexText:
-    """Build the index of the items in use that `private` lets a session see.
+    """Build the index of the items in use that `kept_here` lets a session see.
 
     Lines are added in order while the whole text fits `budget_tokens` by
     the fixed rate. The first line that does not fit ends the list, so the
     list is always a front of the order. With no item in use the text is
     empty.
     """
-    used = in_use_items(stored, private)
+    used = in_use_items(stored, kept_here)
     if not used:
         return IndexText(text="", listed=(), more=0)
     ordered = index_order([item for item in used if not item.tainted])

@@ -70,7 +70,7 @@
         "name": "Invoices for 2026",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -85,7 +85,7 @@
         "name": "Larkspur release",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -102,7 +102,7 @@
         "name": "Fix the failing date test",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -118,7 +118,7 @@
         "name": "Dinner on Friday",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -134,7 +134,7 @@
         "name": "Tax papers",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": true,
+        "kept_here": true,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -150,7 +150,7 @@
         "name": "Evening notes",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -165,7 +165,7 @@
         "name": "Review of pull request 42",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -181,7 +181,7 @@
         "name": "GitHub notifications",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -196,7 +196,7 @@
         "name": "Landlord mail",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -212,7 +212,7 @@
         "name": "Meeting summaries",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -227,7 +227,7 @@
         "name": "Lisbon trip",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -441,7 +441,7 @@
         "state": "ended",
         "started_at": "2026-12-09T09:00:00Z",
         "differs": false,
-        "private": false,
+        "kept_here": false,
         "mode": "auto",
         "config": "cfg-made-up",
         "answers": "normal",
@@ -473,7 +473,7 @@
         },
         "job": {
           "job": "bills-reminder",
-          "private": false,
+          "kept_here": false,
           "rehearsal": false
         },
         "totals": {
@@ -498,7 +498,7 @@
         "state": "ended",
         "started_at": "2026-12-09T09:02:00Z",
         "differs": false,
-        "private": false,
+        "kept_here": false,
         "mode": "auto",
         "config": "cfg-made-up",
         "answers": "normal",
@@ -530,7 +530,7 @@
         },
         "job": {
           "job": "bills-reminder",
-          "private": false,
+          "kept_here": false,
           "rehearsal": false
         },
         "totals": {
@@ -555,7 +555,7 @@
         "state": "ended",
         "started_at": "2026-12-09T09:03:00Z",
         "differs": false,
-        "private": false,
+        "kept_here": false,
         "mode": "auto",
         "config": "cfg-made-up",
         "answers": "normal",
@@ -587,7 +587,7 @@
         },
         "job": {
           "job": "bills-reminder",
-          "private": false,
+          "kept_here": false,
           "rehearsal": false
         },
         "totals": {
@@ -648,7 +648,7 @@
             },
             "zone": "Europe/London",
             "reply_place": "mac",
-            "private": false,
+            "kept_here": false,
             "read_outside": false,
             "catch_up_hours": 12,
             "wait_hours": 12,
@@ -691,7 +691,7 @@
               "key": "bills-reminder@2026-12-09T09:00:00Z",
               "job": {
                 "job": "bills-reminder",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T09:00:00Z",
@@ -707,7 +707,7 @@
               "key": "bills-reminder@2026-12-07T09:00:00Z",
               "job": {
                 "job": "bills-reminder",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-07T09:00:00Z",
@@ -722,7 +722,7 @@
               "key": "bills-reminder@2026-12-02T09:00:00Z",
               "job": {
                 "job": "bills-reminder",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-02T09:00:00Z",
@@ -743,7 +743,7 @@
               "state": "ended",
               "started_at": "2026-12-09T09:03:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -775,7 +775,7 @@
               },
               "job": {
                 "job": "bills-reminder",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               }
             },
@@ -787,7 +787,7 @@
               "state": "ended",
               "started_at": "2026-12-07T09:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -809,7 +809,7 @@
               },
               "job": {
                 "job": "bills-reminder",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -830,7 +830,7 @@
               "state": "ended",
               "started_at": "2026-12-02T09:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -852,7 +852,7 @@
               },
               "job": {
                 "job": "bills-reminder",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {

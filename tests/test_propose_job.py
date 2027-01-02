@@ -84,7 +84,7 @@ def proposed(**fields: JsonValue) -> JsonObject:
         "times": ["18:00"],
         "days": ["sun"],
         "brief": "Remind me to walk.",
-        "private": False,
+        "kept_here": False,
         "outside": False,
         "from_chat": "chat-1",
         "from_run": "run-1",
@@ -111,7 +111,7 @@ def tool(
         saved or saved_at(store),
         lambda: zone,
         lambda: phone_paired,
-        lambda private: accounts,
+        lambda kept_here: accounts,
         skills,
         pages,
         places,
@@ -208,7 +208,7 @@ def test_a_job_takes_the_zone_known_when_it_is_saved(
         saved_at(tmp_path),
         lambda: zones[0],
         lambda: True,
-        lambda private: {},
+        lambda kept_here: {},
         any_skill,
         any_page,
         no_places,
@@ -356,7 +356,7 @@ def test_a_job_replies_on_this_mac_unless_it_asks_for_a_phone_that_is_paired(
     for place, phone_paired, fields, channel in (
         ("paired", True, {}, "terminal"),
         ("alone", False, {}, "terminal"),
-        ("kept", True, {"private": True}, "terminal"),
+        ("kept", True, {"kept_here": True}, "terminal"),
         ("asked", True, given, "telegram"),
     ):
         store = tmp_path / place
@@ -402,8 +402,8 @@ def test_a_job_with_a_skill_no_job_can_work_by_is_not_asked_about(
 def test_a_job_is_saved_with_the_page_it_is_to_keep(tmp_path: Path) -> None:
     page = "a-0123456789ab"
 
-    async def pages(artifact_id: str, private: bool) -> ArtifactHead | str:
-        if (artifact_id, private) == (page, False):
+    async def pages(artifact_id: str, kept_here: bool) -> ArtifactHead | str:
+        if (artifact_id, kept_here) == (page, False):
             return a_page(artifact_id)
         return "No such page."
 
@@ -496,9 +496,9 @@ def test_a_job_from_a_chat_kept_here_is_kept_here(tmp_path: Path) -> None:
     for kept in (True, False):
         made = tool(tmp_path)
         assert not isinstance(
-            propose(made, proposed(id=f"walk-{kept}".lower(), private=kept)), Failure
+            propose(made, proposed(id=f"walk-{kept}".lower(), kept_here=kept)), Failure
         )
-    kept_ones = {job.id for job in jobs_saved(tmp_path) if job.private}
+    kept_ones = {job.id for job in jobs_saved(tmp_path) if job.kept_here}
     assert kept_ones == {"walk-true"}
 
 
@@ -579,7 +579,7 @@ def test_the_probe_finds_the_job_once_it_is_saved(tmp_path: Path) -> None:
 
 def asked_for(**fields: JsonValue) -> JsonObject:
     """Give the job as the model asks for it, with no marks."""
-    marks = ("private", "outside", "from_chat", "from_run")
+    marks = ("kept_here", "outside", "from_chat", "from_run")
     asked: JsonObject = {"accounts": [], **proposed(**fields)}
     return {k: v for k, v in asked.items() if k not in marks}
 

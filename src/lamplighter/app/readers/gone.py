@@ -5,7 +5,7 @@ from lamplighter.ports import DeletedStore, Failure, ThingName
 
 
 async def gone(store: DeletedStore, name: ThingName) -> Deleted | None | Failure:
-    """Give that the thing was deleted, with its private mark, or None.
+    """Give that the thing was deleted, with its kept mark, or None.
 
     A part or a version is the whole thing's, so the thing is looked up
     without them.
@@ -13,4 +13,4 @@ async def gone(store: DeletedStore, name: ThingName) -> Deleted | None | Failure
     found = await store.get(ThingName(name.kind, name.id))
     if found is None or isinstance(found, Failure):
         return found
-    return Deleted(name, found.private)
+    return Deleted(name, found.kept_here)

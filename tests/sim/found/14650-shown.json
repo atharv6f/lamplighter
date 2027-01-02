@@ -92,7 +92,7 @@
     "daily_at": null,
     "every_minutes": 15,
     "job_id": "job-1",
-    "private": true
+    "kept_here": true
    }
   ],
   "messages": [

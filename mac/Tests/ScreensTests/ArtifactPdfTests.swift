@@ -27,7 +27,7 @@ private func shown(
     ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Trip",
-            private: false, outside: false, version: 1),
+            keptHere: false, outside: false, version: 1),
         version: 1, look: look,
         parts: try JSONDecoder().decode([ArtifactPart].self, from: Data(parts.utf8)),
         tables: tables, tabs: tabs, tab: tabs[place].id)

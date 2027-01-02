@@ -64,7 +64,7 @@ def account_rows(
     """Give the row of each account, or the line that says they do not read.
 
     Rows that do not read hold every account back: which of them is only
-    for private chats is then not known, nor which ids were given.
+    for kept chats is then not known, nor which ids were given.
     """
     try:
         kept = _rows_of(json.loads(rows_path(store_dir).read_bytes().decode("utf-8")))

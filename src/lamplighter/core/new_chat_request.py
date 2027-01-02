@@ -65,7 +65,7 @@ async def new_chat_request(spec: RunSpec, deps: Deps) -> NewChatRequest | None:
 def _first_model(spec: RunSpec, deps: Deps) -> NamedModel | None:
     # Only the first: when a chat would fall back to another, that one is called
     # because something is down, and that is no time to keep it busy.
-    here_only = spec.private or deps.keep_here()
+    here_only = spec.kept_here or deps.keep_here()
     route = route_for(spec.routes, here_only)
     ladder = allowed(route, profiles(spec), here_only)
     return spec.model(ladder[0][1]) if ladder else None
@@ -78,13 +78,13 @@ async def _memory_told(spec: RunSpec, deps: Deps) -> tuple[Event, ...]:
     snapshot = snapshot_payload(
         await deps.memory.items(),
         spec.memory,
-        spec.private,
+        spec.kept_here,
         spec.context.estimate_bytes_per_token,
         spec.skills,
     )
     at = utc_text(deps.clock.now())
     return (
-        _unsaved(RUN_STARTED, {"private": spec.private}, 1, at),
+        _unsaved(RUN_STARTED, {"kept_here": spec.kept_here}, 1, at),
         _unsaved(MEMORY_SNAPSHOT, snapshot, 2, at),
     )
 

@@ -59,7 +59,7 @@ from tests.ladder_kit import (
     LADDER,
     LOCAL,
     PRIVATE_ROUTE,
-    private,
+    kept_here,
 )
 from tests.model_samples import REASONING
 from tests.run_history import (
@@ -775,10 +775,12 @@ def test_used_seconds_on_the_limit_are_rounded_down() -> None:
 REFUSED_ENDING = ended("failed", "refused", REFUSED_NOTICE)
 
 
-def on_ladder(model: str = LOCAL, position: int = 0, private: bool = False) -> History:
+def on_ladder(
+    model: str = LOCAL, position: int = 0, kept_here: bool = False
+) -> History:
     """A run that chose a model, then got a refusal from it."""
-    history = History().start(private=private)
-    history.chose(model, position, route_id="private" if private else "default")
+    history = History().start(kept_here=kept_here)
+    history.chose(model, position, route_id="private" if kept_here else "default")
     history.request()
     history.reply(TextPart(text="No."), reason="refused")
     return history
@@ -848,21 +850,21 @@ def test_an_ending_reply_at_the_top_ends_the_run() -> None:
     assert move(on_ladder(FRONTIER, 1), spec=LADDER) == REFUSED_ENDING
 
 
-def test_a_private_run_has_nothing_above_its_model_on_this_mac() -> None:
-    history = on_ladder(private=True)
-    assert move(history, spec=private()) == REFUSED_ENDING
+def test_a_kept_run_has_nothing_above_its_model_on_this_mac() -> None:
+    history = on_ladder(kept_here=True)
+    assert move(history, spec=kept_here()) == REFUSED_ENDING
     # The same when the run falls to the default route: the veto strikes
     # the model above.
-    only_default = dataclasses.replace(private(), routes=(DEFAULT_ROUTE,))
-    history = on_ladder(private=True)
+    only_default = dataclasses.replace(kept_here(), routes=(DEFAULT_ROUTE,))
+    history = on_ladder(kept_here=True)
     history.events[3] = dataclasses.replace(
         history.events[3], payload={**history.events[3].payload, "route_id": "default"}
     )
     assert move(history, spec=only_default) == REFUSED_ENDING
 
 
-def test_a_run_started_private_has_nothing_above_under_a_spec_that_is_not() -> None:
-    history = History().start(private=True)
+def test_a_run_started_kept_has_nothing_above_under_a_spec_that_is_not() -> None:
+    history = History().start(kept_here=True)
     history.chose(LOCAL, 0, route_id="private")
     history.request()
     history.reply(TextPart(text="No."), reason="refused")
@@ -1095,8 +1097,8 @@ def test_the_spend_cap_does_not_end_a_run_kept_on_this_mac() -> None:
     assert move(History().start(on_this_mac=True), caps=SPENT) == CallModel()
 
 
-def test_the_spend_cap_does_not_end_a_run_of_a_private_session() -> None:
-    assert move(History().start(private=True), caps=SPENT) == CallModel()
+def test_the_spend_cap_does_not_end_a_run_of_a_kept_session() -> None:
+    assert move(History().start(kept_here=True), caps=SPENT) == CallModel()
 
 
 # The other way round from LADDER: the paid model first, then the one here.
@@ -1226,7 +1228,7 @@ def test_a_whole_reply_may_go_back_while_the_run_can_call_the_model() -> None:
     assert may_go_back(opened())
     # The runs cap holds back only a run that has made no call.
     assert may_go_back(opened(), caps=TOO_MANY)
-    assert may_go_back(History().start(private=True), caps=SPENT)
+    assert may_go_back(History().start(kept_here=True), caps=SPENT)
     assert may_go_back(opened(), spec=SHADOW, caps=TOO_MANY)
     # A model on this Mac is called for free once the day's money is spent.
     assert may_go_back(opened(), spec=LADDER, caps=SPENT)

@@ -10,7 +10,12 @@ from lamplighter.adapters.sqlite import (
     SqliteArtifactLibrary,
     SqliteArtifactStore,
 )
-from lamplighter.adapters.sqlite.database import ARTIFACTS_LAYOUT, CHANGES_LAYOUT
+from lamplighter.adapters.sqlite.database import (
+    ARTIFACTS_LAYOUT,
+    CHANGES_LAYOUT,
+    DELETED_LAYOUT,
+    KEPT_HERE_NAME_LAYOUT,
+)
 from lamplighter.app.chat import Connectors
 from lamplighter.app.link.artifact_change import ChangeParts
 from lamplighter.app.link.artifact_files import FileMakers
@@ -81,7 +86,12 @@ def artifact_parts(loop: Loop) -> ArtifactParts:
     connection = sqlite3.connect(
         ":memory:", check_same_thread=False, isolation_level=None
     )
-    for step in (*CHANGES_LAYOUT, *ARTIFACTS_LAYOUT):
+    for step in (
+        *CHANGES_LAYOUT,
+        *ARTIFACTS_LAYOUT,
+        *DELETED_LAYOUT,
+        *KEPT_HERE_NAME_LAYOUT,
+    ):
         connection.execute(step)
     return ArtifactParts(SqliteArtifactLibrary(connection))
 

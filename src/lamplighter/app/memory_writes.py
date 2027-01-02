@@ -33,9 +33,9 @@ def your_fact(
         reply_seq=None,
         call_index=None,
         tainted=False,
-        private=changed is not None and changed.private,
+        kept_here=changed is not None and changed.kept_here,
         # You see every item, so a twin that is kept on this Mac counts too.
-        sees_private=True,
+        sees_kept=True,
         your_words=(),
         run_count=0,
         max_per_run=_ONE_FACT,
@@ -74,9 +74,9 @@ def retired_by_yes(item: MemoryItem, items: Sequence[MemoryItem]) -> MemoryItem 
     """Give the item a yes to a held `item` retires: the one it names, if still waiting.
 
     One already out of use is left, and so is a shared one named by a
-    private item, as the gate and `check` leave it.
+    kept item, as the gate and `check` leave it.
     """
     named = next((each for each in items if each.id == (item.replaces or "")), None)
     if named is None or named.status not in ("active", "quarantined"):
         return None
-    return named if reaches_as_far(item.private, named.private) else None
+    return named if reaches_as_far(item.kept_here, named.kept_here) else None

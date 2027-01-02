@@ -225,7 +225,7 @@ async def _plan(
         # An artifact is yours, whoever's words are in it, and you pressed for this
         # very call. What a page proposes is its script's pick, which you didn't see.
         outside=made.from_page,
-        private=made.at.head.private,
+        kept_here=made.at.head.kept_here,
     )
     refused = unfit(row, context.own.get(HandedCallParts).max_record_bytes)
     if refused is not None:

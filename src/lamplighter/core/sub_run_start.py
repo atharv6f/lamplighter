@@ -151,7 +151,7 @@ def brief_row(
 
     It is outside text when the parent had read outside text before the
     call, so a page the parent read never reaches the child as your words,
-    and private when the parent's session is. Both are worked out from the
+    and kept here when the parent's session is. Both are worked out from the
     saved log, so the carry puts the same row again.
     """
     tainted_from = view.tainted_from
@@ -165,7 +165,7 @@ def brief_row(
         sent_at=at,
         received_at=at,
         outside=tainted_from is not None and tainted_from < origin.intent_seq,
-        private=spec.private or view.private,
+        kept_here=spec.kept_here or view.kept_here,
         # A child of a run kept on this Mac is kept there too, so no call
         # of the parent's work leaves for a paid model.
         on_this_mac=view.on_this_mac,

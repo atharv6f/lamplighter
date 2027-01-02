@@ -135,7 +135,7 @@ class ReadChat:
             return UNREADABLE
         if not isinstance(chat, Thing):
             return None
-        allowed = may_know(self._asker, chat.private)
+        allowed = may_know(self._asker, chat.kept_here)
         if not allowed and sent_out is None:
             return LeftOut("chat", chat_id, chat.title)
         events = await self._log.read(chat_id, 0)

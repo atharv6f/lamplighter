@@ -10,7 +10,7 @@ import Words
 /// The line, from the jobs as the list read gives them, or nil when no job
 /// kept on this Mac that is on has a time to come.
 public func jobsWaitingForThisMac(_ jobs: [Job], now: Date, zone: DrawingZone) -> JobsLine? {
-    let waiting = jobs.filter { $0.private && $0.enabled && $0.nextDue != nil }
+    let waiting = jobs.filter { $0.keptHere && $0.enabled && $0.nextDue != nil }
         .sorted { ($0.nextDue?.date ?? now) < ($1.nextDue?.date ?? now) }
     guard let next = waiting.first, let due = next.nextDue else { return nil }
     let name = JobsLine([.record(RecordText(next.id.rawValue))])

@@ -63,20 +63,20 @@ def test_every_job_is_told_with_its_times_and_how_its_last_run_went(
 def test_only_a_chat_kept_here_is_told_of_a_job_kept_here(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     ordinary = JobLookup(bench.parts())
-    private = JobLookup(bench.parts("private_run"))
+    kept_here = JobLookup(bench.parts("kept_run"))
     listed = look(ordinary, "all")
     assert "old-letters" not in listed.text
     # You are told of it beside the step, and the model is told nothing.
     assert [each.id for each in listed.left_out] == ["old-letters"]
     assert "left out" not in listed.text and "kept" not in listed.text
-    told = look(private, "all")
+    told = look(kept_here, "all")
     assert "old-letters" in told.text and told.left_out == ()
     # The same words as for an id no job has, so none is given away.
     hidden = look(ordinary, "setup", job="old-letters").text
     absent = look(ordinary, "setup", job="no-such-job").text
     assert hidden == absent.replace("no-such-job", "old-letters")
     assert "old-letters" not in absent
-    assert "letters." in look(private, "setup", job="old-letters").text
+    assert "letters." in look(kept_here, "setup", job="old-letters").text
 
 
 def test_a_job_that_waits_says_what_it_asks_and_not_the_model_s_words(
@@ -129,15 +129,14 @@ def test_what_a_run_kept_here_asks_stays_out_of_another_chat(tmp_path: Path) -> 
     bench.ended(row, "waiting")
     assert row.session_id is not None
     log = Log(session=row.session_id)
-    run = (log.started(), log.run(trigger="job", private=True), log.question(1))
+    run = (log.started(), log.run(trigger="job", kept_here=True), log.question(1))
     asyncio.run(save_made(bench.log, *run))
     text = look(JobLookup(bench.parts()), "all").text
     # Nor that there was a run, or that one waits.
     assert WAITS not in text and "Last run" not in text
     assert "It has no run to show." in text
     assert (
-        "asks for a yes to put"
-        in look(JobLookup(bench.parts("private_run")), "all").text
+        "asks for a yes to put" in look(JobLookup(bench.parts("kept_run")), "all").text
     )
 
 
@@ -267,14 +266,14 @@ def test_a_reply_after_outside_text_marks_the_result(tmp_path: Path) -> None:
 
 def test_what_a_run_kept_here_said_stays_out_of_another_chat(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
-    bench.said(bench.row("morning-mail", 23), "A made-up secret.", private=True)
+    bench.said(bench.row("morning-mail", 23), "A made-up secret.", kept_here=True)
     ordinary = look(JobLookup(bench.parts()), "results", job="morning-mail")
     assert ordinary.text.endswith("Job morning-mail has no run to show.")
     assert [(each.kind, each.id) for each in ordinary.left_out] == [
         ("job", "morning-mail")
     ]
-    private = look(JobLookup(bench.parts("private_run")), "results", job="morning-mail")
-    assert "A made-up secret." in private.text and private.left_out == ()
+    kept_here = look(JobLookup(bench.parts("kept_run")), "results", job="morning-mail")
+    assert "A made-up secret." in kept_here.text and kept_here.left_out == ()
 
 
 def with_yes(bench: JobsBench, show: str, version: str, at: str) -> ToolResult:
@@ -293,7 +292,7 @@ def test_your_yes_opens_a_job_kept_here_as_it_was_then(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     version = job_hash(job_json(bench.job("old-letters")))
     row = bench.row("old-letters", 23)
-    bench.said(row, "A made-up secret.", private=True)
+    bench.said(row, "A made-up secret.", kept_here=True)
     later = "2026-12-02T00:00:00.000Z"
     assert "letters." in with_yes(bench, "setup", version, later).text
     assert "A made-up secret." in with_yes(bench, "results", version, later).text
@@ -310,7 +309,7 @@ def test_your_yes_opens_a_job_kept_here_as_it_was_then(tmp_path: Path) -> None:
 
 def test_a_job_you_sent_out_reads_its_own_kept_runs_up_to_then(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
-    bench.said(bench.row("morning-mail", 23), "A made-up secret.", private=True)
+    bench.said(bench.row("morning-mail", 23), "A made-up secret.", kept_here=True)
     tool = JobLookup(bench.parts())
     own = yes_for_own_job(("morning-mail", "2026-12-02T00:00:00.000Z"))
     asked: JsonObject = {"show": "results", "job": "morning-mail"}

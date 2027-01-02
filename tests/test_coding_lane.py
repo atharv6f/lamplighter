@@ -59,7 +59,7 @@ def slow_copies(loop: Loop) -> CopyParts:
         deps = dataclasses.replace(loop.deps, models={MODEL_NAME: model})
         return CopyDeps(deps, wall_of(handle))
 
-    return CopyParts(shown=ports, private=ports)
+    return CopyParts(shown=ports, kept_here=ports)
 
 
 def service(

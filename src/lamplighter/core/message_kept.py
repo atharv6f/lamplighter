@@ -3,7 +3,7 @@
 from collections.abc import Awaitable, Callable
 
 from lamplighter.core.session_model import model_now
-from lamplighter.core.session_privacy import open_run_is_private, private_now
+from lamplighter.core.session_privacy import kept_now, open_run_is_kept
 from lamplighter.ports import EventLog, Failure
 
 type StartsHere = Callable[[str | None], Awaitable[bool | Failure]]
@@ -21,10 +21,10 @@ async def is_kept_message(
     events = await log.read(session_id, 0)
     if isinstance(events, Failure):
         return events
-    kept = await private_now(session_id, events, log)
+    kept = await kept_now(session_id, events, log)
     if isinstance(kept, Failure) or kept:
         return kept
-    open_one = open_run_is_private(events)
+    open_one = open_run_is_kept(events)
     if open_one is not None:
         return open_one
     name = await model_now(session_id, log)

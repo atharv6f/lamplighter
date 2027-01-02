@@ -51,13 +51,13 @@ QUICK_HEALTH_SECONDS = 2.0
 _log = logging.getLogger(__name__)
 
 
-def is_private(view: RunView, spec: RunSpec) -> bool:
+def is_kept(view: RunView, spec: RunSpec) -> bool:
     """Say whether the run's calls must stay on this Mac.
 
-    They must in a private run, and in one asked to use only the model on
+    They must in a kept run, and in one asked to use only the model on
     this Mac.
     """
-    return spec.private or view.private or view.on_this_mac
+    return spec.kept_here or view.kept_here or view.on_this_mac
 
 
 def _still_fits(
@@ -68,8 +68,8 @@ def _still_fits(
 ) -> RouteFact | None:
     # The run's choice, while it still fits. Keeping all work on this Mac,
     # switched on while a run works, moves the run to the route and the
-    # models a private run has. Switched off, it moves the run back to the
-    # route of a run that is not private.
+    # models a kept run has. Switched off, it moves the run back to the
+    # route of a run that is not kept here.
     if chosen is None or chosen.route_id != route.id:
         return None
     if stays_on_mac and not known[chosen.model].stays_on_mac:
@@ -82,18 +82,18 @@ def profiles(spec: RunSpec) -> Mapping[str, ModelProfile]:
     return {entry.name: entry.profile for entry in spec.models}
 
 
-def next_call_is_free(view: RunView, spec: RunSpec, private: bool) -> bool:
+def next_call_is_free(view: RunView, spec: RunSpec, kept_here: bool) -> bool:
     """Say whether the run's next call goes to a model on this Mac, which costs nothing.
 
     That is the model it runs on or, before its first choice, the one its
-    route starts on: its attempt's for a repair, else the first. `private`
+    route starts on: its attempt's for a repair, else the first. `kept_here`
     says the run must stay on this Mac, and then every call it makes is free.
     """
-    if private:
+    if kept_here:
         return True
-    route = route_for(spec.routes, private)
+    route = route_for(spec.routes, kept_here)
     known = profiles(spec)
-    kept = _still_fits(view.route, route, known, private)
+    kept = _still_fits(view.route, route, known, kept_here)
     if kept is not None:
         return known[kept.model].stays_on_mac
     before = view.repaired_choice if view.trigger == "repair" else None
@@ -122,7 +122,7 @@ async def route_step(
     A repair's first choice follows from the attempt it repairs, and
     is saved even when it names the same model, so the log says why.
 
-    While you keep all work on this Mac, the run is routed as a private
+    While you keep all work on this Mac, the run is routed as a kept
     one is. A choice made before you switched it on or off that no longer
     fits, on another route or on a model whose calls leave this Mac, is
     made again from the start of the new route at the next model call.
@@ -134,10 +134,10 @@ async def route_step(
     """
     signal = given or view.signal
     # Read once, so the route and the veto below agree.
-    private = is_private(view, spec) or deps.keep_here()
-    route = route_for(spec.routes, private)
+    kept_here = is_kept(view, spec) or deps.keep_here()
+    route = route_for(spec.routes, kept_here)
     known = profiles(spec)
-    stays = private or free_only
+    stays = kept_here or free_only
     kept = _still_fits(view.route, route, known, stays)
     if kept is not None and signal is None:
         # A run carried on by a process that built no client for its model,
@@ -158,7 +158,7 @@ async def route_step(
     # when no key was read at its start, cannot answer this run.
     answers.update({name: "no_client" for name in names if name not in deps.models})
     call = ModelCall(
-        private,
+        kept_here,
         view.session_size,
         spec.model_max_output,
         spec.context.max_prompt_tokens,
@@ -181,7 +181,7 @@ async def route_step(
         "model": answer.model,
         "position": answer.position,
         "reason": answer.reason,
-        "private": private,
+        "kept_here": kept_here,
         "size": call.size,
         "health": {name: answers.get(name, "not_asked") for name in route.models},
     }

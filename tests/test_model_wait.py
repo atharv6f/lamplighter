@@ -16,7 +16,7 @@ from tests.ladder_kit import (
     LOCAL,
     LOCAL_PROFILE,
     SteeredHealth,
-    private,
+    kept_here,
 )
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
@@ -107,15 +107,15 @@ def test_a_backup_that_is_up_answers_with_no_wait() -> None:
     assert endings(events_of(loop)) == [("done", "")]
 
 
-def test_a_private_run_waits_and_is_not_given_the_backup() -> None:
-    found = ladder_turn(ladder_loop(LOCAL_PROFILE.model), private())
+def test_a_kept_run_waits_and_is_not_given_the_backup() -> None:
+    found = ladder_turn(ladder_loop(LOCAL_PROFILE.model), kept_here())
     assert isinstance(found, AwaitingModel)
     assert found.models == {LOCAL_PROFILE.model}
 
 
 def test_a_model_the_run_may_not_use_is_not_waited_for() -> None:
     loop = ladder_loop(FRONTIER_PROFILE.model)
-    assert isinstance(ladder_turn(loop, private()), TurnEnd)
+    assert isinstance(ladder_turn(loop, kept_here()), TurnEnd)
     assert endings(events_of(loop)) == [("failed", "no_model")]
 
 

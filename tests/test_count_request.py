@@ -115,7 +115,7 @@ def test_a_count_is_dropped_when_a_chat_needs_the_model() -> None:
         loop = reading(ModelByRequest(Reader(1)))
         loop = dataclasses.replace(loop, model=CountsForEver(a_chat_calls))
         await loop.inbox.accept(inbound("m1", "Read it."))
-        spec = on_this_mac(spec_with_limit(2_800), private=False)
+        spec = on_this_mac(spec_with_limit(2_800), kept_here=False)
         deps = dataclasses.replace(loop.deps, way=GivesWay(way))
         assert await run_turn(SESSION, spec, deps) == GaveWay(
             SESSION, "the_chat_is_done"

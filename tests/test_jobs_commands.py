@@ -25,7 +25,7 @@ JOBS = (
     'zone = "Pacific/Chatham"\n'
     '[[jobs]]\nid = "morning-notes"\ntimes = ["20:15"]\nbrief = "Read my notes."\n'
     '[[jobs]]\nid = "diary"\nonce = "2026-11-30 09:00"\nbrief = "Read my diary."\n'
-    'private = true\nchannel = "terminal"\n'
+    'kept_here = true\nchannel = "terminal"\n'
     '[[jobs]]\nid = "gone"\nonce = "2026-01-01 09:00"\nbrief = "Too late."\n'
     '[[jobs]]\nid = "paused"\nevery_minutes = 60\nbrief = "Hi."\nenabled = false\n'
 )
@@ -57,7 +57,7 @@ def test_list_shows_each_job_s_next_time_and_the_ledger_s_rows(tmp_path: Path) -
         0,
         "Jobs, each in its own time zone:\n"
         "  morning-notes (Pacific/Chatham): next 2026-11-27 20:15 Fri\n"
-        "  diary (Pacific/Chatham, private): next 2026-11-30 09:00 Mon\n"
+        "  diary (Pacific/Chatham, kept on this Mac): next 2026-11-30 09:00 Mon\n"
         "  gone (Pacific/Chatham): no time left\n"
         "  paused (Pacific/Chatham): paused\n"
         "The last 2 rows of the ledger, newest first:\n"

@@ -118,7 +118,7 @@ def test_a_job_s_hold_names_the_job_and_when_it_is_given_up(tmp_path: Path) -> N
     )
     link.saved(held_session(JOB_SESSION).events)
     (work,) = read(link).held
-    assert work.job == JobName(job="morning-notes", private=False, rehearsal=False)
+    assert work.job == JobName(job="morning-notes", kept_here=False, rehearsal=False)
     # Due at 07:30, given up when its 12 hours to catch up end.
     assert work.lapses_at == "2026-11-26T19:30:00.000Z"
 

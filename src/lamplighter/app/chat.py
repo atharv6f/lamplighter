@@ -374,7 +374,7 @@ def _open_and_serve(
             # session on outside its copy.
             return _refused(CODING_NEEDS_SERVICE.format(id=session_id), parts)
         tooling = parts.tooling(config, stores.blobs)
-        served = _serve(config, stores, tooling, session_id, kind.private, parts)
+        served = _serve(config, stores, tooling, session_id, kind.kept_here, parts)
         return asyncio.run(served)
     finally:
         stores.close()
@@ -417,7 +417,7 @@ def _checked_tooling(config: Config, tooling: Tooling) -> Tooling | Failure:
 
 async def _kind_of(stores: Stores, session_id: str | None) -> SessionKind | Failure:
     if session_id is None:
-        return SessionKind(coding=False, private=False)
+        return SessionKind(coding=False, kept_here=False)
     return await session_kind(stores.log, stores.inbox, session_id)
 
 
@@ -426,7 +426,7 @@ async def _serve(
     stores: Stores,
     tooling: Tooling,
     session_id: str | None,
-    private: bool,
+    kept_here: bool,
     parts: ChatParts,
 ) -> int:
     # Every way out once the tools are built closes the servers' sessions
@@ -435,7 +435,7 @@ async def _serve(
         checked = _checked_tooling(config, tooling)
         if isinstance(checked, Failure):
             return _refused(checked.message, parts)
-        return await _served(config, stores, tooling, session_id, private, parts)
+        return await _served(config, stores, tooling, session_id, kept_here, parts)
     finally:
         tooling.close()
         await tooling.connectors.close()
@@ -446,7 +446,7 @@ async def _served(
     stores: Stores,
     tooling: Tooling,
     session_id: str | None,
-    private: bool,
+    kept_here: bool,
     parts: ChatParts,
 ) -> int:
     waiting = await _waiting_elsewhere(stores, session_id)
@@ -471,7 +471,7 @@ async def _served(
         terminal.show_line(NO_WALL.format(message=no_wall.message))
     runs = ChatConfigs(
         stores,
-        private,
+        kept_here,
         parts,
         progress_lines(terminal.show_line),
         terminal.show_line,
@@ -515,17 +515,17 @@ class ChatConfigs:
     def __init__(
         self,
         stores: Stores,
-        private: bool,
+        kept_here: bool,
         parts: ChatParts,
         observers: Observers,
         say: Callable[[str], None],
     ) -> None:
         """Build on `stores` and `parts`.
 
-        `private` says that what the session holds is kept on this Mac.
+        `kept_here` says that what the session holds is kept on this Mac.
         """
         self._stores = stores
-        self._private = private
+        self._kept_here = kept_here
         self._parts = parts
         self._observers = observers
         self._say = say
@@ -592,8 +592,8 @@ class ChatConfigs:
         return made if isinstance(made, Failure) else self._next_turn(made)
 
     def _next_turn(self, made: _OnConfig) -> TurnParts:
-        self._private = self._private or starts_on_this_mac(made.shared)
-        spec = made.kept if self._private else made.shared
+        self._kept_here = self._kept_here or starts_on_this_mac(made.shared)
+        spec = made.kept if self._kept_here else made.shared
         # A chat carries on no coding session, so it makes no copy.
         return TurnParts(spec, made.deps, None)
 
@@ -664,8 +664,8 @@ class ChatConfigs:
             files_here=stores.files_here,
         )
         shared, kept = (
-            asking_run_spec(run_spec(config, tooling, parts.code_revision, private))
-            for private in (False, True)
+            asking_run_spec(run_spec(config, tooling, parts.code_revision, kept_here))
+            for kept_here in (False, True)
         )
         return _OnConfig(shared, kept, deps)
 
@@ -909,7 +909,7 @@ def run_spec(
     config: Config,
     tooling: Tooling,
     code_revision: str,
-    private: bool,
+    kept_here: bool,
     check: CheckRef = CLAIMS_REF,
     max_repairs: int = 0,
 ) -> RunSpec:
@@ -919,7 +919,7 @@ def run_spec(
     read from the settings file the id its record would be stored under.
 
     `chat` and a trial of the bench both build their spec here, so one
-    settings file gives one front and one tool list in both. `private` says
+    settings file gives one front and one tool list in both. `kept_here` says
     the runs may use only models whose calls stay on this Mac. The spec is
     a chat's, with the protected paths of the settings: a trial puts its
     own kind and adds its own paths, neither of which is in a config id.
@@ -930,7 +930,7 @@ def run_spec(
     """
     # An account only for runs kept on this Mac is taken out here, before anything of
     # the spec is made from the sets.
-    granted = sets_for(tooling.connectors.sets, private)
+    granted = sets_for(tooling.connectors.sets, kept_here)
     names = {each.name for each in granted}
     preloaded = tuple(each for each in tooling.connectors.preloaded if each in names)
     run = config.run
@@ -951,7 +951,7 @@ def run_spec(
             tools,
             tool_settings,
             wall,
-            private,
+            kept_here,
             config.context,
             own.files,
             config.policy,
@@ -974,7 +974,7 @@ def run_spec(
         code_revision=code_revision,
         models=tuple(with_levels(entry).named() for entry in config.models),
         routes=config.routes,
-        private=private,
+        kept_here=kept_here,
         system_texts=front_texts(run.system, own.instructions, own.index()),
         skills=own.index(),
         context=config.context,

@@ -142,7 +142,7 @@ private let notes = NeedsYouPlace.job(JobId(rawValue: "morning-notes"))
         with: [
             "session_kind": .string("job"),
             "job": .object([
-                "job": .string("morning-notes"), "private": .bool(false),
+                "job": .string("morning-notes"), "kept_here": .bool(false),
                 "rehearsal": .bool(false),
             ]),
         ])

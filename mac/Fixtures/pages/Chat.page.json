@@ -70,7 +70,7 @@
         "name": "Invoices for 2026",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -86,7 +86,7 @@
         "name": "Larkspur release",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -103,7 +103,7 @@
         "name": "Fix the failing date test",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -119,7 +119,7 @@
         "name": "Dinner on Friday",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -135,7 +135,7 @@
         "name": "Tax papers",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": true,
+        "kept_here": true,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -151,7 +151,7 @@
         "name": "Evening notes",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -166,7 +166,7 @@
         "name": "Review of pull request 42",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -182,7 +182,7 @@
         "name": "GitHub notifications",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -197,7 +197,7 @@
         "name": "Landlord mail",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -213,7 +213,7 @@
         "name": "Meeting summaries",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -228,7 +228,7 @@
         "name": "Lisbon trip",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -362,7 +362,7 @@
         "state": "ended",
         "started_at": "2026-12-09T14:01:00Z",
         "differs": false,
-        "private": false,
+        "kept_here": false,
         "mode": "auto",
         "config": "cfg_made_up",
         "answers": "normal",
@@ -1357,7 +1357,7 @@
             "id": "a-00000000000a",
             "type": "page",
             "title": "Training log",
-            "private": false,
+            "kept_here": false,
             "outside": false,
             "version": 3
           },
@@ -1463,7 +1463,7 @@
               "at": "2026-12-09T14:01:00Z",
               "newer_turns": 2,
               "title": "Evening notes",
-              "private": false
+              "kept_here": false
             },
             {
               "thing_kind": "fact",
@@ -1472,7 +1472,7 @@
               "at": "2026-12-09T14:01:00Z",
               "newer_turns": 0,
               "title": "Invoices go to the shared folder",
-              "private": false
+              "kept_here": false
             },
             {
               "thing_kind": "chat",
@@ -1481,7 +1481,7 @@
               "at": "2026-12-09T14:01:00Z",
               "newer_turns": 0,
               "title": "Tax papers",
-              "private": true
+              "kept_here": true
             }
           ],
           "used_in": [
@@ -1492,7 +1492,7 @@
               "at": "2026-12-09T13:27:00Z",
               "newer_turns": 0,
               "title": "Landlord mail",
-              "private": false
+              "kept_here": false
             }
           ],
           "at_pos": 1

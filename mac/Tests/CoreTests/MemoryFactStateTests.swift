@@ -12,7 +12,7 @@ import Words
 /// A made-up chat the facts came from.
 private let porto = Session(
     id: SessionId(rawValue: "ses-porto"), sessionKind: .chat, name: "Flights to Porto",
-    beganOn: .mac, replyPlace: .mac, private: false, thinking: .normal, answers: .normal,
+    beganOn: .mac, replyPlace: .mac, keptHere: false, thinking: .normal, answers: .normal,
     readOutside: false, mode: .auto,
     startedAt: memoryDaysAgo(40), lastAt: memoryDaysAgo(39), state: .idle)
 
@@ -102,7 +102,7 @@ func aFactFromNoChatSaysWhenItWasTyped(daysAgo: Double, line: AppWords) throws {
 }
 
 @Test func aFactKeptOnThisMacSaysSoWhereAPaidModelCouldUseIt() throws {
-    let kept = memoryFact("m-kept", isPrivate: true)
+    let kept = memoryFact("m-kept", isKept: true)
     let fact = try page(kept)
     #expect(fact.note == "Only for models on this Mac." && fact.onlyOnThisMac)
     #expect(try !page(memoryFact("m-other")).onlyOnThisMac)

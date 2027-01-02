@@ -70,9 +70,9 @@ def as_ran(event: Event) -> JsonObject | None:
     return event.payload
 
 
-def private(event: Event) -> JsonObject | None:
+def kept_here(event: Event) -> JsonObject | None:
     if event.type == RUN_STARTED:
-        return {**event.payload, "private": True}
+        return {**event.payload, "kept_here": True}
     return event.payload
 
 
@@ -107,7 +107,7 @@ def ran(
 
     A run saved otherwise is the same run, copied with each event changed
     as `saved` says: the made-up model is the only one, so a run that is
-    private in fact would find no model.
+    kept here in fact would find no model.
     """
     model = ModelByRequest(Reader(pages), profile=profile)
     loop = reading(model)
@@ -307,11 +307,11 @@ def test_a_reply_that_asks_for_other_calls_is_not_the_same(tmp_path: Path) -> No
     assert found.first_reply.text == "Read them all."
 
 
-def test_a_private_run_or_keeping_work_here_asks_no_paid_model(tmp_path: Path) -> None:
-    refused(bench(tmp_path / "a", saved=private).plan(), "goes_out")
+def test_a_kept_run_or_keeping_work_here_asks_no_paid_model(tmp_path: Path) -> None:
+    refused(bench(tmp_path / "a", saved=kept_here).plan(), "goes_out")
     refused(bench(tmp_path / "b", keep_here=True).plan(), "goes_out")
-    # A private run's step is asked again on this Mac.
-    assert isinstance(bench(tmp_path / "c", HERE, saved=private).plan(), Plan)
+    # A kept run's step is asked again on this Mac.
+    assert isinstance(bench(tmp_path / "c", HERE, saved=kept_here).plan(), Plan)
 
 
 def test_a_model_on_this_mac_that_is_down_is_refused(tmp_path: Path) -> None:
@@ -496,24 +496,24 @@ def test_a_summary_step_is_asked_again_with_as_little_thinking(
     assert dataclasses.replace(request, retries=sent.retries) == sent
 
 
-@pytest.mark.parametrize("was_private", [True, False])
-def test_a_step_is_private_as_its_own_run_was_whatever_runs_came_after(
-    tmp_path: Path, was_private: bool
+@pytest.mark.parametrize("was_kept", [True, False])
+def test_a_step_is_kept_as_its_own_run_was_whatever_runs_came_after(
+    tmp_path: Path, was_kept: bool
 ) -> None:
-    b = bench(tmp_path, saved=private) if was_private else bench(tmp_path)
+    b = bench(tmp_path, saved=kept_here) if was_kept else bench(tmp_path)
     events = asyncio.run(b.loop.log.read(SESSION, 0))
     assert not isinstance(events, Failure), events
     started = next(event for event in events if event.type == RUN_STARTED)
     later = NewEvent(
         RUN_STARTED,
         started.v,
-        {**started.payload, "private": not was_private},
+        {**started.payload, "kept_here": not was_kept},
         started.at,
         "run-later",
     )
     appended = asyncio.run(b.loop.log.append(SESSION, [later], len(events)))
     assert not isinstance(appended, Failure), appended
-    if was_private:
+    if was_kept:
         refused(b.plan(), "goes_out")
     else:
         assert isinstance(b.plan(), Plan)

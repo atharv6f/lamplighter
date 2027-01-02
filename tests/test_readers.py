@@ -99,7 +99,7 @@ def chat_thing(bench: ChatBench) -> Thing:
     return found
 
 
-def set_private(bench: ChatBench, to: bool) -> None:
+def set_kept(bench: ChatBench, to: bool) -> None:
     payload = {"session": CHAT, "to": to, "client": "mac"}
     bench.save(side_log_id(CHAT), PRIVACY_CHANGED, payload)
 
@@ -109,7 +109,7 @@ def test_a_chat_is_titled_by_its_name_and_versioned_by_its_last_event(
 ) -> None:
     bench.started(CHAT)
     assert chat_thing(bench) == Thing(
-        ThingName("chat", CHAT), "", private=False, outside=False, version="1"
+        ThingName("chat", CHAT), "", kept_here=False, outside=False, version="1"
     )
     named = {"session": CHAT, "name": "Tea room"}
     bench.save(side_log_id(CHAT), SESSION_NAMED, named)
@@ -119,21 +119,21 @@ def test_a_chat_is_titled_by_its_name_and_versioned_by_its_last_event(
 
 def test_a_chat_is_kept_here_once_its_old_switch_was_on(bench: ChatBench) -> None:
     bench.started(CHAT)
-    assert not chat_thing(bench).private
-    set_private(bench, True)
-    assert chat_thing(bench).private
+    assert not chat_thing(bench).kept_here
+    set_kept(bench, True)
+    assert chat_thing(bench).kept_here
     # Turning the old switch off was no yes to send anything.
-    set_private(bench, False)
-    assert chat_thing(bench).private
+    set_kept(bench, False)
+    assert chat_thing(bench).kept_here
 
 
 def test_a_chat_with_a_run_kept_here_is_kept_from_the_others(bench: ChatBench) -> None:
     bench.started(CHAT)
-    bench.save(CHAT, RUN_STARTED, {"private": True}, run_id="r-1")
-    assert chat_thing(bench).private
+    bench.save(CHAT, RUN_STARTED, {"kept_here": True}, run_id="r-1")
+    assert chat_thing(bench).kept_here
 
 
-def test_a_chat_reads_as_private_when_the_search_says_so(bench: ChatBench) -> None:
+def test_a_chat_reads_as_kept_when_the_search_says_so(bench: ChatBench) -> None:
     bench.started(CHAT)
     said = {"text": "The kettle is on.", "outside": False}
     bench.save(CHAT, USER_MESSAGE, said, event_id=inbound_event_id("mac", "n-1"))
@@ -142,15 +142,15 @@ def test_a_chat_reads_as_private_when_the_search_says_so(bench: ChatBench) -> No
     def agree() -> bool:
         found = run(search.texts(("kettle",), 1))
         assert not isinstance(found, Failure), found
-        assert found[0].once_private == chat_thing(bench).private
-        return found[0].once_private
+        assert found[0].once_kept == chat_thing(bench).kept_here
+        return found[0].once_kept
 
     seen = [agree()]
     for to in (True, False):
-        set_private(bench, to)
+        set_kept(bench, to)
         seen.append(agree())
-    bench.save(CHAT, RUN_STARTED, {"private": True}, run_id="r-1")
-    set_private(bench, False)
+    bench.save(CHAT, RUN_STARTED, {"kept_here": True}, run_id="r-1")
+    set_kept(bench, False)
     assert [*seen, agree()] == [False, True, True, True]
 
 
@@ -167,23 +167,23 @@ def test_a_chat_has_the_parts_and_versions_its_events_reach(bench: ChatBench) ->
     assert chat_now(bench, at=2) is None
 
 
-@pytest.mark.parametrize("private", [True, False])
+@pytest.mark.parametrize("kept_here", [True, False])
 def test_a_deleted_chat_reads_as_deleted_with_the_mark_it_had(
-    bench: ChatBench, private: bool
+    bench: ChatBench, kept_here: bool
 ) -> None:
     bench.started(CHAT)
-    bench.deleted(CHAT, private=private)
-    assert chat_now(bench) == Deleted(ThingName("chat", CHAT), private=private)
+    bench.deleted(CHAT, kept_here=kept_here)
+    assert chat_now(bench) == Deleted(ThingName("chat", CHAT), kept_here=kept_here)
     # A part or a version of it went with it.
     part = chat_now(bench, part="1", at=1)
-    assert isinstance(part, Deleted) and part.private == private
+    assert isinstance(part, Deleted) and part.kept_here == kept_here
     reader = chat_reader(bench)
     assert read(reader, ThingName("chat", "other")) is None
 
 
 def test_a_stream_that_is_no_chat_reads_as_nothing(bench: ChatBench) -> None:
     bench.started(CHAT)
-    set_private(bench, True)
+    set_kept(bench, True)
     started = service_session_started("2026-11-26T07:35:12.345Z")
     bench.save(service_session_id(), SESSION_STARTED, started.payload)
     reader = chat_reader(bench)
@@ -206,13 +206,13 @@ def test_a_job_reads_with_its_own_name_and_marks(bench: ChatBench) -> None:
         job("notes"),
         name="Morning notes",
         channel="terminal",
-        private=True,
+        kept_here=True,
         outside=True,
     )
     name = ThingName("job", "notes")
     version = job_hash(job_json(notes))
     assert read(jobs_reader(bench, job("tea"), notes), name) == Thing(
-        name, "Morning notes", private=True, outside=True, version=version
+        name, "Morning notes", kept_here=True, outside=True, version=version
     )
     assert read(jobs_reader(bench), ThingName("job", "never-there")) is None
 
@@ -221,10 +221,12 @@ def test_a_job_deleted_long_ago_that_ran_reads_as_deleted_with_the_mark_its_runs
     bench: ChatBench,
 ) -> None:
     name = ThingName("job", "notes")
-    for was_private in ((False, False), (True, False)):
+    for was_kept in ((False, False), (True, False)):
         reader = jobs_reader(bench)
-        for day, private in enumerate(was_private, start=1):
-            ran = dataclasses.replace(job("notes"), channel="terminal", private=private)
+        for day, kept_here in enumerate(was_kept, start=1):
+            ran = dataclasses.replace(
+                job("notes"), channel="terminal", kept_here=kept_here
+            )
             row = dataclasses.replace(
                 row_of(),
                 key=f"notes@2026-11-0{day}T07:30:00Z",
@@ -233,32 +235,32 @@ def test_a_job_deleted_long_ago_that_ran_reads_as_deleted_with_the_mark_its_runs
                 job_json=job_json(ran),
             )
             assert run(reader.ledger.record_tick((row,), {}, ())) is None
-        assert read(reader, name) == Deleted(name, private=any(was_private))
+        assert read(reader, name) == Deleted(name, kept_here=any(was_kept))
 
 
-@pytest.mark.parametrize("private", [True, False])
+@pytest.mark.parametrize("kept_here", [True, False])
 def test_a_removed_job_reads_as_deleted_with_the_mark_it_had(
-    bench: ChatBench, private: bool
+    bench: ChatBench, kept_here: bool
 ) -> None:
-    notes = dataclasses.replace(job("notes"), channel="terminal", private=private)
+    notes = dataclasses.replace(job("notes"), channel="terminal", kept_here=kept_here)
     reader = jobs_reader(bench, notes)
     removal = ActChange(remove_job=JobRemoval("notes", YOU))
     act = SavedAct("req-1", "job.remove", "a" * 64, {}, "2026-11-26T07:35:12.345Z")
     assert not isinstance(run(bench.acts.save(act, removal)), Failure)
     name = ThingName("job", "notes")
-    assert read(reader, name) == Deleted(name, private)
+    assert read(reader, name) == Deleted(name, kept_here)
 
 
-def test_a_job_deleted_long_ago_that_never_ran_reads_as_private(
+def test_a_job_deleted_long_ago_that_never_ran_reads_as_kept(
     bench: ChatBench,
 ) -> None:
-    # Only its changes are left, and they don't say whether it was private.
+    # Only its changes are left, and they don't say whether it was kept here.
     name = ThingName("job", "notes")
     line = ThingChange(name, "deleted", "2026-11-26T07:35:12.345Z", YOU, None, None)
     assert not isinstance(
         run(bench.acts.save(None, ActChange(changes=(line,)))), Failure
     )
-    assert read(jobs_reader(bench), name) == Deleted(name, private=True)
+    assert read(jobs_reader(bench), name) == Deleted(name, kept_here=True)
 
 
 def test_a_fact_reads_until_you_forget_it() -> None:
@@ -269,17 +271,17 @@ def test_a_fact_reads_until_you_forget_it() -> None:
     held = by_command(
         FACT,
         "The shop closes at six.",
-        private=True,
+        kept_here=True,
         tainted=True,
         status="quarantined",
     )
     assert run(store.put(held, YOU)) is None
     assert read(reader, name) == Thing(
-        name, held.text, private=True, outside=True, version=held.changed_at
+        name, held.text, kept_here=True, outside=True, version=held.changed_at
     )
     gone = dataclasses.replace(held, status="rejected", reason="you_said_no")
     assert run(store.change(held, gone, YOU)) is None
-    assert read(reader, name) == Deleted(name, private=True)
+    assert read(reader, name) == Deleted(name, kept_here=True)
 
 
 def test_a_skill_reads_from_the_version_in_use(tmp_path: Path) -> None:
@@ -302,7 +304,7 @@ def test_a_skill_reads_from_the_version_in_use(tmp_path: Path) -> None:
         previous = config
         found = read(reader, name)
         assert isinstance(found, expected), found
-        assert not found.private
+        assert not found.kept_here
         if isinstance(found, Thing):
             files = with_skill(plain, "tidy")["skills"]["tidy"]["files"]  # type: ignore[index]
             assert found.version == skill_rev(files["SKILL.md"])  # type: ignore[index]
@@ -322,7 +324,7 @@ def test_a_folder_is_titled_by_its_name(bench: ChatBench) -> None:
     )
     change = ActChange(set_aside=(deleted_folder("f-1"),), changes=(removed,))
     assert isinstance(run(bench.acts.save(None, change)), int)
-    assert read(reader, name) == Deleted(name, private=False)
+    assert read(reader, name) == Deleted(name, kept_here=False)
 
 
 def test_an_account_reads_by_its_name_and_as_deleted_once_removed(
@@ -337,6 +339,6 @@ def test_an_account_reads_by_its_name_and_as_deleted_once_removed(
     write_rows(str(tmp_path / "store"), [row])
     assert read(reader, name) == Thing(name, "Home", True, False, None)
     write_rows(str(tmp_path / "store"), [dataclasses.replace(row, removed=True)])
-    assert read(reader, name) == Deleted(name, private=True)
+    assert read(reader, name) == Deleted(name, kept_here=True)
     rows_path(str(tmp_path / "store")).write_bytes(b"cut")
     assert isinstance(asyncio.run(reader(name)), Failure)

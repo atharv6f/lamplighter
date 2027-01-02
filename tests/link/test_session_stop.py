@@ -32,7 +32,7 @@ def _run_started(bench: ChatBench, run_id: str) -> None:
         "trigger": "message",
         "attempt": 0,
         "check": {"name": "none", "hash": "h" * 64},
-        "private": False,
+        "kept_here": False,
     }
     bench.save(CHAT, RUN_STARTED, payload, run_id=run_id)
 

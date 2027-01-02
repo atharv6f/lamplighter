@@ -18,7 +18,7 @@ from typing import cast
 from lamplighter.adapters import flush_folder, write_flushed
 from lamplighter.app.dataset_folder import MANIFEST
 from lamplighter.app.leftovers import remove_entry, remove_leftovers
-from lamplighter.core import session_is_private
+from lamplighter.core import session_is_kept
 from lamplighter.ports import Event, EventLog, Failure, JsonObject, canonical_json
 
 _SOURCE = "screen sweep"
@@ -129,7 +129,7 @@ def _why_session_doomed(session: str, events: tuple[Event, ...]) -> str | None:
     # The store gives no event of a session it does not have.
     if not events:
         return f"The session {session} is no longer in your store."
-    if session_is_private(events):
+    if session_is_kept(events):
         return f"The session {session} is kept on this Mac now."
     return None
 

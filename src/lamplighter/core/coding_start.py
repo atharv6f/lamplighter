@@ -82,7 +82,7 @@ class CopyParts:
 
     `shown(handle)` gives them for the copy a handle names, its tools
     working there behind the copy's wall, and `private(handle)` the same
-    without the tool that proposes a skill, for a run that is private.
+    without the tool that proposes a skill, for a run that is kept here.
     Each is the config's own, as its tools are, so a run in a copy behaves
     as the config says.
     Each gives `unavailable` when the copy's tools cannot be had, as when
@@ -90,7 +90,7 @@ class CopyParts:
     """
 
     shown: Callable[[WorkspaceHandle], CopyDeps | Failure]
-    private: Callable[[WorkspaceHandle], CopyDeps | Failure]
+    kept_here: Callable[[WorkspaceHandle], CopyDeps | Failure]
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,7 +163,7 @@ class CodingStarts:
     - A session that asks for no copy is no coding session, and its turn
       is not changed.
     - A coding session's turn runs in its copy, on the coding spec, with
-      the ports `CodingParts` gives for that copy: the private ones when
+      the ports `CodingParts` gives for that copy: the kept ones when
       the run or the copy is kept on this Mac. The copy of a kept run is marked
       so before the turn, and your yes to send the chat out takes the mark off,
       unless a kept run worked in the copy after it. A coding job's turn, whose brief
@@ -347,11 +347,11 @@ class CodingStarts:
     async def _turn_of_copy(
         self, asked: _Asked, parts: CodingParts, copy: WorkspaceHandle, now: str
     ) -> CodingTurn | HeldBack | TurnEnd | Failure:
-        # The turn in a copy that is ready, once its private mark is as it must be.
+        # The turn in a copy that is ready, once its kept mark is as it must be.
         marked = await _marked_for(asked, parts.workspace, copy, now)
         if isinstance(marked, Failure):
             return await self._failed(asked, marked)
-        if marked.private and not asked.spec.private:
+        if marked.kept_here and not asked.spec.kept_here:
             return await self._refuse(asked, COPY_KEPT_HERE)
         # The copy was made from this ask, which its first run keeps.
         ask = asked_workspace(asked.events, asked.rows)
@@ -478,13 +478,13 @@ class CodingStarts:
 async def _marked_for(
     asked: _Asked, workspace: Workspace, copy: WorkspaceHandle, now: str
 ) -> WorkspaceHandle | Failure:
-    # The copy with its private mark as this turn needs it, before the turn can
+    # The copy with its kept mark as this turn needs it, before the turn can
     # read or write the copy. A yes that sent the chat out is for its copy too, up
     # to what a run kept here did in it later.
-    if asked.spec.private:
-        failed = await workspace.mark_private(copy.workspace_id, now)
-        return failed or replace(copy, private=True)
-    if not copy.private:
+    if asked.spec.kept_here:
+        failed = await workspace.mark_kept_here(copy.workspace_id, now)
+        return failed or replace(copy, kept_here=True)
+    if not copy.kept_here:
         return copy
     said_at = await sent_out_at(asked.session_id, asked.deps.log)
     if said_at is None or isinstance(said_at, Failure):
@@ -500,7 +500,7 @@ def _turn_in(
 ) -> CodingTurn | Failure:
     if copies is None:
         raise ValueError("a coding turn's config gives the ports of a copy")
-    ports = copies.private(handle) if spec.private else copies.shown(handle)
+    ports = copies.kept_here(handle) if spec.kept_here else copies.shown(handle)
     if isinstance(ports, Failure):
         return ports
     coding = _spec_in(parts, handle, spec, ports.wall)

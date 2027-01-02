@@ -24,8 +24,8 @@ class AccountReader:
         row = next((row for row in rows if row.id == name.id), None)
         if row is None:
             return None
-        private = row.use == "private"
+        kept_here = row.use == "private"
         if row.removed:
-            return Deleted(name, private=private)
+            return Deleted(name, kept_here=kept_here)
         account = accounts_by_id(rows, self.store_dir)[row.id]
-        return Thing(name, account.name, private, False, None)
+        return Thing(name, account.name, kept_here, False, None)

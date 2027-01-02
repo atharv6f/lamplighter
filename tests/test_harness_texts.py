@@ -228,13 +228,13 @@ def test_the_notices_for_no_model_are_pinned() -> None:
     assert texts.no_model_notice(1) == "The model isn't answering."
     assert texts.no_model_notice(2) == "The models aren't answering."
     assert texts.no_model_notice(0) == "There's no model to answer."
-    assert texts.private_no_model_notice(1) == (
+    assert texts.kept_no_model_notice(1) == (
         "The model on this Mac isn't answering. No other model was asked."
     )
-    assert texts.private_no_model_notice(0) == (
+    assert texts.kept_no_model_notice(0) == (
         "There's no model on this Mac to answer. No other model was asked."
     )
-    assert texts.kept_here_no_model_notice(2) == (
+    assert texts.all_work_here_no_model_notice(2) == (
         "The models on this Mac aren't answering. All work is kept on this Mac, so"
         " no other model was used."
     )

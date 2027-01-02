@@ -42,7 +42,7 @@ def item(
         source="you",
         via="remember",
         tainted=False,
-        private=False,
+        kept_here=False,
         session_id="s-7c1e",
         reply_seq=41,
         call_index=0,

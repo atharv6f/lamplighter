@@ -188,7 +188,7 @@ def test_pages_go_on_where_the_one_before_ended() -> None:
 def test_a_job_is_named_and_its_rehearsal_sent_nothing() -> None:
     made = Made()
     made.change(EVENT)
-    job = records.JobName(job="news", private=False, rehearsal=False)
+    job = records.JobName(job="news", kept_here=False, rehearsal=False)
     [row] = _listed(made.context(Outside(job=job))).changes
     assert row.job == job
     rehearsal = Outside(job=dataclasses.replace(job, rehearsal=True))

@@ -117,7 +117,7 @@ class ReadAhead:
         # and its facts: see `kept_if_it_starts_here`.
         spec, deps = parts.spec(False), parts.deps
         if starts_on_this_mac(spec):
-            spec, deps = parts.spec(True), parts.private_deps
+            spec, deps = parts.spec(True), parts.kept_deps
         first = await new_chat_request(spec, deps)
         # Reading again what a chat read since could push its words out of the server.
         if first is None or _same_start(self._last_call, first.request):

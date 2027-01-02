@@ -254,7 +254,7 @@ public enum JobsReviewCard {
         values = JobsFormValues(draft.job) ?? values
         values.job = draft.replaces == nil ? nil : draft.job.id
         // The draft holds the yes already, and the job behind it does not.
-        values.isKept = draft.job.private || draft.sendsOut == true
+        values.isKept = draft.job.keptHere || draft.sendsOut == true
         // Drafted again, it is a new check once more and not the job's old one.
         values.newCheck =
             values.isChecked && draft.replaces != nil && draft.changed.contains("check")
@@ -274,7 +274,7 @@ public enum JobsReviewCard {
         guard let filled = JobsFormValues(draft.job) else { return }
         values = filled
         values.job = nil
-        values.isKept = draft.job.private || draft.sendsOut == true
+        values.isKept = draft.job.keptHere || draft.sendsOut == true
     }
 
     /// Fills the form in from the job to change, the first time it is read.

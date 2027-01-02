@@ -20,12 +20,14 @@ from lamplighter.ports import (
 
 # What a change may have moved beside the setup, and is left as it is now. The first
 # three say whether it goes on. The marks after them say what it holds: what it read
-# since stays kept on this Mac, or stays sent out, whatever is put back.
+# since stays kept on this Mac, or stays sent out, whatever is put back. `private` is
+# what an older change calls `kept_here`.
 _NOT_SET_UP = frozenset(
     {
         "paused_at",
         "paused_until",
         "ended_at",
+        "kept_here",
         "private",
         "outside",
         "sent_out_at",

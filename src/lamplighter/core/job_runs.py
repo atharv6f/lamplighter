@@ -166,11 +166,13 @@ def job_ask(job: ScheduledJob, workspaces: Sequence[WorkspaceInfo]) -> Workspace
         head=None,
         mode="code",
         pull=None,
-        private=job.private,
+        kept_here=job.kept_here,
         head_is_own=True,
         job=job.id,
     )
-    workspace_id = job_workspace_id(job.id, job.code, job.base, job.private, generation)
+    workspace_id = job_workspace_id(
+        job.id, job.code, job.base, job.kept_here, generation
+    )
     return WorkspaceAsk(workspace_id, request)
 
 
@@ -198,7 +200,7 @@ def job_inbound(
         sent_at=row.due_at,
         received_at=row.claimed_at,
         outside=job.outside,
-        private=job.private,
+        kept_here=job.kept_here,
         workspace=ask,
         on_this_mac=row.on_this_mac,
         skill=job.skill,
@@ -455,7 +457,7 @@ def _after_end(
     job = job_of(row)
     # A repair was started because the local model did answer the first.
     first = attempt_of(run[0]) == 0
-    if job.private and first and (reason, detail) == ("failed", "no_model"):
+    if job.kept_here and first and (reason, detail) == ("failed", "no_model"):
         return Settled("refused", "local_model_down")
     if reason != "done":
         return Settled("failed", f"{reason}:{detail}" if detail else reason)

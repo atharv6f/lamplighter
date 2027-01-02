@@ -83,15 +83,15 @@ HELPER = ByRun("s-helper", "r-1")
 class Chats:
     """What the look-up says of the one chat there is. A reader of chats."""
 
-    private: bool = False
+    kept_here: bool = False
     deleted: bool = False
 
     async def __call__(self, name: ThingName) -> Thing | Deleted | None:
         if name.id != CHAT:
             return None
         if self.deleted:
-            return Deleted(name, private=True)
-        return Thing(name, "Lunch", self.private, False, "1")
+            return Deleted(name, kept_here=True)
+        return Thing(name, "Lunch", self.kept_here, False, "1")
 
 
 @dataclass
@@ -420,10 +420,10 @@ def test_a_comment_beside_a_chat_kept_here_keeps_the_artifact_here(
     bench: Bench,
 ) -> None:
     bench.said()
-    assert not bench.world.now().head.private
+    assert not bench.world.now().head.kept_here
     bench.keep_the_chat_here()
     bench.said(comment=SECOND)
-    assert bench.world.now().head.private
+    assert bench.world.now().head.kept_here
 
 
 def test_undo_takes_back_all_a_comment_changed_and_nothing_else(bench: Bench) -> None:
@@ -622,4 +622,4 @@ def test_a_link_to_a_comment_is_kept_here_as_its_artifact_is(bench: Bench) -> No
     assert run(reader(name)) == Thing(name, "Shorter", True, False, "1")
     assert run(reader(ThingName("comment", SECOND))) is None
     assert run(bench.world.store.delete(ARTIFACT, YOU, "you")) is None
-    assert run(reader(name)) == Deleted(name, private=True)
+    assert run(reader(name)) == Deleted(name, kept_here=True)

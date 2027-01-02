@@ -168,7 +168,7 @@ def made(
     tools: tuple[ToolEntry, ...] = (ENTRY,),
     tool_settings: JsonObject = TOOL_SETTINGS,
     wall: JsonObject = WALL,
-    private: bool = False,
+    kept_here: bool = False,
     context: ContextSettings = CONTEXT,
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
@@ -189,7 +189,7 @@ def made(
         tools,
         tool_settings,
         wall,
-        private,
+        kept_here,
         context,
         own_files,
         policy,
@@ -279,11 +279,11 @@ def own_files_changed() -> list[tuple[tuple[str, str], ...]]:
 
 def routes_changed() -> list[tuple[Route, ...]]:
     """Give the made-up routes with one thing changed in each."""
-    private, default = ROUTES
+    kept_here, default = ROUTES
     return [
-        (private, dataclasses.replace(default, models=("frontier", "local"))),
-        (private, dataclasses.replace(default, id="ordinary")),
-        (dataclasses.replace(private, id="secret"), default),
+        (kept_here, dataclasses.replace(default, models=("frontier", "local"))),
+        (kept_here, dataclasses.replace(default, id="ordinary")),
+        (dataclasses.replace(kept_here, id="secret"), default),
         (default,),
     ]
 
@@ -348,7 +348,7 @@ def test_a_change_to_any_part_gives_another_id() -> None:
         made(tool_settings={**TOOL_SETTINGS, "work_dir": "/made-up/moved"}),
         made(wall={**WALL, "os_version": "26.5.1"}),
         made(wall={**WALL, "profile_sha256": "b" * 64}),
-        made(private=True),
+        made(kept_here=True),
         made(context=dataclasses.replace(CONTEXT, result_permille=200)),
         made(context=dataclasses.replace(CONTEXT, own_dir="/made-up/other")),
         *(made(own_files=files) for files in own_files_changed()),

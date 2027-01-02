@@ -366,12 +366,12 @@ def test_only_a_run_due_since_the_shadow_is_rehearsed() -> None:
 
 def test_the_rehearsal_of_a_job_kept_here_is_kept_here() -> None:
     rollout = in_shadow()
-    kept = occurrence(12, "private = true")
+    kept = occurrence(12, "kept_here = true")
     rollout.claimed(kept)
     assert run(rollout.ticker.rehearse(kept)) is None
     pending = run(rollout.inbox.pending())
     assert not isinstance(pending, Failure)
-    assert [entry.inbound.private for entry in pending] == [True]
+    assert [entry.inbound.kept_here for entry in pending] == [True]
 
 
 def test_no_run_is_rehearsed_before_the_shadow_or_on_other_code() -> None:

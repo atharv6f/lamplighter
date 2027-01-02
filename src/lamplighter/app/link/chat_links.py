@@ -134,7 +134,7 @@ async def _chats(context: LinkContext) -> list[records.LinkChoice] | Failure:
             fold.session.id,
             title_of(fold.session),
             fold.session.last_at,
-            fold.session.private or fold.once_private,
+            fold.session.kept_here or fold.once_kept,
         )
         for fold in folds
         if fold.session is not None and fold.session.session_kind in LISTED_KINDS
@@ -142,7 +142,7 @@ async def _chats(context: LinkContext) -> list[records.LinkChoice] | Failure:
 
 
 async def _linkable(context: LinkContext) -> list[records.LinkChoice] | Failure:
-    """Give everything that can be linked, the private things too."""
+    """Give everything that can be linked, the kept things too."""
     choices: list[records.LinkChoice] = []
     for read in (_chats, _facts, _jobs, _artifacts):
         found = await read(context)
@@ -163,7 +163,7 @@ async def _facts(context: LinkContext) -> list[records.LinkChoice] | Failure:
             item.id,
             item.text,
             item.changed_at,
-            item.private,
+            item.kept_here,
         )
         for item in saved.items
         if item.status == "active"
@@ -171,11 +171,13 @@ async def _facts(context: LinkContext) -> list[records.LinkChoice] | Failure:
 
 
 async def _artifacts(context: LinkContext) -> list[records.LinkChoice] | Failure:
-    heads = await context.own.get(ChatLinkParts).artifacts.all(private=True)
+    heads = await context.own.get(ChatLinkParts).artifacts.all(kept_here=True)
     if isinstance(heads, Failure):
         return heads
     return [
-        _choice("artifact", head.artifact_id, head.title, head.changed_at, head.private)
+        _choice(
+            "artifact", head.artifact_id, head.title, head.changed_at, head.kept_here
+        )
         for head in heads
     ]
 
@@ -190,14 +192,14 @@ async def _jobs(context: LinkContext) -> list[records.LinkChoice] | Failure:
             each.job.id,
             each.job.name,
             each.made_at,
-            each.job.private,
+            each.job.kept_here,
         )
         for each in saved
     ]
 
 
 def _choice(
-    kind: LinkedKind, thing_id: str, title: str, at: str, private: bool
+    kind: LinkedKind, thing_id: str, title: str, at: str, kept_here: bool
 ) -> records.LinkChoice:
     return records.LinkChoice(
         thing_kind=kind,
@@ -205,7 +207,7 @@ def _choice(
         link=thing_link(ThingName(kind, thing_id)),
         title=title,
         at=at,
-        private=private,
+        kept_here=kept_here,
     )
 
 
@@ -245,7 +247,7 @@ async def _used(
             state="deleted",
             at=at,
             newer_turns=0,
-            private=False,
+            kept_here=False,
         )
     newer = 0
     if kind == "chat":
@@ -260,7 +262,7 @@ async def _used(
         title=on_one_line(thing.title),
         at=at,
         newer_turns=newer,
-        private=thing.private,
+        kept_here=thing.kept_here,
     )
 
 
@@ -281,7 +283,7 @@ async def _used_in(
             title=on_one_line(chat.title),
             at=at,
             newer_turns=0,
-            private=chat.private,
+            kept_here=chat.kept_here,
         )
         for chat, at in chats
     ]

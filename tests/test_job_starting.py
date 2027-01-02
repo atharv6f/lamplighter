@@ -93,9 +93,7 @@ def test_only_a_chat_kept_here_can_run_a_job_kept_here(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     found = planned(JobStarts(bench.parts()), "old-letters")
     assert str(found).startswith("No job has the id old-letters.")
-    assert isinstance(
-        planned(JobStarts(bench.parts("private_run")), "old-letters"), Plan
-    )
+    assert isinstance(planned(JobStarts(bench.parts("kept_run")), "old-letters"), Plan)
 
 
 def test_a_run_that_starts_here_is_kept_here(tmp_path: Path) -> None:
@@ -106,7 +104,7 @@ def test_a_run_that_starts_here_is_kept_here(tmp_path: Path) -> None:
         tool = JobStarts(bench.parts())
         applied(tool, "tide-watch", planned(tool, "tide-watch"))
         newest = rows(bench, "tide-watch")[0]
-        assert job_of(newest).private is bool(here)
+        assert job_of(newest).kept_here is bool(here)
         bench.ended(newest, "ok")
 
 

@@ -49,7 +49,7 @@ def slow_service() -> Service:
     slow = ModelByRequest(in_order(*[DONE] * 10), clock, SLOW_S)
     made = Service(in_memory(slow, clock), lanes=JOBS_AND_CHATS)
     # A run kept on this Mac asks the same slow model.
-    made.private_deps = made.deps
+    made.kept_deps = made.deps
     return made
 
 

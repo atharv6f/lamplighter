@@ -254,7 +254,7 @@ def test_mail_that_waits_for_the_day_to_turn_is_not_told_of() -> None:
 
 
 def test_what_a_job_kept_on_this_mac_can_t_do_is_told_as_any_other_s() -> None:
-    for each in (mail_job(), dataclasses.replace(mail_job(), private=True)):
+    for each in (mail_job(), dataclasses.replace(mail_job(), kept_here=True)):
         watch = Watch(each)
         watch.problem = ("check_missing", "its check tidy-letters is gone")
         watch.look()

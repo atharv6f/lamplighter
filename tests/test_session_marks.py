@@ -47,7 +47,7 @@ SKILL: JsonObject = {
     "description": "Read a made-up log whole before writing about it.",
     "body": "When a made-up log is named, read all of it first.\n",
 }
-# A private session is read only by a model on this Mac.
+# A kept session is read only by a model on this Mac.
 ON_THIS_MAC = dataclasses.replace(
     SPEC, models=(NamedModel(SPEC.models[0].name, LOCAL_PROFILE, PRICES),)
 )
@@ -60,7 +60,7 @@ def job_tool(store: Path, saved: JobStore) -> JobProposals:
         saved,
         lambda: "UTC",
         lambda: True,
-        lambda private: {},
+        lambda kept_here: {},
         any_skill,
         any_page,
         no_places,
@@ -69,7 +69,7 @@ def job_tool(store: Path, saved: JobStore) -> JobProposals:
 
 
 def run_to_a_yes(
-    tool: ToolProvider, call: ToolCallPart, private: bool, outside: bool
+    tool: ToolProvider, call: ToolCallPart, kept_here: bool, outside: bool
 ) -> tuple[Event, ...]:
     """Propose in a session of these marks, say yes, and give the events."""
     clock = JumpingPastThreadsClock()
@@ -78,7 +78,7 @@ def run_to_a_yes(
     loop = in_memory(ModelByRequest(played), clock, tools)
     # A new skill you asked for makes no question of its own.
     rules = ASKS_FIRST.rules
-    spec = dataclasses.replace(ON_THIS_MAC, private=private, rules=rules)
+    spec = dataclasses.replace(ON_THIS_MAC, kept_here=kept_here, rules=rules)
     first = dataclasses.replace(inbound("m1", "Set that up."), outside=outside)
 
     async def body() -> tuple[Event, ...]:
@@ -96,7 +96,7 @@ def run_to_a_yes(
 
 def check_question(
     events: tuple[Event, ...],
-    private: bool,
+    kept_here: bool,
     outside: bool,
     clean_rule: str = "standing_change",
 ) -> None:
@@ -105,22 +105,22 @@ def check_question(
     assert asked.payload["rule_id"] == rule
     # You are shown the marks, though the model never gave them.
     summary = str(asked.payload["summary"])
-    assert f"private: {str(private).lower()}" in summary
+    assert f"kept_here: {str(kept_here).lower()}" in summary
     assert f"outside: {str(outside).lower()}" in summary
 
 
-@pytest.mark.parametrize(("private", "outside"), EVERY_SESSION)
+@pytest.mark.parametrize(("kept_here", "outside"), EVERY_SESSION)
 def test_a_job_takes_its_session_s_marks(
-    tmp_path: Path, private: bool, outside: bool
+    tmp_path: Path, kept_here: bool, outside: bool
 ) -> None:
     call = ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=JOB)
     saved = store_of()
-    events = run_to_a_yes(job_tool(tmp_path, saved), call, private, outside)
-    check_question(events, private, outside)
+    events = run_to_a_yes(job_tool(tmp_path, saved), call, kept_here, outside)
+    check_question(events, kept_here, outside)
     held = asyncio.run(saved.all())
     assert not isinstance(held, Failure), held
     (job,) = [each.job for each in held]
-    assert (job.private, job.outside) == (private, outside)
+    assert (job.kept_here, job.outside) == (kept_here, outside)
     # It keeps the message you asked in, by its place in the chat. Text that
     # came from outside is no message of yours.
     (line,) = job.told
@@ -130,22 +130,22 @@ def test_a_job_takes_its_session_s_marks(
     assert not results(events)[-1]["is_error"]
 
 
-@pytest.mark.parametrize("private", [True, False])
+@pytest.mark.parametrize("kept_here", [True, False])
 def test_a_job_takes_the_mark_of_the_run_that_proposes_it(
-    tmp_path: Path, private: bool
+    tmp_path: Path, kept_here: bool
 ) -> None:
-    # A chat is made private by its switch, with settings that are not.
+    # A chat may be kept here with settings that are not.
     call = ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=JOB)
     clock = JumpingPastThreadsClock()
     tools = JoinedTools(StubTools(clock), job_tool(tmp_path, store_of()))
     loop = in_memory(ModelByRequest(in_order(DONE)), clock, tools)
 
     async def body() -> tuple[Event, ...]:
-        await loop.log.append(SESSION, open_run(call, private=private), 0)
+        await loop.log.append(SESSION, open_run(call, kept_here=kept_here), 0)
         assert isinstance(await run_turn(SESSION, ON_THIS_MAC, loop.deps), Waiting)
         return await loop.events(SESSION)
 
-    check_question(asyncio.run(body()), private, False)
+    check_question(asyncio.run(body()), kept_here, False)
 
 
 @pytest.mark.parametrize("outside", [False, True])
@@ -165,5 +165,5 @@ def test_a_model_may_give_neither_mark(tmp_path: Path) -> None:
     _, skill = SkillKit(tmp_path).tool.list_tools()
     for entry, given in ((job, JOB), (skill, SKILL)):
         assert problems(entry.spec.arguments_schema, given) == ()
-        for mark in ("private", "outside"):
+        for mark in ("kept_here", "outside"):
             assert problems(entry.spec.arguments_schema, {**given, mark: False})

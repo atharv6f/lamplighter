@@ -72,7 +72,7 @@ def session_started(fold: SessionFold, event: Event) -> Folded | None:
         name=fold.named,
         began_on=began,
         reply_place=fold.moved_to or fold.outside.place or began,
-        private=False,
+        kept_here=False,
         read_outside=False,
         mode=session_mode(started),
         folder=fold.filed,
@@ -153,8 +153,8 @@ def chat_sent_out(fold: SessionFold, event: Event) -> Folded | None:
     return _kept(fold, fold.session, False)
 
 
-def _kept(fold: SessionFold, session: records.Session, private: bool) -> Folded:
-    changed = replace(session, private=private)
+def _kept(fold: SessionFold, session: records.Session, kept_here: bool) -> Folded:
+    changed = replace(session, kept_here=kept_here)
     change = records.SessionChange(session=changed)
     return Folded(replace(fold, session=changed), (change,), True)
 
@@ -312,7 +312,7 @@ def waiting_session(
         ),
         began_on=began,
         reply_place=side.moved_to or side.outside.place or began,
-        private=row.private,
+        kept_here=row.kept_here,
         read_outside=False,
         mode=side.changed_mode or default_mode,
         folder=side.filed,
@@ -380,7 +380,7 @@ def outside_of(own: Sequence[Event], channel: str | None) -> Outside:
         job=None
         if job is None
         else records.JobName(
-            job=job.job_id, private=job.private, rehearsal=job.rehearsal
+            job=job.job_id, kept_here=job.kept_here, rehearsal=job.rehearsal
         ),
         place=None if channel is None else place_of_channel(channel),
         look=is_look(own),

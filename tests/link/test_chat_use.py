@@ -182,7 +182,7 @@ class Titles:
             artifact_id=artifact_id,
             type="document",
             title={NOTES: "The boats", PLAN: "The plan"}.get(artifact_id, ""),
-            private=False,
+            kept_here=False,
             outside=artifact_id == PLAN,
             version=1,
             made_at=AT,

@@ -29,16 +29,16 @@ from tests.schedule_kit import job
 HERE, SECRET = "sess-here", "sess-secret"
 TEA = by_command("m-0000000000a1", "Tea is\ngreen.", changed_at="2026-11-26T01:00:00Z")
 HELD = by_command("m-0000000000a2", "Tea is red.", status="quarantined")
-MINE = by_command("m-0000000000a3", "Tea is mine.", private=True)
+MINE = by_command("m-0000000000a3", "Tea is mine.", kept_here=True)
 
 
 @pytest.fixture
 def bench(tmp_path: Path) -> ChatBench:
-    """Give a chat here, one on a trip, one that was private once, and facts."""
+    """Give a chat here, one on a trip, one that was kept here once, and facts."""
     made = link_bench(chat_bench(tmp_path), TEA, HELD, MINE)
     answered(made, TRIP, "Trip to Porto, with tea", "Good.")
     run(made.clock.sleep(60))
-    answered(made, SECRET, "Secret trip", "Kept.", private=True)
+    answered(made, SECRET, "Secret trip", "Kept.", kept_here=True)
     run(made.clock.sleep(60))
     answered(made, SECRET, "Go on.", "Yes.")
     run(made.clock.sleep(60))
@@ -59,7 +59,7 @@ def _list(bench: ChatBench, session: str = HERE) -> records.LinkListReturns:
 
 
 def _runs_here(bench: ChatBench, chat: str) -> None:
-    answered(bench, chat, "On this Mac.", "Yes.", private=True)
+    answered(bench, chat, "On this Mac.", "Yes.", kept_here=True)
 
 
 def _link(bench: ChatBench, chat: str, *links: SentLink) -> None:
@@ -81,21 +81,21 @@ def test_a_choice_has_the_name_the_link_and_the_marks_of_its_thing(
         link=LINK,
         title="Trip to Porto, with tea",
         at=bench.events(TRIP)[-1].at,
-        private=False,
+        kept_here=False,
     )
-    assert (fact.thing_kind, fact.link, fact.title, fact.private) == (
+    assert (fact.thing_kind, fact.link, fact.title, fact.kept_here) == (
         "fact",
         f"lamplighter://fact/{TEA.id}",
         "Tea is green.",
         False,
     )
     # What is kept on this Mac says so, for the line that asks before it goes.
-    assert (mine.id, mine.private) == (MINE.id, True)
+    assert (mine.id, mine.kept_here) == (MINE.id, True)
 
 
 def test_an_artifact_is_found_by_its_title(bench: ChatBench) -> None:
     artifact = artifact_made(bench, "Porto: what to see")
-    kept = artifact_made(bench, "Porto, kept to me", private=True)
+    kept = artifact_made(bench, "Porto, kept to me", kept_here=True)
     first, *_ = _find(bench, "porto see", session=HERE)
     assert (first.thing_kind, first.id, first.title, first.link) == (
         "artifact",
@@ -104,7 +104,7 @@ def test_an_artifact_is_found_by_its_title(bench: ChatBench) -> None:
         f"lamplighter://artifact/{artifact}",
     )
     # One kept on this Mac is listed too, and says so: Send asks before it goes.
-    marks = {each.id: each.private for each in _find(bench, "porto", session=HERE)}
+    marks = {each.id: each.kept_here for each in _find(bench, "porto", session=HERE)}
     assert (marks[artifact], marks[kept]) == (False, True)
 
 
@@ -121,7 +121,7 @@ def test_every_word_typed_starts_a_word_of_the_name(bench: ChatBench) -> None:
 def test_every_chat_is_offered_all_you_have_but_itself(
     bench: ChatBench,
 ) -> None:
-    offered = {each.id: each.private for each in _find(bench, "")}
+    offered = {each.id: each.kept_here for each in _find(bench, "")}
     assert offered == {HERE: False, SECRET: True, TRIP: False, TEA.id: False} | {
         MINE.id: True
     }
@@ -138,7 +138,7 @@ def test_a_link_finds_the_one_thing_it_names(bench: ChatBench) -> None:
     assert _find(bench, f"lamplighter://fact/{HELD.id}") == ()
     assert _find(bench, "lamplighter://chat/sess-nowhere") == ()
     secret = f"lamplighter://chat/{SECRET}"
-    assert [choice.private for choice in _find(bench, secret)] == [True]
+    assert [choice.kept_here for choice in _find(bench, secret)] == [True]
     assert [choice.id for choice in _find(bench, secret, session=HERE)] == [SECRET]
 
 
@@ -152,16 +152,16 @@ def test_a_job_is_offered_by_its_name(bench: ChatBench) -> None:
             link="lamplighter://job/trip-prices",
             title=job("trip-prices").name,
             at="2026-11-26T07:00:00.000Z",
-            private=False,
+            kept_here=False,
         ),
     )
 
 
 def test_a_job_kept_here_is_offered_with_its_mark(bench: ChatBench) -> None:
-    hidden = replace(job("trip-prices", channel="terminal"), private=True)
+    hidden = replace(job("trip-prices", channel="terminal"), kept_here=True)
     set_up(bench, hidden, "2026-11-26T07:00:00.000Z")
     (offered,) = _find(bench, "prices", session=HERE)
-    assert offered.private
+    assert offered.kept_here
 
 
 def test_a_chat_names_a_job_it_uses_as_it_is_called_now(bench: ChatBench) -> None:
@@ -210,7 +210,7 @@ def test_a_chat_lists_what_it_uses_as_it_is_now(bench: ChatBench) -> None:
         title="Trip to Porto, with tea",
         at=bench.events(HERE)[-3].at,
         newer_turns=1,
-        private=False,
+        kept_here=False,
     )
     assert (uses[TEA.id].title, uses[TEA.id].newer_turns) == ("Tea is green.", 0)
     assert (uses[gone.id].state, uses[gone.id].title) == ("deleted", None)
@@ -232,7 +232,7 @@ def test_a_chat_kept_here_since_is_still_named_to_you(bench: ChatBench) -> None:
     _runs_here(bench, TRIP)
     (used,) = _list(bench).uses
     assert (used.state, used.title) == ("there", "Trip to Porto, with tea")
-    assert used.private
+    assert used.kept_here
 
 
 def test_a_chat_lists_the_chats_it_is_used_in(bench: ChatBench) -> None:

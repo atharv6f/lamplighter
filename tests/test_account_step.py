@@ -374,9 +374,9 @@ class Written:
         self.asked: list[tuple[tuple[str, ...], bool]] = []
 
     async def newest(
-        self, accounts: Sequence[str], private: bool, limit: int
+        self, accounts: Sequence[str], kept_here: bool, limit: int
     ) -> tuple[MadeChange, ...] | Failure:
-        self.asked.append((tuple(accounts), private))
+        self.asked.append((tuple(accounts), kept_here))
         return (MadeChange("gmail2__draft", {"to": LEE}),)[:limit]
 
 

@@ -26,7 +26,7 @@ def bench(tmp_path: Path) -> Bench:
 async def _added(stores: ServiceStores, chat: str, title: str, times: int = 1) -> None:
     """Save a chat that added this note to an account so many times."""
     history = History(chat).start(
-        f"Add {title}.", native_id=chat, private=chat == KEPT, code_revision="a" * 40
+        f"Add {title}.", native_id=chat, kept_here=chat == KEPT, code_revision="a" * 40
     )
     history.chose()
     for number in range(times):

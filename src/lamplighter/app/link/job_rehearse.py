@@ -66,12 +66,12 @@ async def job_rehearse(
     if not isinstance(found, SavedJob):
         return found
     job = found.job
-    cannot = await cap_reached(context, rehearsing, job.private, job.model)
+    cannot = await cap_reached(context, rehearsing, job.kept_here, job.model)
     if cannot is None and job.skill is not None:
         cannot = await _skill_gone(rehearsing, job.skill)
     if cannot is None:
         cannot = await _repo_or_model_gone(parts, rehearsing, job)
-    if cannot is None and job.private:
+    if cannot is None and job.kept_here:
         cannot = await no_local_model(rehearsing, job.model, LOCAL_MODEL_DOWN)
     if cannot is not None:
         return cannot

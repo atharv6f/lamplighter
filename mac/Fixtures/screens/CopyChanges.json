@@ -69,7 +69,7 @@
         "name": "Invoices for 2026",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -84,7 +84,7 @@
         "name": "Larkspur release",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -101,7 +101,7 @@
         "name": "Fix the failing date test",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -117,7 +117,7 @@
         "name": "Dinner on Friday",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -133,7 +133,7 @@
         "name": "Tax papers",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": true,
+        "kept_here": true,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -149,7 +149,7 @@
         "name": "Evening notes",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -164,7 +164,7 @@
         "name": "Review of pull request 42",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -180,7 +180,7 @@
         "name": "GitHub notifications",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -195,7 +195,7 @@
         "name": "Landlord mail",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -211,7 +211,7 @@
         "name": "Meeting summaries",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -226,7 +226,7 @@
         "name": "Lisbon trip",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -472,7 +472,7 @@
               "tip": "4f1c2ab",
               "created_at": "2026-12-09T13:02:00Z",
               "read_outside": false,
-              "private": false,
+              "kept_here": false,
               "sessions": [
                 "ses_made_up_3"
               ]
@@ -488,7 +488,7 @@
               "tip": "4f1c2ab",
               "created_at": "2026-12-09T10:40:00Z",
               "read_outside": false,
-              "private": false,
+              "kept_here": false,
               "sessions": [
                 "ses_made_up_7"
               ]
@@ -504,7 +504,7 @@
               "tip": "77ab0e1",
               "created_at": "2026-12-04T16:20:00Z",
               "read_outside": false,
-              "private": false,
+              "kept_here": false,
               "sessions": [
                 "ses_made_up_2"
               ]
@@ -520,7 +520,7 @@
               "tip": "4f1c2ab",
               "created_at": "2026-12-03T16:20:00Z",
               "read_outside": true,
-              "private": false,
+              "kept_here": false,
               "sessions": [
                 "ses_made_up_6"
               ]
@@ -550,7 +550,7 @@
             "tip": "4f1c2ab",
             "created_at": "2026-12-09T13:02:00Z",
             "read_outside": false,
-            "private": false,
+            "kept_here": false,
             "sessions": [
               "ses_made_up_3"
             ]

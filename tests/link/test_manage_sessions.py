@@ -642,14 +642,14 @@ def _deleted(found: object) -> None:
     assert isinstance(found, dict), found
 
 
-def _run_started(bench: Bench, session_id: str, private: bool = False) -> None:
+def _run_started(bench: Bench, session_id: str, kept_here: bool = False) -> None:
     payload: JsonObject = {
         "config_id": "config-1",
         "code_revision": "0a1b2c3",
         "trigger": "message",
         "attempt": 1,
         "check": {"name": "none"},
-        "private": private,
+        "kept_here": kept_here,
     }
     bench.save(session_id, RUN_STARTED, payload, run_id="run-1")
 
@@ -685,7 +685,7 @@ def test_a_delete_keeps_every_row_aside_and_says_so(bench: Bench) -> None:
 
 def test_a_delete_keeps_what_the_chat_had_spent(bench: Bench) -> None:
     bench.started(CHAT)
-    _run_started(bench, CHAT, private=False)
+    _run_started(bench, CHAT, kept_here=False)
     asked: JsonObject = {"model": "m", "model_name": "local"}
     bench.save(CHAT, "model_request", asked, run_id="run-1")
     bench.save(CHAT, "model_response", {"cost_micro_dollars": 70}, run_id="run-1")
@@ -777,14 +777,14 @@ def _kept(bench: Bench) -> tuple[DeletedThing, ...]:
 
 def test_a_chat_that_ever_ran_here_is_deleted_as_one_kept_here(bench: Bench) -> None:
     bench.started(CHAT)
-    _run_started(bench, CHAT, private=True)
+    _run_started(bench, CHAT, kept_here=True)
     bench.save(CHAT, RUN_END, {"outcome": "finished"}, run_id="run-1")
     # You let the chat go on with another model. No other chat may read it.
     yes: JsonObject = {"session": CHAT, "client": "made-up client"}
     bench.save(side_log_id(CHAT), CHAT_SENT_OUT, yes)
-    assert not bench.shown(CHAT).private
+    assert not bench.shown(CHAT).kept_here
     _deleted(bench.delete(CHAT))
-    assert [each.private for each in _kept(bench)] == [True]
+    assert [each.kept_here for each in _kept(bench)] == [True]
 
 
 def test_the_request_of_a_delete_names_no_session(bench: Bench) -> None:

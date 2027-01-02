@@ -67,7 +67,7 @@ class StretchJob:
     every_minutes: int | None
     daily_at: str | None
     catch_up_hours: int
-    private: bool
+    kept_here: bool
     check: str | None
     brief: str
 
@@ -108,7 +108,7 @@ class Stretch:
     """One seed's simulated days. A record of plain values, with no real message.
 
     `terminal_chats` says whether you chat at the terminal too. A terminal
-    is there either way, to take a private job's reply. `barrier` is the
+    is there either way, to take a kept job's reply. `barrier` is the
     last message to each place you chat at. It is sent once everything
     else is past: at the stretch's end, or later when a fault ends later.
     Each of its messages has a turn too, with no calls.
@@ -200,7 +200,7 @@ def _older_session(before: list[Message]) -> bool:
 
 def _jobs(draw: random.Random) -> tuple[StretchJob, ...]:
     count = draw.randint(1, 3)
-    private_one = draw.choice((None, *range(count)))
+    kept_one = draw.choice((None, *range(count)))
     checked = set(draw.sample(range(count), k=draw.randint(0, min(2, count))))
     jobs: list[StretchJob] = []
     for index in range(count):
@@ -218,7 +218,7 @@ def _jobs(draw: random.Random) -> tuple[StretchJob, ...]:
                 every_minutes=every,
                 daily_at=daily_at,
                 catch_up_hours=draw.choice((0, 12)),
-                private=index == private_one,
+                kept_here=index == kept_one,
                 check=f"check-{number}" if index in checked else None,
                 brief=f"[job-{number}] A made-up chore, number {number}.",
             )
@@ -281,9 +281,9 @@ def _scheduled(job: StretchJob, zone: str) -> ScheduledJob:
         zone=zone,
         starts=(start,),
         told=(ToldLine(job.brief),),
-        channel="terminal" if job.private else "telegram",
+        channel="terminal" if job.kept_here else "telegram",
         catch_up_hours=job.catch_up_hours,
         wait_hours=WAIT_HOURS,
-        private=job.private,
+        kept_here=job.kept_here,
         check=job.check or CLAIMS,
     )

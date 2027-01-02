@@ -53,7 +53,7 @@ def _written(documents: ArtifactForm, parts: Sequence[PartDraft]) -> str:
         artifact_id="a-000000000000",
         type=documents.type,
         title="",
-        private=False,
+        kept_here=False,
         outside=True,
         version=1,
         made_at="",

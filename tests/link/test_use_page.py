@@ -19,7 +19,7 @@ HOUR = 3_600_000
 MORNING = 0
 MONDAY, TUESDAY = date(2026, 11, 26), date(2026, 11, 27)
 NAMES = UseNames(
-    jobs={"brief": JobFacts("Morning brief", private=False, outside=True)},
+    jobs={"brief": JobFacts("Morning brief", kept_here=False, outside=True)},
     folders={"f1": "House"},
     asker="you",
 )

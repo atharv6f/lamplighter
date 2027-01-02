@@ -139,9 +139,9 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
 func argumentsInEdit(label: String?) -> Set<String>? {
     switch label {
     case "edited_file": ["old_text", "new_text"]
-    // The service puts the last two in. The question's own line says why it
-    // asks.
-    case changedSkillLabel: ["changes", "skill", "outside", "private"]
+    // The service puts the last ones in. The question's own line says why it
+    // asks. An older step says `private` for `kept_here`.
+    case changedSkillLabel: ["changes", "skill", "outside", "kept_here", "private"]
     default: nil
     }
 }

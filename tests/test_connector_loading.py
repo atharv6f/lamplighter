@@ -178,7 +178,7 @@ def told(request: ModelRequest) -> str:
 
 def test_an_account_s_tools_are_those_of_all_its_sets() -> None:
     more = GrantedSet("notes.write", "Write made-up notes.", ("notes__add",))
-    assert account_tools((*SETS, more), private=False) == {
+    assert account_tools((*SETS, more), kept_here=False) == {
         "files": ("files__get",),
         "notes": ("notes__find", "notes__add"),
     }
@@ -191,12 +191,12 @@ def test_two_accounts_of_an_app_are_given_to_a_job_by_the_names_you_see() -> Non
         replace(NOTES, account=work),
         GrantedSet("notes2.read", "Read made-up notes.", ("notes2__find",), home),
     )
-    assert account_tools(both, private=True) == {
+    assert account_tools(both, kept_here=True) == {
         "Notes: Work": ("notes__find",),
         "Notes: Home": ("notes2__find",),
     }
-    # The one for private chats isn't there in the others, not even by a name.
-    assert account_tools(both, private=False) == {"notes": ("notes__find",)}
+    # The one for kept chats isn't there in the others, not even by a name.
+    assert account_tools(both, kept_here=False) == {"notes": ("notes__find",)}
 
 
 def test_a_closed_account_s_tool_is_unknown_and_a_tool_to_open_it_is_listed() -> None:

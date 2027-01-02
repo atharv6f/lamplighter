@@ -168,7 +168,7 @@ async def _one_look(folder: Path, case: LookCase) -> dict[str, object]:
     chat = LiveChat(folder, key, model=os.environ["LAMPLIGHTER_MEASURE_MODEL"])
     mails = mails_of(case.mails)
     worlds = worlds_with(mails, case.calendar)
-    job = _check_of(case, account_tools(worlds.sets(), private=False))
+    job = _check_of(case, account_tools(worlds.sets(), kept_here=False))
     connect(chat, worlds, job)
     chat.spec = look_run_spec(job_run_spec(chat.spec), LookRules(case.tells, ()))
     now = utc_text(chat.clock.now())

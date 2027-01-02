@@ -16,7 +16,7 @@ private func used(
 ) -> LinkInUse {
     LinkInUse(
         thingKind: kind, id: id, state: state, title: title,
-        at: Time(text: "2026-12-09T09:00:00Z")!, newerTurns: newer, private: isKept)
+        at: Time(text: "2026-12-09T09:00:00Z")!, newerTurns: newer, keptHere: isKept)
 }
 
 private func links(uses: [LinkInUse] = [], usedIn: [LinkInUse] = []) -> LinkListReturns {
@@ -161,7 +161,7 @@ private let here = SessionId(rawValue: "here")
     let trip = MadeUp.session("trip", with: ["name": .string("Trip to Porto")])
     // The owner reads this page, so one kept on this Mac is named too.
     let kept = MadeUp.session(
-        "papers", with: ["name": .string("Tax papers"), "private": .bool(true)])
+        "papers", with: ["name": .string("Tax papers"), "kept_here": .bool(true)])
     let open = MadeUp.session("s1")
     let named = try stepLines(in: open, reading: "trip", others: [trip, kept])
     #expect(named.map(\.target?.text) == ["Trip to Porto"])

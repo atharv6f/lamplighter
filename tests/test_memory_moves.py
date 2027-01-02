@@ -53,22 +53,22 @@ def test_a_twin_that_is_tainted_or_out_of_use_retires_nothing() -> None:
     assert moved(named, newer, held) == [(named.id, newer.id)]
 
 
-def test_a_private_twin_counts_since_a_command_sees_every_item() -> None:
-    private = by_command("m-0000000000cc", "Sam plays the cello.", private=True)
-    held = item("m-0000000000dd", "Sam plays the cello.", "quarantined", private=True)
-    assert moved(private, held) == [(held.id, private.id)]
+def test_a_kept_twin_counts_since_a_command_sees_every_item() -> None:
+    kept_here = by_command("m-0000000000cc", "Sam plays the cello.", kept_here=True)
+    held = item("m-0000000000dd", "Sam plays the cello.", "quarantined", kept_here=True)
+    assert moved(kept_here, held) == [(held.id, kept_here.id)]
 
 
-def test_a_private_item_never_retires_a_shared_one() -> None:
+def test_a_kept_item_never_retires_a_shared_one() -> None:
     # Ordinary sessions would lose the fact.
-    private = by_command("m-0000000000cc", "Sam plays the cello.", private=True)
+    kept_here = by_command("m-0000000000cc", "Sam plays the cello.", kept_here=True)
     held = item("m-0000000000dd", "Sam plays the cello.", "quarantined")
-    assert moved(private, held) == []
-    correction = by_command(NEW.id, NEW.text, private=True, replaces=OLD.id)
+    assert moved(kept_here, held) == []
+    correction = by_command(NEW.id, NEW.text, kept_here=True, replaces=OLD.id)
     assert moved(OLD, correction) == []
-    # A shared item reaches every private session, so it retires a private one.
+    # A shared item reaches every kept session, so it retires a kept one.
     shared = by_command("m-0000000000ee", "Sam plays the cello.")
-    mine = item("m-0000000000ff", "Sam plays the cello.", "quarantined", private=True)
+    mine = item("m-0000000000ff", "Sam plays the cello.", "quarantined", kept_here=True)
     assert moved(shared, mine) == [(mine.id, shared.id)]
 
 

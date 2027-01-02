@@ -573,6 +573,22 @@ def test_an_unreadable_record_is_unavailable_and_keeps_the_folders(
     assert Path(handle.folder).is_dir()
 
 
+@pytest.mark.parametrize("kept", [True, False])
+def test_a_copy_made_before_the_new_name_is_still_kept_here(
+    shop: Shop, kept: bool
+) -> None:
+    asked = replace(code_request(), kept_here=kept)
+    handle = made(run(shop.workspace.create(ONE, asked, NOW)))
+    path = shop.root / "records" / f"{ONE}.json"
+    record = json.loads(path.read_text())
+    for part in (record, record["request"], record["handle"]):
+        part["private"] = part.pop("kept_here")
+    path.write_text(json.dumps({**record, "v": 2}))
+    assert made(run(shop.workspace.create(ONE, asked, LATER))) == handle
+    (info,) = listed(run(shop.workspace.workspaces()))
+    assert info.kept_here is kept
+
+
 def test_a_copy_with_no_record_is_unfinished_and_made_again(shop: Shop) -> None:
     left = shop.root / "copies" / ONE
     left.mkdir(parents=True)
@@ -842,7 +858,7 @@ def test_a_record_keeps_the_frozen_set_and_the_rules_beside_the_handle(
 ) -> None:
     handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
     record = json.loads((shop.root / "records" / f"{ONE}.json").read_text())
-    assert record["v"] == 2
+    assert record["v"] == 3
     assert "frozen" not in record["handle"]
     assert record["frozen"] == [[rule.how, rule.path] for rule in handle.frozen]
     assert record["rules"]["protected"] == list(CODE_RULES.protected)

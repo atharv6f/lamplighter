@@ -1,8 +1,8 @@
 """The memory index a session's runs receive, saved as its `memory_snapshot`. Pure.
 
-A session has one index for its private runs and one for its others, each
-saved at the first run that needs it, since a private one may list facts
-that only a private chat may see.
+A session has one index for its kept runs and one for its others, each
+saved at the first run that needs it, since a kept one may list facts
+that only a kept chat may see.
 """
 
 import hashlib
@@ -19,7 +19,7 @@ from lamplighter.ports import RUN_STARTED, Event, Failure, JsonObject, StoredIte
 def snapshot_payload(
     stored: StoredItems | Failure,
     settings: MemorySettings,
-    private: bool,
+    kept_here: bool,
     bytes_per_token: int,
     skills: Sequence[SkillEntry],
 ) -> JsonObject:
@@ -36,14 +36,14 @@ def snapshot_payload(
         index = IndexText(text="", listed=(), more=0)
     else:
         index = memory_index(
-            stored.items, settings.max_index_tokens, private, bytes_per_token
+            stored.items, settings.max_index_tokens, kept_here, bytes_per_token
         )
     payload: JsonObject = {
         "text": index.text,
         "listed": list(index.listed),
         "more": index.more,
         "hash": hashlib.sha256(index.text.encode("utf-8")).hexdigest(),
-        "private": private,
+        "kept_here": kept_here,
         "budget_tokens": settings.max_index_tokens,
         "skills": listed_skills(skills),
     }
@@ -53,29 +53,29 @@ def snapshot_payload(
 
 
 def saved_indexes(events: Sequence[Event]) -> frozenset[bool]:
-    """Say which runs the session has an index for: True is private runs.
+    """Say which runs the session has an index for: True is kept runs.
 
     Raises ValueError for a snapshot with no text, which is a broken log.
     """
     snapshots = [event for event in events if event.type == MEMORY_SNAPSHOT]
     if any(not isinstance(event.payload.get("text"), str) for event in snapshots):
         raise ValueError("a memory_snapshot has no text")
-    return frozenset(_for_private(event) for event in snapshots)
+    return frozenset(_for_kept(event) for event in snapshots)
 
 
 def index_of_newest_run(events: Sequence[Event]) -> Event | None:
     """Give the `memory_snapshot` the session's newest run was given, if any."""
     newest = next((e for e in reversed(events) if e.type == RUN_STARTED), None)
-    private = newest is not None and newest.payload.get("private") is True
+    kept_here = newest is not None and newest.payload.get("kept_here") is True
     return next(
         (
             event
             for event in events
-            if event.type == MEMORY_SNAPSHOT and _for_private(event) == private
+            if event.type == MEMORY_SNAPSHOT and _for_kept(event) == kept_here
         ),
         None,
     )
 
 
-def _for_private(snapshot: Event) -> bool:
-    return snapshot.payload.get("private") is True
+def _for_kept(snapshot: Event) -> bool:
+    return snapshot.payload.get("kept_here") is True

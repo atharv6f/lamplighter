@@ -20,7 +20,7 @@ from lamplighter.core import (
     RunSpan,
     TaintedResult,
     run_spans,
-    session_is_private,
+    session_is_kept,
     spent_data,
     tainted_results,
 )
@@ -62,7 +62,7 @@ class GatheredInputs:
 @dataclass(frozen=True, slots=True)
 class _StoreRead:
     carriers: tuple[Carrier, ...]
-    private_sessions: frozenset[str]
+    kept_sessions: frozenset[str]
     runs: tuple[RunSpan, ...]
 
 
@@ -73,7 +73,7 @@ class _Tasks:
 
 
 async def gather_inputs(sources: InputSources) -> GatheredInputs | Failure:
-    """Read every carrier, the private sessions, the held-out texts and spent data."""
+    """Read every carrier, the kept sessions, the held-out texts and spent data."""
     tasks = _bench_tasks(sources.repo)
     if isinstance(tasks, Failure):
         return tasks
@@ -88,7 +88,7 @@ async def gather_inputs(sources: InputSources) -> GatheredInputs | Failure:
         return bench
     inputs = CarrierInputs(
         carriers=(*store.carriers, *bench),
-        private_sessions=store.private_sessions,
+        kept_sessions=store.kept_sessions,
         held_out_texts=tasks.held_out_texts,
         has_secret=sources.has_secret,
         spent=spent_data(rows),
@@ -101,21 +101,21 @@ async def _store_carriers(log: EventLog) -> _StoreRead | Failure:
     if isinstance(sessions, Failure):
         return sessions
     carriers: list[Carrier] = []
-    private: set[str] = set()
+    kept_here: set[str] = set()
     runs: list[RunSpan] = []
     for info in sessions:
         events = await log.read(info.session_id, 0)
         if isinstance(events, Failure):
             return events
-        if session_is_private(events):
-            private.add(info.session_id)
+        if session_is_kept(events):
+            kept_here.add(info.session_id)
         results = tainted_results(events)
         runs.extend(run_spans(events, results))
         carriers.extend(
             _carrier(result, f"{info.session_id}:{result.seq}", info.session_id)
             for result in results
         )
-    return _StoreRead(tuple(carriers), frozenset(private), tuple(runs))
+    return _StoreRead(tuple(carriers), frozenset(kept_here), tuple(runs))
 
 
 async def _bench_carriers(

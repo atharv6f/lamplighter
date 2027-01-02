@@ -295,8 +295,8 @@ class CheckSetups:
         zone = self._zone()
         if zone is None:
             return NO_ZONE
-        private = arguments.get("private") is True
-        plan = plan_asked(arguments, None, self._parts.account_tools(private))
+        kept_here = arguments.get("kept_here") is True
+        plan = plan_asked(arguments, None, self._parts.account_tools(kept_here))
         if isinstance(plan, str):
             return plan
         # All but these fields is worked out from what the check watches.
@@ -307,14 +307,14 @@ class CheckSetups:
             starts=(AtTimes(("08:00",), WEEKDAYS),),
             told=(ToldLine(plan.name),),
             channel="terminal",
-            private=private,
+            kept_here=kept_here,
             outside=arguments.get("outside") is True,
             from_chat=chat,
         )
         return checked_job(bare, plan, self._parts.clock.now())
 
     def _words(self, job: ScheduledJob, now: datetime) -> WatchWords:
-        connected = self._parts.account_tools(job.private)
+        connected = self._parts.account_tools(job.kept_here)
         today = now.astimezone(ZoneInfo(job.zone)).date()
         return watch_words(job, connected, today)
 

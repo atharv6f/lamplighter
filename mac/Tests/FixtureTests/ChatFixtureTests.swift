@@ -591,7 +591,8 @@ private struct FixtureNotAChat: Error {}
     // A chat kept on this Mac goes on with a model here.
     source.store.applyRead(
         SessionGetReturns(
-            session: MadeUp.session(session.rawValue, with: ["private": .bool(true)]), atPos: 900))
+            session: MadeUp.session(session.rawValue, with: ["kept_here": .bool(true)]), atPos: 900)
+    )
     #expect(source.planUsagePage(of: session) == nil)
     let (byKey, other) = try chatSource("Chat")
     #expect(byKey.planUsagePage(of: other) == nil)

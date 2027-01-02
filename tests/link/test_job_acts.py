@@ -90,7 +90,7 @@ def test_a_run_by_hand_is_kept_here_when_it_starts_here(
     made = job_act_bench(tmp_path, [job("tea")], settings=settings)
     made.answered("job.run_now", job="tea")
     (row,) = made.unsettled()
-    assert job_of(row).private is kept
+    assert job_of(row).kept_here is kept
     made.connection.close()
 
 

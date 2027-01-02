@@ -103,7 +103,7 @@ async def _every_kind(
         found = await find()
         if isinstance(found, Failure):
             return found
-        hits.extend(hit for hit in found if may_know(_ASKER, hit.private))
+        hits.extend(hit for hit in found if may_know(_ASKER, hit.kept_here))
     return tuple(hits)
 
 

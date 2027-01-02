@@ -91,11 +91,11 @@ _PROBE_KIND = "job_saved"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
 # The keys the call gives as the job holds them. The harness puts in
-# `private`, `outside` and `from_chat`, the marks of the session.
+# `kept_here`, `outside` and `from_chat`, the marks of the session.
 _AS_GIVEN = (
     "id",
     "channel",
-    "private",
+    "kept_here",
     "outside",
     "catch_up_hours",
     "wait_hours",
@@ -291,11 +291,11 @@ class JobProposals:
     `store` is the store's folder, which holds the checks folder, and `saved`
     keeps the jobs. `zone` gives the zone a job's times are read in, as you
     set it now, and None means no zone is known. `phone_paired` says whether a
-    job's replies can go to your phone. `account_tools(private)` gives the
-    names of the tools of each account connected now, by what a private chat,
+    job's replies can go to your phone. `account_tools(kept_here)` gives the
+    names of the tools of each account connected now, by what a kept chat,
     or any other, calls the account.
     `skill_problem` says why no job can work by a skill, or None when one can.
-    `page_to_keep(id, private)` gives the artifact that a job is to keep up to
+    `page_to_keep(id, kept_here)` gives the artifact that a job is to keep up to
     date, or says why it can't.
     `places(asked, accounts)` looks up the places a job may send to by itself, each in
     one of those accounts, and gives a line for each or why one can't be made.
@@ -383,7 +383,7 @@ class JobProposals:
             return job
         page = None
         if job.keeps is not None:
-            page = await self._page_to_keep(job.keeps, job.private)
+            page = await self._page_to_keep(job.keeps, job.kept_here)
             if not isinstance(page, ArtifactHead):
                 return _refused(page) if isinstance(page, str) else page
         return Plan(
@@ -398,7 +398,7 @@ class JobProposals:
                 "first_look": _script_text(arguments, "wake_test"),
                 "page": None if page is None else page.title,
             },
-            said=_mail_words(job, self._account_tools(job.private)),
+            said=_mail_words(job, self._account_tools(job.kept_here)),
         )
 
     def _unfit(self, arguments: JsonObject) -> str | None:
@@ -429,7 +429,7 @@ class JobProposals:
 
     def _account_problem(self, arguments: JsonObject) -> str | None:
         # Why the job cannot use the accounts it names, or None.
-        connected = self._account_tools(arguments.get("private") is True)
+        connected = self._account_tools(arguments.get("kept_here") is True)
         for name in _accounts_of(arguments):
             if name not in connected:
                 others = ", ".join(sorted(connected)) or "none"
@@ -458,7 +458,7 @@ class JobProposals:
         if isinstance(fields, str):
             return _refused(fields)
         if arguments.get(_SENDS):
-            connected = self._account_tools(arguments.get("private") is True)
+            connected = self._account_tools(arguments.get("kept_here") is True)
             its_own = {name: connected[name] for name in _accounts_of(arguments)}
             lines = await self._places(arguments[_SENDS], its_own)
             if not isinstance(lines, tuple):
@@ -469,7 +469,7 @@ class JobProposals:
 
     def _fields_of(self, arguments: JsonObject, zone: str) -> JsonObject | str:
         # The job as it is saved, or why it has no start or no such limit.
-        connected = self._account_tools(arguments.get("private") is True)
+        connected = self._account_tools(arguments.get("kept_here") is True)
         given = {key: arguments[key] for key in START_FIELDS if key in arguments}
         named_starts = mail_accounts_named(given, connected)
         if isinstance(named_starts, str):

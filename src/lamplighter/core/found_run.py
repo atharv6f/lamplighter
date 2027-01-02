@@ -84,8 +84,8 @@ def found_run(
     whole run goes in as one write, so a kill leaves all of it or nothing.
     """
     started = next(event for event in reversed(events) if event.type == RUN_STARTED)
-    private = started.payload.get("private") is True or any(
-        found.private for found in findings
+    kept_here = started.payload.get("kept_here") is True or any(
+        found.kept_here for found in findings
     )
     question = _question(findings)
     words = _words(findings)
@@ -110,7 +110,7 @@ def found_run(
         "job_ending": saved_ending(_ending(findings)),
     }
     payloads: list[tuple[str, JsonObject]] = [
-        (RUN_STARTED, _start(started.payload, private)),
+        (RUN_STARTED, _start(started.payload, kept_here)),
         (USER_MESSAGE, _note(findings, name, at)),
         (MODEL_RESPONSE, _reply(text)),
         (REPLY_READY, ready),
@@ -136,9 +136,9 @@ def _ids_in(payload: JsonObject) -> list[str]:
     return cast(list[str], found["findings"])
 
 
-def _start(chat: JsonObject, private: bool) -> JsonObject:
+def _start(chat: JsonObject, kept_here: bool) -> JsonObject:
     kept = {name: chat[name] for name in _KEPT if name in chat}
-    return {**kept, "trigger": FOUND, "attempt": 0, "private": private}
+    return {**kept, "trigger": FOUND, "attempt": 0, "kept_here": kept_here}
 
 
 def _note(findings: Sequence[Finding], name: str, at: str) -> JsonObject:

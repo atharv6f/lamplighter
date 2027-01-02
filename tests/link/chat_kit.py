@@ -230,9 +230,9 @@ class ChatBench:
         }
         self.save(session_id, SESSION_STARTED, payload)
 
-    def deleted(self, session_id: str, private: bool = False) -> None:
+    def deleted(self, session_id: str, kept_here: bool = False) -> None:
         """Delete a chat, which is then kept."""
-        delete = SessionDelete(deleted_chat(session_id, private=private))
+        delete = SessionDelete(deleted_chat(session_id, kept_here=kept_here))
         saved = run(self.acts.save(None, ActChange(delete=delete)))
         assert not isinstance(saved, Failure), saved
 
@@ -282,7 +282,7 @@ def rows_kept(bench: ChatBench) -> list[bool]:
     """Say of each waiting inbox row whether it is kept on this Mac."""
     pending = run(bench.inbox.pending())
     assert not isinstance(pending, Failure), pending
-    return [entry.inbound.private for entry in pending]
+    return [entry.inbound.kept_here for entry in pending]
 
 
 def chat_bench(tmp_path: Path) -> ChatBench:

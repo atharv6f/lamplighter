@@ -135,15 +135,15 @@ def narrowed_sets(
 
 
 def account_tools(
-    sets: Sequence[GrantedSet], private: bool
+    sets: Sequence[GrantedSet], kept_here: bool
 ) -> dict[str, tuple[str, ...]]:
     """Give the granted tools of each account a chat may give a job, by its name there.
 
     The one account of an app has the app's name, as `gmail`. Several have the
-    names you see them under, as `Gmail: Work`. An account only for private
+    names you see them under, as `Gmail: Work`. An account only for kept
     chats is there in those alone.
     """
-    given = sets_for(sets, private)
+    given = sets_for(sets, kept_here)
     accounts = accounts_in(given)
     found: dict[str, tuple[str, ...]] = {}
     for account in accounts:
@@ -185,13 +185,13 @@ def _shown_order(account: Account) -> tuple[str, bool, int, str]:
     return account.service, not account.main, len(account.id), account.id
 
 
-def sets_for(sets: Sequence[GrantedSet], private: bool) -> tuple[GrantedSet, ...]:
-    """Give the sets a run may have: an account only for private chats isn't there.
+def sets_for(sets: Sequence[GrantedSet], kept_here: bool) -> tuple[GrantedSet, ...]:
+    """Give the sets a run may have: an account only for kept chats isn't there.
 
     This is the one place that leaves such an account out. All that a run is
     told or picks from comes from the sets it was given.
     """
-    return tuple(each for each in sets if private or each.whose.use != "private")
+    return tuple(each for each in sets if kept_here or each.whose.use != "private")
 
 
 def open_name(service: str) -> str:

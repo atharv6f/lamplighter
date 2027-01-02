@@ -75,12 +75,12 @@ def test_a_copy_s_marks_and_its_newest_save_are_shown(tmp_path: Path) -> None:
     handle = bench.make(FIRST)
     saved = bench.save(handle, {"shop/tax.py": b"RATE = 2\n"})
     asyncio.run(bench.workspace.mark_tainted(FIRST))
-    asyncio.run(bench.workspace.mark_private(FIRST, EARLY))
+    asyncio.run(bench.workspace.mark_kept_here(FIRST, EARLY))
 
     [copy] = listed(bench).copies
 
     assert (copy.tip, copy.base) == (saved.commit, handle.base)
-    assert (copy.read_outside, copy.private) == (True, True)
+    assert (copy.read_outside, copy.kept_here) == (True, True)
 
 
 def test_holders_not_known_are_said_and_no_copy_shows_one(tmp_path: Path) -> None:
@@ -182,7 +182,7 @@ def info_of_a_copy(repo: str) -> WorkspaceInfo:
         branch_tip=None,
         created_at=EARLY,
         tainted=False,
-        private=False,
+        kept_here=False,
         job="made-up-job",
         request=review,
     )

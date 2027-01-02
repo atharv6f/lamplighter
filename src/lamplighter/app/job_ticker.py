@@ -109,7 +109,7 @@ SIGN_IN_WAIT_HOURS = 12
 USUAL_JOB_SECONDS = 3_600
 NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
-ONLY_PRIVATE = (
+ONLY_KEPT = (
     "you use {account} only with a model on this Mac now. Give the job another"
     " account, or use that one in more chats"
 )
@@ -427,7 +427,7 @@ class JobTicker:
             freed = await let_go_of_the_copy(row, stores)
             if freed is not None:
                 return freed
-        if job.private:
+        if job.kept_here:
             # Before the run can write anything. A kill here does it again at the
             # next tick.
             kept = await self._keep_job_here(row)
@@ -554,7 +554,7 @@ class JobTicker:
     async def _model_refusal(
         self, job: ScheduledJob
     ) -> tuple[str, str] | Failure | None:
-        if not job.private:
+        if not job.kept_here:
             # Which of its models is up, its run finds out, and says so.
             return None
         answers = await self._local_model_answers(job.model)
@@ -573,20 +573,20 @@ class JobTicker:
         connectors = self._parts.connectors()
         # An account you since made only for a model on this Mac is not there for
         # any other job.
-        sets = sets_for(connectors.sets, job.private)
+        sets = sets_for(connectors.sets, job.kept_here)
         offered = {tool for each in sets for tool in each.tools}
         # One you switched off since the job was saved is left out of its
         # runs, as it is out of your chats. A server that offers none of
         # those named is not connected, so its part of the job can't be done.
         there = {server_of(tool) for tool in job.connector_tools if tool in offered}
         missing = [each for each in job.connector_tools if server_of(each) not in there]
-        only_private = {each.server for each in connectors.sets} - {
+        only_kept = {each.server for each in connectors.sets} - {
             each.server for each in sets
         }
-        gone = [each for each in missing if server_of(each) in only_private]
+        gone = [each for each in missing if server_of(each) in only_kept]
         if gone:
             account = named_account(connectors.sets, server_of(gone[0]))
-            return "connector_missing", ONLY_PRIVATE.format(account=account)
+            return "connector_missing", ONLY_KEPT.format(account=account)
         if missing:
             return "connector_missing", f"it names {', '.join(missing)}, {NOT_OFFERED}"
         # A server whose tools changed refuses every call until you review
@@ -809,17 +809,17 @@ def job_spec(
     config: Config,
     row: OccurrenceRow,
     tooling: Tooling,
-    private_tooling: Tooling,
+    kept_tooling: Tooling,
     code_revision: str,
-    session_private: bool,
+    session_kept: bool,
     yours: RunLimits,
 ) -> RunSpec:
-    """Give a job's run spec: its settings, its check, and the private tools if private.
+    """Give a job's run spec: its settings and check, and a kept run's own tools.
 
     `yours` are the limits you set for any run, which hold where the job
     has none of its own.
 
-    It is private when the job is, or when the session has become private, as
+    It is kept here when the job is, or when the session is by now, as
     when a chat's run in it started on a model on this Mac. The hashes of the check and
     the wake test are the ones its row kept at the claim, never the files'
     now, so every run of the occurrence is judged by the same scripts. A
@@ -828,8 +828,8 @@ def job_spec(
     says how the job went, and the one that asks for an app it needs.
     """
     job = job_of(row)
-    private = job.private or session_private
-    each = private_tooling if private else tooling
+    kept_here = job.kept_here or session_kept
+    each = kept_tooling if kept_here else tooling
     # A job runs with no one watching, so it is granted only the connector
     # tools it names, with their sets loaded from the start: it never has
     # the chat's whole grant, nor a load to make.
@@ -839,7 +839,7 @@ def job_spec(
     check = _check_of(row, job)
     settings = job_settings(config, row)
     spec = job_run_spec(
-        run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
+        run_spec(settings, each, code_revision, kept_here, check, MAX_REPAIRS)
     )
     if job.watch is not None:
         topics = tuple(topic.about for topic in job.watch.tells)

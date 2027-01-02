@@ -329,7 +329,7 @@ async def model_on_this_mac(
 ) -> AskModel | Failure:
     """Give the way to ask the first model on this Mac that answers.
 
-    It is one a private chat may use, so nothing it is sent leaves this Mac.
+    It is one a kept chat may use, so nothing it is sent leaves this Mac.
     """
     profiles = {entry.name: entry.profile for entry in config.models}
     ladder = allowed(route_for(config.routes, True), profiles, True)

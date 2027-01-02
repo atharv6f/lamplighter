@@ -149,7 +149,7 @@ def test_the_store_keeps_tabs_and_finds_the_words_of_a_copy(tmp_path: Path) -> N
     now = save({"do": "copy_tab", "part": tab_id(world.now(), "Two"), "name": "Three"})
     assert names(now) == ["Document", "Two", "Three"]
     now = save({"do": "remove", "part": tab_id(now, "Two")})
-    found = asyncio.run(world.library.find("plums", 5, private=True))
+    found = asyncio.run(world.library.find("plums", 5, kept_here=True))
     assert isinstance(found, tuple)
     assert [each.part_id for each in found] == [part_with(now, "plums")]
 

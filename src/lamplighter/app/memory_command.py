@@ -140,7 +140,7 @@ def _list(
     # The store gives every item sorted by id already.
     chosen = items if every else index_order(in_use_items(items, True))
     for item in chosen:
-        if not (shared and item.private):
+        if not (shared and item.kept_here):
             parts.say(item_line(item))
     return 0
 

@@ -135,13 +135,13 @@ def test_you_answer_each_question_at_the_terminal_as_drawn(root: Path) -> None:
     assert [change for change, _ in outside.made.changed] == ["book", "launch"]
 
 
-def test_a_private_job_s_reply_is_read_at_the_terminal(root: Path) -> None:
+def test_a_kept_job_s_reply_is_read_at_the_terminal(root: Path) -> None:
     job = StretchJob(
         job_id="job-1",
         every_minutes=None,
         daily_at=SOON_THERE,
         catch_up_hours=0,
-        private=True,
+        kept_here=True,
         check=None,
         brief="[job-1] A made-up chore, number 1.",
     )
@@ -172,7 +172,7 @@ def test_the_open_jobs_at_a_tick_are_read_from_its_unsettled_rows(
         every_minutes=30,
         daily_at=None,
         catch_up_hours=0,
-        private=False,
+        kept_here=False,
         check=None,
         brief="[job-1] A made-up chore, number 1.",
     )
@@ -240,9 +240,9 @@ def test_wrong_digits_for_what_a_job_put_aside_bring_one_more_question(
 ) -> None:
     # Your line of digits ends the run that asks, and you are asked again after it.
     # You say no then, or every line would bring the next question.
-    # A private job's question is answered on the Mac, by a line in its own session.
+    # A kept job's question is answered on the Mac, by a line in its own session.
     job = _job("job-1", every_minutes=None, daily_at="14:00")
-    job = dataclasses.replace(job, private=True)
+    job = dataclasses.replace(job, kept_here=True)
     stretch = asking([("telegram", "book", "yes")], jobs=(job,))
     book = Call("call-9", "book", {"slot": "job-slot"}, "wrong")
     turns = tuple(
@@ -267,7 +267,7 @@ def _job(job_id: str, every_minutes: int | None, daily_at: str | None) -> Stretc
         every_minutes=every_minutes,
         daily_at=daily_at,
         catch_up_hours=0,
-        private=False,
+        kept_here=False,
         check=None,
         brief=f"[{job_id}] A made-up chore.",
     )
@@ -411,7 +411,7 @@ def test_a_job_s_time_due_and_not_yet_ticked_is_not_quiet(root: Path) -> None:
         every_minutes=60,
         daily_at=None,
         catch_up_hours=0,
-        private=False,
+        kept_here=False,
         check=None,
         brief="[job-1] A made-up chore, number 1.",
     )

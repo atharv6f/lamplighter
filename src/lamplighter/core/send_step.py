@@ -21,7 +21,7 @@ from lamplighter.core.limits import time_left_ms
 from lamplighter.core.model_step import ask_aside, reply_payload
 from lamplighter.core.reply_shape import final_text, is_stopped, is_whole
 from lamplighter.core.right_of_way import GaveWay, may_call_here
-from lamplighter.core.route_step import is_private
+from lamplighter.core.route_step import is_kept
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
@@ -73,7 +73,7 @@ async def read_before_sending(
     named = _model_of_the_job(events, spec, deps)
     # With the day's money used up, only a model of this Mac is called.
     spent = caps.micro_dollars is not None
-    stays = spent or is_private(view, spec) or deps.keep_here()
+    stays = spent or is_kept(view, spec) or deps.keep_here()
     if named is None or (stays and not named.profile.stays_on_mac):
         return await _save(session_id, view, call, sending, _unread(_NO_MODEL), deps)
     if named.profile.stays_on_mac and not may_call_here(deps.way):

@@ -15,7 +15,7 @@ func madeUpChoice(
 ) -> LinkChoice {
     LinkChoice(
         thingKind: kind, id: id, link: "lamplighter://\(kind.rawValue)/\(id)", title: title,
-        at: Time(text: "2026-12-09T09:00:00Z")!, private: isKept)
+        at: Time(text: "2026-12-09T09:00:00Z")!, keptHere: isKept)
 }
 
 private let trip = madeUpChoice("trip", "Trip to Porto")
@@ -304,7 +304,7 @@ func aNewChatIsSentWithItsLinksAndTheOwnersYes(saidSo: Bool) async {
             presence: ScriptedPresence(), signer: KeysInMemory(), maySend: { _ in true })
         source.store.applyRead(
             SessionGetReturns(
-                session: MadeUp.session("s1", with: ["private": .bool(isKept)]), atPos: 1))
+                session: MadeUp.session("s1", with: ["kept_here": .bool(isKept)]), atPos: 1))
         chat = OpenChat(session: SessionId(rawValue: "s1"), source: source, acts: runner)
     }
 

@@ -164,7 +164,7 @@ def test_what_is_read_is_the_start_of_the_next_new_chat(
     memory = FileMemoryStore(scene.made.folder / "memory")
     fact = by_command("m-000000000001", "Sam lives in a made-up town.")
     # A fact only a chat that is kept on this Mac is told.
-    kept = by_command("m-000000000002", "Sam plans a made-up party.", private=True)
+    kept = by_command("m-000000000002", "Sam plans a made-up party.", kept_here=True)
     for each in (fact, kept):
         assert asyncio.run(memory.put(each, YOU)) is None
     scene.model.read.set()

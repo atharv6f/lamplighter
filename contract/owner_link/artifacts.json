@@ -177,7 +177,7 @@
      "Its title."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
      "Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other model is given it without the owner's yes."
     ],

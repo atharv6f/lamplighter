@@ -168,7 +168,7 @@ class ChatSearch:
         hidden = dict.fromkeys(
             each.session_id
             for each in found
-            if not each.replaced and not may_know(self._asker, each.once_private)
+            if not each.replaced and not may_know(self._asker, each.once_kept)
         )
         left_out: list[LeftOut] = []
         for session_id in hidden:
@@ -223,7 +223,7 @@ class ChatSearch:
         for each in found:
             full = from_chat[each.session_id] == MOST_FROM_ONE_CHAT
             # What you replaced is no longer what you say, so no chat hears it.
-            hidden = each.replaced or not may_know(self._asker, each.once_private)
+            hidden = each.replaced or not may_know(self._asker, each.once_kept)
             if full or hidden:
                 continue
             from_chat[each.session_id] += 1

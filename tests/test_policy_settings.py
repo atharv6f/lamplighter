@@ -301,7 +301,7 @@ def test_the_rule_for_commands_passes_where_no_shell_is_listed() -> None:
 
 
 def test_a_connector_tool_s_rule_passes_unlisted_and_is_checked_listed() -> None:
-    # A private chat lists no connector, and a review can take a row away,
+    # A kept chat lists no connector, and a review can take a row away,
     # so the same settings must still start the chat.
     rules = (Rule(id="notes", decision="deny", tool="notes__add_note"),)
     check_rules(rules, ENTRIES)

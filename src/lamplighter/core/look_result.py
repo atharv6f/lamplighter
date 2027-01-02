@@ -62,15 +62,15 @@ def findings_of(row: OccurrenceRow, events: Sequence[Event]) -> list[Finding]:
         return []
     job = job_of(row)
     outside = any(map(holds_outside_text, events))
-    private = any(
-        event.type == RUN_STARTED and event.payload.get("private") is True
+    kept_here = any(
+        event.type == RUN_STARTED and event.payload.get("kept_here") is True
         for event in events
     )
     return [
         replace(
             _finding(row, job, f"{row.key}#{n}", found, events[-1].at),
             outside=outside,
-            private=private,
+            kept_here=kept_here,
         )
         for n, found in enumerate(said.findings, start=1)
     ]
@@ -89,7 +89,7 @@ def trouble_of(row: OccurrenceRow, looks_at: str, at: str) -> Finding:
         ),
         found_at=at,
         kind="trouble",
-        private=job_of(row).private,
+        kept_here=job_of(row).kept_here,
     )
 
 

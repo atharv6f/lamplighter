@@ -1262,7 +1262,7 @@ def test_all_work_is_paused_and_resumed_through_the_link_with_no_restart(
     assert len(told) == 2
 
 
-def test_a_run_under_the_switch_is_routed_as_private_from_your_settings(
+def test_a_run_under_the_switch_is_routed_as_kept_from_your_settings(
     short_tmp: Path,
 ) -> None:
     async def scene(made: Served) -> int:
@@ -1278,9 +1278,9 @@ def test_a_run_under_the_switch_is_routed_as_private_from_your_settings(
     assert asyncio.run(scene(made)) == 0
     events = every_event(made.folder)
     routes = [event.payload for event in events if event.type == "route_decided"]
-    assert [(route["route_id"], route["private"]) for route in routes] == [
+    assert [(route["route_id"], route["kept_here"]) for route in routes] == [
         ("private", True)
     ]
-    # The run itself is not made private: only where its model calls go.
+    # The run itself is not kept here: only where its model calls go.
     (started,) = [event for event in events if event.type == "run_started"]
-    assert started.payload["private"] is False
+    assert started.payload["kept_here"] is False

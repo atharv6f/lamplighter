@@ -139,7 +139,7 @@ func jobsCardPage(_ title: String) -> JobsCardLine {
 func jobsCardModel(_ job: Job, among models: [Model]) -> JobsLine {
     guard let own = job.model else {
         // One kept here goes on here, whatever the main model is.
-        return JobsLine(job.private ? "A model on this Mac" : "The main model")
+        return JobsLine(job.keptHere ? "A model on this Mac" : "The main model")
     }
     let known = models.first { $0.name == own }
     return JobsLine([.record(known.map(modelShown) ?? RecordText(own))])

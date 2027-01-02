@@ -131,7 +131,7 @@ def _called(fold: SessionFold) -> str:
     if session.job is not None:
         return (
             "a job kept on this Mac"
-            if session.job.private
+            if session.job.kept_here
             else f"the job {session.job.job}"
         )
     return NO_NAME

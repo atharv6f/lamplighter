@@ -18,7 +18,7 @@ class FoundName:
     session_id: str
     name: str
     at: str
-    private: bool
+    kept_here: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +26,7 @@ class FoundText:
     """A message or a reply that holds every word.
 
     `event_id` is the id of the event that saved it, which is its item's id.
-    `private` says that its session is kept on this Mac now. `once_private` says
+    `kept_here` says that its session is kept on this Mac now. `once_kept` says
     that it is, or that any run of it was: your yes to send the chat to another
     model is for that chat alone, so every other one goes on without it.
     `may_hold_outside` says that it may hold text you did not type: it was
@@ -40,8 +40,8 @@ class FoundText:
     at: str
     text: str
     source: FoundSource
-    private: bool
-    once_private: bool
+    kept_here: bool
+    once_kept: bool
     may_hold_outside: bool
     replaced: bool = False
 
@@ -67,7 +67,7 @@ class SessionSearch(Protocol):
       its side log that names it. A name taken away is no name.
     - `texts` reads your messages and the replies, as their events saved
       them.
-    - A session is private when a run of it was since you last sent it to a
+    - A session is kept here when a run of it was since you last sent it to a
       model elsewhere, or when its old Private switch was turned on since.
     - What marks a session as having read outside text marks a text too: the
       event that saved it, or, for one that is not your message, any event
@@ -98,7 +98,7 @@ class SessionSearch(Protocol):
     async def open_texts(
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
-        """Give as `texts` does, with those that are `once_private` left out first.
+        """Give as `texts` does, with those that are `once_kept` left out first.
 
         So however many of them there are, they take no place of another.
         """

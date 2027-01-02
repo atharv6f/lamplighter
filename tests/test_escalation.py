@@ -18,9 +18,9 @@ from lamplighter.core import (
 from lamplighter.core.day_tally import NONE_REACHED, CapsReached
 from lamplighter.core.harness_texts import (
     daily_dollars_notice,
+    kept_no_model_notice,
     no_key_notice,
     no_model_notice,
-    private_no_model_notice,
     with_repeat_warning,
 )
 from lamplighter.core.run_spec import RunSpec
@@ -47,7 +47,7 @@ from tests.ladder_kit import (
     LOCAL_PROFILE,
     PRIVATE_ROUTE,
     SteeredHealth,
-    private,
+    kept_here,
 )
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import Choose, ModelByRequest
@@ -333,23 +333,23 @@ def test_a_kill_after_the_choice_carries_on_with_the_new_model() -> None:
     asyncio.run(scenario())
 
 
-def test_a_private_run_whose_local_model_is_down_calls_nothing() -> None:
+def test_a_kept_run_whose_local_model_is_down_calls_nothing() -> None:
     async def scenario() -> None:
         ladder = Ladder(in_order(DONE), in_order(DONE), {LOCAL: SteeredHealth(DOWN)})
-        ended = await ladder.ask(private())
+        ended = await ladder.ask(kept_here())
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         assert await ladder.end() == ("failed", "no_model")
         assert await ladder.reasons() == []
         assert (ladder.local.requests, ladder.frontier.requests) == ([], [])
-        assert await ladder.said() == [private_no_model_notice(1)]
+        assert await ladder.said() == [kept_no_model_notice(1)]
 
     asyncio.run(scenario())
 
 
-def test_a_private_run_never_moves_to_a_model_that_leaves_this_mac() -> None:
+def test_a_kept_run_never_moves_to_a_model_that_leaves_this_mac() -> None:
     async def scenario() -> None:
         ladder = Ladder(in_order(failed("invalid_input")), in_order(DONE))
-        ended = await ladder.ask(private())
+        ended = await ladder.ask(kept_here())
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         assert await ladder.end() == ("failed", "model_invalid_input")
         assert ladder.frontier.requests == []
@@ -421,7 +421,7 @@ def test_the_run_after_private_is_turned_off_may_use_a_paid_model() -> None:
     async def scenario() -> None:
         local = SteeredHealth()
         ladder = Ladder(in_order(DONE, DONE), in_order(DONE), {LOCAL: local})
-        first = await ladder.ask(private())
+        first = await ladder.ask(kept_here())
         assert isinstance(first, TurnEnd) and first.reason == "done"
         local.answer = DOWN
         accepted = await ladder.loop.inbox.accept(inbound("n2", "Again."))

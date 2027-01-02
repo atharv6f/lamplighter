@@ -19,5 +19,5 @@ class FactReader:
             # The store says `invalid_input` for an id that names no fact.
             return None if item.kind == "invalid_input" else item
         if item.status not in KEPT_STATUSES:
-            return Deleted(name, item.private)
-        return Thing(name, item.text, item.private, item.tainted, item.changed_at)
+            return Deleted(name, item.kept_here)
+        return Thing(name, item.text, item.kept_here, item.tainted, item.changed_at)

@@ -41,7 +41,7 @@ LOCAL_MODEL_PROGRAM = "Local model"
 def mac_message(
     request_id: str,
     session_id: str,
-    private: bool,
+    kept_here: bool,
     text: str,
     skill: str | None,
     now: str,
@@ -51,7 +51,7 @@ def mac_message(
     """Give your message to a session as its inbox row on `mac`.
 
     Its native id is the request's, so a repeat names the same row and
-    the same message item. `private` says that only a model on this Mac may read
+    the same message item. `kept_here` says that only a model on this Mac may read
     it. `how` is how it is answered.
     """
     return Inbound(
@@ -63,7 +63,7 @@ def mac_message(
         text=text,
         sent_at=now,
         received_at=now,
-        private=private,
+        kept_here=kept_here,
         skill=skill,
         how=how,
         images=attached.images,
@@ -93,13 +93,13 @@ def unfit(row: Inbound, max_record_bytes: int) -> Refusal | None:
 
 async def why_it_ends(
     context: LinkContext,
-    private: bool,
+    kept_here: bool,
     own_model: str | None,
     starts_run: Callable[[], Awaitable[bool | Failure]],
 ) -> Refusal | None | Failure:
     """Give why the run a message goes to would end at once, or None.
 
-    `private` is whether the run is kept on this Mac, so only the models there
+    `kept_here` is whether the run is kept on this Mac, so only the models there
     may answer it. `own_model` is the model you set for the
     chat. A run that begins on a model on this Mac spends no dollars, so it
     is held to the runs cap only. The watch asks only the models every chat
@@ -108,7 +108,7 @@ async def why_it_ends(
     one. The watch's last answer is read, so the act lock never waits on a
     program that does not answer.
     """
-    if private and own_model is None:
+    if kept_here and own_model is None:
         up = await _local_model_up(context)
         if isinstance(up, Failure):
             return up
@@ -119,7 +119,7 @@ async def why_it_ends(
     if isinstance(used, Failure):
         return used
     if money_is_used_up(used, day.caps):
-        free = await begins_free(context, private, own_model)
+        free = await begins_free(context, kept_here, own_model)
         if isinstance(free, Failure):
             return free
         if not free:

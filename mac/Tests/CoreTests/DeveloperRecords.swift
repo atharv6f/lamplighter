@@ -33,7 +33,7 @@ func developerRun(
     ]
     if let job {
         fields["job"] = .object(
-            ["job": .string(job), "private": .bool(false), "rehearsal": .bool(false)])
+            ["job": .string(job), "kept_here": .bool(false), "rehearsal": .bool(false)])
     }
     if let steps {
         fields["totals"] = .object([

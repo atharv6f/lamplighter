@@ -239,7 +239,7 @@ async def use_names(
         return rows
     return UseNames(
         jobs={
-            each.job.id: JobFacts(each.job.name, each.job.private, each.job.outside)
+            each.job.id: JobFacts(each.job.name, each.job.kept_here, each.job.outside)
             for each in saved
         },
         folders={row.folder_id: row.name for row in rows},

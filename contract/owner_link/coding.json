@@ -60,7 +60,7 @@
      "Marked for good once a session that read outside text has written in it."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
      "Whether it is kept on this Mac: a session on a model on this Mac has written in it, and the owner hasn't sent it to another one."
     ],

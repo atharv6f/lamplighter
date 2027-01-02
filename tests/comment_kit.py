@@ -234,7 +234,7 @@ class Desk:
     spec: RunSpec = SPEC
     paused: bool = False
     changed: int = 0
-    private_spec: list[bool] = field(default_factory=list[bool])
+    kept_spec: list[bool] = field(default_factory=list[bool])
     refused: Failure | None = None
 
     def __post_init__(self) -> None:
@@ -252,13 +252,13 @@ class Desk:
         """Give a new desk on the same stores, as after a restart."""
 
         async def run_parts(
-            events: Sequence[Event], private: bool
+            events: Sequence[Event], kept_here: bool
         ) -> TurnParts | Failure:
             del events
-            self.private_spec.append(private)
+            self.kept_spec.append(kept_here)
             if self.refused is not None:
                 return self.refused
-            spec = dataclasses.replace(self.spec, private=private)
+            spec = dataclasses.replace(self.spec, kept_here=kept_here)
             return TurnParts(spec, self.loop.deps, None)
 
         def changed() -> None:

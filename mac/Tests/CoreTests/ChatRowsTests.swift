@@ -68,11 +68,11 @@ func stepJSON(
 }
 
 func runJSON(
-    _ id: String = "r1", isPrivate: Bool = false, trigger: String = "message", fields: String
+    _ id: String = "r1", isKept: Bool = false, trigger: String = "message", fields: String
 ) -> String {
     #"""
     {"id": "\#(id)", "session": "s1", "trigger": "\#(trigger)", "attempt": 1,
-     "started_at": "2026-12-09T22:15:04Z", "private": \#(isPrivate), "mode": "auto",
+     "started_at": "2026-12-09T22:15:04Z", "kept_here": \#(isKept), "mode": "auto",
      "config": "made-up-config", "answers": "normal", "code_revision": "made-up-revision", "second_look": [],
      "seen": false, \#(fields)}
     """#
@@ -86,12 +86,12 @@ let endedDone = #"""
     """#
 
 func sessionJSON(
-    isPrivate: Bool = false, state: String = "idle", run: String? = "r1"
+    isKept: Bool = false, state: String = "idle", run: String? = "r1"
 ) -> String {
     let runField = run.map { #""\#($0)""# } ?? "null"
     return #"""
         {"id": "s1", "session_kind": "chat", "began_on": "mac", "thinking": "normal", "answers": "normal", "reply_place": "mac",
-         "private": \#(isPrivate), "read_outside": false, "mode": "auto",
+         "kept_here": \#(isKept), "read_outside": false, "mode": "auto",
          "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
          "state": "\#(state)", "run": \#(runField)}
         """#

@@ -18,7 +18,7 @@ class ArtifactHead:
     artifact_id: str
     type: ArtifactType
     title: str
-    private: bool
+    kept_here: bool
     outside: bool
     version: int
     made_at: str
@@ -131,7 +131,7 @@ class ArtifactLibrary(Protocol):
       None, and no version.
     - `get` of an earlier version gives exactly the parts and the look it
       had. A version that was never made gives None.
-    - `private` says whether the asker may know of private artifacts.
+    - `kept_here` says whether the asker may know of kept artifacts.
       Without it, `all` and `find` give what they would give if there were
       none, the `limit` included. Neither gives a deleted one.
     - `your_hand` counts only what you did in the app, up to that version. What
@@ -140,7 +140,7 @@ class ArtifactLibrary(Protocol):
       had written it.
     - `with_setting` gives those that have a part now whose setting is that
       text, and leaves out what `all` leaves out.
-    - `deleted` gives the deleted ones, private ones too, until each is
+    - `deleted` gives the deleted ones, kept ones too, until each is
       emptied. It is for the owner alone.
     - `find` takes what was typed. Every word must be somewhere in the
       artifact, and the last one may be half typed. A title that holds the
@@ -189,12 +189,12 @@ class ArtifactLibrary(Protocol):
         """Give what last filled the tables of a sheet, in order, or none."""
         ...
 
-    async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
+    async def all(self, kept_here: bool) -> tuple[ArtifactHead, ...] | Failure:
         """Give every artifact that is not deleted, newest change first."""
         ...
 
     async def with_setting(
-        self, name: str, value: str, private: bool
+        self, name: str, value: str, kept_here: bool
     ) -> tuple[ArtifactHead, ...] | Failure:
         """Give each with a part whose setting `name` is `value`, newest first."""
         ...
@@ -208,7 +208,7 @@ class ArtifactLibrary(Protocol):
         ...
 
     async def find(
-        self, typed: str, limit: int, private: bool
+        self, typed: str, limit: int, kept_here: bool
     ) -> tuple[FoundArtifact, ...] | Failure:
         """Give at most `limit` artifacts that hold what was typed."""
         ...

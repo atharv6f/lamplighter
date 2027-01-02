@@ -60,7 +60,7 @@ func noAnswer(_ run: Run, session: Session) -> NoAnswer? {
     let isOfAJob = session.sessionKind == .job && run.trigger != .message
     return NoAnswer(
         run: run.id, trouble: trouble, model: run.totals?.models.last,
-        isKeptChat: session.private && !isOfAJob
+        isKeptChat: session.keptHere && !isOfAJob
             && [.chat, .job].contains(session.sessionKind),
         job: isOfAJob ? session.job?.job : nil)
 }
@@ -105,7 +105,7 @@ private func otherModel(_ ended: NoAnswer, _ sources: ModelSources, in session: 
     let models = sources.models
     let answers = sources.used(by: session).models.main
     let main = models.models.first { $0.name == models.main && $0.canAnswer }
-    if let main, main.name != answers, ended.isKeptChat || !session.private {
+    if let main, main.name != answers, ended.isKeptChat || !session.keptHere {
         let sentTo = ended.isKeptChat ? paidModel(main, sources) : nil
         return OtherModel(model: modelShown(main), own: nil, sentTo: sentTo)
     }

@@ -16,7 +16,7 @@ private func changes(files: Int, added: Int, removed: Int, problem: String? = ni
             #"""
             {"id": "made-up-copy", "repos": ["made-up/tools"], "state": "ready",
              "for_review": false, "base": null, "tip": null, "created_at": null,
-             "read_outside": false, "private": false, "job": null, "held_by": null,
+             "read_outside": false, "kept_here": false, "job": null, "held_by": null,
              "sessions": []}
             """#.utf8))
     let file = ChangedFile(

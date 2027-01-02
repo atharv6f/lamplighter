@@ -83,7 +83,7 @@ def started_from(key: str) -> FromStep:
     return FromStep(run_id, int(step))
 
 
-def from_step_inbound(key: str, at: str, private: bool) -> Inbound:
+def from_step_inbound(key: str, at: str, kept_here: bool) -> Inbound:
     """Give the inbox row that starts the re-run of `key`, saved at `at`.
 
     It goes to a session of its own, on the shadow channel as a rehearsal
@@ -99,7 +99,7 @@ def from_step_inbound(key: str, at: str, private: bool) -> Inbound:
         text=FIRST_MESSAGE.format(step=started_from(key).step),
         sent_at=at,
         received_at=at,
-        private=private,
+        kept_here=kept_here,
     )
 
 
@@ -121,14 +121,14 @@ def gone_stop(key: str, at: str) -> Inbound:
 def stays_on_this_mac(events: Sequence[Event], run_id: str) -> bool:
     """Say whether a run is asked again, or re-run, only on a model of this Mac.
 
-    `events` is its session's log. As the run loop reads it: a private
+    `events` is its session's log. As the run loop reads it: a kept
     run, or one asked to use only the model on this Mac. Read strictly: a
-    run whose start does not say it was not private is.
+    run whose start does not say it was not kept, is.
     """
     for event in events:
         if event.type == RUN_STARTED and event.run_id == run_id:
             started = event.payload
-            return started.get("private") is not False or bool(
+            return started.get("kept_here") is not False or bool(
                 started.get("on_this_mac")
             )
     return True

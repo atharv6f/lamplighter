@@ -43,7 +43,7 @@ async def look(asking: Asking) -> Look | Failure:
     found = await listed_now(asking.acts.context)
     if isinstance(found, Failure):
         return found
-    told = [each for each in found if asking.knows_kept or not each.private]
+    told = [each for each in found if asking.knows_kept or not each.kept_here]
     left_out = tuple(
         LeftOut(_LEFT_OUT[each.name.kind], each.name.id, each.title or UNNAMED)
         for each in found
@@ -67,7 +67,7 @@ async def bring_back(
     if isinstance(found, Failure):
         return found
     thing = next((each for each in found if _id_of(each) == what), None)
-    if thing is None or (thing.private and not asking.knows_kept):
+    if thing is None or (thing.kept_here and not asking.knows_kept):
         return NOT_THERE.format(what=what)
     # An account is disconnected and never deleted, so it has no place here.
     kind = cast(DeletedKind, thing.name.kind)

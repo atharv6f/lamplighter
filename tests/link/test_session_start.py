@@ -88,7 +88,7 @@ def test_a_start_saves_the_first_message_and_the_mode_together(
     assert answer["message"] == inbound_event_id("mac", "req-1")
     assert answer["kept"] is False
     session = _session(answer)
-    assert (session["id"], session["mode"], session["private"]) == (
+    assert (session["id"], session["mode"], session["kept_here"]) == (
         STARTED,
         "ask",
         False,
@@ -114,7 +114,7 @@ def test_with_no_mode_named_the_session_takes_your_default_now(
 
 def test_a_start_on_a_model_on_this_mac_is_kept_here(bench: ChatBench) -> None:
     local_first(bench)
-    assert _session(_start(bench))["private"] is True
+    assert _session(_start(bench))["kept_here"] is True
     # The row says so from the start, so another main model chosen before its
     # run begins does not send it out.
     assert rows_kept(bench) == [True]
@@ -122,7 +122,7 @@ def test_a_start_on_a_model_on_this_mac_is_kept_here(bench: ChatBench) -> None:
 
 def test_a_start_on_a_model_elsewhere_is_asked_nothing(bench: ChatBench) -> None:
     using(bench, with_paid_first())
-    assert _session(_start(bench))["private"] is False
+    assert _session(_start(bench))["kept_here"] is False
     assert rows_kept(bench) == [False]
 
 

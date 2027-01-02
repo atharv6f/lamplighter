@@ -98,13 +98,13 @@ def test_a_chat_on_a_job_names_the_job(bench: ChatBench) -> None:
     _jobs(bench, NOTES)
     assert isinstance(_start(bench, "job", "notes"), dict)
     (row,) = _saved(bench)
-    assert (row.about, row.private) == (AboutThing("job", "notes"), False)
+    assert (row.about, row.kept_here) == (AboutThing("job", "notes"), False)
 
 
 def test_a_chat_on_a_job_kept_here_needs_your_yes_to_go_elsewhere(
     bench: ChatBench,
 ) -> None:
-    _jobs(bench, replace(NOTES, private=True))
+    _jobs(bench, replace(NOTES, kept_here=True))
     found = _start(bench, "job", "notes")
     assert isinstance(found, Refusal), found
     assert (found.reason, found.message.text) == ("goes_out", GOES_OUT)
@@ -113,16 +113,16 @@ def test_a_chat_on_a_job_kept_here_needs_your_yes_to_go_elsewhere(
     (row,) = _saved(bench)
     # The yes is for the job as it is now, and does not keep the chat here.
     assert row.about is not None and row.about.sent_out is not None
-    assert not row.private
+    assert not row.kept_here
 
 
 def test_a_chat_on_this_mac_s_model_is_asked_nothing(bench: ChatBench) -> None:
-    _facts(bench, by_command(FACT_ID, WORDS, private=True))
+    _facts(bench, by_command(FACT_ID, WORDS, kept_here=True))
     local_first(bench)
     assert isinstance(_start(bench, "fact", FACT_ID), dict)
     (row,) = _saved(bench)
     assert row.about == AboutThing("fact", FACT_ID, words=WORDS)
-    assert row.private
+    assert row.kept_here
 
 
 @pytest.mark.parametrize("tainted", [False, True])
@@ -133,11 +133,11 @@ def test_a_chat_on_a_fact_holds_its_words_from_the_store(
     assert isinstance(_start(bench, "fact", FACT_ID), dict)
     (row,) = _saved(bench)
     assert row.about == AboutThing("fact", FACT_ID, words=WORDS, outside=tainted)
-    assert not row.private
+    assert not row.kept_here
 
 
 def test_a_fact_kept_here_goes_elsewhere_only_by_your_yes(bench: ChatBench) -> None:
-    _facts(bench, by_command(FACT_ID, WORDS, private=True))
+    _facts(bench, by_command(FACT_ID, WORDS, kept_here=True))
     found = _start(bench, "fact", FACT_ID)
     assert isinstance(found, Refusal) and found.reason == "goes_out", found
     assert WORDS not in found.message.text

@@ -105,7 +105,7 @@ class Earlier:
 
     `reason` and `diff` are its reason and its change as a unified diff,
     or None for a refused proposal, which has neither. `from_kept_case`
-    says a case it was made from is now kept from the proposer: private,
+    says a case it was made from is now kept from the proposer: kept on this Mac,
     a held-out source, or from a held-out run set. It also says so of what a
     model on this Mac proposed, when the proposer is now a model elsewhere.
     """

@@ -16,7 +16,7 @@ DELETED_KEPT = timedelta(days=30)
 class DeletedThing:
     """One deleted thing.
 
-    `private` is the mark it had when it was deleted. `emptied_at` is None
+    `kept_here` is the mark it had when it was deleted. `emptied_at` is None
     while the thing can be brought back. Once it is set, nothing is left of
     what the thing said: `title` is None, and `kept` holds at most `helpers`.
 
@@ -28,7 +28,7 @@ class DeletedThing:
 
     name: ThingName
     title: str | None
-    private: bool
+    kept_here: bool
     at: str
     emptied_at: str | None = None
     kept: JsonObject = field(default_factory=dict[str, JsonValue])

@@ -618,7 +618,7 @@ def test_a_kill_in_the_middle_of_a_send_never_sends_twice(club: Club) -> None:
     assert club.posted == [(CLUB, TOLD)]
 
 
-@pytest.mark.parametrize("spec", [WAITING, on_this_mac(WAITING, private=False)])
+@pytest.mark.parametrize("spec", [WAITING, on_this_mac(WAITING, kept_here=False)])
 def test_while_all_work_is_kept_here_a_text_waits_unread(spec: RunSpec) -> None:
     club = Club(spec)
     row = club.writes(post())
@@ -670,7 +670,7 @@ def test_only_a_text_that_was_held_counts_as_held(club: Club) -> None:
 def test_a_reading_gives_way_to_a_chat_and_saves_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    club = Club(on_this_mac(WAITING, private=False))
+    club = Club(on_this_mac(WAITING, kept_here=False))
     row = club.writes(post())
     before = club.events(row)
 

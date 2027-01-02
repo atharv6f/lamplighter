@@ -11,7 +11,7 @@ from tests.test_bench_trial import quick_settings
 
 
 def record(tmp_path: Path) -> JsonObject:
-    """The repo's settings as a record: a paid model, and a private one on this Mac."""
+    """The repo's settings as a record: a paid model, and a kept one on this Mac."""
     return made_up_record(tmp_path, quick_settings(model_max_output="64_000"))
 
 
@@ -19,7 +19,7 @@ def settings_of(record: JsonObject) -> dict[str, Any]:
     return cast(dict[str, Any], record["settings"])
 
 
-def test_the_model_for_private_runs_is_guarded_and_the_gates_own_is_not(
+def test_the_model_for_kept_runs_is_guarded_and_the_gates_own_is_not(
     tmp_path: Path,
 ) -> None:
     base = record(tmp_path)
@@ -29,7 +29,7 @@ def test_the_model_for_private_runs_is_guarded_and_the_gates_own_is_not(
 def test_a_model_only_one_side_names_is_not_guarded(tmp_path: Path) -> None:
     base = record(tmp_path)
     routes = settings_of(base)["routes"]
-    # The candidate sends private runs to the paid model too, and so has
+    # The candidate sends kept runs to the paid model too, and so has
     # no use for the model on this Mac.
     alone = changed(base, "settings", "routes", to=routes[1:])
     alone = changed(alone, "settings", "models", to=settings_of(base)["models"][:1])

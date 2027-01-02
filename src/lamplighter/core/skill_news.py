@@ -33,7 +33,7 @@ class SkillNews:
 class SkillsTold:
     """What a chat was told of the skills, with the seq of the event that told it.
 
-    `at_start` is the list in its front, by whether the run is a private one,
+    `at_start` is the list in its front, by whether the run is a kept one,
     as its memory index is. `news` is what its messages told since, oldest
     first, each counted from all that came before it.
     """
@@ -47,9 +47,9 @@ def skills_told(events: Sequence[Event]) -> SkillsTold:
     at_start: dict[bool, tuple[int, tuple[SkillEntry, ...]]] = {}
     for event in events:
         if event.type == MEMORY_SNAPSHOT and "skills" in event.payload:
-            private = event.payload.get("private") is True
+            kept_here = event.payload.get("kept_here") is True
             listed = (event.seq, _listed(event.payload["skills"]))
-            at_start.setdefault(private, listed)
+            at_start.setdefault(kept_here, listed)
     told = (
         (event.seq, news_in(event.payload))
         for event in events
@@ -59,14 +59,14 @@ def skills_told(events: Sequence[Event]) -> SkillsTold:
 
 
 def news_for(
-    told: SkillsTold, skills: Sequence[SkillEntry], private: bool, before: int
+    told: SkillsTold, skills: Sequence[SkillEntry], kept_here: bool, before: int
 ) -> SkillNews | None:
     """Give what the next message tells the chat, or None when it knows it all.
 
     Only what it was told `before` that seq counts. A message that replaces an
     earlier one takes that one out of the chat, and the news it brought.
     """
-    known = skills_known(told, private, before)
+    known = skills_known(told, kept_here, before)
     if known is None:
         return None
     names = {skill.name for skill in skills}
@@ -89,10 +89,10 @@ def news_in(payload: JsonObject) -> SkillNews | None:
 
 
 def skills_known(
-    told: SkillsTold, private: bool, before: int
+    told: SkillsTold, kept_here: bool, before: int
 ) -> tuple[SkillEntry, ...] | None:
     """Give the skills a chat knew of `before` that seq, or None if it saved no list."""
-    start = told.at_start.get(private)
+    start = told.at_start.get(kept_here)
     if start is None:
         return None
     since, skills = start

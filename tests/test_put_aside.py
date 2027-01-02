@@ -567,7 +567,7 @@ def test_a_yes_that_a_kill_left_saved_is_carried_out_before_a_newer_run_asks(
 def test_a_follow_up_keeps_the_marks_of_its_job_s_run(
     job: Aside, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    kept = job_json(dataclasses.replace(job.job, private=True, channel="terminal"))
+    kept = job_json(dataclasses.replace(job.job, kept_here=True, channel="terminal"))
 
     async def kept_here(session_id: str) -> OccurrenceRow:
         del session_id
@@ -577,7 +577,7 @@ def test_a_follow_up_keeps_the_marks_of_its_job_s_run(
     monkeypatch.setattr(job.loop.jobs, "of_session", kept_here)
     job.carry_on(row, asks(put("milk", "one")), ends(), says("It waits."))
     (waiting,) = job.waiting_rows(row)
-    assert (waiting.inbound.private, waiting.inbound.on_this_mac) == (True, True)
+    assert (waiting.inbound.kept_here, waiting.inbound.on_this_mac) == (True, True)
 
 
 def test_a_follow_up_waits_for_a_turn_on_its_own_settings(job: Aside) -> None:

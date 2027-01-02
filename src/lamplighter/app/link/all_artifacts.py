@@ -84,9 +84,9 @@ async def artifact_all(
 
 async def _all(library: ArtifactLibrary, words: str) -> list[_Found] | Failure:
     if not words:
-        heads = await library.all(private=True)
+        heads = await library.all(kept_here=True)
         return heads if isinstance(heads, Failure) else [_Found(h) for h in heads]
-    found = await library.find(words, _MOST_FOUND, private=True)
+    found = await library.find(words, _MOST_FOUND, kept_here=True)
     if isinstance(found, Failure):
         return found
     return [
@@ -175,7 +175,7 @@ async def _jobs(context: LinkContext) -> _Jobs | Failure:
         if job.keeps is None:
             continue
         # You may know of every artifact, whatever the job's runs may know.
-        kept = await kept_artifact(library, job.keeps, private=True)
+        kept = await kept_artifact(library, job.keeps, kept_here=True)
         if isinstance(kept, Failure):
             return kept
         if isinstance(kept, Kept):

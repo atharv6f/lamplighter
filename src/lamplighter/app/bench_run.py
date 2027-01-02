@@ -629,9 +629,9 @@ def _ladders(config: Config) -> tuple[ConfigLadder, ...]:
 def _pace(parts: BenchParts, config: Config) -> int:
     # A server on this Mac runs only its own number of requests at once and
     # queues the rest, and a trial waiting there spends its seconds idle.
-    # A trial is never private, so a model only a private route names is
+    # A trial is never kept here, so a model only a private route names is
     # never asked and does not slow the trials.
-    ladder = route_for(config.routes, private=False).models
+    ladder = route_for(config.routes, kept_here=False).models
     local = [
         e.profile.concurrent_requests
         for e in config.models
