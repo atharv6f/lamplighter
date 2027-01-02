@@ -77,7 +77,7 @@ extension ReadLoader {
     /// The models a job that is set up can be given.
     public func jobModels(of job: Job) -> JobModels? {
         modelSources.flatMap {
-            Core.jobModels(own: job.model, staysHereWithNone: job.private, $0)
+            Core.jobModels(own: job.model, staysHereWithNone: job.keptHere, $0)
         }
     }
 
@@ -85,7 +85,7 @@ extension ReadLoader {
     /// this one. The page says so first, and going on is the owner's yes.
     public func sentTo(_ job: Job, given choice: JobModelChoice) -> PaidModel? {
         // With none of its own a kept job goes on here.
-        guard job.private, let own = choice.own else { return nil }
+        guard job.keptHere, let own = choice.own else { return nil }
         return paidModel(own: own)
     }
 

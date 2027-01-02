@@ -24,7 +24,7 @@ from lamplighter.ports.owner_records import Place
 # The phone's channel, and the channel of a message from the Mac's app.
 PHONE_CHANNEL = "telegram"
 MAC_CHANNEL = "mac"
-# The channel a terminal chat began its sessions on, and a private job's
+# The channel a terminal chat began its sessions on, and a kept job's
 # file may still name. The terminal is now a client of the owner link, as
 # the Mac's app is, so these sessions send where the app's do.
 _TERMINAL_CHANNEL = "terminal"

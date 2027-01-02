@@ -36,7 +36,7 @@ from tests.test_service_caps import answer_at_once
 
 GONE = Failure(kind="unavailable", effect="none", message="Gone.", source="m")
 DEPS = in_memory(ModelByRequest(answer_at_once)).deps
-PRIVATE_DEPS = dataclasses.replace(DEPS, models={})
+KEPT_DEPS = dataclasses.replace(DEPS, models={})
 
 
 class Built:
@@ -54,29 +54,29 @@ class Built:
         if self._failure is not None:
             return self._failure
 
-        def spec(private: bool) -> RunSpec:
+        def spec(kept_here: bool) -> RunSpec:
             return dataclasses.replace(
-                SPEC, portable_config_id=config_id, private=private
+                SPEC, portable_config_id=config_id, kept_here=kept_here
             )
 
-        def job_spec(row: OccurrenceRow, private: bool) -> RunSpec:
+        def job_spec(row: OccurrenceRow, kept_here: bool) -> RunSpec:
             return dataclasses.replace(
-                spec(private), portable_config_id=f"{config_id} for {row.key}"
+                spec(kept_here), portable_config_id=f"{config_id} for {row.key}"
             )
 
-        def shadow_spec(row: OccurrenceRow, private: bool) -> RunSpec:
+        def shadow_spec(row: OccurrenceRow, kept_here: bool) -> RunSpec:
             return dataclasses.replace(
-                spec(private), portable_config_id=f"{config_id} rehearsing {row.key}"
+                spec(kept_here), portable_config_id=f"{config_id} rehearsing {row.key}"
             )
 
-        def handed_spec(private: bool) -> RunSpec:
+        def handed_spec(kept_here: bool) -> RunSpec:
             return dataclasses.replace(
-                spec(private), portable_config_id=f"{config_id} for a handed call"
+                spec(kept_here), portable_config_id=f"{config_id} for a handed call"
             )
 
         copies = self.copies.setdefault(config_id, CopyParts(no_copy, no_copy))
         return ConfigRunParts(
-            self._deps, PRIVATE_DEPS, spec, job_spec, shadow_spec, handed_spec, copies
+            self._deps, KEPT_DEPS, spec, job_spec, shadow_spec, handed_spec, copies
         )
 
 
@@ -102,11 +102,11 @@ def turn(
     rollout: InMemoryRolloutLedger,
     events: Sequence[Event] = (),
     job: OccurrenceRow | None = None,
-    private: bool = False,
+    kept_here: bool = False,
     built: Built | None = None,
 ) -> TurnParts | Failure:
     chooser = RunConfigs(rollout, built or Built())
-    return asyncio.run(chooser(events, job, private))
+    return asyncio.run(chooser(events, job, kept_here))
 
 
 def config_of(found: TurnParts | Failure) -> str:
@@ -172,17 +172,17 @@ def test_a_jobs_first_run_is_drawn_into_the_share_by_its_occurrence() -> None:
     rollout = ledger(*in_share())
     assert config_of(turn(rollout, (), drawn)) == f"{SECOND} for {DRAWN_IN}"
     # One kept on this Mac is drawn too: it runs on the candidate's model here.
-    kept = dataclasses.replace(row_of("private = true"), key=DRAWN_IN)
+    kept = dataclasses.replace(row_of("kept_here = true"), key=DRAWN_IN)
     assert config_of(turn(rollout, (), kept)) == f"{SECOND} for {DRAWN_IN}"
 
 
 def test_a_session_kept_here_takes_the_parts_for_it() -> None:
-    found = turn(ledger(override(FIRST, None)), private=True)
+    found = turn(ledger(override(FIRST, None)), kept_here=True)
     assert isinstance(found, TurnParts)
-    assert (found.deps, found.spec.private) == (PRIVATE_DEPS, True)
+    assert (found.deps, found.spec.kept_here) == (KEPT_DEPS, True)
     found = turn(ledger(override(FIRST, None)))
     assert isinstance(found, TurnParts)
-    assert (found.deps, found.spec.private) == (DEPS, False)
+    assert (found.deps, found.spec.kept_here) == (DEPS, False)
 
 
 def test_a_turn_gets_the_ports_in_a_copy_of_its_own_config() -> None:
@@ -267,7 +267,7 @@ def test_a_rehearsal_you_asked_for_takes_the_active_config() -> None:
     assert isinstance(found, TurnParts), found
     assert found.spec.portable_config_id == f"{FIRST} rehearsing {yours().key}"
     assert found.deps == dataclasses.replace(WATCHED, observers=Observers())
-    assert not found.spec.private
+    assert not found.spec.kept_here
     assert found.spec.reads_off_mac
 
 
@@ -277,10 +277,10 @@ def test_a_rehearsal_you_asked_for_needs_no_candidate() -> None:
     assert found.spec.portable_config_id == f"{FIRST} rehearsing {yours().key}"
 
 
-def test_a_rehearsal_of_a_private_job_is_private() -> None:
+def test_a_rehearsal_of_a_kept_job_is_kept() -> None:
     found = rehearsal(
-        ledger(override(FIRST, None)), row=yours("private = true", 'channel = "mac"')
+        ledger(override(FIRST, None)), row=yours("kept_here = true", 'channel = "mac"')
     )
     assert isinstance(found, TurnParts), found
-    assert found.spec.private
-    assert found.deps == dataclasses.replace(PRIVATE_DEPS, observers=Observers())
+    assert found.spec.kept_here
+    assert found.deps == dataclasses.replace(KEPT_DEPS, observers=Observers())

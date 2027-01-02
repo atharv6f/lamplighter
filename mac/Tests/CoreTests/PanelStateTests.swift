@@ -152,7 +152,7 @@ private func status(
         "made-up-digest", with: ["state": .string("working"), "run": .string("made-up-run")])
     let working = """
         [{"session": "made-up-digest", "step": 3, "since": "2026-12-09T14:02:00Z",
-          "job": {"job": "inbox-digest", "private": false, "rehearsal": false}}]
+          "job": {"job": "inbox-digest", "kept_here": false, "rehearsal": false}}]
         """
     let state = panel(store(status(working: working), sessions: [chat]))
     #expect(state.working.count == 1)
@@ -175,9 +175,9 @@ private func status(
 
 @MainActor @Test func theFootIsTheStatesWordAndWhatIsNextWithNoSpend() {
     let next = """
-        [{"job": {"job": "tidy-downloads", "private": false, "rehearsal": false},
+        [{"job": {"job": "tidy-downloads", "kept_here": false, "rehearsal": false},
           "at": "2026-12-09T18:00:00Z"},
-         {"job": {"job": "release-watch", "private": false, "rehearsal": false},
+         {"job": {"job": "release-watch", "kept_here": false, "rehearsal": false},
           "at": "2026-12-09T15:00:00Z"}]
         """
     let foot = panel(store(status(nextJobs: next))).foot
@@ -191,7 +191,7 @@ private func status(
 
 @MainActor @Test func whileEverythingIsPausedNothingIsNextAndTheSwitchSaysSinceWhen() {
     let next = """
-        [{"job": {"job": "release-watch", "private": false, "rehearsal": false},
+        [{"job": {"job": "release-watch", "kept_here": false, "rehearsal": false},
           "at": "2026-12-09T15:00:00Z"}]
         """
     let paused = status(nextJobs: next, pausedSince: #""2026-12-09T14:00:00Z""#)
@@ -204,7 +204,7 @@ private func status(
 
 @MainActor @Test func withoutJobsListedTheFootSaysNothingNext() {
     let next = """
-        [{"job": {"job": "release-watch", "private": false, "rehearsal": false},
+        [{"job": {"job": "release-watch", "kept_here": false, "rehearsal": false},
           "at": "2026-12-09T15:00:00Z"}]
         """
     let foot = panel(store(status(nextJobs: next), capabilities: ["link", "watch"])).foot

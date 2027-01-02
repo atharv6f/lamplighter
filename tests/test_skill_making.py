@@ -45,7 +45,7 @@ def proposed(**fields: JsonValue) -> JsonObject:
         "name": "whole-log",
         "description": LINE,
         "body": BODY,
-        "private": False,
+        "kept_here": False,
         "outside": False,
         "from_chat": "chat-1",
         "from_run": "run-1",

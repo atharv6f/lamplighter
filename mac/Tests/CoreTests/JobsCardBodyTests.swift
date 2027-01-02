@@ -180,7 +180,9 @@ private func text(_ words: String) -> Json {
             argument("accounts", text("[\"gmail\"]")),
             argument("brief", cutText("Sum up the made-up inbox")),
             argument("id", text("inbox-digest")), argument("max_dollars", text("2")),
-            argument("outside", text("true")), argument("private", text("false")),
+            argument("outside", text("true")), argument("kept_here", text("false")),
+            // An older question's name for it.
+            argument("private", text("false")),
             argument("times", text("[\"14:15\"]")), argument("name", text("Inbox digest")),
         ])
     let body = JobsCardBody(question: question, client: rig.link.client)
@@ -204,7 +206,7 @@ private func text(_ words: String) -> Json {
     #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
     // With no part to draw the job, the card lists all the call gives.
     let bare = rig.card(question)
-    #expect(bare.named(in: bare.changes[0]).count == 8)
+    #expect(bare.named(in: bare.changes[0]).count == 9)
 }
 
 /// A question that changes the made-up job from what `before` gives to what

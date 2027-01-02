@@ -95,7 +95,7 @@ async def session_set_model(
         # is still kept.
         acts.insert(0, chat_sent_out(session.id, client, at))
     shown = dataclasses.replace(
-        session, model=params.model, private=session.private and not sends_out
+        session, model=params.model, kept_here=session.kept_here and not sends_out
     )
     return Plan(
         Saved(
@@ -115,7 +115,7 @@ async def _sends_out(
     context: LinkContext, session: Session, model: str | None
 ) -> bool | Failure:
     # Whether the chat, now kept on this Mac, would leave it with this model.
-    if not session.private:
+    if not session.kept_here:
         return False
     here = await starts_here(context, model)
     return here if isinstance(here, Failure) else not here

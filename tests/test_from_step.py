@@ -33,10 +33,10 @@ from tests.question_kit import DONE, Scene, acted, asks, of_type, put, results, 
 from tests.run_history import SPEC, inbound, stop
 from tests.test_shadow_run import note
 
-# A private chat's spec, with its one model on this Mac.
+# A kept chat's spec, with its one model on this Mac.
 PRIVATE = dataclasses.replace(
     SPEC,
-    private=True,
+    kept_here=True,
     models=tuple(
         dataclasses.replace(
             model, profile=dataclasses.replace(model.profile, stays_on_mac=True)
@@ -77,12 +77,12 @@ async def re_run(scene: Scene, step: int) -> tuple[str, TurnEnd]:
 
 
 def parts_of(scene: Scene, deps: Deps | None = None) -> RunParts:
-    # The parts any turn of the scene runs on. The private ones are the same.
+    # The parts any turn of the scene runs on. The kept ones are the same.
     async def run_parts(
-        events: Sequence[Event], job: OccurrenceRow | None, private: bool
+        events: Sequence[Event], job: OccurrenceRow | None, kept_here: bool
     ) -> TurnParts | Failure:
         del events, job
-        spec = dataclasses.replace(SPEC, private=private)
+        spec = dataclasses.replace(SPEC, kept_here=kept_here)
         return TurnParts(spec, deps or scene.loop.deps, None)
 
     return run_parts
@@ -313,19 +313,19 @@ def test_a_re_run_from_past_the_last_call_does_not_start() -> None:
     acted(scene, body)
 
 
-def test_a_private_first_run_is_re_run_private() -> None:
+def test_a_kept_first_run_is_re_run_kept() -> None:
     scene = scene_of(DONE, DONE)
     asked: list[bool] = []
     parts = parts_of(scene)
 
     async def noted(
-        events: Sequence[Event], job: OccurrenceRow | None, private: bool
+        events: Sequence[Event], job: OccurrenceRow | None, kept_here: bool
     ) -> TurnParts | Failure:
-        asked.append(private)
-        return await parts(events, job, private)
+        asked.append(kept_here)
+        return await parts(events, job, kept_here)
 
     async def body(scene: Scene) -> None:
-        await scene.say(dataclasses.replace(inbound("m1", "Hello."), private=True))
+        await scene.say(dataclasses.replace(inbound("m1", "Hello."), kept_here=True))
         assert isinstance(await scene.turn(PRIVATE), TurnEnd)
         (started,) = of_type(await scene.events(), "run_started")
         assert started.run_id is not None
@@ -335,7 +335,7 @@ def test_a_private_first_run_is_re_run_private() -> None:
         own = await own_events(scene, session_id)
         turn = await from_step_parts(session_id, own, key, scene.loop.deps, noted)
         assert isinstance(turn, TurnParts), turn
-        assert turn.spec.private
+        assert turn.spec.kept_here
 
     acted(scene, body)
     assert asked == [True]
@@ -380,7 +380,7 @@ def test_a_re_run_whose_first_run_went_after_it_started_ends_before_its_next_cal
         deps = dataclasses.replace(scene.loop.deps, log=gone)  # type: ignore[arg-type]
         turn = await from_step_parts(session_id, own, key, deps, parts_of(scene))
         assert isinstance(turn, TurnParts), turn
-        assert turn.spec.private
+        assert turn.spec.kept_here
         ended = await run_turn(session_id, turn.spec, turn.deps)
         assert isinstance(ended, TurnEnd), ended
         assert ended.reason == "cancelled"

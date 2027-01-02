@@ -129,7 +129,7 @@ class Night:
             connectors=Connectors(sets=sets_of(given)),
         )
         chat.spec = run_spec(
-            chat.config, chat.tooling, code_revision(REPO_ROOT), private=False
+            chat.config, chat.tooling, code_revision(REPO_ROOT), kept_here=False
         )
 
     async def say(self, native_id: str, text: str) -> object:

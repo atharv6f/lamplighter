@@ -89,7 +89,7 @@ class Deps:
     now, which a new chat saves as its own and your reply in a job's session
     is held to; a caller with no owner file leaves it out. `keep_here` says
     whether you keep all work on this Mac now, read at each pass: while it
-    does, a run is routed as a private one is and each outward step is held.
+    does, a run is routed as a kept one is and each outward step is held.
     A caller with no owner file leaves it out, and nothing is kept here.
     `proofs` gives what a strong yes from the app is taken with now, read at
     each pass; a caller where no key can be anchored leaves it out. `coming`

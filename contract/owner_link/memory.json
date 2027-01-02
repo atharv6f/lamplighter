@@ -62,7 +62,7 @@
      "Whether outside text came before it. Such a fact stays marked for good: it is never given to a chat at its start, and reading it marks that chat."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
      "Whether only models on this Mac use it."
     ],

@@ -424,7 +424,7 @@ from lamplighter.core.session_lanes import (
     Lane,
     SessionLanes,
 )
-from lamplighter.core.session_privacy import private_now, session_is_private
+from lamplighter.core.session_privacy import kept_now, session_is_kept
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.shadow_actions import WantedAction, wanted_actions
 from lamplighter.core.shadow_report import (
@@ -904,8 +904,8 @@ __all__ = [
     "QUICK_HEALTH_SECONDS",
     "project_while_open",
     "rebuild_messages",
-    "private_now",
-    "session_is_private",
+    "kept_now",
+    "session_is_kept",
     "asked_workspace",
     "route_for",
     "run_intake",

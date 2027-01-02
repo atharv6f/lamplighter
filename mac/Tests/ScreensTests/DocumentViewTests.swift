@@ -24,7 +24,7 @@ private func answers() -> [HeldAnswer] {
     let document: Json = .object([
         "artifact": .object([
             "id": .string("a-00000000000a"), "type": .string("document"),
-            "title": .string("Boat trip"), "private": .bool(false), "outside": .bool(false),
+            "title": .string("Boat trip"), "kept_here": .bool(false), "outside": .bool(false),
             "version": .int(1),
         ]),
         "version": .int(1),
@@ -46,7 +46,7 @@ private func shownDocument() throws -> ShownArtifact {
     ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Boat trip",
-            private: false, outside: false, version: 1),
+            keptHere: false, outside: false, version: 1),
         version: 1,
         look: ArtifactLook(
             name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
@@ -241,7 +241,8 @@ func aHeadingIsNeverTheLastThingOnASheet(linesAbove: Int) async throws {
     let shown = ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Way",
-            private: false, outside: false, version: 1), version: 1, look: plainLook, parts: [part])
+            keptHere: false, outside: false, version: 1), version: 1, look: plainLook, parts: [part]
+    )
     let places = try #require(await measured(shown))
     #expect(places.contains(#""p-000000000001""#) && places.contains("Start"))
     // The start of every PNG, as base64.

@@ -182,7 +182,7 @@ async def new_session_plan(
     why = (
         None
         if service.safe
-        else await why_it_ends(context, row.private, beside.model, starts_run)
+        else await why_it_ends(context, row.kept_here, beside.model, starts_run)
     )
     if isinstance(why, Failure):
         return why

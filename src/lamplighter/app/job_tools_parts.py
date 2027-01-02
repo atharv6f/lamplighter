@@ -32,10 +32,10 @@ class JobToolsParts:
     """What the job tools of one kind of chat read and write.
 
     `folder` is the store's, which holds the checks folder. `saved` keeps the
-    jobs. `account_tools(private)` gives the names of the tools of each account
+    jobs. `account_tools(kept_here)` gives the names of the tools of each account
     that a job kept on this Mac may use, or any other, by what the account is
     called there. `skill_problem` says why no job can work by a skill, or None when
-    one can. `page_to_keep(id, private)` gives the artifact that a job is to keep up
+    one can. `page_to_keep(id, kept_here)` gives the artifact that a job is to keep up
     to date, or says why it can't. `places` looks up the places a job may send to by
     itself. `asker` is the kind of run the chat has, which says whether it may know of
     a job kept on this Mac. `starts_here(model)` says whether a job with this model of
@@ -60,14 +60,14 @@ class JobToolsParts:
 
     def may_see(self, job: ScheduledJob) -> bool:
         """Say whether this chat may know of the job."""
-        return may_know(self.asker, job.private)
+        return may_know(self.asker, job.kept_here)
 
     async def model_shown(self, job: ScheduledJob) -> str:
         """Give what the app calls the job's model, so that a reply calls it so too."""
         model = job.model
         if model is None:
             # One kept here goes on here, whatever the main model is.
-            return "a model on this Mac" if job.private else "the main model"
+            return "a model on this Mac" if job.kept_here else "the main model"
         models = await self.models()
         named = () if isinstance(models, Failure) else models
         return next((each.shown for each in named if each.name == model), model)

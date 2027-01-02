@@ -486,16 +486,16 @@ def test_events_from_before_repairs_read_as_first_attempts_sent() -> None:
     assert (ready.payload["held"], ready.payload["repair"]) == (False, False)
 
 
-def test_a_private_job_s_repair_with_no_model_failed_and_was_not_refused() -> None:
+def test_a_kept_job_s_repair_with_no_model_failed_and_was_not_refused() -> None:
     # The local model answered the first attempt, so it was up then.
-    private = dataclasses.replace(
-        row_of("private = true", 'channel = "terminal"'), session_id=SESSION
+    kept_here = dataclasses.replace(
+        row_of("kept_here = true", 'channel = "terminal"'), session_id=SESSION
     )
     history = chain(("job", 0, "fail"))
     history.start("Repair.", "m9", "run-9", trigger="repair", attempt=1)
     history.ready("No model.", "failed", "no_model")
     history.end("failed", "no_model")
-    assert settle(private, history.events, ()) == Settled("failed", "failed:no_model")
+    assert settle(kept_here, history.events, ()) == Settled("failed", "failed:no_model")
 
 
 def told(notice: Outbound) -> OutboxRow:

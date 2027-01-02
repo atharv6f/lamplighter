@@ -91,7 +91,7 @@ async def known(
     found = await any_thing(asking, kind, thing_id)
     if not isinstance(found, Thing):
         return found
-    return None if found.private and not asking.knows_kept else found
+    return None if found.kept_here and not asking.knows_kept else found
 
 
 async def any_thing(

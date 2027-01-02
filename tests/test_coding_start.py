@@ -117,7 +117,7 @@ IN_COPY = ScriptedReply((TextPart(text="Done in the copy."),), "end", USAGE)
 PRIVATELY = ScriptedReply((TextPart(text="Done privately."),), "end", USAGE)
 # The start of a run in the copy ASK asks for, as a run saves it now.
 STARTED: JsonObject = {
-    "private": False,
+    "kept_here": False,
     "trigger": "message",
     "attempt": 0,
     "check": CLAIMS_CHECK,
@@ -182,8 +182,8 @@ def parts_of(
     return CodingParts(workspace=workspace, rules={"shop": CODE_RULES}, review=review)
 
 
-def copies_of(shown: CopyPorts, private: CopyPorts | None = None) -> CopyParts:
-    return CopyParts(shown=shown, private=private or shown)
+def copies_of(shown: CopyPorts, kept_here: CopyPorts | None = None) -> CopyParts:
+    return CopyParts(shown=shown, kept_here=kept_here or shown)
 
 
 def coding_chat(native_id: str, session_id: str, at: str = AT_1) -> Inbound:
@@ -198,9 +198,9 @@ def coding_service(
     loop = loop or in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
     shown = CopyPorts(loop.deps, IN_COPY)
-    private = CopyPorts(loop.deps, PRIVATELY)
-    made = Service(loop, coding=parts_of(workspace), copies=copies_of(shown, private))
-    return made, workspace, shown, private
+    kept_here = CopyPorts(loop.deps, PRIVATELY)
+    made = Service(loop, coding=parts_of(workspace), copies=copies_of(shown, kept_here))
+    return made, workspace, shown, kept_here
 
 
 def runs_started(events: tuple[Event, ...]) -> list[Event]:
@@ -208,7 +208,7 @@ def runs_started(events: tuple[Event, ...]) -> list[Event]:
 
 
 def test_a_coding_session_runs_in_its_copy_on_the_coding_spec(tmp_path: Path) -> None:
-    made, workspace, shown, private = coding_service(tmp_path)
+    made, workspace, shown, kept_here = coding_service(tmp_path)
 
     async def scenario() -> tuple[Event, ...]:
         await made.say(coding_chat("n1", "sess-a"))
@@ -223,11 +223,11 @@ def test_a_coding_session_runs_in_its_copy_on_the_coding_spec(tmp_path: Path) ->
     assert started.payload["config_id"] == expected.config_id
     assert started.payload["workspace"] == kept_handle(handle)
     assert started.payload["wall"] == wall_of(handle)
-    # The copy's own ports ran it, and not the private ones.
+    # The copy's own ports ran it, and not the kept ones.
     assert [out.text for out in made.phone.sent] == [
         passed_in_copy("Done in the copy.", ONE)
     ]
-    assert private.asked == []
+    assert kept_here.asked == []
     assert [info.workspace_id for info in _listed(workspace)] == [ONE]
     # The run saved its copy through the workspace that made it.
     assert ends_with_a_save(events)
@@ -279,7 +279,7 @@ def _listed(workspace: InMemoryWorkspace) -> tuple[WorkspaceInfo, ...]:
 
 
 def on_this_mac(spec: RunSpec) -> RunSpec:
-    """The spec with its one model kept on this Mac, so a private run may use it."""
+    """The spec with its one model kept on this Mac, so a kept run may use it."""
     (model,) = spec.models
     local = dataclasses.replace(
         model, profile=dataclasses.replace(model.profile, stays_on_mac=True)
@@ -288,14 +288,14 @@ def on_this_mac(spec: RunSpec) -> RunSpec:
 
 
 def test_a_copy_kept_here_runs_on_the_ports_for_it(tmp_path: Path) -> None:
-    made, _, shown, private = coding_service(tmp_path)
+    made, _, shown, kept_here = coding_service(tmp_path)
     made.spec = on_this_mac(SPEC)
     secret = dataclasses.replace(
-        ASK, request=dataclasses.replace(code_request(), private=True)
+        ASK, request=dataclasses.replace(code_request(), kept_here=True)
     )
 
     async def scenario() -> tuple[Event, ...]:
-        # A private session's messages stay on this Mac, so its screen shows them.
+        # A kept session's messages stay on this Mac, so its screen shows them.
         row = dataclasses.replace(
             chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), workspace=secret
         )
@@ -304,22 +304,22 @@ def test_a_copy_kept_here_runs_on_the_ports_for_it(tmp_path: Path) -> None:
         return await made.events("sess-a")
 
     events = asyncio.run(scenario())
-    (handle,) = private.asked
-    assert handle.private is True
+    (handle,) = kept_here.asked
+    assert handle.kept_here is True
     (started,) = runs_started(events)
-    assert started.payload["private"] is True
+    assert started.payload["kept_here"] is True
     assert [out.text for out in made.screen.sent] == [
         passed_in_copy("Done privately.", ONE)
     ]
     assert shown.asked == []
 
 
-class PrivateSpecs(Service):
-    """A service whose spec is private when the worker asks for a private one."""
+class KeptSpecs(Service):
+    """A service whose spec is kept here when the worker asks for a kept one."""
 
-    def spec_for(self, private: bool) -> RunSpec:
-        self.specs.append(private)
-        return dataclasses.replace(self.spec, private=private)
+    def spec_for(self, kept_here: bool) -> RunSpec:
+        self.specs.append(kept_here)
+        return dataclasses.replace(self.spec, kept_here=kept_here)
 
 
 def test_a_chat_elsewhere_does_not_start_in_a_copy_worked_in_here_since(
@@ -331,7 +331,7 @@ def test_a_chat_elsewhere_does_not_start_in_a_copy_worked_in_here_since(
         await made.say(coding_chat("n1", "sess-a"))
         await made.work_until(lambda: bool(made.phone.sent))
         # Another session, on a model on this Mac, works in the same copy.
-        assert await workspace.mark_private(ONE, AT_2) is None
+        assert await workspace.mark_kept_here(ONE, AT_2) is None
         await made.say(coding_chat("n2", "sess-a"))
         await made.work_until(lambda: len(made.phone.sent) == 2)
 
@@ -344,24 +344,24 @@ def test_a_chat_kept_here_runs_its_copy_on_the_ports_for_it(tmp_path: Path) -> N
     loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
     shown = CopyPorts(loop.deps, IN_COPY)
-    private = CopyPorts(loop.deps, PRIVATELY)
+    kept_here = CopyPorts(loop.deps, PRIVATELY)
     parts = parts_of(workspace)
-    copies = copies_of(shown, private)
-    made = PrivateSpecs(loop, spec=on_this_mac(SPEC), coding=parts, copies=copies)
+    copies = copies_of(shown, kept_here)
+    made = KeptSpecs(loop, spec=on_this_mac(SPEC), coding=parts, copies=copies)
 
     async def scenario() -> None:
         # The copy is not kept here, but the chat is.
         row = dataclasses.replace(
-            chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), workspace=ASK, private=True
+            chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), workspace=ASK, kept_here=True
         )
         await made.say(row)
         await made.work_until(lambda: bool(made.screen.sent))
 
     asyncio.run(scenario())
-    (handle,) = private.asked
+    (handle,) = kept_here.asked
     # The copy is marked before the run can write in it.
-    assert handle.private is True
-    assert [copy.private for copy in _listed(workspace)] == [True]
+    assert handle.kept_here is True
+    assert [copy.kept_here for copy in _listed(workspace)] == [True]
     assert [out.text for out in made.screen.sent] == [
         passed_in_copy("Done privately.", ONE)
     ]
@@ -369,9 +369,9 @@ def test_a_chat_kept_here_runs_its_copy_on_the_ports_for_it(tmp_path: Path) -> N
 
 
 def test_a_session_that_asks_for_no_copy_runs_as_before(tmp_path: Path) -> None:
-    coding, workspace, shown, private = coding_service(tmp_path)
+    coding, workspace, shown, kept_here = coding_service(tmp_path)
     # A chat is the chat lane's worker's to carry on, with coding on.
-    copies = copies_of(shown, private)
+    copies = copies_of(shown, kept_here)
     made = ChatService(coding.loop, coding=coding.coding, copies=copies)
 
     async def scenario() -> None:

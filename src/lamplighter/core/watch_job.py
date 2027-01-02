@@ -87,7 +87,7 @@ def job_of_watch(job: ScheduledJob, plan: WatchPlan) -> ScheduledJob:
         told=tuple(map(ToldLine, _brief(plan))),
         # A look is told nowhere: only what it found is, in the chat.
         channel="terminal",
-        private=job.private,
+        kept_here=job.kept_here,
         outside=job.outside,
         wake_on_change=ats if watch.account is None else None,
         connector_tools=_tools(plan),

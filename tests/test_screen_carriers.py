@@ -77,13 +77,13 @@ def bench(number: int, task: str = "made-up-task", **fields: str) -> Carrier:
 
 def inputs(
     carriers: list[Carrier],
-    private: frozenset[str] = frozenset(),
+    kept_here: frozenset[str] = frozenset(),
     held_out: tuple[str, ...] = (),
     spent: SpentData | None = None,
 ) -> CarrierInputs:
     return CarrierInputs(
         carriers=tuple(carriers),
-        private_sessions=private,
+        kept_sessions=kept_here,
         held_out_texts=held_out,
         has_secret=lambda text: "made-up-secret" in text,
         spent=spent or SpentData(),
@@ -126,15 +126,15 @@ def test_every_bench_carrier_goes_to_train_even_the_newest() -> None:
     assert found.drops["overlap"] == 0
 
 
-def test_a_private_session_is_left_out_and_counted() -> None:
+def test_a_kept_session_is_left_out_and_counted() -> None:
     carriers = [real(number) for number in range(5)] + [
         real(number, session="s-private") for number in range(5, 8)
     ]
     found = selected(
-        select_carriers(inputs(carriers, private=frozenset({"s-private"})), job())
+        select_carriers(inputs(carriers, kept_here=frozenset({"s-private"})), job())
     )
     assert all(carrier.session != "s-private" for carrier in found.carriers)
-    assert found.drops["private"] == 3
+    assert found.drops["kept_here"] == 3
 
 
 def test_a_carrier_the_job_excludes_is_left_out_and_counted() -> None:

@@ -43,7 +43,7 @@ CAP_REACHED = (
 async def cap_reached(
     context: LinkContext,
     rehearsing: JobRehearsing,
-    private: bool,
+    kept_here: bool,
     own_model: str | None,
 ) -> Refusal | Failure | None:
     """Refuse a rehearsal once half the day's dollars cap is spent: it ends at once.
@@ -56,7 +56,7 @@ async def cap_reached(
         return reached
     if not reached.half_spent:
         return None
-    free = await begins_free(context, private, own_model)
+    free = await begins_free(context, kept_here, own_model)
     if isinstance(free, Failure):
         return free
     return None if free else refusal("cap_reached", CAP_REACHED)

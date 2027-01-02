@@ -58,7 +58,7 @@ brief = "Say when the made-up tide turns."
 id = "old-letters"
 times = ["21:00"]
 brief = "Sort the made-up letters."
-private = true
+kept_here = true
 channel = "mac"
 """
 
@@ -72,8 +72,8 @@ class JobsBench:
     def __init__(self, store: Path, text: str = JOBS) -> None:
         self.store = store
         self.accounts: dict[str, tuple[str, ...]] = dict(ACCOUNTS)
-        # Those only a private job may use.
-        self.private_accounts: dict[str, tuple[str, ...]] = {}
+        # Those only a kept job may use.
+        self.kept_accounts: dict[str, tuple[str, ...]] = {}
         # The models on this Mac, with None when your main one is.
         self.here: set[str | None] = set()
         self.phone_paired = True
@@ -94,8 +94,8 @@ class JobsBench:
             ledger=self.ledger,
             log=self.log,
             clock=self.clock,
-            account_tools=lambda private: (
-                self.accounts | self.private_accounts if private else self.accounts
+            account_tools=lambda kept_here: (
+                self.accounts | self.kept_accounts if kept_here else self.accounts
             ),
             skill_problem=self.skill_problem,
             page_to_keep=self.page_to_keep,
@@ -117,9 +117,11 @@ class JobsBench:
     async def skill_problem(self, name: str) -> str | None:
         return skill_not_in_use(name, self.skills)
 
-    async def page_to_keep(self, artifact_id: str, private: bool) -> ArtifactHead | str:
+    async def page_to_keep(
+        self, artifact_id: str, kept_here: bool
+    ) -> ArtifactHead | str:
         if artifact_id in self.pages:
-            return a_page(artifact_id, private)
+            return a_page(artifact_id, kept_here)
         return NO_SUCH.format(id=artifact_id)
 
     def save(self, *jobs: ScheduledJob) -> None:
@@ -165,7 +167,7 @@ class JobsBench:
         text: str,
         trigger: str = "job",
         read_outside: bool = False,
-        private: bool = False,
+        kept_here: bool = False,
         ending: str | None = None,
     ) -> None:
         """Save a run in the row's session that replied `text`.
@@ -174,7 +176,10 @@ class JobsBench:
         """
         assert row.session_id is not None
         log = Log(session=row.session_id)
-        events: list[Event] = [log.started(), log.run(trigger=trigger, private=private)]
+        events: list[Event] = [
+            log.started(),
+            log.run(trigger=trigger, kept_here=kept_here),
+        ]
         if read_outside:
             events.append(log.in_run(TOOL_RESULT, {"tainted": True}))
         events.append(log.in_run(REPLY_READY, {"text": text}))

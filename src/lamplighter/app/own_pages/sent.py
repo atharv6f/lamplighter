@@ -62,7 +62,7 @@ class _Chats:
         if isinstance(found, Failure):
             return found
         # Nothing says of a chat that is gone whether it was kept on this Mac.
-        return found is not None and not found.private
+        return found is not None and not found.kept_here
 
 
 async def look(asking: Asking, days: int) -> Look | Refusal | Failure:

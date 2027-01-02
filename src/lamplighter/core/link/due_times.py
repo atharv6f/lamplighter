@@ -46,7 +46,7 @@ def due_times(
     """
     found: list[records.DueTime] = []
     for job in jobs:
-        name = records.JobName(job=job.id, private=job.private, rehearsal=False)
+        name = records.JobName(job=job.id, kept_here=job.kept_here, rehearsal=False)
         for instant in occurrences(job, start - _TICK, end - _TICK):
             at = utc_text(instant)
             mine = (job.id, at) in skipped
@@ -68,7 +68,7 @@ def next_times(
     """
     found: list[records.DueTime] = []
     for job in jobs:
-        name = records.JobName(job=job.id, private=job.private, rehearsal=False)
+        name = records.JobName(job=job.id, kept_here=job.kept_here, rehearsal=False)
         instant = next_after(job, now)
         # Each pass moves on to a later time, and only finitely many are
         # skipped, so this ends.

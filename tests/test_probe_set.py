@@ -144,12 +144,12 @@ def test_the_made_up_set_has_forty_probes_of_the_four_kinds() -> None:
     }
 
 
-def test_the_seed_has_120_made_up_items_none_private_and_no_secret(
+def test_the_seed_has_120_made_up_items_none_kept_and_no_secret(
     tmp_path: Path,
 ) -> None:
     items = seed_items(tmp_path)
     assert len(items) == 120
-    assert not any(item.private or item.tainted for item in items)
+    assert not any(item.kept_here or item.tainted for item in items)
     assert Counter(item.status for item in items) == {"active": 115, "replaced": 5}
     assert all(secret_shape(item.text) is None for item in items)
 

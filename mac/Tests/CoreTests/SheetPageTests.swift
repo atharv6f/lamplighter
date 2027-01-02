@@ -143,7 +143,7 @@ let sheetLook = ArtifactLook(
 
 func shownSheet(version: Int) -> ShownArtifact {
     let artifact = Artifact(
-        id: ArtifactId(rawValue: "a-00000000000a"), type: .sheet, title: "Trip", private: false,
+        id: ArtifactId(rawValue: "a-00000000000a"), type: .sheet, title: "Trip", keptHere: false,
         outside: false, version: version)
     return ShownArtifact(
         artifact: artifact, version: version, look: sheetLook, parts: [], tables: shownTrip)

@@ -327,7 +327,7 @@ def _diff(parent: JsonObject, child: JsonObject) -> str:
 async def _call(
     parts: LoopParts, config: Config, ask: ProposerAsk
 ) -> tuple[Reply, Proposer] | str:
-    # The model a chat run that is not private starts on.
+    # The model a chat run that is not kept here starts on.
     entry = config.default_model()
     models = parts.models(config)
     if isinstance(models, Failure):

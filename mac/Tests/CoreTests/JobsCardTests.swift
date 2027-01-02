@@ -43,7 +43,7 @@ private func plain(_ line: JobsLine) -> String {
         "draft_1", job: "garden-water", checkDrafted: true,
         jobFields: [
             "days": .array([.string("sun")]), "times": .array([.string("18:00")]),
-            "private": .bool(true),
+            "kept_here": .bool(true),
         ],
         planted: [
             (wrong: true, caught: true), (wrong: true, caught: true), (wrong: true, caught: false),

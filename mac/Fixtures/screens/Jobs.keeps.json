@@ -42,7 +42,7 @@
           "since": "2026-12-09T14:15:00Z",
           "job": {
             "job": "inbox-digest",
-            "private": false,
+            "kept_here": false,
             "rehearsal": false
           }
         }
@@ -76,7 +76,7 @@
         "name": "Invoices for 2026",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -91,7 +91,7 @@
         "name": "Larkspur release",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -108,7 +108,7 @@
         "name": "Fix the failing date test",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -124,7 +124,7 @@
         "name": "Dinner on Friday",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -140,7 +140,7 @@
         "name": "Tax papers",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": true,
+        "kept_here": true,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -156,7 +156,7 @@
         "name": "Evening notes",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -171,7 +171,7 @@
         "name": "Review of pull request 42",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -187,7 +187,7 @@
         "name": "GitHub notifications",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -202,7 +202,7 @@
         "name": "Landlord mail",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -218,7 +218,7 @@
         "name": "Meeting summaries",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -233,7 +233,7 @@
         "name": "Lisbon trip",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -406,7 +406,7 @@
         "asked_on": "mac",
         "job": {
           "job": "flat-rota",
-          "private": false,
+          "kept_here": false,
           "rehearsal": false
         }
       }
@@ -452,7 +452,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -493,7 +493,7 @@
                 ],
                 "due_at": "2026-12-09T07:00:00Z",
                 "session": "ses_release_9",
-                "private": false
+                "kept_here": false
               },
               "name": "Training log",
               "keeps": "a-000000000001",
@@ -512,7 +512,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -544,7 +544,7 @@
                 "next": [],
                 "due_at": "2026-12-02T09:00:00Z",
                 "session": "ses_rota_2",
-                "private": false
+                "kept_here": false
               }
             },
             {
@@ -558,7 +558,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -599,7 +599,7 @@
                 "next": [],
                 "due_at": "2026-12-09T07:30:00Z",
                 "session": "ses_notes_7",
-                "private": false
+                "kept_here": false
               }
             }
           ],
@@ -618,7 +618,7 @@
               "key": "training-log@2026-12-09T07:00:00Z",
               "job": {
                 "job": "training-log",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T07:00:00Z",
@@ -633,7 +633,7 @@
               "key": "morning-notes@2026-12-09T07:30:00Z",
               "job": {
                 "job": "morning-notes",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T07:30:00Z",
@@ -647,7 +647,7 @@
               "key": "flat-rota@2026-12-02T09:00:00Z",
               "job": {
                 "job": "flat-rota",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-02T09:00:00Z",
@@ -668,7 +668,7 @@
               "state": "ended",
               "started_at": "2026-12-09T09:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
               "code_revision": "made-up",
@@ -689,7 +689,7 @@
               },
               "job": {
                 "job": "training-log",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -711,7 +711,7 @@
               "state": "ended",
               "started_at": "2026-12-09T07:30:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
               "code_revision": "made-up",
@@ -732,7 +732,7 @@
               },
               "job": {
                 "job": "morning-notes",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -754,7 +754,7 @@
               "state": "ended",
               "started_at": "2026-12-02T09:00:00Z",
               "differs": false,
-              "private": true,
+              "kept_here": true,
               "mode": "auto",
               "config": "cfg-made-up",
               "code_revision": "made-up",
@@ -775,7 +775,7 @@
               },
               "job": {
                 "job": "flat-rota",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -805,7 +805,7 @@
             "id": "a-000000000001",
             "type": "page",
             "title": "Training log",
-            "private": false,
+            "kept_here": false,
             "outside": false,
             "version": 1
           },

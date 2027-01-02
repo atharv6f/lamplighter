@@ -20,13 +20,13 @@ public struct DraftLink: Sendable, Equatable, Identifiable {
     /// One the owner picked.
     init(_ choice: LinkChoice) {
         thing = MessageLink(thingKind: choice.thingKind, id: choice.id, title: choice.title)
-        isKept = choice.private
+        isKept = choice.keptHere
     }
 
     /// An artifact beside the chat.
     init(_ artifact: Artifact) {
         thing = MessageLink(thingKind: .artifact, id: artifact.id.rawValue, title: artifact.title)
-        isKept = artifact.private
+        isKept = artifact.keptHere
     }
 
     /// One kept on this Mac that a search left out.
@@ -40,7 +40,7 @@ public struct DraftLink: Sendable, Equatable, Identifiable {
     init(sent thing: MessageLink, now: LinkListReturns?) {
         self.thing = thing
         isKept =
-            now?.uses.first { $0.thingKind == thing.thingKind && $0.id == thing.id }?.private
+            now?.uses.first { $0.thingKind == thing.thingKind && $0.id == thing.id }?.keptHere
             ?? false
     }
 
@@ -59,7 +59,7 @@ extension ReadLoader {
 
     private func isKept(_ link: DraftLink) -> Bool {
         let now = state(Calls.linkFind, link.asked).answer?.choices.first
-        return now?.private ?? link.isKept
+        return now?.keptHere ?? link.isKept
     }
 
     /// Asks again whether these are kept, after the service said that one of

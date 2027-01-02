@@ -15,10 +15,10 @@ extension ReadLoader {
             let job =
                 state(Calls.jobGet, JobGetParams(job: id)).answer?.job
                 ?? state(Calls.jobList, JobListParams()).answer?.jobs.first { $0.id == id }
-            return job?.private == true ? SendingWords.thisJob(to: paid) : nil
+            return job?.keptHere == true ? SendingWords.thisJob(to: paid) : nil
         case .fact(let id):
             let fact = state(Calls.memoryGet, MemoryGetParams(memory: id)).answer?.fact
-            return fact?.private == true ? SendingWords.thisMemory(to: paid) : nil
+            return fact?.keptHere == true ? SendingWords.thisMemory(to: paid) : nil
         case .skill:
             return nil
         }

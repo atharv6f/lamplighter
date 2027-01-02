@@ -150,7 +150,7 @@ def screen_command(args: argparse.Namespace, parts: ScreenParts) -> int:
 
     Each command that takes the lock sweeps the datasets first, so none
     reads or trains on a dataset that holds a session you deleted or made
-    private since; a sweep that fails stops the command. The lock is held
+    kept here since; a sweep that fails stops the command. The lock is held
     for the whole command, so two commands never share
     the training server's port or remove each other's files. It is let go
     once the process and every script it started have ended, however they

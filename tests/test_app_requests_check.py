@@ -9,7 +9,7 @@ from lamplighter.ports.json_value import JsonObject
 from scripts.trial.app_requests_check import acts_saved, acts_sent, main, problems
 
 HELLO: JsonObject = {"protocols": [1], "client": {"name": "test", "version": "0.0.1"}}
-STARTED: JsonObject = {"request_id": "made-up-1", "text": "Hello", "private": False}
+STARTED: JsonObject = {"request_id": "made-up-1", "text": "Hello", "kept_here": False}
 
 
 def recording(folder: Path, lines: list[tuple[str, JsonObject]]) -> Path:

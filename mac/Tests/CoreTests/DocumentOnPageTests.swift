@@ -51,7 +51,7 @@ private func same(_ one: ToldPage?, _ other: ToldPage) throws -> Bool {
         ShownArtifact(
             artifact: Artifact(
                 id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Lunch",
-                private: false,
+                keptHere: false,
                 outside: false, version: version),
             version: version, look: sheetLook, parts: planParts)
     }
@@ -201,7 +201,7 @@ private func same(_ one: ToldPage?, _ other: ToldPage) throws -> Bool {
     let shown = ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Lunch",
-            private: false, outside: false, version: 6),
+            keptHere: false, outside: false, version: 6),
         version: 6, look: sheetLook, parts: planParts,
         tabs: [ArtifactTab(id: budget, name: "Budget", type: .sheet)])
     let document = DocumentOnPage(

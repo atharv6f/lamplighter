@@ -372,7 +372,7 @@ def test_an_undo_leaves_a_later_change_alone(desk: CheckDesk) -> None:
 def kept_here(desk: CheckDesk) -> None:
     (check,) = desk.checks
     put = JobPut(
-        dataclasses.replace(check, private=True), job_hash(job_json(check)), YOU
+        dataclasses.replace(check, kept_here=True), job_hash(job_json(check)), YOU
     )
     assert asyncio.run(desk.bench.saved.put(put, AT)) is None
 

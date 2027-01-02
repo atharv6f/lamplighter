@@ -84,15 +84,15 @@ class FollowingNumbers:
         """Give what last filled the tables of a sheet, in order, or none."""
         return await self.library.look_ups(artifact_id)
 
-    async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
+    async def all(self, kept_here: bool) -> tuple[ArtifactHead, ...] | Failure:
         """Give every artifact that is not deleted, newest change first."""
-        return await self.library.all(private)
+        return await self.library.all(kept_here)
 
     async def with_setting(
-        self, name: str, value: str, private: bool
+        self, name: str, value: str, kept_here: bool
     ) -> tuple[ArtifactHead, ...] | Failure:
         """Give each with a part whose setting `name` is `value`, newest first."""
-        return await self.library.with_setting(name, value, private)
+        return await self.library.with_setting(name, value, kept_here)
 
     async def mark(self) -> str | Failure:
         """Give the mark of all artifacts together, as they are now."""
@@ -103,10 +103,10 @@ class FollowingNumbers:
         return await self.library.deleted()
 
     async def find(
-        self, typed: str, limit: int, private: bool
+        self, typed: str, limit: int, kept_here: bool
     ) -> tuple[FoundArtifact, ...] | Failure:
         """Give at most `limit` artifacts that hold what was typed."""
-        return await self.library.find(typed, limit, private)
+        return await self.library.find(typed, limit, kept_here)
 
     async def _followed(
         self, at: ArtifactAt | None | Failure

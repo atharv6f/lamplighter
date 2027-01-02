@@ -50,7 +50,7 @@ HANDLE = WorkspaceHandle(
     mode="code",
     pull=None,
     tainted=False,
-    private=False,
+    kept_here=False,
     head_is_own=True,
     frozen=(),
 )
@@ -202,7 +202,7 @@ def test_an_untainted_session_marks_nothing() -> None:
 
 def test_a_run_kept_here_leaves_the_copy_to_its_turn_s_start() -> None:
     # The copy is marked before the turn begins, so no step of the run is for it.
-    spec = dataclasses.replace(IN_COPY, private=True)
+    spec = dataclasses.replace(IN_COPY, kept_here=True)
     history = History().start(config_id=IN_COPY.config_id)
     assert move(history, spec=spec) == CallModel()
 

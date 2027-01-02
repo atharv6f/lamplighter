@@ -13,7 +13,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
 from lamplighter.core.session_model import starts_on_this_mac
-from lamplighter.core.session_privacy import open_run_is_private
+from lamplighter.core.session_privacy import open_run_is_kept
 from lamplighter.ports import (
     RUN_STARTED,
     Event,
@@ -33,19 +33,19 @@ NO_CONFIG = (
 class ConfigRunParts:
     """What the runs on one stored config are built from.
 
-    `deps` and `spec(private)` are for an ordinary session, and for a run
-    your message starts in a job's. `private_deps` lacks the tool that
-    proposes a skill, for a session that is private. A job's runs are on
-    `job_spec(row, private)`, built from the job its row holds and private
+    `deps` and `spec(kept_here)` are for an ordinary session, and for a run
+    your message starts in a job's. `kept_deps` lacks the tool that
+    proposes a skill, for a session that is kept here. A job's runs are on
+    `job_spec(row, kept_here)`, built from the job its row holds and kept here
     when the session is. A shadow session rehearses the job of its row on
-    `shadow_spec(row, private)`, private when the job is.
-    A call the app hands over runs on `handed_spec(private)`.
+    `shadow_spec(row, kept_here)`, kept here when the job is.
+    A call the app hands over runs on `handed_spec(kept_here)`.
     `copies` give the ports of a run in a coding session's copy, or are
     None when no copy can be made.
     """
 
     deps: Deps
-    private_deps: Deps
+    kept_deps: Deps
     spec: Callable[[bool], RunSpec]
     job_spec: Callable[[OccurrenceRow, bool], RunSpec]
     shadow_spec: Callable[[OccurrenceRow, bool], RunSpec]
@@ -68,19 +68,19 @@ class TurnParts:
 
 async def kept_if_it_starts_here(
     parts_when: Callable[[bool], Awaitable[TurnParts | Failure]],
-    private: bool,
+    kept_here: bool,
     is_open: bool,
 ) -> TurnParts | Failure:
-    """Give a turn's parts, private when its new run is set to start on this Mac.
+    """Give a turn's parts, kept here when its new run is set to start on this Mac.
 
     This is the one place that says so for every way a run starts: your
-    message, a job, a run done again. `parts_when(private)` gives the parts
-    either way, and `private` says that something the run works on is kept
+    message, a job, a run done again. `parts_when(kept_here)` gives the parts
+    either way, and `kept_here` says that something the run works on is kept
     already. An open run, `is_open`, stays what it began as, so choosing
     another main model while it waits for you changes nothing in it.
     """
-    turn = await parts_when(private)
-    if isinstance(turn, Failure) or private or is_open:
+    turn = await parts_when(kept_here)
+    if isinstance(turn, Failure) or kept_here or is_open:
         return turn
     return await parts_when(True) if starts_on_this_mac(turn.spec) else turn
 
@@ -102,7 +102,7 @@ class RunConfigs:
       rollout has left the shadow stage, so it never starts. A rehearsal
       you asked for takes the active config.
     - A rehearsal of a job kept on this Mac, or one that starts on a model
-      here, is kept here too: it runs on the private deps.
+      here, is kept here too: it runs on the kept deps.
     """
 
     def __init__(
@@ -115,12 +115,12 @@ class RunConfigs:
         self._built = built
 
     async def __call__(
-        self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
+        self, events: Sequence[Event], job: OccurrenceRow | None, kept_here: bool
     ) -> TurnParts | Failure:
         """Give the parts of a turn of the session whose log is `events`.
 
         `job` is the occurrence whose job's run it is, or None, and
-        `private` says the session is private.
+        `kept_here` says the session is kept here.
         """
         config_id = await run_config_id(self._rollout, events, job)
         if isinstance(config_id, Failure):
@@ -128,12 +128,12 @@ class RunConfigs:
         parts = await self._built(config_id)
         if isinstance(parts, Failure):
             return parts
-        spec = parts.spec(private) if job is None else parts.job_spec(job, private)
-        deps = parts.private_deps if private else parts.deps
+        spec = parts.spec(kept_here) if job is None else parts.job_spec(job, kept_here)
+        deps = parts.kept_deps if kept_here else parts.deps
         return TurnParts(spec, deps, parts.copies)
 
     async def handed(
-        self, events: Sequence[Event], private: bool
+        self, events: Sequence[Event], kept_here: bool
     ) -> TurnParts | Failure:
         """Give the parts of a turn of a session that makes one handed call.
 
@@ -145,8 +145,8 @@ class RunConfigs:
         parts = await self._built(config_id)
         if isinstance(parts, Failure):
             return parts
-        deps = parts.private_deps if private else parts.deps
-        return TurnParts(parts.handed_spec(private), deps, None)
+        deps = parts.kept_deps if kept_here else parts.deps
+        return TurnParts(parts.handed_spec(kept_here), deps, None)
 
     async def rehearsal(
         self, events: Sequence[Event], row: OccurrenceRow
@@ -157,8 +157,8 @@ class RunConfigs:
         is not to start: no candidate is in shadow.
         """
         origin: RunOrigin = "rehearsal" if is_rehearsal_key(row.key) else "shadow"
-        open_one = open_run_is_private(events)
-        kept = job_of(row).private if open_one is None else open_one
+        open_one = open_run_is_kept(events)
+        kept = job_of(row).kept_here if open_one is None else open_one
         run = RunFrom(origin, row.key, first_config=None)
         config_id = await _config_id(self._rollout, events, run)
         if config_id is None or isinstance(config_id, Failure):
@@ -167,11 +167,11 @@ class RunConfigs:
         if isinstance(parts, Failure):
             return parts
 
-        async def parts_when(private: bool) -> TurnParts:
+        async def parts_when(kept_here: bool) -> TurnParts:
             # Nobody watches a rehearsal, so no line of it is shown anywhere.
-            chosen = parts.private_deps if private else parts.deps
+            chosen = parts.kept_deps if kept_here else parts.deps
             deps = dataclasses.replace(chosen, observers=Observers())
-            spec = parts.shadow_spec(row, private)
+            spec = parts.shadow_spec(row, kept_here)
             if origin == "rehearsal":
                 spec = dataclasses.replace(spec, reads_off_mac=True)
             # A rehearsal is never carried on in a copy.

@@ -440,9 +440,9 @@ def test_a_job_is_found_by_its_name_first_then_by_what_it_was_told(
     assert second.line is not None and second.line.source == "you"
 
 
-@pytest.mark.parametrize("private", [True, False])
+@pytest.mark.parametrize("kept_here", [True, False])
 def test_a_job_is_found_by_where_it_stands_with_that_run_s_marks(
-    bench: Bench, private: bool
+    bench: Bench, kept_here: bool
 ) -> None:
     run(set_jobs(bench.connection, [job("fares")]))
     stands = Standing(
@@ -452,14 +452,14 @@ def test_a_job_is_found_by_where_it_stands_with_that_run_s_marks(
         due_at=AT,
         session_id="sess-j",
         outside=True,
-        private=private,
+        kept_here=kept_here,
     )
     jobs = SqliteJobStore(bench.connection)
     assert run(jobs.stand("fares", stands)) is None
     for words in ("two fares", "porto ferry"):
         [hit] = bench.found(words).hits
         assert hit.line is not None and hit.line.source == "outside"
-        assert hit.private == private
+        assert hit.kept_here == kept_here
 
 
 def test_a_job_is_found_once_by_the_newest_text_of_its_runs(bench: Bench) -> None:
@@ -504,16 +504,17 @@ def test_a_skill_in_use_is_found_by_its_name_or_its_text(bench: Bench) -> None:
 
 def test_what_is_private_is_shown_to_you_with_its_mark(bench: Bench) -> None:
     bench.said("sess-a", "Porto")
-    bench.save("sess-a", RUN_STARTED, {"private": True}, run_id="run-1")
-    bench.made("a-00000000000a", "Porto trip", asker="private_run")
-    bench.know("m-0123456789ab", "Porto is wet.", private=True)
+    bench.save("sess-a", RUN_STARTED, {"kept_here": True}, run_id="run-1")
+    bench.made("a-00000000000a", "Porto trip", asker="kept_run")
+    bench.know("m-0123456789ab", "Porto is wet.", kept_here=True)
     run(
         set_jobs(
-            bench.connection, [replace(job("porto"), private=True, channel="terminal")]
+            bench.connection,
+            [replace(job("porto"), kept_here=True, channel="terminal")],
         )
     )
     hits = bench.found("porto").hits
-    assert [(hit.what, hit.private) for hit in hits] == [
+    assert [(hit.what, hit.kept_here) for hit in hits] == [
         ("chat", True),
         ("artifact", True),
         ("fact", True),
@@ -525,12 +526,12 @@ def test_every_hit_passes_the_rule_on_who_may_know(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bench.said("sess-a", "Porto")
-    bench.know("m-0123456789ab", "Porto is wet.", private=True)
+    bench.know("m-0123456789ab", "Porto is wet.", kept_here=True)
     asked: list[tuple[str, bool]] = []
 
-    def may_know(asker: str, private: bool) -> bool:
-        asked.append((asker, private))
-        return not private
+    def may_know(asker: str, kept_here: bool) -> bool:
+        asked.append((asker, kept_here))
+        return not kept_here
 
     monkeypatch.setattr(search, "may_know", may_know)
     assert [hit.what for hit in bench.found("porto").hits] == ["chat"]

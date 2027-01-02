@@ -549,7 +549,7 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let carriedOn = MarkerKind(rawValue: "carried_on")
 
     /// The working copy was marked as kept on this Mac.
-    public static let markedPrivate = MarkerKind(rawValue: "marked_private")
+    public static let markedKeptHere = MarkerKind(rawValue: "marked_kept_here")
 
     /// The session read outside text for the first time.
     public static let readOutside = MarkerKind(rawValue: "read_outside")
@@ -559,7 +559,7 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let answerNotTaken = MarkerKind(rawValue: "answer_not_taken")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedPrivate, MarkerKind.readOutside, MarkerKind.answerNotTaken]
+    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedKeptHere, MarkerKind.readOutside, MarkerKind.answerNotTaken]
 }
 
 /// What a file of a message is.

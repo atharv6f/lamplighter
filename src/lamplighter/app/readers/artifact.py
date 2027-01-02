@@ -24,7 +24,7 @@ class ArtifactReader:
         if head is None or isinstance(head, Failure):
             return head
         if head.deleted_at is not None:
-            return Deleted(name, head.private)
+            return Deleted(name, head.kept_here)
         if name.at is not None and name.at > head.version:
             return None
         if name.part is not None:
@@ -32,7 +32,7 @@ class ArtifactReader:
             has = await self._has(name.id, at, name.part)
             if has is not True:
                 return has or None
-        return Thing(name, head.title, head.private, head.outside, str(head.version))
+        return Thing(name, head.title, head.kept_here, head.outside, str(head.version))
 
     async def _has(self, artifact_id: str, at: int, part: str) -> bool | Failure:
         # A cell is named by its row and its column, which are beside each

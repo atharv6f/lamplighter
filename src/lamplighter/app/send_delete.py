@@ -33,10 +33,10 @@ class SendDelete:
             return events
         return all(event.type != RUN_END for event in events)
 
-    async def save(self, session_id: str, private: bool, at: str) -> Failure | None:
+    async def save(self, session_id: str, kept_here: bool, at: str) -> Failure | None:
         """Put a send's session aside, as a deleted chat's is, to be emptied next.
 
-        `private` says whether its artifact is. A session deleted before stays so.
+        `kept_here` says whether its artifact is. A session deleted before stays so.
         """
         events = await self.log.read(session_id, 0)
         if isinstance(events, Failure):
@@ -45,7 +45,7 @@ class SendDelete:
             return None
         session = SavedSession(session_id, events)
         # It has no title: nobody looks for it, and it is emptied at once.
-        thing = DeletedThing(ThingName("chat", session_id), "", private, at)
+        thing = DeletedThing(ThingName("chat", session_id), "", kept_here, at)
         change = ActChange(
             delete=SessionDelete(thing),
             service=sessions_deleted((session,), at),

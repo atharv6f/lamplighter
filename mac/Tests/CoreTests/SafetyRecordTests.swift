@@ -75,7 +75,7 @@ private func page(_ rows: [DecisionRow], rules: [String: Int]) -> RecordDecision
         with: [
             "session_kind": .string("job"),
             "job": .object([
-                "job": .string("flat-rota"), "private": .bool(false), "rehearsal": .bool(false),
+                "job": .string("flat-rota"), "kept_here": .bool(false), "rehearsal": .bool(false),
             ]),
         ])
     let call = try decision(
@@ -91,7 +91,7 @@ private func page(_ rows: [DecisionRow], rules: [String: Int]) -> RecordDecision
                 SessionId(rawValue: "s1"), RunId(rawValue: "r1"), ItemId(rawValue: "i4")))
     #expect(row.at == "2:02 PM")
     let named = MadeUp.session(
-        "s1", with: ["name": .string("Tax papers"), "private": .bool(true)])
+        "s1", with: ["name": .string("Tax papers"), "kept_here": .bool(true)])
     let other = safetyRecordRow(
         try decision(#""decision": "allow", "tool": "read_file""#), session: named,
         now: developerNow, zone: developerZone)

@@ -2,7 +2,7 @@
 
 Each function gives at most `limit` hits of its kind: those found by name
 first, then the newest first. Every word must be in one name or one text.
-Each hit says whether its thing is private and who wrote its words, as the
+Each hit says whether its thing is kept here and who wrote its words, as the
 store has it: the caller decides who may see it.
 """
 
@@ -65,7 +65,7 @@ async def found_chats(sessions: SessionSearch, words: Words, limit: int) -> _Hit
     if isinstance(texts, Failure):
         return texts
     hits = [
-        SearchHit(what="chat", id=each.session_id, at=each.at, private=each.private)
+        SearchHit(what="chat", id=each.session_id, at=each.at, kept_here=each.kept_here)
         for each in named
     ]
     by_name = {each.session_id for each in named}
@@ -81,7 +81,7 @@ def _chat_hit(found: FoundText, words: Words) -> SearchHit:
         id=found.session_id,
         line=words.line_of(found.text, found.source),
         at=found.at,
-        private=found.private,
+        kept_here=found.kept_here,
         item=found.event_id,
         replaced=True if found.replaced else None,
     )
@@ -95,8 +95,8 @@ async def found_artifacts(
     limit: int,
 ) -> _Hits:
     """Look in the artifacts' titles and parts, by the artifacts' own index."""
-    # The private ones are asked for here and judged with every other hit.
-    found = await library.find(words.typed, limit, private=True)
+    # The kept ones are asked for here and judged with every other hit.
+    found = await library.find(words.typed, limit, kept_here=True)
     if isinstance(found, Failure):
         return found
     hits: list[SearchHit] = []
@@ -113,7 +113,7 @@ async def found_artifacts(
                 name=marked(each.head.title, source),
                 line=marked(each.line, source) if in_part else None,
                 at=each.head.changed_at,
-                private=each.head.private,
+                kept_here=each.head.kept_here,
                 session=chat,
                 artifact_type=each.head.type,
             )
@@ -168,7 +168,7 @@ def _fact_hit(item: MemoryItem, chat: str | None, words: Words) -> SearchHit:
         id=item.id,
         line=words.line_of(item.text, "outside" if item.tainted else source),
         at=item.changed_at,
-        private=item.private,
+        kept_here=item.kept_here,
         session=chat,
     )
 
@@ -210,28 +210,28 @@ def _job_hit(saved: SavedJob, words: Words) -> SearchHit | None:
     job, standing = saved.job, saved.standing
     source: TextSource = "outside" if job.outside else "you"
     if words.all_in(job.name):
-        return _hit_of(saved, None, job.private)
+        return _hit_of(saved, None, job.kept_here)
     for told in job.told:
         if words.all_in(told.text):
-            return _hit_of(saved, words.line_of(told.text, source), job.private)
+            return _hit_of(saved, words.line_of(told.text, source), job.kept_here)
     if standing is None:
         return None
     wrote: TextSource = "outside" if standing.outside else "model"
-    private = job.private or standing.private
+    kept_here = job.kept_here or standing.kept_here
     for text in (standing.headline, standing.line, *(x.text for x in standing.next)):
         if words.all_in(text):
-            return _hit_of(saved, words.line_of(text, wrote), private)
+            return _hit_of(saved, words.line_of(text, wrote), kept_here)
     return None
 
 
-def _hit_of(saved: SavedJob, line: MarkedText | None, private: bool) -> SearchHit:
+def _hit_of(saved: SavedJob, line: MarkedText | None, kept_here: bool) -> SearchHit:
     return SearchHit(
         what="job",
         id=saved.job.id,
         name=_job_name(saved),
         line=line,
         at=saved.made_at,
-        private=private,
+        kept_here=kept_here,
     )
 
 
@@ -247,7 +247,7 @@ def _run_hit(
         name=_job_name(saved),
         line=words.line_of(text.text, text.source),
         at=text.at,
-        private=saved.job.private or text.private,
+        kept_here=saved.job.kept_here or text.kept_here,
         session=text.session_id,
         item=text.event_id,
     )
@@ -275,7 +275,7 @@ async def found_skills(
 
 
 def _skill_hit(name: str, held: SkillText, words: Words) -> SearchHit | None:
-    # A skill is never private.
+    # A skill is never kept here.
     skill = skill_in_use(name, held)
     source: TextSource = "outside" if skill.read_outside else skill.description.source
     file = read_skill_file(held.text)
@@ -287,4 +287,4 @@ def _skill_hit(name: str, held: SkillText, words: Words) -> SearchHit | None:
     if not in_name and found is None:
         return None
     line = None if in_name or found is None else words.line_of(found, source)
-    return SearchHit(what="skill", id=name, line=line, at=held.since, private=False)
+    return SearchHit(what="skill", id=name, line=line, at=held.since, kept_here=False)

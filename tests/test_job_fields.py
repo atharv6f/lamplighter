@@ -1,6 +1,7 @@
 """A job's setup as JSON: each rule of its fields, its defaults, and the older form."""
 
 import dataclasses
+import hashlib
 import json
 
 import pytest
@@ -18,6 +19,8 @@ from lamplighter.ports import (
     SendLine,
     ToldLine,
     Until,
+    canonical_json,
+    job_fields,
     job_from_fields,
     job_from_json,
     job_hash,
@@ -189,7 +192,7 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("told", [{"text": "x" * 2_000}, {"text": "x" * 2_001}], BRIEF_RULE),
         ("channel", "email", "channel must be telegram or terminal"),
         ("channel", ["terminal"], "channel must be telegram or terminal"),
-        ("private", 1, "private must be true or false"),
+        ("kept_here", 1, "kept_here must be true or false"),
         ("outside", "no", "outside must be true or false"),
         (
             "catch_up_hours",
@@ -334,7 +337,7 @@ FULL = ScheduledJob(
     starts=(AtTimes(("07:30", "19:00")), Every(60), Once("2026-12-24 09:00")),
     told=(ToldLine("Tidy up.", "chat-1", 4), ToldLine("Leave the tests.")),
     channel="terminal",
-    private=True,
+    kept_here=True,
     outside=True,
     catch_up_hours=0,
     wait_hours=1,
@@ -555,3 +558,22 @@ def test_a_name_made_from_an_id_is_a_name_a_job_may_have(
 ) -> None:
     assert name_from_id(job_id) == name
     assert read(id=job_id, name=name).name == name
+
+
+@pytest.mark.parametrize("kept", [True, False])
+def test_a_job_saved_before_kept_here_had_its_name_is_the_same_job(kept: bool) -> None:
+    job = read(kept_here=kept)
+    now = job_json(job)
+    saved = canonical_json(
+        {
+            "private" if key == "kept_here" else key: value
+            for key, value in job_fields(job).items()
+        }
+    )
+    assert saved != now and "kept_here" not in saved
+    assert job_from_json(saved) == job
+    # A question or an undo from before holds the old text's hash.
+    assert job_hash(saved) == job_hash(now)
+    assert job_hash(now) == hashlib.sha256(saved.encode()).hexdigest()
+    other = job_json(dataclasses.replace(job, kept_here=not kept))
+    assert job_hash(other) != job_hash(now)

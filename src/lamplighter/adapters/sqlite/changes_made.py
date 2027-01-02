@@ -4,10 +4,10 @@ import json
 import sqlite3
 from collections.abc import Sequence
 
-from lamplighter.adapters.sqlite.private_sessions import (
+from lamplighter.adapters.sqlite.kept_sessions import (
     YOUR_ACTS,
-    ever_private,
-    private_now,
+    ever_kept,
+    kept_now,
 )
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.ports import Failure, MadeChange
@@ -42,14 +42,14 @@ class SqliteChangesMade:
         self._connection = connection
 
     async def newest(
-        self, accounts: Sequence[str], private: bool, limit: int
+        self, accounts: Sequence[str], kept_here: bool, limit: int
     ) -> tuple[MadeChange, ...] | Failure:
         """Give the newest changes made in these accounts."""
         seen = (
             ""
-            if private
-            else f"AND NOT {private_now('x.session_id')}"
-            f" AND NOT {ever_private('x.session_id')}"
+            if kept_here
+            else f"AND NOT {kept_now('x.session_id')}"
+            f" AND NOT {ever_kept('x.session_id')}"
         )
         sql = YOUR_ACTS + _NEWEST.format(
             accounts=", ".join("?" for _ in accounts), seen=seen

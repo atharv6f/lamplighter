@@ -85,7 +85,9 @@ async def chats_carried_on(context: LinkContext) -> tuple[Inbound, ...] | Failur
     connectors = context.own.get(ConnectorParts)
     if not connectors.given():
         return ()
-    approved = {private: _approved_since(connectors, private) for private in _EITHER}
+    approved = {
+        kept_here: _approved_since(connectors, kept_here) for kept_here in _EITHER
+    }
     folds, pending = await counted_now(context), await context.inbox.pending()
     if isinstance(folds, Failure):
         return folds
@@ -98,13 +100,13 @@ async def chats_carried_on(context: LinkContext) -> tuple[Inbound, ...] | Failur
         choice, session = fold.choice, fold.session
         if choice is None or choice.app is None or session is None:
             continue
-        since = approved[session.private].get(choice.app.service, "")
+        since = approved[session.kept_here].get(choice.app.service, "")
         if choice.id in answered or since <= choice.at:
             continue
         name = "connected-" + hashlib.sha256(choice.id.encode("utf-8")).hexdigest()
         text = connected_text(choice.app.title)
         row = mac_message(
-            name, session.id, session.private, text, None, now, as_set(session)
+            name, session.id, session.kept_here, text, None, now, as_set(session)
         )
         rows.append(replace(row, answers=choice.id))
     return tuple(rows)
@@ -171,7 +173,7 @@ def tools_for_job(
     """
     return tuple(
         tool
-        for each in sets_for(connectors.given(), job.private)
+        for each in sets_for(connectors.given(), job.kept_here)
         if each.server == server
         for tool in each.tools
     )
@@ -193,14 +195,14 @@ def _with_account(
 ) -> AttentionEntry:
     # Names the account of the app that is connected already: its main one first.
     assert entry.job is not None and entry.app is not None, "a job asked for an app"
-    usable = accounts_in(sets_for(connectors.given(), jobs[entry.job].private))
+    usable = accounts_in(sets_for(connectors.given(), jobs[entry.job].kept_here))
     theirs = [each.id for each in usable if each.service == entry.app.service]
     return replace(entry, app=replace(entry.app, server=theirs[0] if theirs else None))
 
 
-def _approved_since(connectors: ConnectorParts, private: bool) -> Mapping[str, str]:
+def _approved_since(connectors: ConnectorParts, kept_here: bool) -> Mapping[str, str]:
     # When an account of each app was last approved, for those a run may use now.
-    usable = {each.server for each in sets_for(connectors.given(), private)}
+    usable = {each.server for each in sets_for(connectors.given(), kept_here)}
     found: dict[str, str] = {}
     for files in connectors.accounts():
         if files.server in usable and isinstance(files.copy, ApprovedCopy):

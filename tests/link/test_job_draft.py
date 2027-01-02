@@ -734,7 +734,7 @@ def test_the_check_of_a_job_that_runs_here_is_drafted_only_here(
         assert made.model.requests == []
         made.local_up.up = True
         result = await made.drafted(DIARY, "r-2")
-        assert result["job"]["private"] is True and result["sends_out"] is None
+        assert result["job"]["kept_here"] is True and result["sends_out"] is None
         assert len(made.model.requests) == 1
 
     scene(test)
@@ -746,7 +746,7 @@ def test_a_job_kept_here_gets_a_model_elsewhere_only_by_your_yes(
     made = drafting(tmp_path)
 
     async def test() -> None:
-        await made.set(dataclasses.replace(NOTES, private=True))
+        await made.set(dataclasses.replace(NOTES, kept_here=True))
         form = JobForm(
             id="notes",
             brief="Read my made-up notes.",
@@ -759,7 +759,7 @@ def test_a_job_kept_here_gets_a_model_elsewhere_only_by_your_yes(
         assert await made.listed() == ()
         yes = dataclasses.replace(form, send_out=True)
         result = await made.drafted(yes, "r-2")
-        assert (result["job"]["private"], result["sends_out"]) == (False, True)
+        assert (result["job"]["kept_here"], result["sends_out"]) == (False, True)
         # The question you answer says it too.
         params = JobSaveParams(
             draft=result["draft"], draft_hash=result["draft_hash"], request_id="r-3"
@@ -772,7 +772,7 @@ def test_a_job_kept_here_gets_a_model_elsewhere_only_by_your_yes(
             await made.link.runner.run("job.save", params, "Made-up Mac app"), dict
         )
         (saved,) = [each.job for each in await saved_in(made.connection)]
-        assert not saved.private and saved.sent_out_at is not None
+        assert not saved.kept_here and saved.sent_out_at is not None
 
     scene(test)
 
@@ -783,7 +783,7 @@ def test_a_job_kept_here_stays_so_when_your_main_model_is_elsewhere(
     made = drafting(tmp_path)
 
     async def test() -> None:
-        await made.set(dataclasses.replace(NOTES, private=True))
+        await made.set(dataclasses.replace(NOTES, kept_here=True))
         form = JobForm(
             id="notes",
             brief="Read my made-up notes.",
@@ -793,7 +793,7 @@ def test_a_job_kept_here_stays_so_when_your_main_model_is_elsewhere(
         )
         # It has no model of its own, so it goes on here and nothing is asked.
         result = await made.drafted(form)
-        assert (result["job"]["private"], result["sends_out"]) == (True, None)
+        assert (result["job"]["kept_here"], result["sends_out"]) == (True, None)
 
     scene(test)
 

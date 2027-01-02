@@ -42,8 +42,8 @@ from tests.link.test_ask_again import (
     Bench,
     Saved,
     bench,
+    kept_here,
     only_here,
-    private,
 )
 from tests.link.test_notices import context_of
 from tests.link.version_kit import version_stores
@@ -154,30 +154,30 @@ def test_a_re_run_that_may_ask_a_paid_model_says_what_the_rest_of_the_run_cost(
     assert "From this step on the run cost $" in line.text
 
 
-def test_a_private_run_runs_again_only_on_this_mac_with_no_challenge(
+def test_a_kept_run_runs_again_only_on_this_mac_with_no_challenge(
     tmp_path: Path,
 ) -> None:
-    for made in (private, only_here):
+    for made in (kept_here, only_here):
         plan = planned(bench(tmp_path / made.__name__, PAID, saved=made))
         assert isinstance(plan, Plan), plan
         assert plan.facts == {"paid": False}
         assert isinstance(plan.way, Started)
         (brief,) = plan.way.change.accept
-        assert brief.private
+        assert brief.kept_here
 
 
 def test_while_you_keep_all_work_here_a_re_run_stays_here(tmp_path: Path) -> None:
     plan = planned(bench(tmp_path, PAID, keep_here=True))
     assert isinstance(plan, Plan) and isinstance(plan.way, Started), plan
     assert plan.facts == {"paid": False}
-    assert plan.way.change.accept[0].private
+    assert plan.way.change.accept[0].kept_here
 
 
-def test_a_private_re_run_with_no_model_of_this_mac_up_is_refused(
+def test_a_kept_re_run_with_no_model_of_this_mac_up_is_refused(
     tmp_path: Path,
 ) -> None:
     found = planned(
-        bench(tmp_path, PAID, saved=private), parts=rehearsing(local_up=False)
+        bench(tmp_path, PAID, saved=kept_here), parts=rehearsing(local_up=False)
     )
     refused(found, "local_model_down", LOCAL_MODEL_DOWN)
 

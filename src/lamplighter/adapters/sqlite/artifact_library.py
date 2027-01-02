@@ -30,11 +30,11 @@ from lamplighter.ports import (
 _SOURCE = "ArtifactLibrary/sqlite"
 
 _HEAD = (
-    "a.artifact_id, a.type, a.title, a.private, a.outside, a.version, a.made_at,"
+    "a.artifact_id, a.type, a.title, a.kept_here, a.outside, a.version, a.made_at,"
     " a.changed_at, a.deleted_at"
 )
-# What a list or a search may give: not deleted, and private only when asked.
-_MAY_GIVE = "a.deleted_at IS NULL AND (? OR a.private = 0)"
+# What a list or a search may give: not deleted, and kept here only when asked.
+_MAY_GIVE = "a.deleted_at IS NULL AND (? OR a.kept_here = 0)"
 
 _HELD_AT = "{row}.since <= ? AND ({row}.until IS NULL OR {row}.until > ?)"
 _PARTS = f"""
@@ -187,7 +187,7 @@ class SqliteArtifactLibrary:
         """Give what last filled the tables of a sheet, in order, or none."""
         return self._read(lambda c: look_ups_of(c, artifact_id))
 
-    async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
+    async def all(self, kept_here: bool) -> tuple[ArtifactHead, ...] | Failure:
         """Give every artifact that is not deleted, newest change first."""
         return self._read(
             lambda c: tuple(
@@ -195,19 +195,19 @@ class SqliteArtifactLibrary:
                 for row in c.execute(
                     f"SELECT {_HEAD} FROM artifacts AS a WHERE {_MAY_GIVE}"
                     " ORDER BY a.changed_at DESC, a.artifact_no DESC",
-                    (private,),
+                    (kept_here,),
                 )
             )
         )
 
     async def with_setting(
-        self, name: str, value: str, private: bool
+        self, name: str, value: str, kept_here: bool
     ) -> tuple[ArtifactHead, ...] | Failure:
         """Give each with a part whose setting `name` is `value`, newest first."""
         return self._read(
             lambda c: tuple(
                 _head_of(row)
-                for row in c.execute(_WITH_SETTING, (private, name, value))
+                for row in c.execute(_WITH_SETTING, (kept_here, name, value))
             )
         )
 
@@ -225,7 +225,7 @@ class SqliteArtifactLibrary:
         )
 
     async def find(
-        self, typed: str, limit: int, private: bool
+        self, typed: str, limit: int, kept_here: bool
     ) -> tuple[FoundArtifact, ...] | Failure:
         """Give at most `limit` artifacts that hold what was typed."""
         wrong = check_search(typed, limit, _SOURCE)
@@ -234,7 +234,7 @@ class SqliteArtifactLibrary:
 
         def body(c: sqlite3.Connection) -> tuple[FoundArtifact, ...]:
             found: dict[str, FoundArtifact] = {}
-            for each in _found(c, typed, limit, private):
+            for each in _found(c, typed, limit, kept_here):
                 found.setdefault(each.head.artifact_id, each)
                 if len(found) >= limit:
                     break
@@ -250,25 +250,25 @@ class SqliteArtifactLibrary:
 
 
 def _found(
-    c: sqlite3.Connection, typed: str, limit: int, private: bool
+    c: sqlite3.Connection, typed: str, limit: int, kept_here: bool
 ) -> Iterator[FoundArtifact]:
     # The best answers first, one question at a time, so the slow question
     # after a common word's first letters is asked only when it is needed.
     asked = tuple(questions(typed))
     for question in asked:
-        for *head, _ in c.execute(_TITLES, (question, private, limit)).fetchall():
+        for *head, _ in c.execute(_TITLES, (question, kept_here, limit)).fetchall():
             title = _head_of(head)
             yield FoundArtifact(title, None, title.title)
     for question in asked:
-        rows = c.execute(_IN_ONE_PART, (question, private, limit)).fetchall()
+        rows = c.execute(_IN_ONE_PART, (question, kept_here, limit)).fetchall()
         yield from _with_lines(c, question, rows)
     apart = questions_apart(typed)
     if apart:
-        yield from _found_apart(c, apart, limit, private)
+        yield from _found_apart(c, apart, limit, kept_here)
 
 
 def _found_apart(
-    c: sqlite3.Connection, apart: Sequence[str], limit: int, private: bool
+    c: sqlite3.Connection, apart: Sequence[str], limit: int, kept_here: bool
 ) -> Iterator[FoundArtifact]:
     # A title with every word was found before, so here a part has one at
     # least, and that part is the one to show.
@@ -278,7 +278,7 @@ def _found_apart(
     # itself it goes over all the found parts again for each of them.
     sql = _WORDS.format(and_each=f"AND +a.artifact_no IN ({every})")
     each = [word for word in apart for _ in ("title", "parts")]
-    rows = c.execute(sql, (any_word, *each, private, limit)).fetchall()
+    rows = c.execute(sql, (any_word, *each, kept_here, limit)).fetchall()
     yield from _with_lines(c, any_word, rows)
 
 
@@ -299,12 +299,14 @@ def _head(c: sqlite3.Connection, artifact_id: str) -> ArtifactHead | None:
 
 
 def _head_of(row: Sequence[Any]) -> ArtifactHead:
-    artifact_id, kind, title, private, outside, version, made_at, changed_at, gone = row
+    artifact_id, kind, title, kept_here, outside, version, made_at, changed_at, gone = (
+        row
+    )
     return ArtifactHead(
         artifact_id=artifact_id,
         type=kind,
         title=title,
-        private=bool(private),
+        kept_here=bool(kept_here),
         outside=bool(outside),
         version=version,
         made_at=made_at,

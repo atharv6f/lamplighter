@@ -21,7 +21,7 @@ class JobFacts:
     """What a job is called now, and the marks that say who may be told."""
 
     name: str
-    private: bool
+    kept_here: bool
     outside: bool
 
 
@@ -63,7 +63,7 @@ class UseNames:
 
     def _chat(self, session_id: str, tally: UseTally) -> Told:
         chat = tally.chat(session_id)
-        if chat is None or not may_know(self.asker, chat.private):
+        if chat is None or not may_know(self.asker, chat.kept_here):
             return Told(OTHER_CHATS)
         return Told(
             label=chat.title or _NO_TITLE,
@@ -76,6 +76,6 @@ class UseNames:
         job = self.jobs.get(job_id)
         if job is None:
             return Told(DELETED_JOBS)
-        if not may_know(self.asker, job.private):
+        if not may_know(self.asker, job.kept_here):
             return Told(OTHER_JOBS)
         return Told(job.name, ThingName("job", job_id), outside=job.outside)

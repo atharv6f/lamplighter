@@ -327,13 +327,13 @@ def test_a_column_named_as_the_row_s_own_id_is_told(world: World) -> None:
     assert isinstance(said, str) and "has a column named id" in said
 
 
-def test_a_private_sheet_looks_to_an_open_page_as_if_it_was_never_made(
+def test_a_kept_sheet_looks_to_an_open_page_as_if_it_was_never_made(
     world: World,
 ) -> None:
     make_page(world.store, world.library)
     never = faults(world)
     assert isinstance(never, str) and f"No sheet has the id {SHEET_ID}" in never
-    make_sheet(world.store, asker="private_run")
+    make_sheet(world.store, asker="kept_run")
     assert faults(world) == never
 
 
@@ -351,9 +351,9 @@ def test_a_page_can_t_name_what_is_no_sheet(world: World) -> None:
     assert isinstance(said, str) and f"No sheet has the id {ARTIFACT}" in said
 
 
-def test_a_private_page_may_have_its_rows_in_a_private_sheet(world: World) -> None:
-    make_sheet(world.store, asker="private_run")
-    make_page(world.store, world.library, asker="private_run")
+def test_a_kept_page_may_have_its_rows_in_a_kept_sheet(world: World) -> None:
+    make_sheet(world.store, asker="kept_run")
+    make_page(world.store, world.library, asker="kept_run")
     assert faults(world) == ""
 
 

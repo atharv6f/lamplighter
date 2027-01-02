@@ -83,12 +83,12 @@ class InMemoryMemoryStore:
         return StoredItems(tuple(self.by_id[key] for key in sorted(self.by_id)), ())
 
     async def recall(
-        self, query: str, k: int, private: bool
+        self, query: str, k: int, kept_here: bool
     ) -> tuple[MemoryItem, ...] | Failure:
         """Give at most `k` items in use, most query words held first, then by id."""
         wanted = _words(query)
         counted: list[tuple[int, str, MemoryItem]] = []
-        for item in in_use_items(tuple(self.by_id.values()), private):
+        for item in in_use_items(tuple(self.by_id.values()), kept_here):
             held = len(wanted & _words(item.text))
             if held:
                 counted.append((-held, item.id, item))

@@ -59,7 +59,7 @@ private func filed(
     let chat = SessionId(rawValue: "ses_a")
     let made = FolderArtifact(
         artifact: Artifact(
-            id: id, type: .document, title: "Made-up notes", private: true, outside: true,
+            id: id, type: .document, title: "Made-up notes", keptHere: true, outside: true,
             version: 1),
         session: chat, changedAt: Time(text: "2026-12-09T09:00:00Z")!)
     let read = folderArtifacts(.loaded(ArtifactListReturns(artifacts: [made], atPos: 1)))

@@ -97,21 +97,21 @@ def test_a_cell_is_in_a_column_beside_its_row(world: World) -> None:
     assert look(world, f"{ROW}.{part_id(7)}") is None
 
 
-def test_a_private_artifact_is_none_to_other_runs_also_when_deleted(
+def test_a_kept_artifact_is_none_to_other_runs_also_when_deleted(
     world: World,
 ) -> None:
     name = ThingName("artifact", ARTIFACT)
     assert isinstance(look(world, asker="run"), Thing)
-    mark = replace(change(), by=RUN, asker="private_run", outside=True)
+    mark = replace(change(), by=RUN, asker="kept_run", outside=True)
     run(world.store.save(mark))
     assert look(world, asker="run") is None
-    found = look(world, asker="private_run")
+    found = look(world, asker="kept_run")
     assert found == Thing(name, "Picnic plan", True, True, "1")
     run(world.store.delete(ARTIFACT, YOU, "you"))
-    assert look(world) == Deleted(name, private=True)
+    assert look(world) == Deleted(name, kept_here=True)
     assert look(world, asker="run") is None
     run(world.store.empty(ARTIFACT, YOU))
-    assert look(world) == Deleted(name, private=True)
+    assert look(world) == Deleted(name, kept_here=True)
     assert look(world, asker="run") is None
 
 

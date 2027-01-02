@@ -52,7 +52,7 @@ from lamplighter.ports import (
     output_id,
 )
 from tests.kill_kit import Killed
-from tests.ladder_kit import FRONTIER, LADDER, LOCAL, private
+from tests.ladder_kit import FRONTIER, LADDER, LOCAL, kept_here
 from tests.loop_kit import Loop, in_memory, stop_now
 from tests.model_by_request import ModelByRequest
 from tests.planned import planned
@@ -434,7 +434,7 @@ def test_a_kill_at_any_write_leaves_a_log_that_ends_as_with_no_kill() -> None:
             ), where
 
 
-# A stop, a failed summary, a refusal and a private run.
+# A stop, a failed summary, a refusal and a kept run.
 
 
 class StopDuringSummary:
@@ -603,12 +603,14 @@ def test_a_second_refusal_on_a_ladder_moves_the_run_up() -> None:
     asyncio.run(scenario())
 
 
-def test_a_private_run_asks_its_own_local_model_for_the_summary() -> None:
+def test_a_kept_run_asks_its_own_local_model_for_the_summary() -> None:
     async def scenario() -> None:
         local = ModelByRequest(Reader(24))
         frontier = ModelByRequest(Reader(24))
         loop = reading(local)
-        spec = private(dataclasses.replace(LADDER, context=SMALL.context, max_steps=60))
+        spec = kept_here(
+            dataclasses.replace(LADDER, context=SMALL.context, max_steps=60)
+        )
         deps = dataclasses.replace(loop.deps, models={LOCAL: local, FRONTIER: frontier})
         accepted = await loop.inbox.accept(inbound("n1", "Read the book."))
         assert not isinstance(accepted, Failure), accepted

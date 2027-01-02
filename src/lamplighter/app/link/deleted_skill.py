@@ -36,7 +36,7 @@ from lamplighter.ports.owner_records import DeletedBringBackReturns
 def skill_set_aside(context: LinkContext, name: str, config: str) -> ActChange:
     """Give the change that keeps a skill, whose files the config `config` holds."""
     at = utc_text(context.clock.now())
-    # A skill is never private: every run may load it.
+    # A skill is never kept here: every run may load it.
     thing = DeletedThing(
         ThingName("skill", name), name, False, at, kept={"config": config}
     )

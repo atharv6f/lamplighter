@@ -33,7 +33,7 @@ from lamplighter.core.mail_starts import starts_by_mail
 from lamplighter.core.question import CLASS_WORDS
 from lamplighter.core.schedule import next_after
 from lamplighter.core.sent_out_things import time_of_yes, version_of_yes
-from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_privacy import session_is_kept
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.watch_words import watch_words
 from lamplighter.ports import (
@@ -185,7 +185,7 @@ class JobLookup:
 
     async def _in_short(self, job: ScheduledJob, listed_in: str) -> list[str] | Failure:
         zone = ZoneInfo(job.zone)
-        connected = self._parts.account_tools(job.private)
+        connected = self._parts.account_tools(job.kept_here)
         accounts = accounts_words(job, connected)
         uses = "" if accounts is None else f" Uses {accounts}."
         when = f"{schedule_words(job, connected)}. {self._next_words(job)}"
@@ -230,7 +230,7 @@ class JobLookup:
 
     def _check_words(self, job: ScheduledJob) -> str:
         now = self._parts.clock.now()
-        connected = self._parts.account_tools(job.private)
+        connected = self._parts.account_tools(job.kept_here)
         words = watch_words(job, connected, now.astimezone(ZoneInfo(job.zone)).date())
         off = off_words(job, now)
         return f'"{job.name}": {words.text}{"" if off is None else f" {off}"}'
@@ -240,7 +240,7 @@ class JobLookup:
         return _PLACES[job.channel if there else "terminal"]
 
     async def _setup(self, job: ScheduledJob) -> ToolResult:
-        connected = self._parts.account_tools(job.private)
+        connected = self._parts.account_tools(job.kept_here)
         accounts = accounts_words(job, connected)
         lines = [
             self._now_line(job.zone),
@@ -319,7 +319,7 @@ class JobLookup:
     ) -> bool:
         # What was said in a run kept on this Mac stays here after the job no
         # longer does. Your yes opens a run that had ended when you gave it.
-        kept = job_of(row).private or session_is_private(events)
+        kept = job_of(row).kept_here or session_is_kept(events)
         if may_know(self._parts.asker, kept):
             return True
         if opened_at is None or row.due_at > opened_at:

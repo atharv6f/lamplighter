@@ -59,7 +59,7 @@ import Testing
     #expect(chatName(MadeUp.session("s3", with: [:])) == .unnamed)
     // A job's chat is named by its job, and by your own name for it first.
     let job = Json.object([
-        "job": .string("morning-notes"), "private": .bool(false), "rehearsal": .bool(false),
+        "job": .string("morning-notes"), "kept_here": .bool(false), "rehearsal": .bool(false),
     ])
     let said = Json.object([
         "text": .string("Read my made-up notes."), "source": .string("you"),

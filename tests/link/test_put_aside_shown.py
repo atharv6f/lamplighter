@@ -18,7 +18,7 @@ from tests.link.test_job_attention import link_context
 from tests.question_kit import asks, put
 from tests.test_put_aside import Aside
 
-OF_THE_JOB = Outside(job=records.JobName(job="venue", private=False, rehearsal=False))
+OF_THE_JOB = Outside(job=records.JobName(job="venue", kept_here=False, rehearsal=False))
 
 
 @pytest.fixture

@@ -391,7 +391,7 @@ def test_the_store_has_the_last_word_on_an_id(desk: CheckDesk) -> None:
     desk.write("no", DONE)
     tool = CheckSetups(desk.parts, lambda: "UTC")
     marks: JsonObject = {"from_chat": CHAT, "from_run": "r", "outside": False}
-    asked: JsonObject = {**LEASE, **marks, "private": False}
+    asked: JsonObject = {**LEASE, **marks, "kept_here": False}
     plan = asyncio.run(tool.plan(SET_UP_CHECK, asked))
     assert isinstance(plan, Plan) and plan.probe is not None
     assert asyncio.run(tool.check(plan.probe)) is False
@@ -444,7 +444,7 @@ def test_an_id_is_made_of_the_name(name: str, used: tuple[str, ...], made: str) 
 def test_a_check_kept_on_this_mac_is_not_named_to_a_paid_run(desk: CheckDesk) -> None:
     desk.set_up()
     (check,) = desk.checks
-    kept = dataclasses.replace(check, private=True)
+    kept = dataclasses.replace(check, kept_here=True)
     put = JobPut(kept, job_hash(job_json(check)), YOU)
     assert asyncio.run(desk.bench.saved.put(put, AT)) is None
     desk.set_up(name="Lease mail")

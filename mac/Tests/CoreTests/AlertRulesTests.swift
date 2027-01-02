@@ -29,7 +29,7 @@ private func jobRun(_ id: String, reason: String = "failed", seen: Bool = false)
                 with: [
                     "state": .string("ended"), "reason": .string(reason), "seen": .bool(seen),
                     "job": .object([
-                        "job": .string("made-up-job"), "private": .bool(false),
+                        "job": .string("made-up-job"), "kept_here": .bool(false),
                         "rehearsal": .bool(false),
                     ]),
                 ])))
@@ -139,7 +139,7 @@ private func tokens(_ steps: [AlertStep]) -> [String] {
                 "evidence": .array([]),
             ]),
             "job": .object([
-                "job": .string("made-up-job"), "private": .bool(false), "rehearsal": .bool(false),
+                "job": .string("made-up-job"), "kept_here": .bool(false), "rehearsal": .bool(false),
             ]),
         ])
     store.applyChanges(event(11, .run(RunChange(run: checked))))
@@ -310,7 +310,7 @@ private func endedWell(
     let ownJob: [String: Json] = [
         "trigger": .string("job"),
         "job": .object([
-            "job": .string("made-up-job"), "private": .bool(false), "rehearsal": .bool(false),
+            "job": .string("made-up-job"), "kept_here": .bool(false), "rehearsal": .bool(false),
         ]),
     ]
     return .run(
@@ -394,7 +394,7 @@ private func took(seconds: Int) -> [String: Json] {
     let holds: Json = .array([
         .object([
             "job": .object([
-                "job": .string("made-up-job"), "private": .bool(false), "rehearsal": .bool(false),
+                "job": .string("made-up-job"), "kept_here": .bool(false), "rehearsal": .bool(false),
             ]), "since": .string("2026-12-09T09:00:00Z"),
         ])
     ])

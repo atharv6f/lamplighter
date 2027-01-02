@@ -66,7 +66,7 @@ def _document(text: str) -> ArtifactAt:
         artifact_id="a-00000000000a",
         type="document",
         title="Spring trip",
-        private=False,
+        kept_here=False,
         outside=False,
         version=1,
         made_at="",

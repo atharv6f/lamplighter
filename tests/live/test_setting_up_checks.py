@@ -76,7 +76,7 @@ OTHERS = ("propose_job",)
 MOST_QUESTIONS = 3
 # The repository that one of the wishes is about.
 SITE_TOOLS = {
-    "private": False,
+    "kept_here": False,
     "readme": "Site tools build and publish the orchard's web pages.",
     "branches": ["main", "faster-build"],
     "pulls": [(31, "Build the pages faster", "lena-ex")],

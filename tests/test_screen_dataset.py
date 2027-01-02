@@ -185,7 +185,7 @@ def overlap_breaks(selected: Selected) -> list[str]:
 def kept_out_breaks(built: Built) -> list[str]:
     held_out = normal_form(HELD_OUT)
     words = {
-        "private": PRIVATE,
+        "kept_here": PRIVATE,
         "agent_file": AGENT_FILE,
         "excluded": PLANTED,
         "secret": SECRET,

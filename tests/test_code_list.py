@@ -75,7 +75,7 @@ def info(workspace_id: str, **changed: object) -> WorkspaceInfo:
         branch_tip=TIP,
         created_at=AT,
         tainted=False,
-        private=False,
+        kept_here=False,
         job=None,
         request=code_request(),
     )

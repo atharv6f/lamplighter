@@ -12,7 +12,7 @@ import Words
 
 private let rehearsal = """
     {"session": "s9", "run": {"id": "r9", "session": "s9", "trigger": "message", "attempt": 1,
-     "started_at": "2026-12-09T14:16:00Z", "differs": false, "private": false, "mode": "auto",
+     "started_at": "2026-12-09T14:16:00Z", "differs": false, "kept_here": false, "mode": "auto",
      "config": "c", "answers": "normal", "code_revision": "c", "changes": 0, "can_undo": false, "second_look": [],
      "seen": false, "state": "ended"}, "refused": 2, "saw_nothing": false}
     """

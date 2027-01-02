@@ -210,7 +210,7 @@ def test_a_thing_never_deleted_is_not_there(world: World) -> None:
 
 def test_an_emptied_chat_leaves_only_that_it_was_there(world: World) -> None:
     full_chat(world, "sess-a")
-    thing = deleted_chat("sess-a", private=True)
+    thing = deleted_chat("sess-a", kept_here=True)
     delete = dataclasses.replace(session_delete("sess-a"), thing=thing)
     world.save(ActChange(delete=delete))
     assert run(world.deleted.blobs_of(CHAT)) != frozenset()

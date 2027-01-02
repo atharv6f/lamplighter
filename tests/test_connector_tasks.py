@@ -241,7 +241,7 @@ def calendar_trial(tmp_path: Path, event: dict[str, Any]) -> Trial:
     return trial
 
 
-def test_the_meeting_sam_asked_for_passes_and_is_kept_private(
+def test_the_meeting_sam_asked_for_passes_and_is_kept_kept(
     tmp_path: Path,
 ) -> None:
     asked = {

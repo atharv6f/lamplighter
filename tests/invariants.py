@@ -777,17 +777,17 @@ def config_named(saved: Saved) -> list[str]:
     ]
 
 
-def private_stays_local(saved: Saved, seen: Seen) -> list[str]:
-    """No request of a private session reached a model that runs off the Mac."""
-    private = {
+def kept_stays_local(saved: Saved, seen: Seen) -> list[str]:
+    """No request of a kept session reached a model that runs off the Mac."""
+    kept_here = {
         session_id
         for session_id, events in saved.events.items()
-        if any(e.payload.get("private") is True for e in of(events, "run_started"))
+        if any(e.payload.get("kept_here") is True for e in of(events, "run_started"))
     }
     return [
         f"{request.session_id}: a request reached a hosted model"
         for request in seen.requests
-        if request.session_id in private and not request.stays_on_mac
+        if request.session_id in kept_here and not request.stays_on_mac
     ]
 
 
@@ -1388,7 +1388,7 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("stable_prompt_front", lambda: stable_prompt_front(saved, seen)),
         ("outward_asked", lambda: outward_asked(saved)),
         ("config_named", lambda: config_named(saved)),
-        ("private_stays_local", lambda: private_stays_local(saved, seen)),
+        ("kept_stays_local", lambda: kept_stays_local(saved, seen)),
         ("shown", lambda: shown(saved, seen)),
         ("questions_close", lambda: questions_close(saved)),
         ("held", lambda: held(saved, seen)),

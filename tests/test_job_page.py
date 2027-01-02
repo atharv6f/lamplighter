@@ -334,17 +334,17 @@ def test_a_page_made_before_a_kill_becomes_the_jobs_after_it(tmp_path: Path) -> 
 @pytest.fixture
 def here(tmp_path: Path) -> JobPage:
     """A job that is kept on this Mac, with a page and a sheet that aren't."""
-    return JobPage(tmp_path, private=True)
+    return JobPage(tmp_path, kept_here=True)
 
 
 def kept_here(page: JobPage) -> tuple[bool, bool]:
     """Say of the page and of its sheet whether they are kept on this Mac."""
-    return page.world.now().head.private, page.world.now(SHEET_ID).head.private
+    return page.world.now().head.kept_here, page.world.now(SHEET_ID).head.kept_here
 
 
 def send_out(page: JobPage) -> None:
     """Give the job a model elsewhere, with your yes to what it holds till now."""
-    page.change(private=False, sent_out_at=page.world.now(SHEET_ID).head.changed_at)
+    page.change(kept_here=False, sent_out_at=page.world.now(SHEET_ID).head.changed_at)
     page.world.clock.wall += timedelta(minutes=1)
 
 
@@ -370,7 +370,7 @@ def test_a_job_sent_out_goes_on_with_its_page(here: JobPage) -> None:
 
 def test_a_job_with_no_yes_of_yours_can_t_open_a_page_kept_here(here: JobPage) -> None:
     here.said(here.changing(here.add(squat(62))))
-    here.change(private=False)
+    here.change(kept_here=False)
     told = here.before(here.claim())
     assert told is not None and "can't be opened" in told.said
     assert SHEET_ID not in told.said
@@ -387,7 +387,7 @@ def test_what_a_chat_here_wrote_after_your_yes_closes_the_page(
     chat = "sess-kept-chat"
     if not deleted_since:
         started = NewEvent(
-            RUN_STARTED, 1, {"private": True}, here.now(), run_id="run-1"
+            RUN_STARTED, 1, {"kept_here": True}, here.now(), run_id="run-1"
         )
         assert run(here.loop.log.append(chat, (started,), 0)) == 1
     made = change(change_id="kept-chat")
@@ -398,7 +398,7 @@ def test_what_a_chat_here_wrote_after_your_yes_closes_the_page(
         artifact_id=SHEET_ID,
         edits=(cells,),
         by=ByRun(chat, "run-1"),
-        asker="private_run",
+        asker="kept_run",
     )
     done(run(here.world.store.save(asked)))
     said = here.said(here.changing(here.add(squat(64))))
@@ -428,7 +428,7 @@ def test_a_job_sent_out_goes_on_after_update_now(
         artifact_id=SHEET_ID,
         edits=(WriteCells(here.row_id(0), here.sheet_version(), {column: 71}),),
         by=ByLamplighter(),
-        asker="private_run",
+        asker="kept_run",
         look_ups=(looked_up,),
     )
     done(run(here.world.store.save(pressed)))

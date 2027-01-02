@@ -119,7 +119,7 @@ def test_the_chat_it_was_made_in_comes_first(bench: ChatBench) -> None:
 def test_what_is_kept_here_is_named_too_since_you_alone_see_it(
     bench: ChatBench,
 ) -> None:
-    made(bench, page_asker="private_run")
+    made(bench, page_asker="kept_run")
     # The page is kept here and the sheet is not.
     assert [each.id for each in links(bench, SHEET_ID)] == [ARTIFACT]
     assert [each.id for each in links(bench)] == [SHEET_ID]
@@ -128,7 +128,7 @@ def test_what_is_kept_here_is_named_too_since_you_alone_see_it(
 def test_a_page_that_has_no_rows_of_a_sheet_kept_here_does_not_name_it(
     bench: ChatBench,
 ) -> None:
-    made(bench, sheet_asker="private_run")
+    made(bench, sheet_asker="kept_run")
     assert links(bench) == ()
 
 

@@ -34,7 +34,7 @@ class ModelCall:
     may be called: the route stays, and each paid model on it is struck.
     """
 
-    private: bool
+    kept_here: bool
     size: int | None
     max_output: int
     max_prompt_tokens: int
@@ -44,7 +44,7 @@ class ModelCall:
     @property
     def stays_on_mac(self) -> bool:
         """Whether the call may go only to a model on this Mac."""
-        return self.private or self.free_only
+        return self.kept_here or self.free_only
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,10 +97,10 @@ class NoModel:
     ladder: tuple[str, ...]
 
 
-def route_for(routes: Sequence[Route], private: bool) -> Route:
+def route_for(routes: Sequence[Route], kept_here: bool) -> Route:
     """Give the first route whose `when` holds. The last one always holds."""
     return next(
-        r for r in routes if r.when == "always" or (private and r.when == "private")
+        r for r in routes if r.when == "always" or (kept_here and r.when == "private")
     )
 
 
@@ -109,7 +109,7 @@ def allowed(
 ) -> tuple[tuple[int, str], ...]:
     """Give the route's ladder after the veto, each name with its place as written.
 
-    The veto: for a call that must stay on this Mac, as a private one, every
+    The veto: for a call that must stay on this Mac, as a kept one, every
     name whose calls leave it is struck. It reads no setting but the profiles.
     """
     return tuple(
@@ -135,7 +135,7 @@ def choose(
     of those that sees images, and on one that does not when none does: that
     model is told an image was there. No model is given only when none is up.
     """
-    route = route_for(routes, call.private)
+    route = route_for(routes, call.kept_here)
     ladder = allowed(route, models, call.stays_on_mac)
     if state.position is None:
         return _start(route, ladder, models, call, state)
@@ -169,7 +169,7 @@ def choose_repair(
     struck is never given. On another route, or with no choice to start
     from, it starts as any run does.
     """
-    route = route_for(routes, call.private)
+    route = route_for(routes, call.kept_here)
     ladder = allowed(route, models, call.stays_on_mac)
     fresh = RouteState(None, None, health)
     if repaired is None or repaired.route_id != route.id:
@@ -206,15 +206,15 @@ def _start(
 def has_model_above(
     routes: Sequence[Route],
     models: Mapping[str, ModelProfile],
-    private: bool,
+    kept_here: bool,
     position: int,
 ) -> bool:
     """Say whether the ladder, after the veto, has a name above this place.
 
     Health is not read, so the answer is the same each time it is asked.
     """
-    route = route_for(routes, private)
-    return any(place > position for place, _ in allowed(route, models, private))
+    route = route_for(routes, kept_here)
+    return any(place > position for place, _ in allowed(route, models, kept_here))
 
 
 def _fits(profile: ModelProfile, name: str, call: ModelCall, state: RouteState) -> bool:

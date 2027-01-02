@@ -28,7 +28,7 @@ class Finding:
     or this is trouble. `user_must` and `otherwise` are what only you can do and
     what goes wrong if you don't, both empty for news. `by` is the instant by which
     you must have acted. `outside` says that the look read text from outside, and
-    `private` that its words stay on this Mac.
+    `kept_here` that its words stay on this Mac.
     """
 
     id: str
@@ -44,7 +44,7 @@ class Finding:
     by: str | None = None
     question: FindingQuestion | None = None
     outside: bool = False
-    private: bool = False
+    kept_here: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -11,7 +11,7 @@ private let chat = SessionId(rawValue: "s1")
 private func made(_ id: String, _ title: String, outside: Bool = false) throws -> FolderArtifact {
     FolderArtifact(
         artifact: Artifact(
-            id: ArtifactId(rawValue: id), type: .sheet, title: title, private: false,
+            id: ArtifactId(rawValue: id), type: .sheet, title: title, keptHere: false,
             outside: outside, version: 2),
         session: chat, changedAt: try chatRecord("\"2026-12-09T22:15:04Z\""))
 }

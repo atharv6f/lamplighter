@@ -79,7 +79,7 @@ def test_you_are_shown_the_name_of_a_kept_chat_that_a_paid_run_is_not_told(
 ) -> None:
     log = two_chats()
     kept = [
-        replace(event, payload={**event.payload, "private": True})
+        replace(event, payload={**event.payload, "kept_here": True})
         if event.type == RUN_STARTED and event.session_id == "sess-a"
         else event
         for event in log.events
@@ -93,7 +93,7 @@ def test_you_are_shown_the_name_of_a_kept_chat_that_a_paid_run_is_not_told(
     # A total names no chat, so none was left out of it.
     assert asked(look, count="work_time", by="total").left_out == ()
     here = asked(
-        tool(tmp_path / "here", ReadOnlyLog(kept), "private_run"),
+        tool(tmp_path / "here", ReadOnlyLog(kept), "kept_run"),
         count="work_time",
         by="chat",
     )

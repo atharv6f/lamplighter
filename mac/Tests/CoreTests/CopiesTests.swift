@@ -34,7 +34,7 @@ private func copyRead(_ list: [Copy], holdersKnown: Bool = true) -> ReadState<Co
     let id = WorkspaceId(rawValue: "w1")
     #expect(copyUse(id, copyRead([madeUpCopy("w1")])) == .free(isKept: false))
     #expect(
-        copyUse(id, copyRead([madeUpCopy("w1", isPrivate: true)])) == .free(isKept: true))
+        copyUse(id, copyRead([madeUpCopy("w1", isKept: true)])) == .free(isKept: true))
     #expect(copyUse(id, copyRead([madeUpCopy("w1", forReview: true)])) == .review)
     #expect(
         copyUse(id, copyRead([madeUpCopy("w1", heldBy: "ses-date")]))

@@ -29,7 +29,7 @@ async def _no_status() -> Status | Failure:
 
 async def _of_the_job(session_id: str, own: Sequence[Event]) -> Outside:
     del session_id, own
-    return Outside(job=JobName(job="venue", private=False, rehearsal=False))
+    return Outside(job=JobName(job="venue", kept_here=False, rehearsal=False))
 
 
 def link_context(life: JobLife, folder: Path) -> LinkContext:

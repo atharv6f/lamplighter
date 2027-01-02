@@ -24,13 +24,13 @@ class ChangesMade(Protocol):
       first, and no more than `limit`.
     - Only a change that is known to have been made is given. One put back
       since is left out.
-    - With `private` False, no change of a session that is private, or that ever
-      had a private run, is given.
+    - With `kept_here` False, no change of a session that is kept here, or that ever
+      had a kept run, is given.
     - An expected failure is returned, never raised.
     """
 
     async def newest(
-        self, accounts: Sequence[str], private: bool, limit: int
+        self, accounts: Sequence[str], kept_here: bool, limit: int
     ) -> tuple[MadeChange, ...] | Failure:
         """Give the newest changes made in these accounts."""
         ...

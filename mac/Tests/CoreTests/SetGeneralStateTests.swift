@@ -35,7 +35,7 @@ private func inputs(
 private func working(_ session: String, job: String? = nil) -> Working {
     Working(
         session: SessionId(rawValue: session), step: 2, since: Time(Date(timeIntervalSince1970: 0)),
-        job: job.map { JobName(job: JobId(rawValue: $0), private: false, rehearsal: false) })
+        job: job.map { JobName(job: JobId(rawValue: $0), keptHere: false, rehearsal: false) })
 }
 
 @MainActor private func page(

@@ -18,7 +18,7 @@ type CaseSource = Literal["bench"]
 CASE_ID_CHARS = 16
 # A case's config is shown by the start of its id, as the rows show one.
 CONFIG_CHARS = 12
-PRIVATE = "private"
+KEPT_HERE = "kept on this Mac"
 HELD_OUT_SOURCE = "held-out source"
 
 
@@ -39,7 +39,7 @@ class Case:
     run: str
     when: str
     config: str
-    private: bool
+    kept_here: bool
     from_outside: bool
     held_out_source: bool
     failure_type: str | None
@@ -99,11 +99,11 @@ def source_cases(rows: Sequence[RolloutRow], tasks: Collection[str]) -> frozense
 def kept_from_proposer(case: Case) -> str | None:
     """Give why the proposer may never see the case, or None when it may.
 
-    A private case stays on this Mac's own records. A held-out source would
+    A kept case stays on this Mac's own records. A held-out source would
     let the proposer learn what a held-out task tests.
     """
-    if case.private:
-        return PRIVATE
+    if case.kept_here:
+        return KEPT_HERE
     if case.held_out_source:
         return HELD_OUT_SOURCE
     return None

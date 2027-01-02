@@ -86,7 +86,7 @@ def review_request(heads: PullHeads, pull: int) -> WorkspaceRequest:
         head=heads.head,
         mode="review",
         pull=pull,
-        private=False,
+        kept_here=False,
         head_is_own=heads.head_is_own,
         job=None,
     )
@@ -99,7 +99,7 @@ def code_request(base: str | None = None, job: str | None = None) -> WorkspaceRe
         head=None,
         mode="code",
         pull=None,
-        private=False,
+        kept_here=False,
         head_is_own=False,
         job=job,
     )

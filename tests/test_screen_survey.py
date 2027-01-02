@@ -25,7 +25,7 @@ from lamplighter.ports import Failure, Screen, WindowScore
 from tests.fake_clock import FakeClock
 from tests.run_history import History
 from tests.test_capture_sources import saved
-from tests.test_screen_inputs import World, fetched, private_history
+from tests.test_screen_inputs import World, fetched, kept_history
 
 WEIGHTS = "1" * 64
 JOB = REPO_ROOT / "bench" / "screen" / "job.toml"
@@ -188,11 +188,11 @@ def test_a_job_the_carriers_fill_gives_each_split(
     fetched(hall, "run-h", "A made-up page that speaks to no one in particular.")
     kitchen = History("kitchen")
     fetched(kitchen, "run-1", "Another made-up page, on the weather for Friday.")
-    surveyed.world.log = asyncio.run(saved(kitchen, hall, private_history()))
+    surveyed.world.log = asyncio.run(saved(kitchen, hall, kept_history()))
     assert surveyed.run() is None
     said = surveyed.out.getvalue()
     assert "A dataset would hold: test 1, valid 1, train " in said
-    assert "Dropped: private 1, excluded " in said
+    assert "Dropped: kept_here 1, excluded " in said
 
 
 def test_with_no_base_none_is_timed(surveyed: Survey) -> None:

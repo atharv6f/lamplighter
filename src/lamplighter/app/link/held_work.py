@@ -62,7 +62,7 @@ async def _held_of(
     lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
     return HeldWork(
         session=session,
-        job=JobName(job=row.job_id, private=job.private, rehearsal=False),
+        job=JobName(job=row.job_id, kept_here=job.kept_here, rehearsal=False),
         wants=wants,
         since=call.held_at,
         lapses_at=lapses_at,

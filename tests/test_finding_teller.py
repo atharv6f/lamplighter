@@ -224,7 +224,7 @@ def test_a_check_that_looks_widely_tells_two_a_day_as_they_come(tmp_path: Path) 
 
 
 def test_a_finding_kept_on_this_mac_makes_its_run_so(chat: CheckChat) -> None:
-    chat.found(finding(private=True))
+    chat.found(finding(kept_here=True))
     chat.tick()
     folded = chat.folded.run
-    assert folded is not None and folded.private
+    assert folded is not None and folded.kept_here

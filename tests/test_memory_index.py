@@ -34,9 +34,9 @@ SISTER = item(
 
 
 def index(
-    *items: MemoryItem, budget: int = 2_000, private: bool = False, rate: int = 2
+    *items: MemoryItem, budget: int = 2_000, kept_here: bool = False, rate: int = 2
 ) -> IndexText:
-    return memory_index(items, budget, private, rate)
+    return memory_index(items, budget, kept_here, rate)
 
 
 def test_the_lead_is_word_for_word() -> None:
@@ -93,15 +93,15 @@ def test_a_tainted_item_in_use_is_never_listed_but_is_counted() -> None:
     )
 
 
-def test_items_out_of_use_and_private_ones_are_left_out_and_not_counted() -> None:
+def test_items_out_of_use_and_kept_ones_are_left_out_and_not_counted() -> None:
     old = item("m-1a1a1a1a1a1a", "Sam's dentist is Dr Lee.")
     new = item("m-2b2b2b2b2b2b", "Sam's dentist is Dr Ahn.", replaces=old.id)
     held = item("m-3c3c3c3c3c3c", "Sam likes jazz.", "quarantined")
-    letter = item("m-4d4d4d4d4d4d", "Sam's scan moved to Monday.", private=True)
+    letter = item("m-4d4d4d4d4d4d", "Sam's scan moved to Monday.", kept_here=True)
     built = index(old, new, held, letter)
     assert built.listed == (new.id,)
     assert built.more == 0
-    assert index(old, new, held, letter, private=True).listed == (new.id, letter.id)
+    assert index(old, new, held, letter, kept_here=True).listed == (new.id, letter.id)
 
 
 def test_within_a_type_the_newest_confirmed_comes_first_then_the_id() -> None:

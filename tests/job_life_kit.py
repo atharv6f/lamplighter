@@ -96,7 +96,7 @@ class JobLife:
         # The next reply of the script, or for a test that sets it, by the request.
         self.choose: Choose = lambda _request: self.script.pop(0)
         clock = self.clock = JumpingClock()
-        on_mac = dataclasses.replace(PROFILE, stays_on_mac=job.private)
+        on_mac = dataclasses.replace(PROFILE, stays_on_mac=job.kept_here)
         self.model = ModelByRequest(
             lambda request: self.choose(request), clock, profile=on_mac
         )
@@ -152,7 +152,9 @@ class JobLife:
     def carry_on(self, row: OccurrenceRow, *replies: ScriptedReply) -> None:
         brief = job_inbound(row, None, self.before(row))
         _of(asyncio.run(self.loop.inbox.accept(brief)))
-        spec = on_this_mac(self.spec, private=True) if self.job.private else self.spec
+        spec = (
+            on_this_mac(self.spec, kept_here=True) if self.job.kept_here else self.spec
+        )
         self.turn(row, job_run_spec(spec), *replies)
 
     def rehearse(self, row: OccurrenceRow) -> CameBefore | None:

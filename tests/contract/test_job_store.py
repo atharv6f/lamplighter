@@ -46,7 +46,7 @@ STANDS = Standing(
     due_at=AT,
     session_id="sess-a",
     outside=True,
-    private=False,
+    kept_here=False,
 )
 
 
@@ -319,11 +319,11 @@ def only_job(world: World) -> ScheduledJob:
 def test_a_job_is_kept_here_by_a_run_that_started_here(world: World) -> None:
     added(world, job())
     assert run(world.jobs.keep_here("morning-notes", AT)) is None
-    assert only_job(world) == dataclasses.replace(job(), private=True)
+    assert only_job(world) == dataclasses.replace(job(), kept_here=True)
     # Again, as after a kill, it changes nothing, nor for a job not there.
     assert run(world.jobs.keep_here("morning-notes", LATER)) is None
     assert run(world.jobs.keep_here("gone", LATER)) is None
-    assert only_job(world) == dataclasses.replace(job(), private=True)
+    assert only_job(world) == dataclasses.replace(job(), kept_here=True)
 
 
 def test_a_run_claimed_before_your_yes_does_not_undo_it(world: World) -> None:
@@ -332,11 +332,11 @@ def test_a_run_claimed_before_your_yes_does_not_undo_it(world: World) -> None:
     assert run(world.jobs.keep_here("morning-notes", AT)) is None
     assert only_job(world) == out
     assert run(world.jobs.keep_here("morning-notes", LATER)) is None
-    assert only_job(world).private
+    assert only_job(world).kept_here
 
 
 def test_a_time_that_is_none_keeps_nothing(world: World) -> None:
     added(world, job())
     found = run(world.jobs.keep_here("morning-notes", "now"))
     assert isinstance(found, Failure) and found.kind == "invalid_input"
-    assert not only_job(world).private
+    assert not only_job(world).kept_here

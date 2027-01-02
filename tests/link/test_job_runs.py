@@ -48,7 +48,7 @@ def test_each_row_comes_with_its_newest_run_and_the_tries_its_job_took() -> None
         late.session_id,
     )
     assert (unrun.run, unrun.tries, unrun.session) == (None, 0, None)
-    assert unrun.job.private and unrun.reason == "collapsed"
+    assert unrun.job.kept_here and unrun.reason == "collapsed"
     assert (repaired.run, repaired.tries) == ("notes-run-2", 2)
     assert [run.id for run in found.runs] == ["notes-run-4", "notes-run-2"]
     assert found.next is None

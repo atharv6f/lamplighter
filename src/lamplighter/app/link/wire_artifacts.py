@@ -31,13 +31,13 @@ def wire_artifact_updates(sources: WireSources) -> UpdateParts | None:
     if service is None:
         return None
 
-    async def reads(private: bool) -> ReadsInUse | None | Failure:
+    async def reads(kept_here: bool) -> ReadsInUse | None | Failure:
         parts = await service.run_parts_in_use()
         if parts is None or isinstance(parts, Failure):
             return parts
         # The accounts' tools are the same for every run. The sets say whose is whose.
         sets = service.connectors().sets
-        return ReadsInUse(parts.deps.tools, parts.spec(private).rules, sets)
+        return ReadsInUse(parts.deps.tools, parts.spec(kept_here).rules, sets)
 
     return UpdateParts(reads, service.day_zone)
 

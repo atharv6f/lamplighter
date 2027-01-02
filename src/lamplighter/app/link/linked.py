@@ -113,7 +113,7 @@ def links_itself(links: Sequence[SentLink], session: records.Session) -> Refusal
 async def newer_turns(
     context: LinkContext,
     path: Sequence[Event],
-    private: bool,
+    kept_here: bool,
     links: Sequence[SentLink],
 ) -> tuple[NewerTurns, ...] | Failure:
     """Say which chats linked before in the session have gone on since.
@@ -128,7 +128,7 @@ async def newer_turns(
         if chat in again:
             continue
         look = context.own.get(Things).look
-        now = await look(ThingName("chat", chat), run_asker(private))
+        now = await look(ThingName("chat", chat), run_asker(kept_here))
         if isinstance(now, Failure):
             return now
         if not isinstance(now, Thing):
@@ -180,7 +180,7 @@ async def _found(context: LinkContext, name: ThingName) -> FoundLink | None | Fa
 
 
 def _kept(thing: Thing) -> str | None:
-    return (thing.version or "") if thing.private else None
+    return (thing.version or "") if thing.kept_here else None
 
 
 # Room for every turn there could be.

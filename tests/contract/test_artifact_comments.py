@@ -197,16 +197,16 @@ def test_a_line_with_a_change_that_changed_nothing_landed_nowhere(world: World) 
     assert refusal(world.change(clash))[:2] == CONFLICT
 
 
-def test_private_and_outside_words_mark_the_artifact(world: World) -> None:
+def test_kept_and_outside_words_mark_the_artifact(world: World) -> None:
     run(world.comments.add(replace(ASKED, outside=True)))
-    assert (world.now().head.outside, world.now().head.private) == (True, False)
-    marked = run(world.comments.add_line(ANSWER, RUN, "private_run", False))
+    assert (world.now().head.outside, world.now().head.kept_here) == (True, False)
+    marked = run(world.comments.add_line(ANSWER, RUN, "kept_run", False))
     assert marked is None
-    assert world.now().head.private
+    assert world.now().head.kept_here
 
 
-def test_a_private_artifact_s_comments_are_as_if_never_made(world: World) -> None:
-    run(world.comments.add(replace(ASKED, asker="private_run")))
+def test_a_kept_artifact_s_comments_are_as_if_never_made(world: World) -> None:
+    run(world.comments.add(replace(ASKED, asker="kept_run")))
     hidden = refusal(answer(world))
     assert hidden == ("invalid_input", None, ())
     # Even the words of the two answers are the same, but for the id.
@@ -246,9 +246,9 @@ def test_a_line_added_again_after_an_answer_came_is_no_second_one(world: World) 
 
 def test_a_comment_added_again_still_leaves_its_marks(world: World) -> None:
     run(world.comments.add(ASKED))
-    again = replace(ASKED, asker="private_run", outside=True)
+    again = replace(ASKED, asker="kept_run", outside=True)
     assert run(world.comments.add(again)) is None
-    assert (world.now().head.private, world.now().head.outside) == (True, True)
+    assert (world.now().head.kept_here, world.now().head.outside) == (True, True)
 
 
 def test_a_line_has_one_of_the_states(world: World) -> None:

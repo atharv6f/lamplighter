@@ -32,7 +32,7 @@ from tests.job_tools_kit import JobsBench
 from tests.skill_kit import LETTERS, SkillKit
 
 MARKS: JsonObject = {
-    "private": False,
+    "kept_here": False,
     "outside": False,
     "from_chat": "chat-1",
     "from_run": "run-1",

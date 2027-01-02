@@ -121,7 +121,7 @@ private let map = tab(3, "Map", .whiteboard)
         let shown = tabs.first { $0.id.rawValue == words(asked) } ?? tabs.first
         return ArtifactGetReturns(
             artifact: Artifact(
-                id: id, type: tabs.first?.type ?? .document, title: "Trip", private: false,
+                id: id, type: tabs.first?.type ?? .document, title: "Trip", keptHere: false,
                 outside: false, version: version),
             version: version, look: sheetLook, tabs: tabs, tab: shown?.id, parts: "[]",
             rev: Rev(rawValue: "r\(version)"), atPos: 1)

@@ -147,8 +147,8 @@ def test_a_chat_spec_carries_the_reader_and_its_browser_is_in_the_config_id(
     plain = read(tmp_path / "plain", GOOD)
     config = dataclasses.replace(plain, browser=browser_of(tmp_path / "browser"))
     tooling = tooling_for(plain, StubTools(SystemClock()))(InMemoryBlobStore(1000))
-    without = run_spec(plain, tooling, REVISION, private=False)
-    spec = run_spec(config, tooling, REVISION, private=False)
+    without = run_spec(plain, tooling, REVISION, kept_here=False)
+    spec = run_spec(config, tooling, REVISION, kept_here=False)
     assert (without.sub_runs, without.site_names) == (("explore", "research_web"), ())
     assert spec.sub_runs == ("explore", "research_web", "read_pages")
     assert spec.site_names == ("docs", "mail")
@@ -156,7 +156,7 @@ def test_a_chat_spec_carries_the_reader_and_its_browser_is_in_the_config_id(
     assert config.browser is not None
     fewer = dataclasses.replace(config.browser, restarts=1)
     other = run_spec(
-        dataclasses.replace(config, browser=fewer), tooling, REVISION, private=False
+        dataclasses.replace(config, browser=fewer), tooling, REVISION, kept_here=False
     )
     assert other.config_id != spec.config_id
 

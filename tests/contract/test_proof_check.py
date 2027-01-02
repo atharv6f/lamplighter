@@ -51,13 +51,13 @@ def _fake_signer(name: bytes) -> Signer:
 def _chip_like_signer() -> Signer:
     # A P-256 key in the forms the Mac app sends: the uncompressed point,
     # and DER signatures, each in base64.
-    private = ec.generate_private_key(ec.SECP256R1())
-    point = private.public_key().public_bytes(
+    kept_here = ec.generate_private_key(ec.SECP256R1())
+    point = kept_here.public_key().public_bytes(
         Encoding.X962, PublicFormat.UncompressedPoint
     )
 
     def sign(text: str) -> str:
-        der = private.sign(text.encode("utf-8"), ec.ECDSA(hashes.SHA256()))
+        der = kept_here.sign(text.encode("utf-8"), ec.ECDSA(hashes.SHA256()))
         return base64.b64encode(der).decode("ascii")
 
     return Signer(base64.b64encode(point).decode("ascii"), sign)

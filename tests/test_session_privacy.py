@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
-from lamplighter.core import private_now, session_is_private
+from lamplighter.core import kept_now, session_is_kept
 from lamplighter.core.event_types import (
     CHAT_SENT_OUT,
     MODE_CHANGED,
@@ -42,7 +42,7 @@ def after(*steps: bool | str | dict[str, Any]) -> bool | Failure:
     async def read() -> bool | Failure:
         for step in steps:
             if isinstance(step, bool):
-                start = NewEvent(RUN_STARTED, 1, {"private": step}, AT, run_id="r")
+                start = NewEvent(RUN_STARTED, 1, {"kept_here": step}, AT, run_id="r")
                 await add(CHAT, start)
             elif isinstance(step, str):
                 named: dict[str, Any] = {"session": CHAT if step == SENT else step}
@@ -56,28 +56,28 @@ def after(*steps: bool | str | dict[str, Any]) -> bool | Failure:
             await add(side, NewEvent(MODE_CHANGED, 1, to(value), AT))
         events = await log.read(CHAT, 0)
         assert not isinstance(events, Failure), events
-        return await private_now(CHAT, events, log)
+        return await kept_now(CHAT, events, log)
 
     return asyncio.run(read())
 
 
-def to(private: object, session: str = CHAT) -> dict[str, Any]:
+def to(kept_here: object, session: str = CHAT) -> dict[str, Any]:
     """Give the payload of one `privacy_changed`."""
-    return {"session": session, "to": private, "client": "Made-up Mac app"}
+    return {"session": session, "to": kept_here, "client": "Made-up Mac app"}
 
 
 def test_a_session_with_no_events_is_not_kept() -> None:
-    assert not session_is_private(())
+    assert not session_is_kept(())
 
 
 def test_a_session_had_a_run_kept_here_whatever_runs_came_after() -> None:
-    history = History().start(private=True)
-    assert session_is_private(history.events)
+    history = History().start(kept_here=True)
+    assert session_is_kept(history.events)
     history.answered()
     for place in range(2, 5):
-        history.start(native_id=f"m{place}", run_id=f"run-{place}", private=False)
+        history.start(native_id=f"m{place}", run_id=f"run-{place}", kept_here=False)
         history.answered()
-    assert session_is_private(history.events)
+    assert session_is_kept(history.events)
 
 
 @pytest.mark.parametrize("value", [False, "true", 1, None, "missing"])
@@ -85,16 +85,16 @@ def test_only_a_json_true_on_run_started_keeps_a_run_here(value: Any) -> None:
     history = History()
     payload: dict[str, Any] = {"config_id": "c" * 64, "trigger": "message"}
     if value != "missing":
-        payload["private"] = value
+        payload["kept_here"] = value
     history.add("run_started", payload)
-    assert not session_is_private(history.events)
+    assert not session_is_kept(history.events)
 
 
 def test_the_mark_on_another_event_does_not_count() -> None:
     history = History().start()
-    history.add("user_message", {"text": "Hello.", "private": True})
+    history.add("user_message", {"text": "Hello.", "kept_here": True})
     history.chose()
-    assert not session_is_private(history.events)
+    assert not session_is_kept(history.events)
 
 
 @pytest.mark.parametrize("kept_run", [True, False])
@@ -141,4 +141,4 @@ def test_a_side_log_that_cannot_be_read_is_a_failure_and_never_a_no() -> None:
             return broken
 
     log = Unreadable({}, 100_000)
-    assert asyncio.run(private_now(CHAT, (), log)) == broken
+    assert asyncio.run(kept_now(CHAT, (), log)) == broken

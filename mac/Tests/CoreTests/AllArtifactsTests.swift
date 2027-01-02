@@ -20,7 +20,7 @@ private func made(
 ) -> ListedArtifact {
     ListedArtifact(
         artifact: Artifact(
-            id: ArtifactId(rawValue: id), type: type, title: "About \(id)", private: false,
+            id: ArtifactId(rawValue: id), type: type, title: "About \(id)", keptHere: false,
             outside: false, version: 1),
         changedAt: Time(text: "2026-12-0\(day)T08:00:00Z")!,
         session: session.map(SessionId.init(rawValue:)), job: job,

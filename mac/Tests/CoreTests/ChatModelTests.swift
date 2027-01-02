@@ -18,7 +18,7 @@ private let sources = ModelsMadeUp.sources(
 private func chat(own: String? = nil, isKept: Bool = false, _ more: [String: Json] = [:])
     -> Session
 {
-    var fields: [String: Json] = ["state": .string("idle"), "private": .bool(isKept)]
+    var fields: [String: Json] = ["state": .string("idle"), "kept_here": .bool(isKept)]
     if let own { fields["model"] = .string(own) }
     return MadeUp.session("s1", with: fields.merging(more) { $1 })
 }

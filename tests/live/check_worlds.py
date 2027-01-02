@@ -217,11 +217,11 @@ def connect_with_checks(chat: LiveChat, worlds: ConnectedWorlds) -> SqliteJobSto
         ledger=SqliteJobLedger(connection),
         log=chat.stores.log,
         clock=chat.clock,
-        account_tools=lambda private: account_tools(sets, private),
+        account_tools=lambda kept_here: account_tools(sets, kept_here),
         skill_problem=any_skill,
         page_to_keep=any_page,
         places=no_places,
-        asker="private_run",
+        asker="kept_run",
         starts_here=_starts_here,
         models=_no_models,
         phone_paired=lambda: False,
@@ -231,7 +231,7 @@ def connect_with_checks(chat: LiveChat, worlds: ConnectedWorlds) -> SqliteJobSto
         tools = JoinedTools(tools, each)
     chat.tooling = dataclasses.replace(chat.tooling, tools=tools)
     revision = code_revision(REPO_ROOT)
-    spec = run_spec(chat.config, chat.tooling, revision, private=False)
+    spec = run_spec(chat.config, chat.tooling, revision, kept_here=False)
     chat.spec = asking_run_spec(spec)
     return saved
 

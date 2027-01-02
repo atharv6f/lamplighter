@@ -21,7 +21,7 @@ private func gardenDraft(check: String, cut: Bool) -> JobDraft {
          "job": {"id": "garden-water", "job_hash": "hash-garden-water",
            "brief": {"source": "you", "cut": false, "unseen": [],
              "text": "List the plants in work/garden/plants.md that are due for water this week. Say where each one stands and when it was last watered. Leave out what is in the greenhouse."},
-           "zone": "Europe/London", "reply_place": "mac", "private": true,
+           "zone": "Europe/London", "reply_place": "mac", "kept_here": true,
            "read_outside": false, "catch_up_hours": 12, "wait_hours": 12,
            "limits": {"steps": 40, "seconds": 1200, "cost": 1000000}, "enabled": true,
            "check": "check-garden-water", "connector_tools": [], "mode": "auto",
@@ -84,7 +84,7 @@ private func gardenJob(brief: String, time: String) -> String {
     """
     {"id": "garden-water", "job_hash": "hash-garden-water",
      "brief": {"source": "you", "cut": false, "unseen": [], "text": \(String(reflecting: brief))},
-     "zone": "Europe/London", "reply_place": "mac", "private": true,
+     "zone": "Europe/London", "reply_place": "mac", "kept_here": true,
      "read_outside": false, "catch_up_hours": 12, "wait_hours": 12,
      "limits": {"steps": 40, "seconds": 1200, "cost": 1000000}, "enabled": true,
      "check": "check-garden-water", "connector_tools": [], "mode": "auto",

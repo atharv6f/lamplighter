@@ -51,9 +51,9 @@ class Health:
 NO_TOOLS = JobRunTools((), {})
 
 
-def job_of(private: bool) -> ScheduledJob:
+def job_of(kept_here: bool) -> ScheduledJob:
     table = 'id = "sums"\nevery_minutes = 30\nbrief = "Add up the rows."'
-    if private:
+    if kept_here:
         table += '\nprivate = true\nchannel = "mac"'
     return jobs_in(f'zone = "UTC"\n[[jobs]]\n{table}\n')[0]
 
@@ -84,24 +84,24 @@ def test_an_ordinary_job_s_check_is_drafted_on_the_default_route(
     tmp_path: Path,
 ) -> None:
     config, *_ = made(tmp_path)
-    assert drafter_ladder(config, private=False, dollars_spent=False) == ("frontier",)
+    assert drafter_ladder(config, kept_here=False, dollars_spent=False) == ("frontier",)
 
 
-def test_a_private_job_s_check_is_drafted_only_by_a_model_on_this_mac(
+def test_a_kept_job_s_check_is_drafted_only_by_a_model_on_this_mac(
     tmp_path: Path,
 ) -> None:
     config, *_ = made(tmp_path)
-    assert drafter_ladder(config, private=True, dollars_spent=False) == ("local",)
+    assert drafter_ladder(config, kept_here=True, dollars_spent=False) == ("local",)
 
 
 def test_with_the_day_s_dollars_spent_only_a_model_on_this_mac_drafts(
     tmp_path: Path,
 ) -> None:
     config, *_ = made(tmp_path)
-    assert drafter_ladder(config, private=False, dollars_spent=True) == ()
+    assert drafter_ladder(config, kept_here=False, dollars_spent=True) == ()
     both = (Route("default", "always", ("frontier", "local")),)
     config = dataclasses.replace(config, routes=both)
-    assert drafter_ladder(config, private=False, dollars_spent=True) == ("local",)
+    assert drafter_ladder(config, kept_here=False, dollars_spent=True) == ("local",)
 
 
 def test_the_drafter_s_reply_comes_with_its_cost_and_the_models_are_closed(
@@ -145,7 +145,7 @@ def test_a_model_on_this_mac_drafts_at_no_cost(tmp_path: Path) -> None:
     assert health.asked == 1
 
 
-def test_with_the_local_model_down_no_private_check_is_drafted(
+def test_with_the_local_model_down_no_kept_check_is_drafted(
     tmp_path: Path,
 ) -> None:
     config, model, health, closed = made(tmp_path, local_up=False)
@@ -164,18 +164,18 @@ def test_with_the_local_model_down_no_private_check_is_drafted(
 
 
 async def stopped(
-    tmp_path: Path, private: bool, asked_first: bool = False
+    tmp_path: Path, kept_here: bool, asked_first: bool = False
 ) -> tuple[Drafted | None, ModelByRequest]:
     # What is left of a call to a model that would write for an hour, once it
     # is stopped: before the call, or while the model writes.
     config = loaded(tmp_path, with_local())
     model = ModelByRequest(lambda request: draft_reply(), SystemClock(), 3600.0)
-    job = job_of(private)
+    job = job_of(kept_here)
     drafted = await asyncio.wait_for(
         ask_drafter(
             config,
             models_of(model, Health(True), []),
-            drafter_ladder(config, private, dollars_spent=False),
+            drafter_ladder(config, kept_here, dollars_spent=False),
             lambda profile: check_draft_request(job, NO_TOOLS, profile),
             lambda: asked_first or bool(model.requests),
         ),
@@ -185,19 +185,19 @@ async def stopped(
 
 
 def test_a_stop_ends_the_model_s_call_while_it_writes(tmp_path: Path) -> None:
-    drafted, model = asyncio.run(stopped(tmp_path, private=True))
+    drafted, model = asyncio.run(stopped(tmp_path, kept_here=True))
     # A model on this Mac costs nothing, however much of its reply came.
     assert drafted == Drafted(None, 0, "local")
     assert (len(model.requests), model.closed) == (1, 1)
 
 
 def test_a_paid_call_stopped_part_way_has_no_known_cost(tmp_path: Path) -> None:
-    drafted, _ = asyncio.run(stopped(tmp_path, private=False))
+    drafted, _ = asyncio.run(stopped(tmp_path, kept_here=False))
     assert drafted == Drafted(None, None, "frontier")
 
 
 def test_a_paid_call_stopped_before_it_went_out_cost_nothing(tmp_path: Path) -> None:
-    drafted, model = asyncio.run(stopped(tmp_path, private=False, asked_first=True))
+    drafted, model = asyncio.run(stopped(tmp_path, kept_here=False, asked_first=True))
     assert drafted == Drafted(None, 0, "frontier")
     assert model.requests == []
 

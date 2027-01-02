@@ -132,7 +132,7 @@ def told_history() -> History:
     """Give a chat that began with one skill and was told of a second."""
     history = History()
     history.add("session_started", {"channel": "terminal", "conversation": "s"})
-    listed = {"text": "", "private": False, "skills": listed_skills([TRIPS])}
+    listed = {"text": "", "kept_here": False, "skills": listed_skills([TRIPS])}
     history.add("memory_snapshot", listed)
     history.start("Hello.").step_with(TextPart("Hello."), reason="end")
     history.start("And now?", "m2", "run-2")

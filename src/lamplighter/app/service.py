@@ -340,8 +340,8 @@ class ServiceStores:
     each time a message starts or stops waiting for a worker.
     `connection` is the store's database, which a capability of the link
     reads through its own adapter, such as the folders. `chat_search` is the
-    tool that searches your past chats, but the private ones, and
-    `private_chat_search` the one a private session has, which searches
+    tool that searches your past chats, but the kept ones, and
+    `kept_chat_search` the one a kept session has, which searches
     those too. `use` counts what every run took: it is held once, since its
     first count reads the whole log. `artifacts` is what a run makes and
     changes artifacts with, and `artifact_stores` where they are saved, which
@@ -360,7 +360,7 @@ class ServiceStores:
     signals: SignalHub
     connection: sqlite3.Connection
     chat_search: ToolProvider
-    private_chat_search: ToolProvider
+    kept_chat_search: ToolProvider
     folders: FolderStore
     use: OwnUse
     artifacts: ArtifactParts
@@ -372,14 +372,14 @@ class StoreTools:
 
     Only an ordinary one may propose or change a skill, since a skill's text
     goes to every model that loads it, and a candidate's to the bench's hosted
-    model and to the proposer. Only a private one's
-    tools on chats read private chats, and only its tools on the jobs see the
-    private jobs, since an ordinary session's model may not be on this Mac.
+    model and to the proposer. Only a kept one's
+    tools on chats read kept chats, and only its tools on the jobs see the
+    kept jobs, since an ordinary session's model may not be on this Mac.
     `folders` says which folders of this Mac you opened, for both.
     """
 
     ordinary: tuple[ToolProvider, ...]
-    private: tuple[ToolProvider, ...]
+    kept_here: tuple[ToolProvider, ...]
     folders: DiskFolderStore
 
 
@@ -816,7 +816,7 @@ def store_tools(
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"), zone)
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
-    private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
+    kept_chats = (opened.kept_chat_search, ReadChat(log, gone, "kept_run"))
     saved, folders = opened.saved_jobs, opened.folders
 
     def use_for(asker: Asker) -> LookAtUse:
@@ -837,8 +837,8 @@ def store_tools(
         (
             jobs,
             *tools_on_jobs(on_jobs, zone),
-            *private_chats,
-            use_for("private_run"),
+            *kept_chats,
+            use_for("kept_run"),
             *reminding,
             *skill_tools,
             LookTool(chat_acts, knows_kept=True),
@@ -854,13 +854,13 @@ def session_toolings(
     blobs: BlobStore,
     on_store: StoreTools,
 ) -> tuple[Tooling, Tooling]:
-    """Give the tools of an ordinary session and of a private one, on `config`."""
+    """Give the tools of an ordinary session and of a kept one, on `config`."""
     tooling = with_opened_folders(parts, config, blobs, on_store.folders)(
         parts.tooling(config, blobs)
     )
     return (
         _with_store_tools(tooling, on_store.ordinary),
-        _with_store_tools(tooling, on_store.private),
+        _with_store_tools(tooling, on_store.kept_here),
     )
 
 
@@ -1001,7 +1001,7 @@ class _Service:
         self._config_of.keep(started_on, config)
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
-        # The tools kept in each copy, shown and private, once the workers
+        # The tools kept in each copy, shown and kept here, once the workers
         # are made with coding sessions on. A stop ends their commands too.
         self._copies: tuple[CopyToolings, CopyToolings] | None = None
         # Gives a config's parts, by its id, once the workers are made.
@@ -1787,7 +1787,7 @@ class _Service:
         self._comments = CommentDesk(
             CommentParts(
                 deps=first.deps,
-                run_parts=lambda events, private: configs(events, None, private),
+                run_parts=lambda events, kept_here: configs(events, None, kept_here),
                 artifacts=self._opened.artifacts,
                 way=self._way,
                 changed=partial(
@@ -1808,7 +1808,7 @@ class _Service:
         return workers
 
     def _copy_toolings(self, coding: CodingBuild) -> tuple[CopyToolings, CopyToolings]:
-        # The shown and the private tools of each copy, with the store's
+        # The shown and the kept tools of each copy, with the store's
         # tools as a session's tools have them, but a review's, so a run in
         # a copy can call each tool its spec lists.
         blobs = self._opened.stores.blobs
@@ -1839,8 +1839,8 @@ class _Service:
 
         swaps = self._parts.connector_swaps
         shown = CopyToolings(with_store(coding.tooling, on_store.ordinary), swaps)
-        private = CopyToolings(with_store(coding.tooling, on_store.private), swaps)
-        return shown, private
+        kept_here = CopyToolings(with_store(coding.tooling, on_store.kept_here), swaps)
+        return shown, kept_here
 
     def _copy_parts(
         self, config_id: str, config: Config, models: ModelSet
@@ -1849,7 +1849,7 @@ class _Service:
         coding = self._coding
         if self._copies is None or isinstance(coding, NoCoding):
             return None
-        shown, private = self._copies
+        shown, kept_here = self._copies
         # A child of a coding run explores its copy, and reads pages as any
         # run's child does. A review's spec offers it only the explorer.
         reader = self._parts.reader(config)
@@ -1868,7 +1868,7 @@ class _Service:
             )
             return CopyDeps(deps, tooling.executor.wall())
 
-        return CopyParts(partial(ports, shown), partial(ports, private))
+        return CopyParts(partial(ports, shown), partial(ports, kept_here))
 
     async def _all_workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
         # Every copy, for the copy a coding job asks for. With coding off
@@ -1898,7 +1898,7 @@ class _Service:
 
     async def _is_free(self, job: ScheduledJob) -> bool | Failure:
         # Whether a run of the job starts on a model of this Mac.
-        if job.private or self._keep_here():
+        if job.kept_here or self._keep_here():
             return True
         config = await self._of_active(self._config_of)
         if config is None or isinstance(config, Failure):
@@ -2003,16 +2003,16 @@ class _Service:
         # be checked, as a chat does at its start.
         parts = self._parts
         stores = self._opened.stores
-        tooling, private = session_toolings(
+        tooling, kept_here = session_toolings(
             parts,
             config,
             stores.blobs,
             self._store_tools(),
         )
-        # The private one has the same tools but the store's, so its commands
+        # The kept one has the same tools but the store's, so its commands
         # end and its folder closes with this one's.
         self._toolings.append(tooling)
-        for each in (tooling, private):
+        for each in (tooling, kept_here):
             check_schemas(each.tools)
             check_rules(config.policy.rules, listed(each.tools, config))
         # A connector held back while the service runs is sent as a notice.
@@ -2028,37 +2028,37 @@ class _Service:
                 asking_run_spec(run_spec(config, tooling, revision, False))
             ),
             True: self._with_artifacts(
-                asking_run_spec(run_spec(config, private, revision, True))
+                asking_run_spec(run_spec(config, kept_here, revision, True))
             ),
         }
 
-        def spec_of_chat(private: bool) -> RunSpec:
+        def spec_of_chat(kept_here: bool) -> RunSpec:
             # The limits as you have them now, not as they were at the start, and
             # what the apps have said of their models since.
-            spec = parts.levels_said.put_in(specs[private], config.models)
+            spec = parts.levels_said.put_in(specs[kept_here], config.models)
             return held_to(spec, self._run_limits.get())
 
-        def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
+        def spec_of_job(row: OccurrenceRow, session_kept: bool) -> RunSpec:
             yours = self._run_limits.get()
             spec = job_spec(
-                config, row, tooling, private, revision, session_private, yours
+                config, row, tooling, kept_here, revision, session_kept, yours
             )
             spec = parts.levels_said.put_in(spec, config.models)
             # A look changes nothing, so it makes no artifact.
             return spec if spec.look is not None else self._with_artifacts(spec)
 
-        def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
-            return dataclasses.replace(spec_of_job(row, private), kind="shadow")
+        def spec_of_rehearsal(row: OccurrenceRow, kept_here: bool) -> RunSpec:
+            return dataclasses.replace(spec_of_job(row, kept_here), kind="shadow")
 
         reader = parts.reader(config)
         return ConfigRunParts(
             deps=self._deps(tooling, models, reader),
-            private_deps=self._deps(private, models, reader),
+            kept_deps=self._deps(kept_here, models, reader),
             spec=spec_of_chat,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
-            handed_spec=lambda private: handed_spec(
-                spec_of_chat(private), tooling.connectors.by_hand
+            handed_spec=lambda kept_here: handed_spec(
+                spec_of_chat(kept_here), tooling.connectors.by_hand
             ),
             copies=self._copy_parts(specs[False].portable_config_id, config, models),
         )
@@ -2395,15 +2395,15 @@ class _Service:
                 ledger=self._opened.jobs,
                 log=self._opened.stores.log,
                 clock=self._parts.clock,
-                account_tools=lambda private: account_tools(
-                    self._connectors.sets, private
+                account_tools=lambda kept_here: account_tools(
+                    self._connectors.sets, kept_here
                 ),
                 skill_problem=self._skill_problem,
                 page_to_keep=partial(page_to_keep, self._opened.artifacts.library),
                 places=SendPlaces(
                     self._tools_in_use, self._rules_in_use, self._keep_here
                 ).lines,
-                asker="private_run",
+                asker="kept_run",
                 starts_here=self._starts_here,
                 models=self._models_for_jobs,
                 phone_paired=self._phone_paired,

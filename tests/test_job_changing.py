@@ -63,7 +63,7 @@ from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
 MARKS: JsonObject = {
-    "private": False,
+    "kept_here": False,
     "outside": False,
     "from_chat": "chat-1",
     "from_run": "run-1",
@@ -338,9 +338,9 @@ def test_only_a_chat_kept_here_can_change_a_job_kept_here(tmp_path: Path) -> Non
     ordinary = JobChanges(bench.parts())
     found = planned(ordinary, "old-letters", paused=True)
     assert str(found).startswith("No job has the id old-letters.")
-    private: JsonObject = {"private": True}
+    kept_here: JsonObject = {"kept_here": True}
     changed(
-        JobChanges(bench.parts("private_run")), "old-letters", paused=True, **private
+        JobChanges(bench.parts("kept_run")), "old-letters", paused=True, **kept_here
     )
     assert bench.job("old-letters").paused_at is not None
 
@@ -349,29 +349,29 @@ def test_words_from_a_chat_kept_here_go_out_with_a_job_only_by_your_yes(
     tmp_path: Path,
 ) -> None:
     bench = JobsBench(tmp_path)
-    tool = JobChanges(bench.parts("private_run"))
+    tool = JobChanges(bench.parts("kept_run"))
     for words in ({"brief": "Hers is 14."}, {"name": "Hers is 14"}):
-        plan = planned(tool, "tide-watch", private=True, **words)
+        plan = planned(tool, "tide-watch", kept_here=True, **words)
         # The question says that they leave this Mac, and is never a mere press.
         assert isinstance(plan, Plan) and plan.whole is not None, plan
         assert plan.whole["sends_out"] is True and not plan.press_is_enough
-    changed(tool, "tide-watch", brief="Hers is 14.", private=True)
+    changed(tool, "tide-watch", brief="Hers is 14.", kept_here=True)
     job = bench.job("tide-watch")
-    assert not job.private and job.sent_out_at == utc_text(bench.clock.now())
+    assert not job.kept_here and job.sent_out_at == utc_text(bench.clock.now())
 
 
 def test_a_change_with_no_words_of_the_chat_asks_nothing_of_them(
     tmp_path: Path,
 ) -> None:
     bench = JobsBench(tmp_path)
-    tool = JobChanges(bench.parts("private_run"))
+    tool = JobChanges(bench.parts("kept_run"))
     # When it runs says nothing of the chat.
-    plan = planned(tool, "tide-watch", every_minutes=60, private=True)
+    plan = planned(tool, "tide-watch", every_minutes=60, kept_here=True)
     assert isinstance(plan, Plan) and plan.whole is not None
     assert plan.whole["sends_out"] is False
-    changed(tool, "tide-watch", every_minutes=60, private=True)
+    changed(tool, "tide-watch", every_minutes=60, kept_here=True)
     job = bench.job("tide-watch")
-    assert not job.private and job.sent_out_at is None
+    assert not job.kept_here and job.sent_out_at is None
 
 
 def test_a_job_that_starts_here_is_kept_with_the_words_it_is_given(
@@ -379,12 +379,12 @@ def test_a_job_that_starts_here_is_kept_with_the_words_it_is_given(
 ) -> None:
     bench = JobsBench(tmp_path)
     bench.here = {None}
-    tool = JobChanges(bench.parts("private_run"))
-    plan = planned(tool, "tide-watch", brief="Hers is 14.", private=True)
+    tool = JobChanges(bench.parts("kept_run"))
+    plan = planned(tool, "tide-watch", brief="Hers is 14.", kept_here=True)
     assert isinstance(plan, Plan) and plan.whole is not None
     assert plan.whole["sends_out"] is False
-    changed(tool, "tide-watch", brief="Hers is 14.", private=True)
-    assert bench.job("tide-watch").private
+    changed(tool, "tide-watch", brief="Hers is 14.", kept_here=True)
+    assert bench.job("tide-watch").kept_here
 
 
 def test_a_brief_written_after_outside_text_marks_the_job(tmp_path: Path) -> None:
@@ -614,8 +614,8 @@ def test_a_job_is_given_an_account_by_where_it_runs_and_not_the_chat(
     tmp_path: Path,
 ) -> None:
     bench = JobsBench(tmp_path)
-    bench.private_accounts["diary"] = ("diary__find",)
-    tool = JobChanges(bench.parts("private_run"))
+    bench.kept_accounts["diary"] = ("diary__find",)
+    tool = JobChanges(bench.parts("kept_run"))
     refusal = planned(tool, "morning-mail", accounts=["diary"])
     assert isinstance(refusal, str) and refusal.startswith("No account named diary")
     changed(tool, "old-letters", accounts=["diary"])
@@ -713,16 +713,16 @@ def test_senders_are_words_of_the_chat_that_gives_them(tmp_path: Path) -> None:
     changed(tool, "tide-watch", accounts=["gmail"], on_email=[anyone], outside=True)
     assert not bench.job("tide-watch").outside
     # A chat kept here that names one asks before the job takes it elsewhere.
-    plan = planned(tool, "tide-watch", on_email=[jo], private=True)
+    plan = planned(tool, "tide-watch", on_email=[jo], kept_here=True)
     assert isinstance(plan, Plan) and plan.whole is not None
     assert plan.whole["sends_out"] is True
     changed(tool, "tide-watch", on_email=[jo], outside=True)
     assert bench.job("tide-watch").outside
     # Taking senders away writes none, so nothing goes out.
-    plan = planned(tool, "tide-watch", on_email=[anyone], private=True)
+    plan = planned(tool, "tide-watch", on_email=[anyone], kept_here=True)
     assert isinstance(plan, Plan) and plan.whole is not None
     assert plan.whole["sends_out"] is False
-    changed(tool, "tide-watch", on_email=[anyone], private=True)
+    changed(tool, "tide-watch", on_email=[anyone], kept_here=True)
     assert bench.job("tide-watch").starts[1] == OnEmail("gmail")
 
 
@@ -795,7 +795,7 @@ def test_another_model_alone_is_left_to_a_press_unless_words_go_out(
     tmp_path: Path,
 ) -> None:
     bench = JobsBench(tmp_path)
-    tool = JobChanges(bench.parts("private_run"))
+    tool = JobChanges(bench.parts("kept_run"))
     alone = planned(tool, "tide-watch", model="Opus")
     more = planned(tool, "tide-watch", model="Opus", every_minutes=60)
     kept = planned(tool, "old-letters", model="Opus")
@@ -806,17 +806,17 @@ def test_another_model_alone_is_left_to_a_press_unless_words_go_out(
     assert (kept.press_is_enough, kept.whole["sends_out"]) == (False, True)
     changed(tool, "old-letters", model="Opus")
     letters = bench.job("old-letters")
-    assert (letters.private, letters.model) == (False, "frontier")
+    assert (letters.kept_here, letters.model) == (False, "frontier")
     assert letters.sent_out_at is not None
 
 
 def test_a_kept_job_stays_kept_on_a_model_here_or_the_main_one(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     bench.here = {"local"}
-    tool = JobChanges(bench.parts("private_run"))
+    tool = JobChanges(bench.parts("kept_run"))
     changed(tool, "old-letters", model="Qwen4")
-    assert bench.job("old-letters").private
+    assert bench.job("old-letters").kept_here
     told = changed(tool, "old-letters", model="")
-    assert bench.job("old-letters").private
+    assert bench.job("old-letters").kept_here
     # The main model is elsewhere, so it isn't the one that answers.
     assert "Its next run uses a model on this Mac." in told

@@ -230,7 +230,7 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     let row = try #require(readFeedRows.first { $0.read == "job.newest" })
     func feeds(_ arrival: ReadArrival) -> Bool { row.feeds(arrival, .object([:]), Store()) }
     let ofAJob: Json = .object([
-        "job": .string("release-watch"), "private": .bool(false), "rehearsal": .bool(false),
+        "job": .string("release-watch"), "kept_here": .bool(false), "rehearsal": .bool(false),
     ])
     let ran = MadeUp.run("r1", session: "s1", with: ["state": .string("ended"), "job": ofAJob])
     #expect(feeds(.run(ran)))

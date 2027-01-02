@@ -125,7 +125,7 @@ class WholeJob:
 OLDER = (
     '{"catch_up_hours":12,"channel":"terminal","check":"claims","connector_tools":%s,'
     '"id":"mail-round","max_micro_dollars":null,"max_seconds":null,"max_steps":null,'
-    '"name":"Mail round","outside":false,"private":false,"starts":[{"days":["mon",'
+    '"name":"Mail round","outside":false,"kept_here":false,"starts":[{"days":["mon",'
     '"tue","wed","thu","fri","sat","sun"],"kind":"times","times":["08:00"]}],"told":'
     '[{"text":"Read the mail of the last day, sum it up in a line each, and draft a'
     ' short thank-you to Priya about the boat. Don\'t send it."}],"wait_hours":72,'

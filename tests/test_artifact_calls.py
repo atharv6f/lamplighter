@@ -288,14 +288,14 @@ def test_it_is_found_by_its_words_and_with_none_the_newest_are_given(
 
 
 @pytest.mark.parametrize("tool", ["read_artifact", "change_artifact"])
-def test_one_that_is_private_or_never_was_looks_the_same(
+def test_one_that_is_kept_or_never_was_looks_the_same(
     tmp_path: Path, tool: str
 ) -> None:
-    private = open_chat(tmp_path, on_this_mac(SPEC, private=True))
-    artifact_id = made_by(private)
-    assert now(private, artifact_id).head.private
-    assert artifact_id in private.one(call("find_artifacts", words="bread"))
-    open_one = replace(private, spec=open_chat(tmp_path / "x").spec)
+    kept_here = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
+    artifact_id = made_by(kept_here)
+    assert now(kept_here, artifact_id).head.kept_here
+    assert artifact_id in kept_here.one(call("find_artifacts", words="bread"))
+    open_one = replace(kept_here, spec=open_chat(tmp_path / "x").spec)
     more: dict[str, Any] = (
         {"version": 1, "title": "Mine"} if tool == "change_artifact" else {}
     )
@@ -313,7 +313,7 @@ def test_one_that_is_private_or_never_was_looks_the_same(
 def test_one_kept_on_this_mac_is_named_to_you_and_not_to_the_model(
     tmp_path: Path, words: str | None
 ) -> None:
-    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
     artifact_id = made_by(kept)
     title = now(kept, artifact_id).head.title
     asked = {} if words is None else {"words": words}
@@ -331,7 +331,7 @@ def test_one_kept_on_this_mac_is_named_to_you_and_not_to_the_model(
 
 def test_a_chat_sent_out_goes_on_with_what_it_made(tmp_path: Path) -> None:
     # The service starts a run that is not kept in such a chat only after your yes.
-    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
     artifact_id = made_by(kept)
     paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
     assert artifact_id in paid.one(call("find_artifacts", words="bread"))
@@ -342,13 +342,13 @@ def test_a_chat_sent_out_goes_on_with_what_it_made(tmp_path: Path) -> None:
     back = call("change_artifact", id=artifact_id, version=2, back_to=1)
     assert "version 3" in paid.one(back)
     # It stays kept from every other chat.
-    assert now(paid, artifact_id).head.private
+    assert now(paid, artifact_id).head.kept_here
     told = paid.one(call("read_artifact", id=artifact_id), session="other")
     assert "No artifact has the id" in told
 
 
 def test_your_yes_opens_one_kept_here_as_it_was_then(tmp_path: Path) -> None:
-    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
     artifact_id = made_by(kept)
     paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
     link = SentLink("artifact", artifact_id, "Picnic", "", False, 1, sent_out="1")
@@ -367,7 +367,7 @@ def test_your_yes_opens_one_kept_here_as_it_was_then(tmp_path: Path) -> None:
 def test_what_another_chat_wrote_in_it_does_not_go_with_the_chat(
     tmp_path: Path,
 ) -> None:
-    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
     artifact_id = made_by(kept)
     kept.one(change(artifact_id, 1, title="Our secret picnic"), session="other")
     paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
@@ -451,7 +451,7 @@ def test_what_this_run_made_does_not_stand_in_the_way_of_a_second_one(
 def test_only_what_the_chat_has_and_may_read_is_told_before_a_new_one(
     tmp_path: Path,
 ) -> None:
-    kept = open_chat(tmp_path, on_this_mac(SPEC, private=True))
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
     artifact_id = made_by(kept)
     assert "Nothing is made yet" in kept.one(
         call("make_artifact", type="document"), session="other"

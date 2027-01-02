@@ -82,7 +82,7 @@ class _Trial:
         active = [key for key, each in self.items.items() if each.status == "active"]
         replaces = chance.choice(active) if active and chance.random() < 0.15 else None
         at = f"2026-11-{chance.randint(10, 28):02d}T10:00:{seq % 60:02d}.000Z"
-        private = chance.random() < 0.2
+        kept_here = chance.random() < 0.2
         made = Candidate(
             text=text,
             type=chance.choice((*MEMORY_TYPES, "bogus")),
@@ -93,8 +93,8 @@ class _Trial:
             reply_seq=seq,
             call_index=chance.randint(0, 2),
             tainted=chance.random() < 0.4,
-            private=private,
-            sees_private=private,
+            kept_here=kept_here,
+            sees_kept=kept_here,
             your_words=said,
             run_count=chance.randint(0, 12),
             max_per_run=10,
@@ -114,8 +114,8 @@ class _Trial:
                 quote=None,
                 replaces=None,
                 tainted=False,
-                private=False,
-                sees_private=True,
+                kept_here=False,
+                sees_kept=True,
                 run_count=0,
             )
         return made
@@ -155,7 +155,7 @@ class _Trial:
                 for other in stored
                 if other.id != key
                 and not other.tainted
-                and in_use(other, stored, held.private)
+                and in_use(other, stored, held.kept_here)
                 and normal(other.text) == normal(held.text)
             ]
             if used:
@@ -168,7 +168,7 @@ class _Trial:
                 )
                 self.approved.add(key)
                 for retired in retirements(
-                    self.items[key], self.stored(), held.private
+                    self.items[key], self.stored(), held.kept_here
                 ):
                     self._retire(retired, key, held.changed_at)
                 # A tainted item retires no twin, but your yes to it still
@@ -176,7 +176,9 @@ class _Trial:
                 if (
                     held.replaces is not None
                     and self.items[held.replaces].status == "active"
-                    and reaches_as_far(held.private, self.items[held.replaces].private)
+                    and reaches_as_far(
+                        held.kept_here, self.items[held.replaces].kept_here
+                    )
                 ):
                     self._retire(held.replaces, key, held.changed_at)
             elif roll < 0.35:
@@ -194,7 +196,7 @@ def _check_answer(trial: _Trial, made: Candidate, decided: Decision) -> None:
     # The gate names no item the caller cannot see.
     named = [decided.item.id] if decided.item is not None else []
     for key in (*named, *decided.replace, *filter(None, [decided.confirm])):
-        assert made.sees_private or not trial.items[key].private, decided
+        assert made.sees_kept or not trial.items[key].kept_here, decided
     # The same candidate again gives the first answer.
     again = gate(made, stored, looks_secret)
     if decided.item is not None and decided.outcome != "rejected":
@@ -228,35 +230,35 @@ def _check_twins(
         for each in stored:
             if each.id == accepted.id or normal(each.text) != normal(accepted.text):
                 continue
-            seen = made.sees_private or not each.private
-            if seen and reaches_as_far(accepted.private, each.private):
+            seen = made.sees_kept or not each.kept_here
+            if seen and reaches_as_far(accepted.kept_here, each.kept_here):
                 assert each.status != "quarantined", each
                 assert not (each.status == "active" and each.tainted), each
     # No two items in use of one privacy share a normal text.
-    for private in (False, True):
-        used = [each for each in stored if in_use(each, stored, private)]
-        texts = [(normal(each.text), each.private) for each in used]
+    for kept_here in (False, True):
+        used = [each for each in stored if in_use(each, stored, kept_here)]
+        texts = [(normal(each.text), each.kept_here) for each in used]
         assert len(texts) == len(set(texts)), used
 
 
 def _check_index(trial: _Trial) -> None:
     stored = list(trial.stored())
-    for private in (False, True):
+    for kept_here in (False, True):
         # The one-pass filter gives what asking of each item gives.
-        one_by_one = tuple(each for each in stored if in_use(each, stored, private))
-        assert in_use_items(stored, private) == one_by_one
+        one_by_one = tuple(each for each in stored if in_use(each, stored, kept_here))
+        assert in_use_items(stored, kept_here) == one_by_one
         for budget, rate in ((500, 1), (500, 2), (800, 2), (2_000, 1), (2_000, 2)):
-            built = memory_index(stored, budget, private, rate)
+            built = memory_index(stored, budget, kept_here, rate)
             # It fits, and the order the items were read in does not
             # change a byte.
             assert -(-len(built.text.encode()) // rate) <= budget
             shuffled = list(stored)
             trial.chance.shuffle(shuffled)
-            assert memory_index(shuffled, budget, private, rate) == built
+            assert memory_index(shuffled, budget, kept_here, rate) == built
             for key in built.listed:
                 each = trial.items[key]
                 # Only items in use, visible and untainted are listed.
-                assert in_use(each, stored, private), each
+                assert in_use(each, stored, kept_here), each
                 assert not each.tainted, each
 
 

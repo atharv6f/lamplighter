@@ -136,13 +136,13 @@ def test_an_outward_call_after_text_from_outside_asks_for_your_yes() -> None:
     assert [r.get("tainted") for r in results(events)] == [True]
 
 
-def test_a_private_session_sends_as_any_session_does() -> None:
+def test_a_kept_session_sends_as_any_session_does() -> None:
     scene = scene_of(asks(send("weather")))
     (model,) = SPEC.models
     on_mac = dataclasses.replace(
         model, profile=dataclasses.replace(model.profile, stays_on_mac=True)
     )
-    spec = dataclasses.replace(SPEC, private=True, models=(on_mac,))
+    spec = dataclasses.replace(SPEC, kept_here=True, models=(on_mac,))
 
     async def body(scene: Scene) -> None:
         await scene.say(inbound("m1", "Ask."))
