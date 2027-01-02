@@ -32,6 +32,12 @@ extension Step {
     }
 }
 
+/// The steps that work on a checkout, which an installed app hasn't got.
+private let checkoutOnly: Set<Step> = [.serviceUpdate, .trialStart, .trialStop, .siteSignIn]
+/// The step that only an installed app has: a checkout's owner works on it, and
+/// shares its data with the app.
+private let installedOnly: Set<Step> = [.erase]
+
 /// The program's whole environment but its home: the system's own folders
 /// for the command's own use, and a language, since nothing of the app's own
 /// passes through.
@@ -56,27 +62,41 @@ private enum Prepared {
     private let commands: any CommandRunner
     private let files: any FileFacts
     private let log: any EventLog
+    private let installed: InstalledService?
     private let notSetUp: @MainActor () -> Bool
 
     /// Makes the runner. The command's path and the checkout's folder are the
-    /// ones the app was built with. `notSetUp` gives whether the watcher's
-    /// state is "Not set up" at the press.
+    /// ones the app was built with; in an installed app both are inside it.
+    /// `installed` is the service that app carries, nil with a checkout.
+    /// `notSetUp` gives whether the watcher's state is "Not set up" at the
+    /// press.
     public init(
         commandPath: String, checkoutFolder: String, commands: any CommandRunner,
-        files: any FileFacts, log: any EventLog, notSetUp: @escaping @MainActor () -> Bool
+        files: any FileFacts, log: any EventLog, installed: InstalledService? = nil,
+        notSetUp: @escaping @MainActor () -> Bool
     ) {
         self.commandPath = commandPath
         self.checkoutFolder = checkoutFolder
         self.commands = commands
         self.files = files
         self.log = log
+        self.installed = installed
         self.notSetUp = notSetUp
     }
 
     /// What is wrong with the checkout's command now, or nil when it passes
     /// the check. The watcher asks at start: a failed check is "Not set up".
     public func commandProblem() -> PathProblem? {
-        problem(withCommandAt: commandPath, files: files)
+        // Whoever can change a program inside the app can change this app too,
+        // so there its folders say nothing more. macOS guards the whole app.
+        installed == nil
+            ? problem(withCommandAt: commandPath, files: files)
+            : problem(withOwnProgramAt: commandPath, files: files)
+    }
+
+    /// Whether this app has the step at all.
+    public func has(_ step: Step) -> Bool {
+        !(installed == nil ? installedOnly : checkoutOnly).contains(step)
     }
 
     /// Runs a step that ends with one result. The secret, when one is given,
@@ -88,6 +108,11 @@ private enum Prepared {
     ) async -> StepOutcome {
         defer { secret?.clear() }
         guard case .short(let seconds) = step.form else { return .notRun(.otherForm) }
+        if let installed, step.mayRun(from: source, notSetUp: notSetUp()),
+            let outcome = await installed.run(step)
+        {
+            return outcome
+        }
         let command: Command
         // A holder with nothing typed in it is no secret.
         let hasSecret = secret.map { !$0.isEmpty } ?? false
@@ -135,7 +160,7 @@ private enum Prepared {
     private func makeCommand(
         for step: Step, _ arguments: [StepArgument], hasSecret: Bool, from source: StepSource
     ) -> Prepared {
-        guard step.mayRun(from: source, notSetUp: notSetUp()) else {
+        guard has(step), step.mayRun(from: source, notSetUp: notSetUp()) else {
             return .refused(.notFromThisSource)
         }
         guard step.row.secret.fits(hasSecret: hasSecret) else { return .refused(.secretDoesNotFit) }
@@ -150,7 +175,7 @@ private enum Prepared {
         case .launchctl:
             program = launchctl
         case .lamplighter:
-            if let problem = problem(withCommandAt: commandPath, files: files) {
+            if let problem = commandProblem() {
                 return .refused(.unsafeCommand(problem))
             }
             program = commandPath

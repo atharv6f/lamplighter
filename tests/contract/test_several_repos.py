@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.ports import (
     Failure,
     PartSave,
@@ -157,7 +157,7 @@ def test_two_repositories_at_one_commit_are_still_two(tmp_path: Path) -> None:
         {SITE: origin, fork: origin},
         GIT,
         MADE_UP["PATH"],
-        sys.executable,
+        script_helper(sys.executable),
         signed_in("made-up-token"),
     )
     base = asyncio.run(remote.fetch_for_copy(both))

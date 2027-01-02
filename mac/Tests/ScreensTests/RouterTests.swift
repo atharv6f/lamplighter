@@ -37,7 +37,16 @@ private let jobsView = ViewLine(route: .jobs) { _, _, _ in AnyView(EmptyView()) 
 }
 
 @MainActor @Test func aShutRouteSaysTheServiceLacksItOnlyWhenThisAppDrawsIt() {
-    #expect(Router.why(.jobs, lines: lines, views: [jobsView], built: [.jobs]) == .notOfferedHere)
-    #expect(
-        Router.why(.jobs, lines: lines, views: [], built: Set(RouteName.allCases)) == .notInThisApp)
+    #expect(why(views: [jobsView], listed: []) == .notOfferedHere)
+    #expect(why(views: [], listed: []) == .notInThisApp)
+}
+
+@MainActor @Test func aServiceThatHasNotAnsweredIsNotCalledOlder() {
+    #expect(why(views: [jobsView], listed: nil) == nil)
+    #expect(why(views: [], listed: nil) == .notInThisApp)
+}
+
+@MainActor private func why(views: [ViewLine], listed: Set<String>?) -> RouteShut? {
+    Router.why(
+        .jobs, lines: lines, views: views, listed: listed, built: Set(RouteName.allCases))
 }

@@ -585,6 +585,20 @@ def test_the_built_apps_are_taken_out_of_the_macs_list(
     assert not app.exists()
 
 
+def test_a_frameworks_link_to_its_app_does_not_stop_the_clearing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(checking, "LSREGISTER", "true")
+    build = tmp_path / "copy" / "mac" / "build"
+    updater = build / "Sparkle.framework" / "Versions" / "B" / "Updater.app"
+    updater.mkdir(parents=True)
+    (build / "Sparkle.framework" / "Updater.app").symlink_to(updater)
+
+    checking.forget_built_apps(tmp_path / "copy")
+
+    assert not updater.exists()
+
+
 def test_a_number_is_never_used_again(tmp_path: Path) -> None:
     line = WaitingLine(tmp_path)
     first = line.add("a" * 40, ["app"], "A thread")

@@ -39,6 +39,7 @@ from lamplighter.app.loop_settings import (
     read_loop_settings,
     with_loop_settings,
 )
+from lamplighter.app.settings_file import settings_text
 from lamplighter.app.settings_write import NotTaken, write_settings
 from lamplighter.core import (
     RolloutRule,
@@ -272,7 +273,7 @@ def _writer(
     # kept.
     async def write() -> ImprovementSetReturns | Refusal | Failure:
         try:
-            text = path.read_text(encoding="utf-8")
+            text = settings_text(path)
         except (OSError, UnicodeDecodeError) as error:
             return _unreadable(f"{path} could not be read: {error}.")
         changed = with_loop_settings(text, asked)

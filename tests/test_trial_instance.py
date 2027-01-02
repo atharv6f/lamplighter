@@ -18,6 +18,7 @@ import pytest
 
 from lamplighter.adapters.owner_socket_server import MAX_PATH_BYTES, SOCKET_FILE
 from lamplighter.app import main as main_module
+from lamplighter.app.code_place import Build, CodePlace
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Instance, load_config
 from lamplighter.app.launchd import (
@@ -313,6 +314,18 @@ def test_only_your_instance_s_service_keeps_the_screen_s_jobs(
     )
     kept = (parts.screen_agents is not None, parts.screen_sweep is not None)
     assert kept == ((True, True) if instance == "main" else (False, False))
+
+
+def test_an_installed_app_s_service_looks_for_no_screen(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = served(short_tmp)
+    installed = CodePlace(short_tmp, short_tmp, Build("1.5", 14, "a" * 40))
+    monkeypatch.setattr(main_module, "CODE", installed)
+    parts = with_screen_jobs(
+        made.parts, place_of(made.config), short_tmp / "lamplighter.toml", FakeClock()
+    )
+    assert (parts.screen_agents, parts.screen_sweep) == (None, None)
 
 
 def test_status_shows_only_the_trial_s_service(scene: Scene) -> None:

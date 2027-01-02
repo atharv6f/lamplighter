@@ -82,6 +82,7 @@ def parts_of(probing: Probing, choose: Choose) -> ModelTestParts:
                 (),
                 work=work,
                 copies=None,
+                pdf_wall=(),
                 images=None,
             )
             return Tooling(tools, wall, close=work.close)

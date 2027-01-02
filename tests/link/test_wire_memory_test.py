@@ -5,7 +5,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+import pytest
+
 from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.app.code_place import CODE
 from lamplighter.app.config import load_config
 from lamplighter.app.link import LinkStores, WireSources
 from lamplighter.app.link.wire_memory_test import (
@@ -59,7 +62,7 @@ def test_the_service_gives_its_probe_caps_and_the_checkouts_made_up_set(
     assert tester.caps == "the day's caps"
     assert tester.acts == "the act store"
     config = load_config(SETTINGS)
-    assert tester.probe_set == load_probe_set(Path(config.checkout) / PROBE_SET)
+    assert tester.probe_set == load_probe_set(CODE.files / PROBE_SET)
     assert tester.probe_set.made_up
     assert tester.config == config
     assert tester.scratch == tmp_path / "memory-test"
@@ -73,13 +76,16 @@ def test_a_service_with_no_probe_and_the_reader_read_the_last_result_only(
     assert wire_memory_test(_sources(tmp_path, None)) == alone
 
 
-def test_a_probe_set_that_cannot_be_read_turns_the_test_off(tmp_path: Path) -> None:
+def test_a_probe_set_that_cannot_be_read_turns_the_test_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     sources = _sources(tmp_path, _running(object()))
-    checkout = tmp_path / "checkout"
-    (checkout / PROBE_SET).parent.mkdir(parents=True)
-    (checkout / PROBE_SET).write_text("not = [toml")
-    config = dataclasses.replace(sources.config, checkout=str(checkout))
-    parts = wire_memory_test(dataclasses.replace(sources, config=config))
+    files = tmp_path / "files"
+    (files / PROBE_SET).parent.mkdir(parents=True)
+    (files / PROBE_SET).write_text("not = [toml")
+    place = dataclasses.replace(CODE, files=files)
+    monkeypatch.setattr("lamplighter.app.link.wire_memory_test.CODE", place)
+    parts = wire_memory_test(sources)
     assert parts == MemoryTestParts(tmp_path / "memory" / "test_last.json", None)
 
 

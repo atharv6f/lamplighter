@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.adapters import TomlPlain, with_table
+from lamplighter.app.settings_file import read_settings
 from lamplighter.ports import Failure, from_stored
 from lamplighter.ports.json_value import JsonValue
 
@@ -43,15 +44,14 @@ def read_loop_settings(path: Path) -> LoopSettings | str:
     loop spends.
     """
     try:
-        with path.open("rb") as file:
-            table = tomllib.load(file).get("loop")
+        table = read_settings(path).get("loop")
         if table is None:
             return (
                 f"{path} has no [loop] table, which says what the loop may"
                 " spend in a month. Add it as lamplighter.toml in the checkout has it."
             )
         settings = loop_settings_of(table)
-    except (OSError, tomllib.TOMLDecodeError, ValueError) as error:
+    except (OSError, ValueError) as error:
         return f"{path}: the [loop] table cannot be read: {error}."
     for name in ("month_dollars", "held_out_uses_per_month", "machine_hours"):
         if getattr(settings, name) is not None and getattr(settings, name) < 1:

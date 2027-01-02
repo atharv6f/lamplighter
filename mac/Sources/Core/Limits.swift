@@ -125,6 +125,20 @@ public enum Limits {
     /// The smallest the window may be, in points.
     public static let smallestWindowHeight = 640.0
 
+    // Updates of the installed app.
+
+    /// How often the list of versions is read.
+    public static let updateLookSeconds = 24.0 * 60 * 60
+    /// How often a version that waits looks for a quiet moment.
+    public static let updateMomentSeconds = 60.0
+    /// How long the window has been away from the front before an update may
+    /// close the app.
+    public static let updateAwaySeconds = 10.0 * 60
+    /// How far off the next job must be for an update to start before it.
+    public static let updateBeforeJobSeconds = 10.0 * 60
+    /// How often the app reads whether a new version works.
+    public static let versionRecordSeconds = 5.0
+
     // Notifications.
 
     /// The longest title of a notification, in characters. macOS shows one

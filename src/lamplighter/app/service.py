@@ -113,6 +113,7 @@ from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import MODELS_FOLDER, ServerPlace
+from lamplighter.app.new_version import VersionStart
 from lamplighter.app.offer_marks import offer_book
 from lamplighter.app.offers import AskModel, model_on_this_mac
 from lamplighter.app.open_folder_tool import OpenFolderTool
@@ -485,7 +486,8 @@ class ServiceParts:
     `folder_tools` builds the file tools on one folder of this Mac you
     opened, or is None in a service a test builds, which then asks for none.
     `reminder_tools(zone)` gives the tool that sets a reminder, or no tool
-    where there is no Reminders.
+    where there is no Reminders. `version` is the version of the app this is
+    a start of, or None in a clone, which has no versions.
     """
 
     models: Callable[[Config], ModelSet]
@@ -536,6 +538,7 @@ class ServiceParts:
     page_layouts: PageLayouts | None = None
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
     folder_tools: Callable[[Config, BlobStore], ToolsOn] | None = None
+    version: VersionStart | None = None
 
 
 @dataclass(frozen=True)
@@ -661,7 +664,7 @@ async def run_service(config: Config, parts: ServiceParts) -> int:
     try:
         # Counted before anything else can fail, so a start that crashes
         # at once still counts.
-        safe = count_start(folder, parts.clock.now(), parts.pid)
+        safe = _counted(folder, parts)
         if isinstance(safe, Failure):
             return _store_failed(safe)
         written = write_service_revision(folder, parts.code_revision)
@@ -681,6 +684,15 @@ async def run_service(config: Config, parts: ServiceParts) -> int:
         for signal_number in _STOP_SIGNALS:
             loop.remove_signal_handler(signal_number)
         os.close(held)
+
+
+def _counted(folder: Path, parts: ServiceParts) -> bool | Failure:
+    # Whether this is a start in safe mode. The starts of a version on trial are
+    # counted apart, and those of the version before it say nothing of this one.
+    if parts.version is None or not parts.version.on_trial:
+        return count_start(folder, parts.clock.now(), parts.pid)
+    cleared = clear_starts(folder)
+    return False if cleared is None else cleared
 
 
 async def _with_telegram(
@@ -1412,10 +1424,15 @@ class _Service:
             saved=self._opened.feed_flag.wake,
             lock=self._act_lock,
             ids=self._parts.ids,
+            on_trial=self._on_trial,
         )
         runner = ActRunner(context, runner_parts, ACTS, LEVELS)
         self._chat_acts = ChatActs(context, runner, self._parts.ids)
         return LinkService(context, facts, listed_capabilities(), runner)
+
+    def _on_trial(self) -> bool:
+        version = self._parts.version
+        return version is not None and version.on_trial and not self._open_runs_noted
 
     def _lanes_moved(self) -> None:
         # A lane picked a session up or put it down: the status lists the
@@ -1654,9 +1671,17 @@ class _Service:
         # The sender's own first round sends again what a kill cut off: the
         # outbox gives the oldest rows first, so they still go before any new.
         marked = await built.mark_unfinished()
-        if marked is None:
-            self._open_runs_noted = True
-        return built if marked is None else _store_failed(marked)
+        if marked is not None:
+            return _store_failed(marked)
+        # A new version is kept now: it has read all that is saved, and has done
+        # nothing outside this Mac. No client's act is taken before this line, so
+        # going back to the version before would lose none.
+        if self._parts.version is not None:
+            refused = await self._parts.version.keep()
+            if refused is not None:
+                return _store_failed(refused)
+        self._open_runs_noted = True
+        return built
 
     async def _chats_carried_on(self, context: LinkContext) -> Failure | None:
         # A kill between an approval and its save leaves a chat waiting for an app

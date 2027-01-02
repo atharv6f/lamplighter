@@ -52,6 +52,8 @@ public struct DefaultsSettings: AppSettings {
         case .setUpPastModel: "setUpPastModel"
         case .setUpPastApps: "setUpPastApps"
         case .skippedModel: "skippedModel"
+        case .serviceRuns: "serviceRuns"
+        case .updatesByItself: "updatesByItself"
         }
     }
 }

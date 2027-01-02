@@ -13,6 +13,10 @@ import Testing
     #expect(await item.state() == .notPossible)
 }
 
+@Test func outsideAnAppThereIsNoAgentToTurnOn() async {
+    await checkBackgroundService(AgentInApp(plistName: "made-up.plist", version: 1))
+}
+
 @Test(.timeLimit(.minutes(1))) func theMacsKeyPassesTheChecks() async {
     await checkAnywhereKey(await OptionSpaceKey())
 }

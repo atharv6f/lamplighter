@@ -19,7 +19,7 @@ private let home = "/Users/made-up"
 private let checkout = "/Users/made-up/Lamplighter"
 private let trialFolder = "/Users/made-up/.lamplighter-trial"
 private let trialSocket = trialFolder + "/service.sock"
-private let built = BuiltWith(checkoutFolder: checkout, appVersion: "0.0.1")
+private let built = BuiltWith(code: .checkout(checkout), appVersion: "0.0.1")
 private let started = #"{"ok": true, "socket": "/Users/made-up/.lamplighter-trial/service.sock"}"#
 
 private func folder(_ path: String, mode: Int = 0o755) -> PathFacts {
@@ -47,13 +47,17 @@ private struct NoHomeFolder: FileFacts {
     let events = HandFiredEvents()
     let settings = SettingsTable()
     let notifier = NotificationList()
-    let opener = OpenList(settingsFile: built.settingsFile)
+    let opener = OpenList(settingsFile: built.settingsFile(home: home))
     let loginItem = LoginItemInMemory()
     let anywhereKey = HandPressedKey()
     let commands: ScriptedCommands
     let app: OwnersApp
 
-    init(commandThere: Bool = true, showsDeveloper: Bool = false) {
+    init(
+        commandThere: Bool = true, showsDeveloper: Bool = false,
+        built: BuiltWith = built, agent: AgentInMemory? = nil,
+        updater: VersionList? = nil
+    ) {
         settings.set(.showDeveloper, to: showsDeveloper)
         tree = MadeUpTree(userNumber: 501, home: home, temporary: "/private/tmp/made-up")
         for path in [checkout, checkout + "/.venv", checkout + "/.venv/bin"] {
@@ -78,7 +82,12 @@ private struct NoHomeFolder: FileFacts {
                 signer: KeysInMemory(), events: events,
                 settings: settings, notifier: notifier, opener: opener, icons: IconList(),
                 copies: CopyList(), documents: OpenedList(), loginItem: loginItem,
-                anywhereKey: anywhereKey),
+                anywhereKey: anywhereKey,
+                installed: agent.map {
+                    InstalledPorts(
+                        number: 14, agent: $0, updater: updater, kept: KeptInMemory(),
+                        place: PlaceInMemory())
+                }),
             built: built)
     }
 }
@@ -647,4 +656,79 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
             + [10])
     while rig.app.navigation.current != .home, !Task.isCancelled { await Task.yield() }
     #expect(rig.app.navigation.leftADeletedChat)
+}
+
+/// An installed app that knows of a new version, and its status as the service
+/// says it.
+@MainActor private func appWithANewVersion(_ list: VersionList, _ status: Status) -> AppRig {
+    let rig = AppRig(agent: AgentInMemory(.on), updater: list)
+    rig.app.main.store.status = status
+    return rig
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNewVersionWaitsUntilTheOwnerIsAway() async {
+    let list = VersionList(.found(AppVersion(shown: "1.5", number: 15)))
+    let rig = appWithANewVersion(list, MadeUp.status("serving"))
+    let following = Task { await rig.app.followMacEvents() }
+    let moving = Task { await rig.app.followFront() }
+    await rig.events.fire(.windowCameToFront)
+    await waitUntil { rig.app.alerting.front != nil }
+    let keeping = Task { await rig.app.updates?.keepUpToDate() }
+    await waitUntil { rig.clock.waitCount == 1 }
+    rig.clock.advance(by: 3600)
+    await waitUntil { rig.clock.waitCount == 1 }
+    #expect(await list.installed.isEmpty)
+    await rig.events.fire(.windowLeftFront)
+    await waitUntil { rig.app.alerting.front == nil }
+    rig.clock.advance(by: 540)
+    await waitUntil { rig.clock.waitCount == 1 }
+    #expect(await list.installed.isEmpty)
+    rig.clock.advance(by: 60)
+    await waitUntil { rig.clock.waitCount == 1 }
+    #expect(await list.installed.count == 1)
+    keeping.cancel()
+    following.cancel()
+    moving.cancel()
+}
+
+@MainActor
+@Test(
+    .timeLimit(.minutes(1)),
+    arguments: [
+        // A chat is answered.
+        [
+            "state": Json.string("serving"),
+            "working": .array([
+                .object([
+                    "session": .string("a"), "step": .int(1),
+                    "since": .string("2026-12-09T14:00:00Z"),
+                ])
+            ]),
+        ],
+        // A job is due in ten minutes, when the owner has been away for ten.
+        [
+            "state": Json.string("serving"),
+            "next_jobs": .array([
+                .object([
+                    "job": .object([
+                        "job": .string("morning"), "kept_here": .bool(false),
+                        "rehearsal": .bool(false),
+                    ]), "at": .string("2026-12-09T22:35:03Z"),
+                ])
+            ]),
+        ],
+    ])
+func aNewVersionWaitsForWorkAndTheNextJob(_ fields: [String: Json]) async {
+    let list = VersionList(.found(AppVersion(shown: "1.5", number: 15)))
+    let rig = appWithANewVersion(list, MadeUp.status(with: fields))
+    let keeping = Task { await rig.app.updates?.keepUpToDate() }
+    await waitUntil { rig.clock.waitCount == 1 }
+    rig.clock.advance(by: 600)
+    await waitUntil { rig.clock.waitCount == 1 }
+    #expect(await list.installed.isEmpty)
+    rig.app.main.store.status = MadeUp.status("serving")
+    rig.clock.advance(by: 60)
+    await waitUntil { rig.clock.waitCount == 1 }
+    #expect(await list.installed.count == 1)
+    keeping.cancel()
 }

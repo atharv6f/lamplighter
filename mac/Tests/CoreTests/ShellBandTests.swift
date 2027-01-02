@@ -94,3 +94,18 @@ private let alive = Time(Date(timeIntervalSince1970: 1_796_825_760))
             state: .serving, source: .reader(lastAlive: alive), store: store(), modelDown: down)
             == [.reader(lastAlive: alive)])
 }
+
+@MainActor @Test func whatKeepsAnInstalledAppsServiceOutIsSaidFirst() {
+    #expect(
+        shellBands(state: .starting, source: .main, store: store(), fault: .turnedOff)
+            == [.turnedOff, .starting])
+    #expect(
+        shellBands(
+            state: .notRunning(since: alive), source: .reader(lastAlive: alive), store: store(),
+            fault: .doesNotStart) == [.doesNotStart, .reader(lastAlive: alive)])
+    // The trial copy runs without it.
+    let trial = store(MadeUp.status("serving"))
+    #expect(
+        shellBands(state: .serving, source: .trial, store: trial, fault: .turnedOff)
+            == shellBands(state: .serving, source: .trial, store: trial))
+}

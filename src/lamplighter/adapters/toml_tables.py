@@ -200,6 +200,39 @@ def without_entry(text: str, path: TablePath, index: int) -> str | Failure:
     return _checked(changed, _entry_removed(read, path, index, headers))
 
 
+def toml_text(doc: TomlTable) -> str:
+    """Give a whole TOML file that reads as `doc`, with no comment in it.
+
+    Each table, and each entry of a list of tables, has a header of its own,
+    so the changes above find it.
+    """
+    return "".join(_table_lines(doc, ())).lstrip("\n")
+
+
+def _table_lines(table: TomlTable, path: TablePath) -> list[str]:
+    # A table's own keys come before its first sub-table, as TOML wants.
+    lines = [_key_line(k, v) for k, v in table.items() if not _has_header(v)]
+    for key, value in table.items():
+        if not _has_header(value):
+            continue
+        inner = (*path, key)
+        array = not isinstance(value, Mapping)
+        entries = cast(Sequence[TomlTable], value if array else [value])
+        for entry in entries:
+            lines += ["\n", _header_line(inner, array), *_table_lines(entry, inner)]
+    return lines
+
+
+def _has_header(value: TomlPlain) -> bool:
+    if isinstance(value, Mapping):
+        return True
+    return (
+        isinstance(value, list | tuple)
+        and bool(value)
+        and all(isinstance(item, Mapping) for item in value)
+    )
+
+
 def _read(text: str, value: TomlTable) -> _Doc | Failure:
     # The value is asked about before any line is written, so the writing
     # itself cannot fail part way.
@@ -343,7 +376,7 @@ def _with_own_keys(
             continue
         if statement.key not in value:
             changed[statement.start : statement.end] = []
-        elif not _same(statement.value, value[statement.key]):
+        elif not same_toml(statement.value, value[statement.key]):
             written = _key_line(statement.key, value[statement.key])
             changed[statement.start : statement.end] = [written]
     return changed
@@ -421,7 +454,8 @@ def _is_plain(value: object) -> bool:
     return True
 
 
-def _same(read: object, wanted: object) -> bool:
+def same_toml(read: object, wanted: object) -> bool:
+    """Say whether two values read from TOML are the same, `1` and `1.0` not being."""
     return _shape(read) == _shape(wanted)
 
 
@@ -548,7 +582,7 @@ def _checked(lines: list[str] | Failure, expected: _Doc) -> str | Failure:
         return lines
     text = "".join(lines)
     read = _parsed(text)
-    if isinstance(read, Failure) or not _same(read, expected):
+    if isinstance(read, Failure) or not same_toml(read, expected):
         return _failure(
             "The table could not be found for sure, so nothing was changed."
         )

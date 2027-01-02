@@ -21,7 +21,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters import TomlPlain, TomlTable, replace_flushed, with_table
+from lamplighter.adapters import TomlPlain, TomlTable, with_table
 from lamplighter.app.config import MOST_COUNTS, MOST_DOLLARS
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.chat_use import usage_answer, usage_chat
@@ -29,6 +29,7 @@ from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.use_view import usage_view
 from lamplighter.app.link.wire_usage import UsageParts
+from lamplighter.app.settings_file import replace_settings, settings_text
 from lamplighter.core import DayCaps, RunLimits
 from lamplighter.ports import Failure
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -146,7 +147,7 @@ def _write_service(
     # Read just before the write, so a hand edit of another key in the table
     # stays. A changed key that is None is taken out.
     try:
-        text = settings.read_text(encoding="utf-8")
+        text = settings_text(settings)
     except OSError as error:
         return _drive_failure(error)
     table = _service_table(text)
@@ -161,7 +162,7 @@ def _write_service(
             "bad_setting", f"Your settings file could not be changed: {written.message}"
         )
     try:
-        replace_flushed(settings, written.encode("utf-8"))
+        replace_settings(settings, written)
     except OSError as error:
         return _drive_failure(error)
     return None

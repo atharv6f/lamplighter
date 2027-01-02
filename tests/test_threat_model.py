@@ -29,12 +29,13 @@ def test_the_ways_in_name_every_tool_that_taints() -> None:
     assert tainting <= named, tainting - named
 
 
-def test_the_protected_paths_are_the_six_the_code_gives() -> None:
+def test_the_protected_paths_are_the_seven_the_code_gives() -> None:
     config = load_config(SETTINGS)
     assert config.protected == (
         str(SETTINGS.parent.resolve()),
         str(ROOT.resolve()),
         config.store.dir,
+        os.path.expanduser("~/Library/Application Support/Lamplighter"),
         os.path.expanduser("~/lamplighter-models/screen"),
         config.context.own_dir,
         config.bench_dir,
@@ -44,6 +45,7 @@ def test_the_protected_paths_are_the_six_the_code_gives() -> None:
     names = ("the settings file's folder", "the code's checkout", "the store")
     for name in (
         *names,
+        "the folder of the app's versions",
         "the screen's folder",
         "your own folder",
         "the bench's folder",

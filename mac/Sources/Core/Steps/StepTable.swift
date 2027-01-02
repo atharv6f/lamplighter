@@ -7,11 +7,12 @@
 /// The contract lists three more that are not commands the app runs:
 /// `key_make` happens inside the app through the `KeySigner` port,
 /// `key_anchor` the owner runs in Terminal, and `app_update` is not in the
-/// owner's build, which has no updater.
+/// owner's build, which has no updater. `erase` is of the installed app alone.
 public enum Step: String, CaseIterable, Sendable {
     case serviceState = "service_state"
     case serviceInstall = "service_install"
     case serviceUninstall = "service_uninstall"
+    case erase
     case serviceStart = "service_start"
     case serviceStop = "service_stop"
     case serviceRestart = "service_restart"
@@ -156,6 +157,9 @@ extension Step {
         case .serviceInstall: StepRow(words("service", "install", "--json"), .short(seconds: 30))
         case .serviceUninstall:
             StepRow(words("service", "uninstall", "--json"), .short(seconds: 30))
+        case .erase:
+            // Downloaded models may be a hundred GB in many files.
+            StepRow(words("erase", "--delete-everything"), .short(seconds: 120))
         case .serviceStart: StepRow(words("service", "start", "--json"), .short(seconds: 30))
         case .serviceStop: StepRow(words("service", "stop", "--json"), .short(seconds: 30))
         case .serviceRestart: StepRow(words("service", "restart", "--json"), .short(seconds: 30))

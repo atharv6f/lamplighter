@@ -95,13 +95,14 @@ from lamplighter.ports import (
     sign_in_wait_reason,
     told_text,
     utc_text,
+    where_to_review,
     where_to_sign_in,
 )
 from lamplighter.ports.job_ledger import UNSETTLED
 
 # The words of each refusal's notice, after "not run, because".
 LOCAL_MODEL_DOWN = "the local model is not answering"
-NOT_OFFERED = "which no reviewed server offers now: lamplighter connectors list"
+NOT_OFFERED = "which no connected app offers now: see Connections in the app"
 # The most of a wait for your yes that a sign-in must hold through.
 SIGN_IN_WAIT_HOURS = 12
 # How long a job's run is taken to need, to judge a sign-in by, where the job
@@ -594,9 +595,9 @@ class JobTicker:
         named = {server_of(tool) for tool in job.connector_tools}
         held = sorted(named & connectors.held_back.servers())
         if held:
-            review = f"lamplighter connectors review {held[0]}"
+            review = where_to_review(held[0])
             account = named_account(connectors.sets, held[0])
-            return "connector_held_back", f"{account} {HELD_BACK}: {review}"
+            return "connector_held_back", f"{account} {HELD_BACK} {review}"
         return await self._sign_in_refusal(job, connectors, awaited)
 
     async def _sign_in_refusal(
