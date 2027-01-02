@@ -14,8 +14,9 @@ lock:
 3. Ask the handler for its plan: what the act would change, and the mark
    of the state it read. A handler that finds the act's end state already
    holds says so, and only the request is saved, with its result. An act
-   that must not run beside a turn first waits for every lane, and holds
-   them until its change in 6 is made.
+   that must not run beside a turn first waits for it to end: for every
+   turn, or only for those of the act's own session. None starts again until
+   its change in 6 is made.
 4. Check the mark the client passed back against that state.
 5. Work out how much a yes takes. Make a challenge, or check the one the
    client confirmed and use it.
@@ -42,7 +43,7 @@ from typing import Any, Protocol, cast
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.long_work import Work
-from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.app.link.quiet_lanes import QuietLanes, Waits
 from lamplighter.core import ProofsNow
 from lamplighter.core.link import (
     ChallengeAsk,
@@ -244,16 +245,17 @@ class ActRow:
     and gives the answer. It runs after a saved refusal too, given the
     refusal's wire form under `refusal`, and what it gives is dropped: the
     client gets the saved refusal. `on_repeat` answers a repeat in place
-    of the saved result. `quiet_lanes` holds every lane from the plan to
-    the change, for an act that must not run beside a turn: it waits for
-    a turn going on, and is refused with `work_going_on` with nothing
-    saved when the turn goes on too long.
+    of the saved result. `waits_for` is for an act that must not run beside a turn. It
+    says which turns the act waits for and holds off, from the plan to the
+    change: every one, or only those of the session its params name. The act
+    is refused with `work_going_on`, and nothing saved, when a turn goes on too
+    long.
     """
 
     handler: ActHandler | Prepared
     after_save: AfterSave | None = None
     on_repeat: AfterSave | None = None
-    quiet_lanes: bool = False
+    waits_for: Waits | None = None
 
 
 @dataclass(frozen=True)
@@ -363,10 +365,10 @@ class ActRunner:
         return await self._run(call, params, client, given)
 
     def _one_step_handler(self, call: str) -> ActHandler:
-        # An act with a slow step, or one that waits for every lane, can't be
-        # done from a chat, whose own run holds a lane.
+        # An act with a slow step, or one that waits for turns to end, can't be
+        # done from a chat, whose own turn goes on as it asks.
         row = self._rows[call]
-        if isinstance(row.handler, Prepared) or row.quiet_lanes:
+        if isinstance(row.handler, Prepared) or row.waits_for is not None:
             raise ValueError(f"{call} is not an act a chat may do")
         return row.handler
 
@@ -483,10 +485,11 @@ class ActRunner:
         done = partial(
             self._planned_and_done, call, handler, asked, client, args_hash, given
         )
-        if not row.quiet_lanes:
+        if row.waits_for is None:
             return await done()
         lanes = self._context.own.get(QuietLanes)
-        return await lanes.held(self._context, done, _session_of(asked))
+        session_id = _session_of(asked)
+        return await lanes.held(self._context, done, row.waits_for, session_id)
 
     async def _planned_and_done(
         self,

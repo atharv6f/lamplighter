@@ -79,7 +79,7 @@ _BY_SESSION = "session_id = :id"
 # A check lives in its chat, so it goes and comes back with it. Its links and its
 # findings come before it in the list, as they are found by its row.
 _CHECK_OF = "setup ->> '$.from_chat' = :id AND setup -> '$.watch' IS NOT NULL"
-_CHECKS_OF = f"(SELECT job_id FROM jobs WHERE {_CHECK_OF})"
+CHECKS_OF = f"(SELECT job_id FROM jobs WHERE {_CHECK_OF})"
 
 # In the order a delete goes through them.
 TABLES = (
@@ -178,7 +178,7 @@ TABLES = (
         ),
         rows_of={
             "chat": "(from_kind = 'chat' AND from_id = :id)"
-            f" OR (from_kind = 'job' AND from_id IN {_CHECKS_OF})",
+            f" OR (from_kind = 'job' AND from_id IN {CHECKS_OF})",
             "job": "from_kind = 'job' AND from_id = :id",
         },
     ),
@@ -214,7 +214,7 @@ TABLES = (
         "findings",
         json=("found",),
         plain=("finding_id", "job_id", "found_at", "due_at", "told_at", "dropped_at"),
-        rows_of={"job": "job_id = :id", "chat": f"job_id IN {_CHECKS_OF}"},
+        rows_of={"job": "job_id = :id", "chat": f"job_id IN {CHECKS_OF}"},
     ),
     # A job made in a chat outlives it, unless it is a check. It keeps the chat's
     # id, which then leads to a deleted chat.

@@ -27,6 +27,8 @@ import Observation
     @ObservationIgnored private var typed: [BoardRef: Typed] = [:]
     /// What you are doing now, for a page that closes before you are done.
     @ObservationIgnored private var draft: BoardSaid?
+    /// What "Copy" holds.
+    @ObservationIgnored private var clip: BoardClip?
     /// What is still to be saved, in the order you did it.
     @ObservationIgnored private var turns: [Turn] = []
     @ObservationIgnored private var saver: Task<Void, Never>?
@@ -94,7 +96,12 @@ import Observation
     /// Does what the page's script says you did.
     public func hear(_ text: String) async {
         guard let said = BoardSaid(text) else { return }
-        if case .draft(let inner) = said { draft = inner } else { await take(said) }
+        switch said {
+        case .draft(let inner): draft = inner
+        // Nothing on the board is other than it was, so the page waits for no drawing.
+        case .held(let refs): clip = layout.map { now.held(refs, on: $0) }
+        default: await take(said)
+        }
     }
 
     /// Saves what is still typed when the page closes. A field that is empty
@@ -144,14 +151,20 @@ import Observation
         case .redid: return canRedo ? .redo : nil
         case .typed(let words): return turn(for: words)
         default:
-            guard let layout, let deed = now.deed(for: said, on: layout, newKey: newKey) else {
-                return nil
-            }
+            guard let deed = deed(for: said) else { return nil }
             lastDeed += 1
             deeds.append(Done(deed: deed, id: lastDeed))
             picked = deed.picked
             return .deed(lastDeed)
         }
+    }
+
+    private func deed(for said: BoardSaid) -> BoardDeed? {
+        guard let layout else { return nil }
+        guard said == .pasted else { return now.deed(for: said, on: layout, newKey: newKey) }
+        guard var held = clip else { return nil }
+        defer { clip = held }
+        return now.pasted(&held, on: layout, newKey: newKey)
     }
 
     private func turn(for words: TypedWords) -> Turn? {

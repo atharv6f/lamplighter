@@ -2,7 +2,6 @@
 
 import dataclasses
 from pathlib import Path
-from typing import cast
 
 from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.app.link.undo_lines import undo_line
@@ -11,18 +10,18 @@ from lamplighter.app.link.undo_plan import (
     NO_RUN,
     NO_RUN_NUMBER,
     NO_SESSION,
+    NO_TURN_BESIDE,
     RUN_TWICE,
     undo_plan,
 )
-from lamplighter.app.worker_lanes import WorkerLanes
-from lamplighter.core import UndoScope, Worker, plan_hash
+from lamplighter.core import UndoScope, plan_hash
 from lamplighter.core.link import marked
 from lamplighter.core.undo_plan import UndoItem
 from lamplighter.ports import Failure, Reminder, remove_reminder
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
 from tests.fake_clock import FakeClock
-from tests.link.test_quiet_lanes import Lane
+from tests.link.test_quiet_lanes import Lane, lanes_of
 from tests.link.undo_link_kit import NEW, OLD, UndoLink, undo_link
 from tests.run_history import SESSION, History
 from tests.test_undo_made_up import connector_change
@@ -205,7 +204,7 @@ def test_with_no_work_folder_no_plan_is_worked_out(tmp_path: Path) -> None:
 def test_a_turn_going_on_too_long_refuses_the_plan(tmp_path: Path) -> None:
     link, _ = _wrote(tmp_path)
     chat, code = Lane(), Lane()
-    lanes = WorkerLanes({"chat": cast(Worker, chat), "code": cast(Worker, code)})
+    lanes = lanes_of(chat=chat, code=code)
     link.with_lanes(
         QuietLanes(workers=lambda: lanes, working=lambda: (SESSION,), clock=FakeClock())
     )
@@ -216,5 +215,7 @@ def test_a_turn_going_on_too_long_refuses_the_plan(tmp_path: Path) -> None:
             return await undo_plan(link.context, params)
 
     refused = _refused(run(scene()), "work_going_on")
+    assert NO_TURN_BESIDE.why is not None
+    assert refused.message.text.startswith(NO_TURN_BESIDE.why)
     assert "this chat" in refused.message.text
     assert not isinstance(link.plan(), Failure)

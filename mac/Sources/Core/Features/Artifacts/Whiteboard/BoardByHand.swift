@@ -12,12 +12,22 @@ extension Board {
     /// and from then on none moves unless you move it.
     func deed(for said: BoardSaid, on layout: BoardLayout, newKey: () -> String) -> BoardDeed? {
         let pins = pins(on: layout)
-        guard var deed = with(pins).change(for: said, newKey: newKey) else { return nil }
-        guard !deed.isTidied else { return deed }
-        deed.places.merge(pins.places) { moved, _ in moved }
-        deed.shifts.merge(pins.shifts) { moved, _ in moved }
-        for key in deed.removed.compactMap(\.boxKey) { deed.places[key] = nil }
-        return deed
+        return with(pins).change(for: said, newKey: newKey)?.pinning(pins)
+    }
+
+    /// What "Copy" holds of this board, drawn as `layout`.
+    func held(_ refs: [BoardRef], on layout: BoardLayout) -> BoardClip {
+        BoardClip(board: with(pins(on: layout)), refs: refs)
+    }
+
+    /// Puts on this board what was copied, and copies what it put there: pasted
+    /// again, it stands a little further on. Nil when nothing was copied.
+    func pasted(_ clip: inout BoardClip, on layout: BoardLayout, newKey: () -> String)
+        -> BoardDeed?
+    {
+        guard let deed = clip.board.copied(clip.refs, newKey: newKey) else { return nil }
+        clip = BoardClip(board: clip.board.with(deed), refs: deed.picked)
+        return deed.pinning(pins(on: layout))
     }
 
     /// The places code gave to what has none of its own.
@@ -48,7 +58,7 @@ extension Board {
         case .grouped(let refs): grouped(keys(refs), name: freeName)
         case .ungrouped(let refs): grouped(keys(refs), name: "")
         case .tidied: boxes.isEmpty ? nil : BoardDeed(isTidied: true)
-        case .calledOff, .undid, .redid, .typed, .draft: nil
+        case .calledOff, .held, .pasted, .undid, .redid, .typed, .draft: nil
         }
     }
 
@@ -177,6 +187,25 @@ extension Board {
     }
 }
 
+/// What "Copy" holds: the board as it was then, so that it can be pasted also
+/// when it was taken out or changed since.
+struct BoardClip {
+    let board: Board
+    let refs: [BoardRef]
+}
+
+extension BoardDeed {
+    /// The same, with a place for all that has none. "Tidy up" leaves none.
+    fileprivate func pinning(_ pins: BoardDeed) -> BoardDeed {
+        guard !isTidied else { return self }
+        var deed = self
+        deed.places.merge(pins.places) { moved, _ in moved }
+        deed.shifts.merge(pins.shifts) { moved, _ in moved }
+        for key in deed.removed.compactMap(\.boxKey) { deed.places[key] = nil }
+        return deed
+    }
+}
+
 extension BoardRect {
     /// The place as it is saved: to a tenth of a point.
     var saved: BoardRect {
@@ -200,7 +229,8 @@ extension Board {
         }
     }
 
-    /// The board with the words you typed on it. A box with none is gone.
+    /// The board with the words you typed on it. A box you took them all from
+    /// is gone. One that was drawn without any stays.
     func with(words: [BoardRef: String]) -> Board {
         var board = self
         for (ref, text) in words {
@@ -216,7 +246,8 @@ extension Board {
             }
         }
         return Board(
-            title: title, way: way, boxes: board.boxes.filter { !$0.text.isEmpty },
+            title: title, way: way,
+            boxes: board.boxes.filter { !$0.text.isEmpty || words[.box($0.key)] == nil },
             groups: board.groups, arrows: board.arrows, drawings: drawings)
     }
 }
