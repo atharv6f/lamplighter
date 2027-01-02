@@ -48,6 +48,8 @@ private let fileWriters: Set<String> = [
     appPlace,
     // The small app for Pages writes its answer into the file it is given.
     "PagesApp/PagesApp.swift",
+    // Writes a file only where the owner says, in the Mac's save panel.
+    "Sources/Screens/Artifacts/SavePanel.swift",
 ]
 
 private let onlyIn: [Forbidden] =
