@@ -92,7 +92,7 @@ private func paths(_ read: ReadState<RunChangeReturns>, target: MarkedText) -> C
 /// Whether two names are one path, one perhaps from a folder further up:
 /// the ledger names a target from the work folder's parent, the change its
 /// path inside the work folder.
-func samePath(_ one: String, _ other: String) -> Bool {
+private func samePath(_ one: String, _ other: String) -> Bool {
     one == other || one.hasSuffix("/" + other) || other.hasSuffix("/" + one)
 }
 

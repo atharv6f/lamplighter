@@ -115,9 +115,10 @@ extension UndoLine {
 }
 
 /// What happened to the file a line names, in the words of "See before and after".
-/// A new file in a new folder has a path for each, and the line names the file.
+/// A file's line has that file's path alone. The two aren't matched by name, since
+/// the model may have spelled a folder in another case than the Mac does.
 private func whatHappened(_ line: UndoLine) -> AppWords {
-    line.paths.first { samePath(line.target.text, $0.path) }.map(pathWhat) ?? ChatWords.changed
+    line.paths.count == 1 ? pathWhat(line.paths[0]) : ChatWords.changed
 }
 
 /// Whether a line says all there is to say of the action: it has a plain way

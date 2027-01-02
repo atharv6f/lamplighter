@@ -61,15 +61,13 @@ private func path(_ path: String, before: String?, after: String?) -> String {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aNewFileIsNotSaidToBeChanged() async throws {
-    let inANewFolder =
-        path("work", before: nil, after: "dir") + ","
-        + path("work/f1.txt", before: nil, after: "file")
     let (undo, _) = try await opened([
-        line(1, paths: inANewFolder),
-        line(2, paths: path("f2.txt", before: "file", after: "file")),
-        line(3, paths: path("f3.txt", before: "file", after: nil)),
+        line(1, paths: path("f1.txt", before: nil, after: "file")),
+        // In a folder the owner opened, as the Mac spells it.
+        line(2, paths: path("/Users/sam/Taxes/F2.txt", before: nil, after: "file")),
+        line(3, paths: path("f3.txt", before: "file", after: "file")),
     ])
-    #expect(undo.lines.map(\.did) == ["New file", "Changed", "Removed"])
+    #expect(undo.lines.map(\.did) == ["New file", "New file", "Changed"])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aReminderSaysWhatItRemindsOf() async throws {
