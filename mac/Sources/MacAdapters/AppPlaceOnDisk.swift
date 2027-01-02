@@ -10,6 +10,7 @@ public struct AppPlaceOnDisk: AppPlace {
     private let app: URL
     /// The Applications folders, the one to move to first.
     private let folders: [URL]
+    private let endTheOthers: @Sendable () async -> Void
     private let open: @Sendable (URL) async -> Bool
 
     /// The place of the app that runs.
@@ -19,13 +20,17 @@ public struct AppPlaceOnDisk: AppPlace {
             folders: [
                 URL(fileURLWithPath: "/Applications"),
                 URL.homeDirectory.appending(path: "Applications"),
-            ], open: { await openInstead($0) })
+            ], endTheOthers: { await endOtherCopies() }, open: { await openInstead($0) })
     }
 
-    /// With the app, the folders and what opens it replaced, for a test.
-    init(app: URL, folders: [URL], open: @escaping @Sendable (URL) async -> Bool) {
+    /// With everything replaced that is this Mac's, for a test.
+    init(
+        app: URL, folders: [URL], endTheOthers: @escaping @Sendable () async -> Void,
+        open: @escaping @Sendable (URL) async -> Bool
+    ) {
         self.app = app
         self.folders = folders
+        self.endTheOthers = endTheOthers
         self.open = open
     }
 
@@ -101,19 +106,6 @@ public struct AppPlaceOnDisk: AppPlace {
         let inside = FileManager.default.enumerator(atPath: app.path)?.compactMap { $0 as? String }
         for path in [app.path] + (inside ?? []).map({ app.path + "/" + $0 }) {
             removexattr(path, "com.apple.quarantine", XATTR_NOFOLLOW)
-        }
-    }
-
-    /// Ends the app of another version that runs, which the moved one would find
-    /// in its way.
-    @MainActor private func endTheOthers() async {
-        let own = NSRunningApplication.current
-        guard let id = own.bundleIdentifier else { return }
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: id)
-            .filter { $0 != own }
-        others.forEach { $0.terminate() }
-        for _ in 0..<50 where others.contains(where: { !$0.isTerminated }) {
-            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 }

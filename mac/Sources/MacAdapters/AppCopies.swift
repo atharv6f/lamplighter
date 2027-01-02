@@ -1,5 +1,5 @@
-// A copy of the app on this Mac: its number, and opening it in the place of the
-// app that runs.
+// Copies of the app on this Mac: the number of one, opening one in the place of
+// the app that runs, and ending the others that run.
 
 import AppKit
 import Foundation
@@ -25,4 +25,17 @@ func versionNumber(of app: URL) -> Int? {
     else { return false }
     NSApp.terminate(nil)
     return true
+}
+
+/// Ends every other copy of this app that runs, which a moved one would find in
+/// its way.
+@MainActor func endOtherCopies() async {
+    let own = NSRunningApplication.current
+    guard let id = own.bundleIdentifier else { return }
+    let others = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+        .filter { $0 != own }
+    others.forEach { $0.terminate() }
+    for _ in 0..<50 where others.contains(where: { !$0.isTerminated }) {
+        try? await Task.sleep(for: .milliseconds(100))
+    }
 }

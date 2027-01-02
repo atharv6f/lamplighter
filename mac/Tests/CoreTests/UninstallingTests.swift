@@ -37,7 +37,9 @@ private let works = #"{"ok": true}"#
         commands = ScriptedCommands(
             clock: clock,
             programs: [
-                front: .exits(code: says.hasPrefix(#"{"ok": true"#) ? 0 : 1, output: Array(says.utf8), errorBytes: 0)
+                front: .exits(
+                    code: says.hasPrefix(#"{"ok": true"#) ? 0 : 1, output: Array(says.utf8),
+                    errorBytes: 0)
             ])
         let tree = MadeUpTree(
             userNumber: 501, home: "/Users/made-up", temporary: "/private/tmp/made-up")
