@@ -196,7 +196,6 @@ func aPageThatCouldNotGoWithItsJobIsSaidBeforeTheQuestionCloses() async {
 
 @MainActor @Test func theWindowAsksOneQuestionUntilTheOwnerCancels() {
     let rig = ActRig()
-    let store = Store()
     let window = DeletionAsked.of(Navigation(), local: [:])
     #expect(window.shown(acts: rig.runner) == nil)
     window.ask(deletion(ofFolder: larkspur, acts: rig.runner), acts: rig.runner)
