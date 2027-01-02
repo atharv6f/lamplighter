@@ -216,8 +216,9 @@ func oneLine(
     _ step: StepItem, ending: QuestionEnding?, chats: [String: MarkedText] = [:]
 ) -> StepLine {
     // A yes given hours later runs nothing by itself: the line says so, and
-    // the call made again after it has a line of its own.
-    let unused = ending == .yes && step.state == .skipped
+    // the call made again after it has a line of its own. A yes to a card of
+    // several may leave some out, and one left out was not allowed.
+    let unused = ending == .yes && (step.state == .skipped || step.state == .refused)
     let answered = unused ? nil : ending.map(answerWords)
     let target = touched(step.target, by: step.tool)
     let askedFor = asked(by: step, chats: chats)
@@ -235,7 +236,9 @@ func oneLine(
             target: target, aside: step.state == .undone ? "undone" : aside)
     }
     guard step.state != .refused, step.state != .skipped else {
-        return neverBegan(step, target: target, asked: askedFor, answered: answered)
+        return neverBegan(
+            step, went: unused ? .skipped : step.state, target: target, asked: askedFor,
+            answered: answered)
     }
     let asked = askedFor.flatMap { _ in StepWords.atWorkOnAsked(label: step.label) }
     return StepLine(
@@ -246,17 +249,18 @@ func oneLine(
 
 /// The line of a step that never began: "Didn't run ls", then why, when that is
 /// known: "you didn't allow it". One the app only knows by its tool's name has
-/// no such words, so the line's end says it.
+/// no such words, so the line's end says it. `went` is the state the line tells.
 private func neverBegan(
-    _ step: StepItem, target: MarkedText?, asked: MarkedText?, answered: AppWords?
+    _ step: StepItem, went: StepState, target: MarkedText?, asked: MarkedText?,
+    answered: AppWords?
 ) -> StepLine {
     let onAsked = asked.flatMap { _ in StepWords.didNotOnAsked(label: step.label) }
     let lead =
         onAsked.map(StepName.words) ?? StepWords.didNot(label: step.label, tool: step.tool)
-    let saysIt = if case .words = lead, step.state == .skipped { true } else { false }
+    let saysIt = if case .words = lead, went == .skipped { true } else { false }
     return StepLine(
         lead: lead, target: onAsked == nil ? target : asked,
-        aside: answered ?? (saysIt ? nil : howItWent(step.state)))
+        aside: answered ?? (saysIt ? nil : howItWent(went)))
 }
 
 /// What the call asked for. One that reads another chat asks for it by its id,

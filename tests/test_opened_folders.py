@@ -10,7 +10,6 @@ from lamplighter.app import open_folder_tool
 from lamplighter.app.open_folder_tool import (
     NO_FOLDER,
     NOT_OPENED,
-    OPEN_FOLDER,
     THROUGH_A_LINK,
     OpenFolderTool,
 )
@@ -28,6 +27,7 @@ from lamplighter.core.disk_folders import (
     HIDDEN_INSIDE,
     LAMPLIGHTERS_OWN,
     NOT_A_PATH,
+    OPEN_FOLDER,
     TOO_WIDE,
 )
 from lamplighter.core.undo_offer import UNDONE, undone_at_yes
