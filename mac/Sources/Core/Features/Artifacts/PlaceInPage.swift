@@ -47,12 +47,23 @@ public struct PlaceInPage: Sendable, Equatable, Decodable {
         )
     }
 
-    /// Where a round button for this place has its top left corner. It touches
-    /// the place, so that the pointer gets there without crossing anything else,
-    /// and covers none of what it says: beside its first line, or over or under
-    /// it where there is no room beside it. Only what fills the room has the
-    /// button on its corner.
-    public func button(side: Double, in room: (width: Double, height: Double))
+    /// Where a round button on this place's upper right corner has its own top
+    /// left corner. Half of it is on the place, so that the pointer gets to it
+    /// from inside, and crosses nothing else that would take the button away.
+    func buttonOnCorner(side: Double, in room: (width: Double, height: Double))
+        -> (left: Double, top: Double)
+    {
+        (
+            min(max(right - side / 2, 0), max(room.width - side, 0)),
+            min(max(top - side / 2, 0), max(room.height - side, 0))
+        )
+    }
+
+    /// Where the button has its top left corner when this is the place of marked
+    /// words. It covers none of them: it stands beside their first line, or over
+    /// or under them where there is no room beside them. Only words with no room
+    /// on any side of them have it on their first line.
+    func buttonBesideWords(side: Double, in room: (width: Double, height: Double))
         -> (left: Double, top: Double)
     {
         let lowest = max(room.height - side, 0)

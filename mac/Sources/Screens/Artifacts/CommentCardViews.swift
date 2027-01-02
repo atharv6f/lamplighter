@@ -24,7 +24,7 @@ struct CommentsOverPage: View {
         let comments = beside.comments
         GeometryReader { room in
             if !comments.areHidden { folded(in: room.size) }
-            if let place = beside.placeOfButton { button(at: place, in: room.size) }
+            button(in: room.size)
             if comments.isWriting, beside.pressed != nil {
                 NewCommentField(comments: comments, on: beside.pressed)
                     .id(comments.timesOpened)
@@ -61,17 +61,18 @@ struct CommentsOverPage: View {
         }
     }
 
-    /// Right at what it is for, and left of where the folded marks stand.
-    private func button(at place: PlaceInPage, in room: CGSize) -> some View {
+    /// The button for a new comment, left of where the folded marks stand.
+    @ViewBuilder private func button(in room: CGSize) -> some View {
         let side = FoldedComment.side
         let marks = side + Space.blocks
-        let at = place.button(
-            side: Double(side), in: (Double(room.width - marks), Double(room.height)))
-        return RoundCommentButton(CommentWords.comment, action: beside.write) {
-            IconView(.talk, size: .size15).foregroundStyle(Palette.teal)
+        let free = (width: Double(room.width - marks), height: Double(room.height))
+        if let at = beside.button(side: Double(side), in: free) {
+            RoundCommentButton(CommentWords.comment, action: beside.write) {
+                IconView(.talk, size: .size15).foregroundStyle(Palette.teal)
+            }
+            .onHover { beside.isOnButton = $0 }
+            .offset(x: at.left, y: at.top)
         }
-        .onHover { beside.isOnButton = $0 }
-        .offset(x: at.left, y: at.top)
     }
 
     /// Puts what is open right under its place in the page.

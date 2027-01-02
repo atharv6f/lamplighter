@@ -71,9 +71,19 @@ import Observation
 
     /// Where the button for a new comment belongs: by what is under the pointer,
     /// or by the part pressed. Nil while the field is open.
-    public var placeOfButton: PlaceInPage? {
+    var placeOfButton: PlaceInPage? {
         guard comments.canWrite, !comments.isWriting else { return nil }
         return offered?.place ?? (pressed == nil ? nil : placeToWrite)
+    }
+
+    /// Where that button has its top left corner.
+    public func button(side: Double, in room: (width: Double, height: Double))
+        -> (left: Double, top: Double)?
+    {
+        guard let place = placeOfButton else { return nil }
+        return pressed?.hasMarkedWords == true
+            ? place.buttonBesideWords(side: side, in: room)
+            : place.buttonOnCorner(side: side, in: room)
     }
 
     /// The owner pressed that button.
