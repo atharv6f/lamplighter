@@ -111,7 +111,7 @@ class World:
         del session_id
         return self.phone if channel == "telegram" else self.screen
 
-    def started(self, session_id: str, channel: str, private: bool = False) -> None:
+    def started(self, session_id: str, channel: str, kept_here: bool = False) -> None:
         at = utc_text(self.clock.now())
         batch = [
             NewEvent(
@@ -121,8 +121,8 @@ class World:
                 at,
             )
         ]
-        if private:
-            batch.append(NewEvent(RUN_STARTED, 2, {"private": True}, at, run_id="r1"))
+        if kept_here:
+            batch.append(NewEvent(RUN_STARTED, 2, {"kept_here": True}, at, run_id="r1"))
         assert run(self.log.append(session_id, batch, 0)) is not None
 
     def enqueue(self, session_id: str, text: str) -> str:
@@ -262,12 +262,12 @@ def test_a_channel_that_refuses_the_bot_is_stopped_until_the_service_starts_agai
 
 def test_a_reply_of_a_model_on_this_mac_goes_where_you_ask(world: World) -> None:
     # Where a reply goes is your own pick. Only another model may not read it.
-    world.started("sess-here", "telegram", private=True)
+    world.started("sess-here", "telegram", kept_here=True)
     world.enqueue("sess-here", "for your phone")
     assert run(world.sender.show_again(question("sess-here"))) is None
     world.round()
     assert "for your phone" in world.phone.texts()
-    world.started("sess-screen", SCREEN_CHANNEL, private=True)
+    world.started("sess-screen", SCREEN_CHANNEL, kept_here=True)
     world.enqueue("sess-screen", "mine")
     world.round()
     assert world.screen is not None and world.screen.texts() == ["mine"]

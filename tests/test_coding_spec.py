@@ -55,7 +55,7 @@ HANDLE = WorkspaceHandle(
     mode="code",
     pull=None,
     tainted=False,
-    private=False,
+    kept_here=False,
     head_is_own=True,
     frozen=(
         FrozenPath("kept", f"{COPY}/tests"),
@@ -70,9 +70,9 @@ RULES_OF_REVIEW = review_rules(CODE_RULES)
 def built(
     handle: WorkspaceHandle = HANDLE,
     wall: JsonObject = WALL,
-    private: bool = False,
+    kept_here: bool = False,
 ) -> RunSpec:
-    spec = dataclasses.replace(SPEC, private=private)
+    spec = dataclasses.replace(SPEC, kept_here=kept_here)
     return coding_spec(spec, handle, CODE_RULES, wall)
 
 
@@ -114,12 +114,12 @@ def test_the_coding_text_comes_right_after_the_order_of_authority() -> None:
     assert spec.system_texts == (front[0], AUTHORITY_ORDER, text, *front[2:])
 
 
-def test_a_coding_run_is_private_when_the_chat_or_the_copy_is() -> None:
-    assert coding_spec(SPEC, HANDLE, CODE_RULES, WALL).private is False
-    private_copy = dataclasses.replace(HANDLE, private=True)
-    assert coding_spec(SPEC, private_copy, CODE_RULES, WALL).private is True
-    private_chat = dataclasses.replace(SPEC, private=True)
-    assert coding_spec(private_chat, HANDLE, CODE_RULES, WALL).private is True
+def test_a_coding_run_is_kept_when_the_chat_or_the_copy_is() -> None:
+    assert coding_spec(SPEC, HANDLE, CODE_RULES, WALL).kept_here is False
+    kept_copy = dataclasses.replace(HANDLE, kept_here=True)
+    assert coding_spec(SPEC, kept_copy, CODE_RULES, WALL).kept_here is True
+    kept_chat = dataclasses.replace(SPEC, kept_here=True)
+    assert coding_spec(kept_chat, HANDLE, CODE_RULES, WALL).kept_here is True
 
 
 def test_the_config_id_is_the_same_for_the_same_chat_and_copy() -> None:
@@ -134,8 +134,8 @@ def test_the_config_id_is_the_same_for_the_same_chat_and_copy() -> None:
         {"handle": dataclasses.replace(HANDLE, folder=f"{COPY}-other")},
         {"handle": dataclasses.replace(HANDLE, base="b" * 40)},
         {"handle": dataclasses.replace(HANDLE, frozen=HANDLE.frozen[:2])},
-        {"handle": dataclasses.replace(HANDLE, private=True)},
-        {"private": True},
+        {"handle": dataclasses.replace(HANDLE, kept_here=True)},
+        {"kept_here": True},
         {"wall": {**WALL, "marker": "walls/w1"}},
     ],
 )
@@ -157,9 +157,9 @@ def test_the_config_id_changes_with_the_chats_and_with_the_rules() -> None:
 
 def test_the_spec_holds_the_handle_as_the_workspace_gave_it() -> None:
     tainted = dataclasses.replace(HANDLE, tainted=True)
-    private_chat = dataclasses.replace(SPEC, private=True)
-    spec = coding_spec(private_chat, tainted, CODE_RULES, WALL)
-    assert spec.workspace == tainted and spec.private is True
+    kept_chat = dataclasses.replace(SPEC, kept_here=True)
+    spec = coding_spec(kept_chat, tainted, CODE_RULES, WALL)
+    assert spec.workspace == tainted and spec.kept_here is True
 
 
 def test_the_config_id_changes_with_each_field_of_the_test_rules() -> None:
@@ -285,7 +285,7 @@ def test_a_review_asks_before_a_pending_review_is_written_whatever_the_table() -
             seen_by_others=False,
         )
         context = PolicyContext(
-            tainted=False, private=False, work_dir=COPY, protected=()
+            tainted=False, kept_here=False, work_dir=COPY, protected=()
         )
         assert decide(call, context, spec.rules).decision == "ask"
 
@@ -359,11 +359,11 @@ def test_a_job_is_told_when_to_call_its_reviewer_if_it_is_offered_one() -> None:
     assert none.sub_runs == () and copy_text in none.system_texts
 
 
-def test_a_private_review_is_granted_the_same_tools() -> None:
-    private = reviewed(dataclasses.replace(REVIEW_HANDLE, private=True))
-    assert private.connector_sets == reviewed().connector_sets != ()
-    assert private.preloaded_sets == ("github.review",)
-    assert private.rules[:2] == asking_rules("github")
+def test_a_kept_review_is_granted_the_same_tools() -> None:
+    kept_here = reviewed(dataclasses.replace(REVIEW_HANDLE, kept_here=True))
+    assert kept_here.connector_sets == reviewed().connector_sets != ()
+    assert kept_here.preloaded_sets == ("github.review",)
+    assert kept_here.rules[:2] == asking_rules("github")
 
 
 def test_a_review_s_config_id_changes_with_its_github_name() -> None:

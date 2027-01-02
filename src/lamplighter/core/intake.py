@@ -198,7 +198,7 @@ async def _take_marked(inbound: Inbound, intake: ChatIntake) -> Failure | None:
     kept = await is_kept_message(inbound.conversation, intake.log, intake.starts_here)
     if isinstance(kept, Failure):
         return kept
-    marked = dataclasses.replace(inbound, private=inbound.private or kept)
+    marked = dataclasses.replace(inbound, kept_here=inbound.kept_here or kept)
     return await take(marked, intake.inbox, intake.channel, intake.running, intake.wake)
 
 
@@ -263,7 +263,7 @@ async def _start_coding(inbound: Inbound, intake: ChatIntake) -> Failure | None:
         head=None,
         mode="code",
         pull=None,
-        private=inbound.private,
+        kept_here=inbound.kept_here,
         head_is_own=True,
         job=None,
     )

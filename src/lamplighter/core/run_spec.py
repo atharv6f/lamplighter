@@ -87,8 +87,8 @@ class RunSpec:
 
     `models` are the model entries of the settings, each with its profile
     and its prices, and `routes` the rule table, in the order of the file.
-    `private` says the run may use only models whose calls stay on this
-    Mac; it is in the full config id, so a run that was not private is
+    `kept_here` says the run may use only models whose calls stay on this
+    Mac; it is in the full config id, so a run that was not kept here is
     never carried on as one.
 
     `system_texts` are the system texts of the front, in their order: the
@@ -217,7 +217,7 @@ class RunSpec:
     code_revision: str
     models: tuple[NamedModel, ...]
     routes: tuple[Route, ...]
-    private: bool
+    kept_here: bool
     system_texts: tuple[str, ...]
     skills: tuple[SkillEntry, ...]
     context: ContextSettings

@@ -98,7 +98,7 @@ def check_rules(rules: Sequence[Rule], entries: Mapping[str, ToolEntry]) -> None
 
     `entries` are the listed tools by name. A typo in a deny rule would
     otherwise refuse nothing. A connector tool that is not listed passes:
-    its server's rows come and go with each review, and a private chat
+    its server's rows come and go with each review, and a kept chat
     lists none, so the same settings must start every chat. Its class is
     checked whenever it is listed. A helper's tool passes too: whether it is
     listed follows the settings of the browser and the helpers, and a rule that

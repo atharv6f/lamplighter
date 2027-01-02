@@ -595,7 +595,7 @@ def _with_session_marks(
         part.arguments,
         (session_id, open_run_id(view)),
         _message_before(view, move.call.reply_seq),
-        _is_private(view, spec),
+        _is_kept(view, spec),
         view.tainted,
     )
     call = replace(move.call, call=replace(part, arguments=marked))
@@ -608,8 +608,8 @@ def _message_before(view: RunView, reply_seq: int) -> int | None:
     return max((seq for seq, _ in view.your_words if seq < reply_seq), default=None)
 
 
-def _is_private(view: RunView, spec: RunSpec) -> bool:
-    return spec.private or view.private
+def _is_kept(view: RunView, spec: RunSpec) -> bool:
+    return spec.kept_here or view.kept_here
 
 
 def _refused_after_yes(
@@ -811,7 +811,7 @@ def _decided(
     context = PolicyContext(
         tainted=view.tainted,
         others_skill=bool(view.others_skills - agreed_skills),
-        private=_is_private(view, spec),
+        kept_here=_is_kept(view, spec),
         work_dir=spec.work_dir,
         protected=spec.protected,
         standing=entry.standing,

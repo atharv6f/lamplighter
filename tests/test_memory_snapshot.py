@@ -45,7 +45,7 @@ MEMORY = MemorySettings(
 ON = dataclasses.replace(SPEC, memory=MEMORY)
 FISH = item()
 TEA = item("m-0c41aa9e27d3", "Sam prefers tea to coffee after noon.")
-LETTER = item("m-4d4d4d4d4d4d", "Sam's scan moved to Monday.", private=True)
+LETTER = item("m-4d4d4d4d4d4d", "Sam's scan moved to Monday.", kept_here=True)
 CALL = ToolCallPart(id="c1", name="current_time", arguments={})
 
 
@@ -115,7 +115,7 @@ def test_the_first_run_saves_the_index_before_run_started() -> None:
         "listed": list(built.listed),
         "more": 0,
         "hash": hashlib.sha256(built.text.encode("utf-8")).hexdigest(),
-        "private": False,
+        "kept_here": False,
         "budget_tokens": 2_000,
         "skills": [],
     }
@@ -174,11 +174,11 @@ def test_an_empty_memory_gives_an_empty_snapshot_and_no_text_in_the_front() -> N
     assert recorder.requests[0].system == SPEC.system_texts
 
 
-def test_a_private_session_lists_private_items_and_an_ordinary_one_never() -> None:
+def test_a_kept_session_lists_kept_items_and_an_ordinary_one_never() -> None:
     async def scene(spec: RunSpec) -> Event:
         loop = await loop_with(Recorder(answer()), FISH, LETTER)
         await loop.inbox.accept(inbound("m1", "Hello."))
-        # The made-up model's calls leave this Mac, so a private run ends
+        # The made-up model's calls leave this Mac, so a kept run ends
         # without one. Its snapshot is saved first all the same.
         await run_turn(SESSION, spec, loop.deps)
         (snapshot,) = snapshots(await loop.events(SESSION))
@@ -186,41 +186,41 @@ def test_a_private_session_lists_private_items_and_an_ordinary_one_never() -> No
 
     ordinary = asyncio.run(scene(ON))
     assert ordinary.payload["listed"] == [FISH.id]
-    assert ordinary.payload["private"] is False
-    private = asyncio.run(scene(dataclasses.replace(ON, private=True)))
-    assert private.payload["listed"] == [FISH.id, LETTER.id]
-    assert private.payload["private"] is True
+    assert ordinary.payload["kept_here"] is False
+    kept_here = asyncio.run(scene(dataclasses.replace(ON, kept_here=True)))
+    assert kept_here.payload["listed"] == [FISH.id, LETTER.id]
+    assert kept_here.payload["kept_here"] is True
 
 
-def test_private_runs_of_a_session_have_an_index_and_its_other_runs_another() -> None:
+def test_kept_runs_of_a_session_have_an_index_and_its_other_runs_another() -> None:
     recorder = Recorder(answer(), answer("Again."))
-    private = dataclasses.replace(ON, private=True)
+    kept_here = dataclasses.replace(ON, kept_here=True)
 
     async def scene() -> tuple[Event, ...]:
         loop = await loop_with(recorder, FISH, LETTER)
         await one_run(loop, "m1")
-        # As above, a private run here ends without a call. Two are asked
+        # As above, a kept run here ends without a call. Two are asked
         # for, and the second finds the first one's index.
         for native_id in ("m2", "m3"):
             await loop.inbox.accept(inbound(native_id, "Hello."))
-            await run_turn(SESSION, private, loop.deps)
+            await run_turn(SESSION, kept_here, loop.deps)
         return await one_run(loop, "m4")
 
     events = asyncio.run(scene())
-    ordinary, only_private = snapshots(events)
-    assert (ordinary.payload["private"], only_private.payload["private"]) == (
+    ordinary, only_kept = snapshots(events)
+    assert (ordinary.payload["kept_here"], only_kept.payload["kept_here"]) == (
         False,
         True,
     )
-    assert only_private.payload["listed"] == [FISH.id, LETTER.id]
-    # The run after them, with Private off, never sends the private fact.
+    assert only_kept.payload["listed"] == [FISH.id, LETTER.id]
+    # The run after them, with Private off, never sends the kept fact.
     assert len(recorder.requests) == 2
     for request in recorder.requests:
         assert request.system == (*SPEC.system_texts, ordinary.payload["text"])
     starts = [place for place, e in enumerate(events) if e.type == "run_started"]
     front = Front(tools=(), system=())
     given = [session_front(front, events[: place + 1]).system for place in starts]
-    first, second = ordinary.payload["text"], only_private.payload["text"]
+    first, second = ordinary.payload["text"], only_kept.payload["text"]
     assert given == [(first,), (second,), (second,), (first,)]
 
 
@@ -284,9 +284,9 @@ def test_a_rebuilt_request_holds_the_index_its_run_was_sent() -> None:
     async def scene() -> tuple[Event, ...]:
         loop = await loop_with(recorder, FISH, LETTER)
         await one_run(loop, "m1")
-        # A private run after it, whose index lists a fact it was not sent.
+        # A kept run after it, whose index lists a fact it was not sent.
         await loop.inbox.accept(inbound("m2", "Hello."))
-        await run_turn(SESSION, dataclasses.replace(ON, private=True), loop.deps)
+        await run_turn(SESSION, dataclasses.replace(ON, kept_here=True), loop.deps)
         return await loop.events(SESSION)
 
     events = asyncio.run(scene())

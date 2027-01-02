@@ -71,7 +71,7 @@ def started_in_copy(tainted: object) -> History:
         "portable_config_id": SPEC.portable_config_id,
         "trigger": "message",
         "attempt": 0,
-        "private": False,
+        "kept_here": False,
         "check": CLAIMS_CHECK,
         "workspace": {"workspace_id": "w0123456789abcdef", "tainted": tainted},
     }

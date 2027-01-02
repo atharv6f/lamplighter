@@ -122,7 +122,7 @@ def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None
     )
     assert arrived.sender == JOB_SENDER
     assert (arrived.sent_at, arrived.received_at) == (row.due_at, row.claimed_at)
-    assert arrived.outside and not arrived.private
+    assert arrived.outside and not arrived.kept_here
     assert arrived.text == (
         "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
         f" 22:50 as a catch-up. Nobody is watching.{AGREED}]\nRead my made-up notes."
@@ -150,9 +150,9 @@ def test_a_run_that_new_email_started_is_told_the_ids_and_no_word_of_it() -> Non
     assert brief_alone(text) == "Read my made-up notes."
 
 
-def test_a_private_job_s_brief_is_private() -> None:
-    row = row_of("private = true", 'channel = "terminal"')
-    assert job_inbound(row, None).private
+def test_a_kept_job_s_brief_is_kept() -> None:
+    row = row_of("kept_here = true", 'channel = "terminal"')
+    assert job_inbound(row, None).kept_here
 
 
 def test_a_run_by_hand_kept_on_this_mac_asks_for_it_and_so_does_its_repair() -> None:
@@ -336,10 +336,10 @@ def test_a_run_past_the_day_s_cap_is_refused() -> None:
     assert found == Settled("refused", "daily_cap")
 
 
-def test_a_private_job_with_no_model_is_refused_and_another_failed() -> None:
+def test_a_kept_job_with_no_model_is_refused_and_another_failed() -> None:
     no_model = ended("failed", "no_model").events
-    private = row_of("private = true", 'channel = "terminal"')
-    assert settle(private, no_model, ()) == Settled("refused", "local_model_down")
+    kept_here = row_of("kept_here = true", 'channel = "terminal"')
+    assert settle(kept_here, no_model, ()) == Settled("refused", "local_model_down")
     assert settle(row_of(), no_model, ()) == Settled("failed", "failed:no_model")
 
 
@@ -423,7 +423,7 @@ def discarded(job: str | None, workspace_id: str = "w" + "9" * 16) -> WorkspaceI
         branch_tip=None,
         created_at=None,
         tainted=False,
-        private=False,
+        kept_here=False,
         job=job,
         request=None,
     )
@@ -438,7 +438,7 @@ def test_a_coding_job_s_brief_asks_for_the_job_s_copy_and_names_it() -> None:
         head=None,
         mode="code",
         pull=None,
-        private=False,
+        kept_here=False,
         head_is_own=True,
         job="morning-notes",
     )
@@ -465,7 +465,7 @@ def test_a_new_repository_base_privacy_or_discard_asks_for_a_new_copy() -> None:
     others = {
         copy_of('code = "notes"'),
         copy_of(CODES, 'base = "release"'),
-        copy_of(CODES, "private = true", 'channel = "terminal"'),
+        copy_of(CODES, "kept_here = true", 'channel = "terminal"'),
         copy_of(CODES, gone=(discarded("morning-notes"),)),
     }
     assert first not in others and len(others) == 4

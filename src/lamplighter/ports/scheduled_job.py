@@ -85,7 +85,7 @@ class ScheduledJob:
     hold, when you chose to keep the job going all the same. `sends` are the places it
     may send to with nobody looking first. Any other change waits for your yes.
 
-    `private` says that it is kept on this Mac: a kept chat set it up, or it
+    `kept_here` says that it is kept on this Mac: a kept chat set it up, or it
     ran or is to run on a model on this Mac. `sent_out_at` is when you last said
     to send what it had read and written to a model elsewhere, or None. Its
     runs may then read its own runs up to that time.
@@ -100,7 +100,7 @@ class ScheduledJob:
     starts: tuple[Start, ...]
     told: tuple[ToldLine, ...]
     channel: DeliverTo = "telegram"
-    private: bool = False
+    kept_here: bool = False
     outside: bool = False
     catch_up_hours: int = DEFAULT_CATCH_UP_HOURS
     wait_hours: int = DEFAULT_WAIT_HOURS
@@ -161,6 +161,6 @@ class Standing:
     due_at: str
     session_id: str
     outside: bool
-    private: bool
+    kept_here: bool
     line_from: str | None = None
     next_from: str | None = None

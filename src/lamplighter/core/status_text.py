@@ -10,7 +10,7 @@ from lamplighter.core.progress_text import open_run_id, steps_in
 from lamplighter.core.rehearsals import rehearsed_key
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.schedule import next_after
-from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_privacy import session_is_kept
 from lamplighter.core.shown_time import clock_time, day_and_time, time_seen_on
 from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event, ScheduledJob
 
@@ -37,7 +37,7 @@ class JobName:
     """
 
     job_id: str
-    private: bool
+    kept_here: bool
     rehearsal: bool = False
 
 
@@ -242,7 +242,7 @@ def next_jobs(jobs: Sequence[ScheduledJob], now: datetime) -> tuple[NextJob, ...
     for job in jobs:
         at = next_after(job, now)
         if at is not None:
-            found.append(NextJob(JobName(job.id, job.private), at))
+            found.append(NextJob(JobName(job.id, job.kept_here), at))
     found.sort(key=lambda next_: (next_.at, next_.job.job_id))
     return tuple(found[:NEXT_SHOWN])
 
@@ -308,7 +308,7 @@ def job_name_of(events: Sequence[Event]) -> JobName | None:
     if not isinstance(job_id, str):
         return None
     rehearsal = rehearsed_key(events) is not None
-    return JobName(job_id, session_is_private(events), rehearsal)
+    return JobName(job_id, session_is_kept(events), rehearsal)
 
 
 def _duration(start: datetime, end: datetime) -> str:

@@ -31,13 +31,13 @@ def handed_row(
     text: str,
     now: str,
     outside: bool,
-    private: bool,
+    kept_here: bool,
 ) -> Inbound:
     """Give the row that starts the call's own session, which asks you first.
 
     `text` says in a few words what was pressed. `outside` says that words in the
     call are not yours or this Mac's own, such as those of a page a model wrote.
-    `private` says that it is about something kept on this Mac.
+    `kept_here` says that it is about something kept on this Mac.
     """
     return Inbound(
         channel=HANDED_CHANNEL,
@@ -49,7 +49,7 @@ def handed_row(
         sent_at=now,
         received_at=now,
         outside=outside,
-        private=private,
+        kept_here=kept_here,
         handed=call,
     )
 

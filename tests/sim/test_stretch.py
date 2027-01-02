@@ -95,7 +95,7 @@ def test_the_jobs_fill_their_range() -> None:
     for stretch in STRETCHES:
         jobs = stretch.jobs
         seen[f"{len(jobs)} jobs"] += 1
-        seen[f"{sum(job.private for job in jobs)} private"] += 1
+        seen[f"{sum(job.kept_here for job in jobs)} private"] += 1
         seen[f"{sum(job.check is not None for job in jobs)} checked"] += 1
         for job in jobs:
             assert (job.every_minutes is None) != (job.daily_at is None)
@@ -131,8 +131,8 @@ def test_the_jobs_are_saved_as_drawn_and_read_as_jobs() -> None:
             every, at = drawn.every_minutes, drawn.daily_at
             assert job.starts == ((AtTimes((at,)) if at else Every(every or 0)),)
             assert job.catch_up_hours == drawn.catch_up_hours
-            assert job.private == drawn.private
-            assert job.channel == ("terminal" if drawn.private else "telegram")
+            assert job.kept_here == drawn.kept_here
+            assert job.channel == ("terminal" if drawn.kept_here else "telegram")
             assert job.check == (drawn.check or CLAIMS)
 
 

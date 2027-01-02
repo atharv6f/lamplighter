@@ -25,7 +25,7 @@ class RunToStand:
 
     row: OccurrenceRow
     events: Sequence[Event]
-    private: bool
+    kept_here: bool
     said: JobEnding
 
 
@@ -57,7 +57,7 @@ async def write_standing(
         return None
     # What a run kept on this Mac wrote is not carried into a run that isn't,
     # whose words a later run may send to a model elsewhere.
-    reader = PastReader(run_asker(run.private))
+    reader = PastReader(run_asker(run.kept_here))
     before = await readable_standing(saved.standing, reader, log)
     if isinstance(before, Failure):
         return before
@@ -82,7 +82,7 @@ def _standing(run: RunToStand, before: Standing | None) -> Standing:
         due_at=run.row.due_at,
         session_id=run.row.session_id or "",
         outside=outside,
-        private=run.private,
+        kept_here=run.kept_here,
         line_from=line_from,
         next_from=next_from,
     )

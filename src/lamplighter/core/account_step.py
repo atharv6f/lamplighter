@@ -309,7 +309,7 @@ async def _written(
     if deps.changes_made is None:
         return ()
     ids = [each.id for each in accounts]
-    return await deps.changes_made.newest(ids, spec.private, _MOST_WRITTEN)
+    return await deps.changes_made.newest(ids, spec.kept_here, _MOST_WRITTEN)
 
 
 def _context(

@@ -245,8 +245,8 @@ class Inbound:
 
     `outside` is set when the text is not your own words, such as a
     forwarded message. `reply_to` is the native id, in the same channel, of
-    the message this one answers. `private` is set for a line typed into a
-    private chat at the terminal. `sub_run` is set on the rows a parent
+    the message this one answers. `kept_here` is set for a line typed into a
+    kept chat at the terminal. `sub_run` is set on the rows a parent
     run puts for its child: the call that started the child. `workspace`
     is set on the first row of a coding session, and on the row a review's
     start puts: the copy it works in. `repair` is set only on a job's brief
@@ -268,7 +268,7 @@ class Inbound:
     `commented` on a message to the helper of a comment. `handed` is the call a row
     on `HANDED_CHANNEL` hands over, and its text names it. `how` says how a message
     you sent in the app is answered. A row saved before these existed reads as
-    your own words, answering nothing, not private, no child's, no coding
+    your own words, answering nothing, not kept here, no child's, no coding
     session's, no images or files, no repair, no proof, no skill, about nothing
     open, not kept on this Mac, replacing nothing, no pressed answer, linking
     nothing, changing nothing, told nothing of a past, about nothing put aside,
@@ -291,7 +291,7 @@ class Inbound:
     answer: Literal["yes", "no"] | None = None
     outside: bool = False
     reply_to: str | None = None
-    private: bool = False
+    kept_here: bool = False
     sub_run: SubRunOrigin | None = None
     workspace: WorkspaceAsk | None = None
     repair: RepairOf | None = None

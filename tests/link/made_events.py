@@ -81,7 +81,7 @@ class Log:
         payload: JsonObject = {"session": self.session, "client": "made-up client"}
         return self.side(CHAT_SENT_OUT, payload)
 
-    def private(self, to: bool) -> Event:
+    def kept_here(self, to: bool) -> Event:
         """Give a `privacy_changed` in the side log."""
         payload: JsonObject = {
             "session": self.session,
@@ -133,7 +133,7 @@ class Log:
             "attempt": 0,
             "check": {"name": "claims", "hash": "h" * 64},
             "wall": {"adapter": "fake"},
-            "private": False,
+            "kept_here": False,
         }
         return self.own(RUN_STARTED, {**payload, **more}, run_id=run_id)
 

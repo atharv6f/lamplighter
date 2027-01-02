@@ -101,10 +101,15 @@ SCREEN = Capabilities(buttons=False, edits=False)
 # A made-up channel the service pushes to, besides the phone.
 SCREEN_CHANNEL = "screen"
 UTC = ZoneInfo("UTC")
-PRIVATE_DONE = ScriptedReply((TextPart(text="Done, privately."),), "end", USAGE)
+KEPT_DONE = ScriptedReply((TextPart(text="Done, privately."),), "end", USAGE)
 MOST_TURNS = 200_000
 # A run a kill left open, as `run_started` saves it.
-OPEN_RUN = {"private": False, "check": CLAIMS_CHECK, "trigger": "message", "attempt": 0}
+OPEN_RUN = {
+    "kept_here": False,
+    "check": CLAIMS_CHECK,
+    "trigger": "message",
+    "attempt": 0,
+}
 
 
 @dataclass
@@ -175,10 +180,10 @@ class Service:
             )
         )
         self.phone.clock = self.loop.clock
-        # A private run gets its own parts: here, a model with its own words.
-        private_model = ModelByRequest(in_order(*[PRIVATE_DONE] * 10))
-        self.private_deps = dataclasses.replace(
-            self.loop.deps, models={MODEL_NAME: private_model}
+        # A kept run gets its own parts: here, a model with its own words.
+        kept_model = ModelByRequest(in_order(*[KEPT_DONE] * 10))
+        self.kept_deps = dataclasses.replace(
+            self.loop.deps, models={MODEL_NAME: kept_model}
         )
         self._yielding_inbox()
         self.deps = self.loop.deps
@@ -222,18 +227,20 @@ class Service:
         return WorkerLanes(dict(zip(self.lanes, self.workers, strict=True)))
 
     async def run_parts(
-        self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
+        self, events: Sequence[Event], job: OccurrenceRow | None, kept_here: bool
     ) -> TurnParts | Failure:
         # One config only: the spec and parts the worker's own tests need.
         del events
-        spec = self.spec_for(private) if job is None else self.job_spec(job, private)
-        deps = self.private_deps if private else self.deps
+        spec = (
+            self.spec_for(kept_here) if job is None else self.job_spec(job, kept_here)
+        )
+        deps = self.kept_deps if kept_here else self.deps
         return TurnParts(spec, deps, self.copies)
 
     async def handed_parts(
-        self, events: Sequence[Event], private: bool
+        self, events: Sequence[Event], kept_here: bool
     ) -> TurnParts | Failure:
-        turn = await self.run_parts(events, None, private)
+        turn = await self.run_parts(events, None, kept_here)
         assert not isinstance(turn, Failure)
         return dataclasses.replace(turn, spec=handed_spec(turn.spec, ()))
 
@@ -244,12 +251,12 @@ class Service:
         self.rehearsed.append(row)
         if not self.in_shadow:
             return None
-        spec = self.kept_or_not(self.spec, job_of(row).private)
+        spec = self.kept_or_not(self.spec, job_of(row).kept_here)
         return TurnParts(dataclasses.replace(spec, kind="shadow"), self.deps, None)
 
-    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
-        self.job_specs.append((row, private))
-        return self.kept_or_not(self.spec, private)
+    def job_spec(self, row: OccurrenceRow, kept_here: bool) -> RunSpec:
+        self.job_specs.append((row, kept_here))
+        return self.kept_or_not(self.spec, kept_here)
 
     async def settle(self, row: OccurrenceRow) -> Failure | None:
         self.settled.append(row)
@@ -270,13 +277,13 @@ class Service:
         del session_id
         return self.phone if channel == "telegram" else self.screen
 
-    def spec_for(self, private: bool) -> RunSpec:
-        self.specs.append(private)
-        return self.kept_or_not(self.spec, private)
+    def spec_for(self, kept_here: bool) -> RunSpec:
+        self.specs.append(kept_here)
+        return self.kept_or_not(self.spec, kept_here)
 
-    def kept_or_not(self, spec: RunSpec, private: bool) -> RunSpec:
+    def kept_or_not(self, spec: RunSpec, kept_here: bool) -> RunSpec:
         # Only a model on this Mac answers a run that is kept here.
-        if not private:
+        if not kept_here:
             return spec
         models = tuple(
             dataclasses.replace(
@@ -284,7 +291,7 @@ class Service:
             )
             for each in spec.models
         )
-        return dataclasses.replace(spec, models=models, private=True)
+        return dataclasses.replace(spec, models=models, kept_here=True)
 
     async def say(self, *messages: Inbound) -> None:
         for message in messages:
@@ -417,10 +424,10 @@ def test_a_message_kept_here_runs_its_session_with_the_parts_for_it() -> None:
     made = service()
 
     async def scenario() -> None:
-        private = dataclasses.replace(
-            chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), private=True
+        kept_here = dataclasses.replace(
+            chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), kept_here=True
         )
-        await made.say(private, chat("n2", "sess-b", SCREEN_CHANNEL, AT_2))
+        await made.say(kept_here, chat("n2", "sess-b", SCREEN_CHANNEL, AT_2))
         await made.work_until(lambda: len(made.screen.sent) == 2)
 
     asyncio.run(scenario())
@@ -436,7 +443,7 @@ def test_a_chat_is_answered_here_until_you_say_to_send_it_out() -> None:
 
     async def answered(native_id: str, replies: int, kept: bool = False) -> None:
         line = chat(native_id, "sess-a", SCREEN_CHANNEL, AT_1)
-        await made.say(dataclasses.replace(line, private=kept))
+        await made.say(dataclasses.replace(line, kept_here=kept))
         await made.work_until(lambda: len(made.screen.sent) == replies)
 
     async def send_out() -> None:
@@ -473,7 +480,7 @@ def test_a_new_run_that_starts_on_a_model_here_is_kept_here() -> None:
     events = asyncio.run(scenario())
     assert made.screen.sent[0].text == "Done, privately."
     (started,) = [each for each in events if each.type == RUN_STARTED]
-    assert started.payload["private"] is True
+    assert started.payload["kept_here"] is True
 
 
 def test_a_message_kept_here_never_joins_a_run_that_is_not() -> None:
@@ -485,7 +492,7 @@ def test_a_message_kept_here_never_joins_a_run_that_is_not() -> None:
         await made.say(chat("n1", "sess-a", SCREEN_CHANNEL, AT_1))
         await made.work_until(lambda: bool(made.ready.parked))
         line = chat("n2", "sess-a", SCREEN_CHANNEL, AT_2)
-        await made.say(dataclasses.replace(line, private=True))
+        await made.say(dataclasses.replace(line, kept_here=True))
         await made.work_until(lambda: False, most_s=30)
         return await made.events("sess-a")
 
@@ -815,8 +822,8 @@ def test_a_line_kept_here_in_a_job_s_session_keeps_its_run_here() -> None:
         assert await made.ledger.record_tick((row,), {}, ()) is None
         typed = chat("t1", JOB_SESSION, "terminal", AFTER_CLAIM)
         # It joins the run the brief starts, as the brief came first.
-        private = dataclasses.replace(typed, private=True)
-        await made.say(job_inbound(row, None), private)
+        kept_here = dataclasses.replace(typed, kept_here=True)
+        await made.say(job_inbound(row, None), kept_here)
         await made.work_until(lambda: bool(made.job_specs))
 
     asyncio.run(scenario())
@@ -970,7 +977,7 @@ def test_a_rehearsal_left_open_by_a_kill_is_known_at_the_start_and_goes_last() -
         payload = {
             "trigger": "shadow",
             "attempt": 0,
-            "private": False,
+            "kept_here": False,
             "check": CLAIMS_CHECK,
         }
         version = READ_VERSION[RUN_STARTED]
@@ -1010,7 +1017,7 @@ def your_rehearsal() -> OccurrenceRow:
 
 def test_a_rehearsal_whose_job_was_sent_out_as_it_waited_still_runs_here() -> None:
     made = service(BACKGROUND_LANE)
-    made.spec = on_this_mac(SPEC, private=False)
+    made.spec = on_this_mac(SPEC, kept_here=False)
     row = your_rehearsal()
     # Its brief went in while the job was kept. The row is of the job as it is now.
     made.yours[row.key] = row
@@ -1023,7 +1030,7 @@ def test_a_rehearsal_whose_job_was_sent_out_as_it_waited_still_runs_here() -> No
         return await made.events(session_id)
 
     assert asyncio.run(scenario())[-1].type == RUN_END
-    assert [job_of(each).private for each in made.rehearsed] == [True]
+    assert [job_of(each).kept_here for each in made.rehearsed] == [True]
 
 
 def test_a_changed_message_kept_here_ends_the_open_run_and_is_not_read_in_it() -> None:
@@ -1038,7 +1045,7 @@ def test_a_changed_message_kept_here_ends_the_open_run_and_is_not_read_in_it() -
         edited = dataclasses.replace(
             chat("n2", "sess-a", "telegram", AT_2),
             text="Edited",
-            private=True,
+            kept_here=True,
             replaces=first.event_id,
         )
         await made.say(edited)
@@ -1116,7 +1123,7 @@ def test_a_message_kept_here_waits_for_the_run_after_one_a_model_elsewhere_reads
         await made.say(chat("n1", "sess-a", "telegram", AT_1))
         await made.work_until(lambda: bool(made.ready.parked))
         kept = dataclasses.replace(
-            chat("n2", "sess-a", "telegram", AT_2), private=True, text="Kept here."
+            chat("n2", "sess-a", "telegram", AT_2), kept_here=True, text="Kept here."
         )
         await made.say(kept)
         asked = len(made.specs)
@@ -1131,6 +1138,6 @@ def test_a_message_kept_here_waits_for_the_run_after_one_a_model_elsewhere_reads
         return await made.events("sess-a")
 
     starts = [
-        e.payload["private"] for e in asyncio.run(scenario()) if e.type == RUN_STARTED
+        e.payload["kept_here"] for e in asyncio.run(scenario()) if e.type == RUN_STARTED
     ]
     assert starts == [False, True]

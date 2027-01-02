@@ -255,7 +255,7 @@ class Trial:
         executor = parts.executor(request.as_root, request.user, self.work)
         tooling = parts.tools(config, InMemoryBlobStore(1 << 20), executor)
         try:
-            spec = run_spec(config, tooling, REVISION, private=False)
+            spec = run_spec(config, tooling, REVISION, kept_here=False)
         finally:
             tooling.close()
         return spec.portable_config_id

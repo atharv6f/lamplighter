@@ -129,7 +129,7 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
         SqliteJobStore(opened(Path(chat.config.store.dir) / "state.db")),
         lambda: ZONE,
         lambda: False,
-        lambda private: account_tools(sets, private),
+        lambda kept_here: account_tools(sets, kept_here),
         any_skill,
         any_page,
         no_places,
@@ -138,7 +138,7 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
     tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
     chat.tooling = dataclasses.replace(chat.tooling, tools=tools, connectors=connectors)
     revision = code_revision(REPO_ROOT)
-    chat.spec = run_spec(chat.config, chat.tooling, revision, private=False)
+    chat.spec = run_spec(chat.config, chat.tooling, revision, kept_here=False)
 
 
 async def one_run(

@@ -175,7 +175,7 @@ def only_time_or_words(
         told=after.told,
         starts=after.starts,
         # What goes with new words: their marks, and a check that fits them.
-        private=after.private,
+        kept_here=after.kept_here,
         outside=after.outside,
         check=after.check,
     )

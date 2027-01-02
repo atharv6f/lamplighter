@@ -71,7 +71,7 @@ brief = "Read my made-up notes."
 id = "diary"
 times = ["21:00"]
 brief = "Read my made-up diary."
-private = true
+kept_here = true
 channel = "mac"
 
 [[jobs]]
@@ -311,7 +311,7 @@ def test_a_rehearsal_is_told_what_a_run_of_the_job_would_be(tmp_path: Path) -> N
         due_at="2026-11-25T07:30:00.000Z",
         session_id="s" * 64,
         outside=False,
-        private=False,
+        kept_here=False,
     )
 
     async def test() -> None:
@@ -599,7 +599,7 @@ def test_the_brief_is_the_one_the_worker_builds_again_from_the_key(
     async def test() -> None:
         await made.started("diary")
         (brief,) = await made.pending()
-        assert brief.private
+        assert brief.kept_here
         # The row is not stored: the worker builds it again from the key.
         hashes = check_hashes(made.store, JOBS, file_bytes)
         row = rehearsal_row(brief.native_id, JOBS, hashes)

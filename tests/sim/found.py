@@ -86,7 +86,7 @@ def _job(item: object) -> StretchJob:
         every_minutes=None if every is None else _whole(every),
         daily_at=None if daily is None else _text(daily),
         catch_up_hours=_whole(data["catch_up_hours"]),
-        private=_truth(data["private"]),
+        kept_here=_truth(data["kept_here"]),
         check=None if check is None else _text(check),
         brief=_text(data["brief"]),
     )

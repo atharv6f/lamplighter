@@ -136,7 +136,7 @@ def _found(
         when=started.date().isoformat(),
         config=run_set.portable_config_id[:CONFIG_CHARS],
         # A trial runs on made-up tasks, never on your own sessions.
-        private=False,
+        kept_here=False,
         from_outside=ran_outside(events),
         held_out_source=case in marks.held_out_sources,
         failure_type=marks.types.get(case),

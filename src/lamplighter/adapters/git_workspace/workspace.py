@@ -131,7 +131,7 @@ class _Record:
     handle: WorkspaceHandle
     state: str
     tainted: bool
-    private: bool
+    kept_here: bool
     # When a run kept on this Mac last worked in the copy, or None.
     kept_at: str | None
     created_at: str
@@ -357,20 +357,20 @@ class GitWorkspace:
         """Mark the workspace as read by a run that read text from outside."""
         return await self._mark(workspace_id, lambda r: replace(r, tainted=True))
 
-    async def mark_private(self, workspace_id: str, at: str) -> None | Failure:
+    async def mark_kept_here(self, workspace_id: str, at: str) -> None | Failure:
         """Mark the workspace as worked in by a run kept on this Mac, last at `at`."""
         return await self._mark(
             workspace_id,
-            lambda r: replace(r, private=True, kept_at=max(at, r.kept_at or "")),
+            lambda r: replace(r, kept_here=True, kept_at=max(at, r.kept_at or "")),
         )
 
     async def send_out(
         self, workspace_id: str, said_at: str
     ) -> WorkspaceHandle | Failure:
-        """Take the private mark off by your yes, unless it is newer than the yes."""
+        """Take the kept mark off by your yes, unless it is newer than the yes."""
         marked = await self._mark(
             workspace_id,
-            lambda r: replace(r, private=r.private and (r.kept_at or "") > said_at),
+            lambda r: replace(r, kept_here=r.kept_here and (r.kept_at or "") > said_at),
         )
         if marked is not None:
             return marked
@@ -446,7 +446,7 @@ class GitWorkspace:
             mode=request.mode,
             pull=request.pull,
             tainted=False,
-            private=request.private,
+            kept_here=request.kept_here,
             head_is_own=request.head_is_own,
             frozen=frozen,
             accounts=accounts,
@@ -457,8 +457,8 @@ class GitWorkspace:
             handle,
             "ready",
             False,
-            request.private,
-            now if request.private else None,
+            request.kept_here,
+            now if request.kept_here else None,
             now,
             None,
             to_plain(rules),
@@ -1412,7 +1412,7 @@ def _write_file(folder: int, name: str, data: bytes, mode: str) -> None:
 
 
 def _with_marks(record: _Record) -> WorkspaceHandle:
-    return replace(record.handle, tainted=record.tainted, private=record.private)
+    return replace(record.handle, tainted=record.tainted, kept_here=record.kept_here)
 
 
 def _info(record: _Record, tip: str | None) -> WorkspaceInfo:
@@ -1425,7 +1425,7 @@ def _info(record: _Record, tip: str | None) -> WorkspaceInfo:
         branch_tip=tip,
         created_at=record.created_at,
         tainted=record.tainted,
-        private=record.private,
+        kept_here=record.kept_here,
         job=record.request.job,
         request=record.request,
     )
@@ -1440,7 +1440,7 @@ def _unfinished(workspace_id: str) -> WorkspaceInfo:
         branch_tip=None,
         created_at=None,
         tainted=False,
-        private=False,
+        kept_here=False,
         job=None,
         request=None,
     )
@@ -1458,7 +1458,7 @@ def _record_json(record: _Record) -> dict[str, object]:
         "handle": handle,
         "state": record.state,
         "tainted": record.tainted,
-        "private": record.private,
+        "kept_here": record.kept_here,
         "kept_at": record.kept_at,
         "job": record.request.job,
         "created_at": record.created_at,
@@ -1479,7 +1479,7 @@ def _record_of(data: dict[str, object]) -> _Record:
         handle=WorkspaceHandle(**data["handle"], frozen=frozen),  # pyright: ignore
         state=str(data["state"]),
         tainted=data["tainted"] is True,
-        private=data["private"] is True,
+        kept_here=data["kept_here"] is True,
         kept_at=data.get("kept_at"),  # pyright: ignore
         created_at=str(data["created_at"]),
         last_save=None if last is None else _Save(**last),  # pyright: ignore

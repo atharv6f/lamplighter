@@ -236,22 +236,22 @@ def test_a_hosted_model_cut_off_fails_its_run(
     assert _seconds_in(failed) - _seconds_in(received) == waited
 
 
-def _with_a_private_job() -> Stretch:
+def _with_a_kept_job() -> Stretch:
     job = StretchJob(
         job_id="job-1",
         every_minutes=60,
         daily_at=None,
         catch_up_hours=0,
-        private=True,
+        kept_here=True,
         check="check-1",
         brief="[job-1] A made-up chore, number 1.",
     )
     return asking([("telegram", "book", "yes")], jobs=(job,))
 
 
-def test_a_private_job_is_not_run_while_the_local_model_is_down(root: Path) -> None:
+def test_a_kept_job_is_not_run_while_the_local_model_is_down(root: Path) -> None:
     fault = Fault("model_down", 2 * HOUR_S - 30.0, size=40 * 60.0)
-    outside = _run(root, _with_a_private_job(), (fault,))
+    outside = _run(root, _with_a_kept_job(), (fault,))
     started = [
         _seconds_in(event) / HOUR_S
         for event in outside.saved().every_event()

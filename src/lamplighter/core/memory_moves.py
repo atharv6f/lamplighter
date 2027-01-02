@@ -34,7 +34,7 @@ def confirmed(item: MemoryItem, at: str) -> MemoryItem:
 
 def for_every_chat(item: MemoryItem, at: str) -> MemoryItem:
     """Give a private `item` as one that any model may be told, by your yes."""
-    return dataclasses.replace(item, private=False, changed_at=at)
+    return dataclasses.replace(item, kept_here=False, changed_at=at)
 
 
 def forgotten(item: MemoryItem, why: str, at: str) -> MemoryItem:
@@ -107,8 +107,8 @@ def unfinished_moves(
     retired by that item. A held item, or a tainted active one, with an
     untainted twin in use is retired by the twin. A kill between the writes
     of a correction, or of a fact that retires its twin, leaves such a move,
-    and so can a hand edit. Private items are seen too, as a command sees
-    every item, but a private item never retires a shared one, as in the
+    and so can a hand edit. Kept items are seen too, as a command sees
+    every item, but a kept item never retires a shared one, as in the
     gate. Each item is named once, in id order.
     """
     ordered = sorted(items, key=lambda each: each.id)
@@ -125,7 +125,7 @@ def _named_moves(items: Sequence[MemoryItem]) -> list[tuple[MemoryItem, str]]:
         named = by_id.get(item.replaces or "")
         if named is None or named.status not in ("active", "quarantined"):
             continue
-        if item.status == "active" and reaches_as_far(item.private, named.private):
+        if item.status == "active" and reaches_as_far(item.kept_here, named.kept_here):
             found.append((named, item.id))
     return found
 
@@ -139,7 +139,7 @@ def _twin_moves(items: Sequence[MemoryItem]) -> list[tuple[MemoryItem, str]]:
                 for twin in twins(item.text, items, True, item.id)
                 if not twin.tainted
                 and in_use(twin, items, True)
-                and reaches_as_far(twin.private, item.private)
+                and reaches_as_far(twin.kept_here, item.kept_here)
             ]
             if clean:
                 found.append((item, clean[0].id))
@@ -149,7 +149,7 @@ def _twin_moves(items: Sequence[MemoryItem]) -> list[tuple[MemoryItem, str]]:
 def twin_in_use(item: MemoryItem, items: Sequence[MemoryItem]) -> MemoryItem | None:
     """Give an item in use that can stand in for `item`, since it says the same.
 
-    A private one can't stand in for a shared one, nor one from outside text
+    A kept one can't stand in for a shared one, nor one from outside text
     for one that isn't.
     """
     return next(
@@ -157,7 +157,7 @@ def twin_in_use(item: MemoryItem, items: Sequence[MemoryItem]) -> MemoryItem | N
             twin
             for twin in twins(item.text, items, True, item.id)
             if in_use(twin, items, True)
-            and reaches_as_far(twin.private, item.private)
+            and reaches_as_far(twin.kept_here, item.kept_here)
             and (item.tainted or not twin.tainted)
         ),
         None,

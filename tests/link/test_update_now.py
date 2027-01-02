@@ -111,7 +111,7 @@ class Arrow:
             NO_EXCEL,
         )
 
-        async def reads(private: bool) -> ReadsInUse | None | Failure:
+        async def reads(kept_here: bool) -> ReadsInUse | None | Failure:
             return ReadsInUse(self.gym, self.rules, self.sets)
 
         own = OwnParts(
@@ -368,7 +368,7 @@ def test_what_only_models_here_may_read_stays_marked_so(arrow: Arrow) -> None:
                 dataclasses.replace(
                     made,
                     artifact_id=SHEET_ID,
-                    asker="private_run",
+                    asker="kept_run",
                     look_ups=(arrow.look_up(),),
                 )
             )

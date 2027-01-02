@@ -291,7 +291,7 @@ async def memory_use_in_every_chat(
 
     async def write() -> MemoryUseInEveryChatReturns | Refusal | Failure:
         at, now = _now(context), item
-        if item.private:
+        if item.kept_here:
             now = for_every_chat(item, at)
             stored = await parts.store.items()
             if isinstance(stored, Failure):
@@ -308,7 +308,7 @@ async def memory_use_in_every_chat(
         return MemoryUseInEveryChatReturns(fact=fact_of(now), at_pos=0)
 
     # One that every chat uses already has nothing left to be stale about.
-    shown = params.fact_rev if item.private else None
+    shown = params.fact_rev if item.kept_here else None
     return Plan(way=Written(write), state=fact_of(item).fact_rev, shown=shown)
 
 

@@ -65,7 +65,7 @@ def asked(
         "skill": "letters",
         "changes": [{"old": old, "new": new}],
         "what_changed": "Signed with first names",
-        "private": False,
+        "kept_here": False,
         "outside": False,
         "from_chat": "chat-1",
         "from_run": "run-1",

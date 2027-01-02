@@ -95,7 +95,7 @@ def test_a_page_ends_where_the_next_begins() -> None:
 def test_only_the_jobs_questions_when_asked() -> None:
     chat, job = _session("c", 0), _session("j", 20)
     context = _context(*_asked(chat, "q-chat"), *_asked(job, "q-job"))
-    digest = records.JobName(job="made-up-job", private=False, rehearsal=False)
+    digest = records.JobName(job="made-up-job", kept_here=False, rehearsal=False)
 
     async def outside(session_id: str, own: Sequence[Event]) -> Outside:
         del own

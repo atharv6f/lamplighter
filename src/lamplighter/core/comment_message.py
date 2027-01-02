@@ -61,7 +61,7 @@ def comment_message_id(comment_id: str, line: int, attempt: int) -> str:
 
 
 def comment_message(
-    work: CommentWork, form: ArtifactForm, private: bool, sent_at: str
+    work: CommentWork, form: ArtifactForm, kept_here: bool, sent_at: str
 ) -> Inbound | None:
     """Give the helper's message, or None when what it would change is too long.
 
@@ -80,7 +80,7 @@ def comment_message(
         text=work.comment.lines[-1].text,
         sent_at=sent_at,
         received_at=sent_at,
-        private=private,
+        kept_here=kept_here,
         commented=CommentedText(work.at.version, shown, work.at.head.outside),
     )
 

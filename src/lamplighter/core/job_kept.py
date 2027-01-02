@@ -26,9 +26,9 @@ def row_kept_here(row: OccurrenceRow, starts_here: bool) -> OccurrenceRow:
     you choose another main model before it starts.
     """
     job = job_from_json(row.job_json)
-    if job.private or not starts_here:
+    if job.kept_here or not starts_here:
         return row
-    text = job_json(dataclasses.replace(job, private=True))
+    text = job_json(dataclasses.replace(job, kept_here=True))
     return dataclasses.replace(row, job_json=text, job_hash=job_hash(text))
 
 
@@ -38,12 +38,12 @@ def needs_your_yes(job: ScheduledJob, starts_here: bool) -> bool:
     A kept job goes on here while it has no model of its own, whatever your main
     model is now. Only a model you give it can take it elsewhere.
     """
-    return job.private and job.model is not None and not starts_here
+    return job.kept_here and job.model is not None and not starts_here
 
 
 def sent_out(job: ScheduledJob, now: datetime) -> ScheduledJob:
     """Give the job with your yes, at `now`, to send out what it holds."""
-    return dataclasses.replace(job, private=False, sent_out_at=utc_text(now))
+    return dataclasses.replace(job, kept_here=False, sent_out_at=utc_text(now))
 
 
 def sends_out(before: ScheduledJob, after: ScheduledJob) -> bool:

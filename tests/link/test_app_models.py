@@ -189,8 +189,8 @@ def test_a_backup_from_an_app_keeps_the_main_model(tmp_path: Path) -> None:
 def test_what_is_kept_here_then_uses_it_too(tmp_path: Path, use: str) -> None:
     link, _ = link_on(tmp_path, with_local())
     done(assign(link, use))
-    assert file_routes(link)["private"] == ["made-up-31b"]
-    assert in_use_routes(link)["private"] == ("made-up-31b",)
+    assert file_routes(link)["kept_here"] == ["made-up-31b"]
+    assert in_use_routes(link)["kept_here"] == ("made-up-31b",)
 
 
 def test_a_model_is_added_with_no_use_and_the_routes_stay(tmp_path: Path) -> None:

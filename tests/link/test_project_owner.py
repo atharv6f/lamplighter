@@ -168,7 +168,7 @@ def test_a_chat_folded_after_a_move_still_began_where_its_first_message_came() -
 
 def test_a_job_s_session_began_at_its_job_s_place() -> None:
     log = Log()
-    job = records.JobName(job="digest", private=False, rehearsal=False)
+    job = records.JobName(job="digest", kept_here=False, rehearsal=False)
     session = _session(
         _fold_all(_new(Outside(job=job, place="phone")), log.started(channel="jobs"))
     )

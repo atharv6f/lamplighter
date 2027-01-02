@@ -23,7 +23,7 @@ from lamplighter.ports import (
 
 
 def _run_started_from_1(payload: JsonObject, at: str) -> JsonObject:
-    # Every run before private sessions existed was an ordinary one.
+    # Every run before kept sessions existed was an ordinary one.
     del at
     return {**payload, "private": False}
 

@@ -75,7 +75,7 @@ def fold(
 
 
 def job(name: str, rehearsal: bool = False) -> records.JobName:
-    return records.JobName(job=name, private=False, rehearsal=rehearsal)
+    return records.JobName(job=name, kept_here=False, rehearsal=rehearsal)
 
 
 def kinds(*folds: SessionFold) -> list[tuple[str, str]]:

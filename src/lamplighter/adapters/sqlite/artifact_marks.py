@@ -17,7 +17,7 @@ class Kept:
     artifact_no: int
     title: str
     version: int
-    private: bool
+    kept_here: bool
     outside: bool
 
 
@@ -25,7 +25,7 @@ class Kept:
 class Marks:
     """The marks an artifact gained: only those it did not have."""
 
-    private: bool
+    kept_here: bool
     outside: bool
 
 
@@ -34,7 +34,7 @@ def kept_artifact(
 ) -> Kept | Failure:
     """Give an artifact that takes a write by `asker`, or say why there is none.
 
-    A private one is, to an ordinary run, one that was never made, also
+    A kept one is, to an ordinary run, one that was never made, also
     when it is deleted.
     """
     row = c.execute(
@@ -70,13 +70,13 @@ def leave_marks(
 ) -> Marks:
     """Mark the artifact as its writer is. A mark it has is never taken away."""
     gained = Marks(
-        private=asker == "private_run" and not kept.private,
+        kept_here=asker == "kept_run" and not kept.kept_here,
         outside=outside and not kept.outside,
     )
-    if gained.private or gained.outside:
+    if gained.kept_here or gained.outside:
         c.execute(
             "UPDATE artifacts SET private = private OR ?, outside = outside OR ?"
             " WHERE artifact_no = ?",
-            (gained.private, gained.outside, kept.artifact_no),
+            (gained.kept_here, gained.outside, kept.artifact_no),
         )
     return gained

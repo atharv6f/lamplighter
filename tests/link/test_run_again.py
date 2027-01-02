@@ -71,7 +71,7 @@ def _said(log: Log, text: str, run_id: str, outside: bool = False) -> Event:
 
 
 def _bench(
-    tmp_path: Path, *, open_run: bool = False, private: bool = False
+    tmp_path: Path, *, open_run: bool = False, kept_here: bool = False
 ) -> ChatBench:
     # Two runs of one chat. The first has two messages; the second asked
     # for the made-up skill and ends unless the test keeps it open.
@@ -79,11 +79,11 @@ def _bench(
     log = Log()
     events = [
         log.started("mac"),
-        log.run("run-1", private=private),
+        log.run("run-1", kept_here=kept_here),
         _said(log, "Plan the week.", "run-1"),
         _said(log, "And the weekend.", "run-1", outside=True),
         log.in_run(RUN_END, DONE, "run-1"),
-        log.run("run-2", private=private),
+        log.run("run-2", kept_here=kept_here),
         _said(log, "Hello.", "run-2"),
     ]
     if not open_run:
@@ -139,7 +139,7 @@ def test_the_run_s_newest_message_is_sent_again_in_its_session(
         "made-up-skill",
     )
     assert (row.images, row.files, row.about) == ((PHOTO,), (REPORT,), ABOUT)
-    assert not row.on_this_mac and not row.private
+    assert not row.on_this_mac and not row.kept_here
     assert bench.hub.waiting_told == 1
 
 
@@ -247,15 +247,15 @@ def test_a_chat_s_own_model_runs_again_whether_or_not_the_main_one_is_up(
     assert isinstance(_again(bench, on_this_mac=True), dict)
 
 
-def test_a_private_chat_s_run_needs_its_model_and_stays_private(
+def test_a_kept_chat_s_run_needs_its_model_and_stays_kept(
     tmp_path: Path,
 ) -> None:
-    made = _bench(tmp_path, private=True)
+    made = _bench(tmp_path, kept_here=True)
     made.service.local_model_up = False
     _refused(_again(made), "local_model_down", LOCAL_MODEL_DOWN)
     made.service.local_model_up = True
     _again(made, request_id="req-2")
-    assert [row.private for row in _waiting(made)] == [True]
+    assert [row.kept_here for row in _waiting(made)] == [True]
 
 
 def test_a_message_over_the_inbox_bound_now_is_too_large(bench: ChatBench) -> None:
@@ -271,7 +271,7 @@ def test_a_message_over_the_inbox_bound_now_is_too_large(bench: ChatBench) -> No
 # A job's run: a run by hand of the job in force now.
 
 NOTES = job("notes", every_minutes=60)
-PRIVATE_NOTES = dataclasses.replace(NOTES, private=True, channel="terminal")
+KEPT_NOTES = dataclasses.replace(NOTES, kept_here=True, channel="terminal")
 
 
 def _job_bench(
@@ -293,7 +293,7 @@ def _job_bench(
         log.in_run(RUN_END, DONE, "run-2"),
     )
     run(save_made(made.log, *events))
-    digest = records.JobName(job="notes", private=False, rehearsal=rehearsal)
+    digest = records.JobName(job="notes", kept_here=False, rehearsal=rehearsal)
 
     async def outside(session_id: str, own: Sequence[Event]) -> Outside:
         del session_id, own
@@ -379,8 +379,8 @@ def test_a_job_that_was_removed_is_no_such(tmp_path: Path) -> None:
     assert _rows(bench) == ()
 
 
-def test_a_private_job_needs_the_model_on_this_mac(tmp_path: Path) -> None:
-    bench = _job_bench(tmp_path, PRIVATE_NOTES)
+def test_a_kept_job_needs_the_model_on_this_mac(tmp_path: Path) -> None:
+    bench = _job_bench(tmp_path, KEPT_NOTES)
     bench.service.local_model_up = False
     _refused(_again(bench), "local_model_down", LOCAL_MODEL_DOWN)
     assert _rows(bench) == ()

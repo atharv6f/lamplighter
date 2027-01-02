@@ -46,14 +46,14 @@ class Answered:
 
 
 async def look_up_again(
-    reads: ReadsInUse, look_up: SavedLookUp, private: bool
+    reads: ReadsInUse, look_up: SavedLookUp, kept_here: bool
 ) -> Answered | NoAnswer:
     """Give what the tool answers now to the very call the run made.
 
     A tool you turned off stays off. One that asks doesn't ask: the press is
     your yes, and the call is one that was already made as it stands.
     """
-    account = _account_of(reads, look_up.tool, private)
+    account = _account_of(reads, look_up.tool, kept_here)
     if account is None:
         return NoAnswer(NOT_CONNECTED)
     name = account.called
@@ -75,12 +75,12 @@ async def look_up_again(
     return Answered(answer.text, only_here=account.use == "private")
 
 
-def _account_of(reads: ReadsInUse, tool: str, private: bool) -> Account | None:
+def _account_of(reads: ReadsInUse, tool: str, kept_here: bool) -> Account | None:
     server = server_of(tool)
     return next(
         (
             each.whose
-            for each in sets_for(reads.sets, private)
+            for each in sets_for(reads.sets, kept_here)
             if each.server == server and tool in each.tools
         ),
         None,

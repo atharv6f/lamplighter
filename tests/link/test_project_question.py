@@ -511,7 +511,7 @@ def test_a_question_cannot_name_a_call_of_an_earlier_run() -> None:
 
 def test_a_jobs_or_helpers_question_names_its_job_or_parent() -> None:
     log = Log()
-    job = JobName(job="digest", private=False, rehearsal=False)
+    job = JobName(job="digest", kept_here=False, rehearsal=False)
     parent: JsonValue = {"session_id": "p" * 64, "run_id": "r", "intent_seq": 3}
     state = new_fold(SESSION, Outside(job=job, place="mac"))
     for event in (log.started("sub_run", parent=parent), log.run(), log.asked_model()):

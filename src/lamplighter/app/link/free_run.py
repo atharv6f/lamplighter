@@ -10,7 +10,7 @@ from lamplighter.ports import Failure
 
 
 async def begins_free(
-    context: LinkContext, private: bool, own_model: str | None
+    context: LinkContext, kept_here: bool, own_model: str | None
 ) -> bool | Failure:
     """Say whether the run's first call goes to a model on this Mac.
 
@@ -18,6 +18,6 @@ async def begins_free(
     Mac. Any other run begins on `own_model`, the one you set for its chat,
     or else on your main model.
     """
-    if private or context.settings.held.get().keep_here:
+    if kept_here or context.settings.held.get().keep_here:
         return True
     return await starts_here(context, own_model)

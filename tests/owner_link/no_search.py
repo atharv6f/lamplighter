@@ -87,12 +87,12 @@ class NoArtifacts:
         """Give none."""
         return ()
 
-    async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
+    async def all(self, kept_here: bool) -> tuple[ArtifactHead, ...] | Failure:
         """Give none."""
         return ()
 
     async def with_setting(
-        self, name: str, value: str, private: bool
+        self, name: str, value: str, kept_here: bool
     ) -> tuple[ArtifactHead, ...] | Failure:
         """Give none."""
         return ()
@@ -114,7 +114,7 @@ class NoArtifacts:
         return ()
 
     async def find(
-        self, typed: str, limit: int, private: bool
+        self, typed: str, limit: int, kept_here: bool
     ) -> tuple[FoundArtifact, ...] | Failure:
         """Find none."""
         return ()

@@ -74,7 +74,7 @@ class _Call:
     by: ByRun
     call: OpenCall
     arguments: JsonObject
-    private: bool
+    kept_here: bool
     tainted: bool
     settings: MemorySettings
     deps: Deps
@@ -104,7 +104,7 @@ async def run_memory_call(
         by=ByRun(session_id, open_run_id(view)),
         call=call,
         arguments=part.arguments,
-        private=spec.private or view.private,
+        kept_here=spec.kept_here or view.kept_here,
         tainted=tainted_at(view.tainted_from, call.reply_seq),
         settings=spec.memory,
         deps=deps,
@@ -186,8 +186,8 @@ def _candidate(view: RunView, work: _Call) -> Candidate:
         reply_seq=work.call.reply_seq,
         call_index=work.call.place,
         tainted=work.tainted,
-        private=work.private,
-        sees_private=work.private,
+        kept_here=work.kept_here,
+        sees_kept=work.kept_here,
         your_words=view.your_words,
         run_count=view.memory_count,
         max_per_run=work.settings.max_per_run,
@@ -278,7 +278,7 @@ def _candidate_payload(made: Candidate, work: _Call, decision: Decision) -> Json
         "quote": WITHHELD if secret and made.quote is not None else made.quote,
         "replaces": made.replaces,
         "tainted": made.tainted,
-        "private": made.private,
+        "kept_here": made.kept_here,
         "outcome": decision.outcome,
         "reason": decision.reason,
         # The gate names an item for a refusal only for a duplicate or one
@@ -293,7 +293,7 @@ async def _recall(work: _Call) -> _Done:
     query = _given(work.arguments, "query") or ""
     k = work.arguments.get("k")
     wanted = k if type(k) is int else min(DEFAULT_RECALL, work.settings.recall_max)
-    found = await work.deps.memory.recall(query, wanted, work.private)
+    found = await work.deps.memory.recall(query, wanted, work.kept_here)
     if isinstance(found, Failure):
         text = f"Memory could not be searched ({found.kind})."
         return _Done(text, True, {"item_ids": []})
@@ -318,19 +318,19 @@ async def _recall(work: _Call) -> _Done:
 
 
 def _may_name(item: MemoryItem, work: _Call) -> bool:
-    return visible(item, work.private) or item.session_id == work.session_id
+    return visible(item, work.kept_here) or item.session_id == work.session_id
 
 
 async def _kept_here(
     query: str, wanted: int, work: _Call
 ) -> tuple[MemoryItem, ...] | Failure:
     # The facts kept on this Mac that the same search finds for a run kept here.
-    if work.private:
+    if work.kept_here:
         return ()
     found = await work.deps.memory.recall(query, wanted, True)
     if isinstance(found, Failure):
         return found
-    return tuple(item for item in found if item.private)
+    return tuple(item for item in found if item.kept_here)
 
 
 async def _forget(work: _Call) -> _Done:
@@ -364,7 +364,7 @@ async def _forget(work: _Call) -> _Done:
         return _Done(
             FORGET_TEXT.format(id=item_id), False, {**untouched, "forgot": True}
         )
-    sees = work.private or found.private
+    sees = work.kept_here or found.kept_here
     usable = found.status == "quarantined" or in_use(found, items, sees)
     if not usable:
         status = "replaced" if found.status == "active" else found.status

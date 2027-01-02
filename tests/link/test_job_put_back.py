@@ -294,7 +294,7 @@ def test_what_a_job_did_here_stays_here_when_its_old_model_is_elsewhere(
 ) -> None:
     bench.change(dataclasses.replace(NOTES, model="frontier"))
     bench.change(dataclasses.replace(NOTES, model="local"))
-    kept = dataclasses.replace(NOTES, model="local", private=True)
+    kept = dataclasses.replace(NOTES, model="local", kept_here=True)
     bench.change(kept, ByYou("made-up client"))
     refused = bench.refused(
         "job.put_back", job="notes", job_hash=bench.hash_of("notes")
@@ -314,19 +314,19 @@ def test_a_model_is_given_and_taken_away_by_a_press(bench: Bench) -> None:
 def test_what_is_kept_here_goes_to_a_paid_model_only_by_your_yes(
     bench: Bench, model: str
 ) -> None:
-    kept = dataclasses.replace(NOTES, model="local", private=True)
+    kept = dataclasses.replace(NOTES, model="local", kept_here=True)
     bench.change(kept)
     if model == "":
         # With no model of its own a kept job goes on here, so nothing goes out.
         bench.answered("job.use_model", job="notes", model=model)
-        assert bench.job("notes").private
+        assert bench.job("notes").kept_here
         return
     refused = bench.refused("job.use_model", job="notes", model=model)
     assert (refused.reason, refused.message.text) == ("goes_out", GOES_OUT)
     assert bench.job("notes") == kept
     bench.answered("job.use_model", "req-2", job="notes", model=model, send_out=True)
     given = bench.job("notes")
-    assert (given.model, given.private) == ("frontier", False)
+    assert (given.model, given.kept_here) == ("frontier", False)
     assert given.sent_out_at == utc_text(bench.clock.now())
 
 

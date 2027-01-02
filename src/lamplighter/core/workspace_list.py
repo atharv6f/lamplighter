@@ -38,7 +38,7 @@ def _line(info: WorkspaceInfo, holders: Mapping[str, str]) -> str:
         _short(info.branch_tip),
         info.created_at or _NONE,
         _yes_no(info.tainted),
-        _yes_no(info.private),
+        _yes_no(info.kept_here),
         holders.get(info.workspace_id, _NONE),
     )
     return "  ".join(fields)

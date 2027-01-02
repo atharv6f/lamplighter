@@ -44,9 +44,9 @@ def test_a_job_codes_only_in_a_repository_of_the_settings(
     ],
 )
 def test_a_job_runs_only_on_a_model_that_can_do_its_work(
-    model: str | None, private: bool, said: str | None
+    model: str | None, kept_here: bool, said: str | None
 ) -> None:
     found = model_problem(
-        dataclasses.replace(job(), model=model, private=private), PROFILES
+        dataclasses.replace(job(), model=model, kept_here=kept_here), PROFILES
     )
     assert found is None if said is None else said in str(found)

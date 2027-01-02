@@ -34,17 +34,17 @@ DOWN = Failure(kind="unavailable", effect="none", message="Refused.", source="te
 HELD = Failure(kind="fatal", effect="none", message="Another program.", source="test")
 
 
-def private(spec: RunSpec = LADDER) -> RunSpec:
-    """Give the settings for a run started as private."""
-    return dataclasses.replace(spec, private=True)
+def kept_here(spec: RunSpec = LADDER) -> RunSpec:
+    """Give the settings for a run started as kept here."""
+    return dataclasses.replace(spec, kept_here=True)
 
 
-def on_this_mac(spec: RunSpec, private: bool) -> RunSpec:
+def on_this_mac(spec: RunSpec, kept_here: bool) -> RunSpec:
     """Give the settings with their one model on this Mac, private or not."""
     (model,) = spec.models
     here = dataclasses.replace(model.profile, stays_on_mac=True)
     models = (dataclasses.replace(model, profile=here),)
-    return dataclasses.replace(spec, models=models, private=private)
+    return dataclasses.replace(spec, models=models, kept_here=kept_here)
 
 
 class SteeredHealth:

@@ -106,7 +106,7 @@ async def _used_in(
     if isinstance(chats, Failure):
         return chats
     pages = await context.own.get(ChatLinkParts).artifacts.with_setting(
-        SHEET_SETTING, name.id, private=True
+        SHEET_SETTING, name.id, kept_here=True
     )
     if isinstance(pages, Failure):
         return pages

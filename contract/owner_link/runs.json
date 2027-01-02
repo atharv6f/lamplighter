@@ -455,7 +455,7 @@
      "True when the reply says it changed something and the record of the run holds no change. False says only that no such claim was found, not that the reply is right."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
      "Whether it was kept on this Mac."
     ],

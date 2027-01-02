@@ -250,7 +250,9 @@ class JobChanges:
             press_is_enough=only_pauses(change.before, change.after, now)
             or only_sends_less(change.before, change.after)
             or only_another_model(change.before, change.after),
-            said=_starts_words(change, self._parts.account_tools(change.after.private)),
+            said=_starts_words(
+                change, self._parts.account_tools(change.after.kept_here)
+            ),
         )
 
     async def apply(
@@ -306,7 +308,7 @@ class JobChanges:
         after = change.after
         if after.keeps is None or after.keeps == change.before.keeps:
             return None
-        return await self._parts.page_to_keep(after.keeps, after.private)
+        return await self._parts.page_to_keep(after.keeps, after.kept_here)
 
     async def _change(
         self, arguments: JsonObject, now: datetime
@@ -356,7 +358,7 @@ class JobChanges:
         # What a chat kept on this Mac says stays here, and so does what a kept job
         # has read. When the job's runs won't, the question says so, and your yes
         # to it sends the words out.
-        new_words = after.private and not before.private
+        new_words = after.kept_here and not before.kept_here
         if not new_words and after.model == before.model:
             return after
         here = await self._parts.starts_here(after.model)
@@ -382,7 +384,7 @@ class JobChanges:
             if isinstance(found, str):
                 return found
             given[_MODEL] = found.name
-        named = mail_accounts_named(given, self._parts.account_tools(before.private))
+        named = mail_accounts_named(given, self._parts.account_tools(before.kept_here))
         return named if isinstance(named, str) else dict(named)
 
     def _tools_of(
@@ -393,7 +395,7 @@ class JobChanges:
         # is: an account only for runs on this Mac would stop any other job.
         if _ACCOUNTS not in arguments:
             return None
-        connected = self._parts.account_tools(job.private)
+        connected = self._parts.account_tools(job.kept_here)
         names = [str(each) for each in cast(list[JsonValue], arguments[_ACCOUNTS])]
         for name in names:
             if name not in connected:
@@ -409,7 +411,7 @@ class JobChanges:
         if _SENDS not in arguments:
             return None
         usable = job.connector_tools if tools is None else tools
-        connected = self._parts.account_tools(job.private)
+        connected = self._parts.account_tools(job.kept_here)
         its_own = {
             name: [tool for tool in its if tool in usable]
             for name, its in connected.items()
@@ -428,7 +430,7 @@ class JobChanges:
         if off is not None:
             return off
         at = next_after(job, now)
-        connected = self._parts.account_tools(job.private)
+        connected = self._parts.account_tools(job.kept_here)
         runs = f"It runs {schedule_words(job, connected)} ({job.zone})."
         if at is None:
             return runs
@@ -472,14 +474,14 @@ def _with_words(
     senders = not _senders(after) <= _senders(before)
     if not named and not told and not senders:
         return after
-    private = before.private or arguments.get("private") is True
+    kept_here = before.kept_here or arguments.get("kept_here") is True
     # Words written after the chat read outside text may hold it, so the
     # job's runs start as ones that read it too.
     outside = before.outside or arguments.get("outside") is True
     # A check judges whether a run did what the brief asks. The old
     # brief's would fail good runs of the new one, or pass bad ones.
     check = CLAIMS if told else before.check
-    return dataclasses.replace(after, private=private, outside=outside, check=check)
+    return dataclasses.replace(after, kept_here=kept_here, outside=outside, check=check)
 
 
 def _why_not(

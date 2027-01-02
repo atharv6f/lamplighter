@@ -114,13 +114,13 @@ def test_a_chat_is_called_by_its_name_or_else_its_first_words() -> None:
     message(log, "sess-a", "Which tea is best?")
     message(log, "sess-a", "And coffee?")
     assert tallied(log).chat("sess-a") == ChatFacts(
-        "Which tea is best?", None, private=False, outside=False
+        "Which tea is best?", None, kept_here=False, outside=False
     )
     side = side_log_id("sess-a")
     named = {"session": "sess-a", "name": "Tea", "folder": "f1"}
     log.add(side, None, "session_named", named)
     assert tallied(log).chat("sess-a") == ChatFacts(
-        "Tea", "f1", private=False, outside=False
+        "Tea", "f1", kept_here=False, outside=False
     )
     assert tallied(log).chat("sess-b") is None
 

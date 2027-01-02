@@ -53,7 +53,7 @@ def case(n: int, **changes: Any) -> ShownCase:
         run=f"{RUN_SET}/made-up-task/{n}",
         when="2026-11-29",
         config="a" * 12,
-        private=False,
+        kept_here=False,
         from_outside=False,
         held_out_source=False,
         failure_type=TYPE,
@@ -152,7 +152,7 @@ def test_fewer_than_five_or_more_than_ten_cases_are_refused(count: int) -> None:
     [
         ({"failure_type": "made-up-other"}, "is not of the type read-before-write"),
         ({"failure_type": None}, "is not of the type read-before-write"),
-        ({"private": True}, "is never shown to the proposer (private)"),
+        ({"kept_here": True}, "is never shown to the proposer (private)"),
         ({"held_out_source": True}, "never shown to the proposer (held-out source)"),
         ({"run": f"{HELD_OUT_RUN_SET}/made-up-task/0"}, "from a held-out run set"),
         ({"run": f"{NAMED_WITH_A_SLASH}/made-up-task/0"}, "from a held-out run set"),

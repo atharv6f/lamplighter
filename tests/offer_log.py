@@ -43,7 +43,7 @@ class OfferLog:
         text: str,
         at: datetime = FRIDAY,
         calls: Sequence[tuple[str, str | None]] = (),
-        private: bool = False,
+        kept_here: bool = False,
         ready: JsonObject | None = None,
         **message: Any,
     ) -> str:
@@ -65,7 +65,7 @@ class OfferLog:
             received_at=sent,
         )
         inbound = dataclasses.replace(typed, **message)
-        self._add(session, run, at, "run_started", {"private": private})
+        self._add(session, run, at, "run_started", {"kept_here": kept_here})
         said = user_message_payload(inbound)
         event_id = inbound_event_id(inbound.channel, inbound.native_id)
         self._add(session, run, at, "user_message", said, event_id)

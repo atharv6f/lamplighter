@@ -84,7 +84,7 @@ public struct Artifact: Codable, Sendable, Equatable {
 
     /// Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other
     /// model is given it without the owner's yes.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// Whether some of its words came from outside this Mac.
     public let outside: Bool
@@ -93,11 +93,11 @@ public struct Artifact: Codable, Sendable, Equatable {
     public let version: Int
 
     /// Makes the record from its fields.
-    public init(id: ArtifactId, type: ArtifactType, title: String, `private`: Bool, outside: Bool, version: Int) {
+    public init(id: ArtifactId, type: ArtifactType, title: String, keptHere: Bool, outside: Bool, version: Int) {
         self.id = id
         self.type = type
         self.title = title
-        self.`private` = `private`
+        self.keptHere = keptHere
         self.outside = outside
         self.version = version
     }
@@ -106,7 +106,7 @@ public struct Artifact: Codable, Sendable, Equatable {
         case id
         case type
         case title
-        case `private`
+        case keptHere = "kept_here"
         case outside
         case version
     }
@@ -715,7 +715,7 @@ public struct Session: Codable, Sendable, Equatable {
 
     /// Whether it is kept on this Mac: a model on this Mac was set to answer it, and the owner
     /// hasn't sent it to another one since. Only a model on this Mac answers it then.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// The name of the model the owner set for this chat, in place of the main one. Null when the
     /// main model answers. A session kept on this Mac uses it only when it is on this Mac.
@@ -782,14 +782,14 @@ public struct Session: Codable, Sendable, Equatable {
     public let signInWait: SignInWait?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, thinking: Thinking, answers: AnswerStyle, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, offer: RepeatOffer? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, keptHere: Bool, model: String? = nil, thinking: Thinking, answers: AnswerStyle, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, offer: RepeatOffer? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
         self.firstWords = firstWords
         self.beganOn = beganOn
         self.replyPlace = replyPlace
-        self.`private` = `private`
+        self.keptHere = keptHere
         self.model = model
         self.thinking = thinking
         self.answers = answers
@@ -818,7 +818,7 @@ public struct Session: Codable, Sendable, Equatable {
         case firstWords = "first_words"
         case beganOn = "began_on"
         case replyPlace = "reply_place"
-        case `private`
+        case keptHere = "kept_here"
         case model
         case thinking
         case answers
@@ -1753,7 +1753,7 @@ public struct Copy: Codable, Sendable, Equatable {
 
     /// Whether it is kept on this Mac: a session on a model on this Mac has written in it, and the
     /// owner hasn't sent it to another one.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// The job it belongs to, when it is a job's.
     public let job: JobId?
@@ -1765,7 +1765,7 @@ public struct Copy: Codable, Sendable, Equatable {
     public let sessions: [SessionId]
 
     /// Makes the record from its fields.
-    public init(id: WorkspaceId, repos: [String], state: CopyState, forReview: Bool, base: String? = nil, tip: String? = nil, createdAt: Time? = nil, readOutside: Bool, `private`: Bool, job: JobId? = nil, heldBy: SessionId? = nil, sessions: [SessionId]) {
+    public init(id: WorkspaceId, repos: [String], state: CopyState, forReview: Bool, base: String? = nil, tip: String? = nil, createdAt: Time? = nil, readOutside: Bool, keptHere: Bool, job: JobId? = nil, heldBy: SessionId? = nil, sessions: [SessionId]) {
         self.id = id
         self.repos = repos
         self.state = state
@@ -1774,7 +1774,7 @@ public struct Copy: Codable, Sendable, Equatable {
         self.tip = tip
         self.createdAt = createdAt
         self.readOutside = readOutside
-        self.`private` = `private`
+        self.keptHere = keptHere
         self.job = job
         self.heldBy = heldBy
         self.sessions = sessions
@@ -1789,7 +1789,7 @@ public struct Copy: Codable, Sendable, Equatable {
         case tip
         case createdAt = "created_at"
         case readOutside = "read_outside"
-        case `private`
+        case keptHere = "kept_here"
         case job
         case heldBy = "held_by"
         case sessions
@@ -3211,21 +3211,21 @@ public struct JobName: Codable, Sendable, Equatable {
 
     /// Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other
     /// model is given it without the owner's yes.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// Whether this is a rehearsal, which does nothing in the world.
     public let rehearsal: Bool
 
     /// Makes the record from its fields.
-    public init(job: JobId, `private`: Bool, rehearsal: Bool) {
+    public init(job: JobId, keptHere: Bool, rehearsal: Bool) {
         self.job = job
-        self.`private` = `private`
+        self.keptHere = keptHere
         self.rehearsal = rehearsal
     }
 
     private enum CodingKeys: String, CodingKey {
         case job
-        case `private`
+        case keptHere = "kept_here"
         case rehearsal
     }
 }
@@ -3609,16 +3609,16 @@ public struct JobStanding: Codable, Sendable, Equatable {
     public let session: SessionId
 
     /// Whether that run was kept on this Mac.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// Makes the record from its fields.
-    public init(headline: MarkedText, line: MarkedText? = nil, next: [JobNextStep], dueAt: Time, session: SessionId, `private`: Bool) {
+    public init(headline: MarkedText, line: MarkedText? = nil, next: [JobNextStep], dueAt: Time, session: SessionId, keptHere: Bool) {
         self.headline = headline
         self.line = line
         self.next = next
         self.dueAt = dueAt
         self.session = session
-        self.`private` = `private`
+        self.keptHere = keptHere
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3627,7 +3627,7 @@ public struct JobStanding: Codable, Sendable, Equatable {
         case next
         case dueAt = "due_at"
         case session
-        case `private`
+        case keptHere = "kept_here"
     }
 }
 
@@ -3671,7 +3671,7 @@ public struct Job: Codable, Sendable, Equatable {
 
     /// Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other
     /// model is given it without the owner's yes.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// Whether each run starts as having read outside text, because the job was set up after its
     /// chat had.
@@ -3743,7 +3743,7 @@ public struct Job: Codable, Sendable, Equatable {
     public let nextDue: Time?
 
     /// Makes the record from its fields.
-    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], sends: [JobSend]? = nil, repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, keeps: ArtifactId? = nil, nextDue: Time? = nil) {
+    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, keptHere: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], sends: [JobSend]? = nil, repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, keeps: ArtifactId? = nil, nextDue: Time? = nil) {
         self.id = id
         self.jobHash = jobHash
         self.name = name
@@ -3756,7 +3756,7 @@ public struct Job: Codable, Sendable, Equatable {
         self.once = once
         self.zone = zone
         self.replyPlace = replyPlace
-        self.`private` = `private`
+        self.keptHere = keptHere
         self.readOutside = readOutside
         self.catchUpHours = catchUpHours
         self.waitHours = waitHours
@@ -3794,7 +3794,7 @@ public struct Job: Codable, Sendable, Equatable {
         case once
         case zone
         case replyPlace = "reply_place"
-        case `private`
+        case keptHere = "kept_here"
         case readOutside = "read_outside"
         case catchUpHours = "catch_up_hours"
         case waitHours = "wait_hours"
@@ -5457,16 +5457,16 @@ public struct LinkChoice: Codable, Sendable, Equatable {
 
     /// Whether it is kept on this Mac. Linked in a session whose model isn't on this Mac, it needs
     /// `send_out`.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// Makes the record from its fields.
-    public init(thingKind: LinkedKind, id: String, link: String, title: String, at: Time, `private`: Bool) {
+    public init(thingKind: LinkedKind, id: String, link: String, title: String, at: Time, keptHere: Bool) {
         self.thingKind = thingKind
         self.id = id
         self.link = link
         self.title = title
         self.at = at
-        self.`private` = `private`
+        self.keptHere = keptHere
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5475,7 +5475,7 @@ public struct LinkChoice: Codable, Sendable, Equatable {
         case link
         case title
         case at
-        case `private`
+        case keptHere = "kept_here"
     }
 }
 
@@ -5502,17 +5502,17 @@ public struct LinkInUse: Codable, Sendable, Equatable {
 
     /// Whether it is kept on this Mac. Linked again in a session whose model isn't on this Mac, it
     /// needs `send_out`. False for a deleted one.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// Makes the record from its fields.
-    public init(thingKind: LinkedKind, id: String, state: LinkedState, title: String? = nil, at: Time, newerTurns: Int, `private`: Bool) {
+    public init(thingKind: LinkedKind, id: String, state: LinkedState, title: String? = nil, at: Time, newerTurns: Int, keptHere: Bool) {
         self.thingKind = thingKind
         self.id = id
         self.state = state
         self.title = title
         self.at = at
         self.newerTurns = newerTurns
-        self.`private` = `private`
+        self.keptHere = keptHere
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5522,7 +5522,7 @@ public struct LinkInUse: Codable, Sendable, Equatable {
         case title
         case at
         case newerTurns = "newer_turns"
-        case `private`
+        case keptHere = "kept_here"
     }
 }
 
@@ -5594,7 +5594,7 @@ public struct Fact: Codable, Sendable, Equatable {
     public let readOutside: Bool
 
     /// Whether only models on this Mac use it.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// The chat it came from.
     public let session: SessionId?
@@ -5624,14 +5624,14 @@ public struct Fact: Codable, Sendable, Equatable {
     public let factRev: Rev
 
     /// Makes the record from its fields.
-    public init(id: MemoryId, memoryType: MemoryType, status: MemoryStatus, text: MarkedText, saidBy: String, readOutside: Bool, `private`: Bool, session: SessionId? = nil, quote: MarkedText? = nil, replaces: MemoryId? = nil, replacedBy: MemoryId? = nil, createdAt: Time, confirmedAt: Time, discardAt: Time? = nil, reason: MarkedText? = nil, factRev: Rev) {
+    public init(id: MemoryId, memoryType: MemoryType, status: MemoryStatus, text: MarkedText, saidBy: String, readOutside: Bool, keptHere: Bool, session: SessionId? = nil, quote: MarkedText? = nil, replaces: MemoryId? = nil, replacedBy: MemoryId? = nil, createdAt: Time, confirmedAt: Time, discardAt: Time? = nil, reason: MarkedText? = nil, factRev: Rev) {
         self.id = id
         self.memoryType = memoryType
         self.status = status
         self.text = text
         self.saidBy = saidBy
         self.readOutside = readOutside
-        self.`private` = `private`
+        self.keptHere = keptHere
         self.session = session
         self.quote = quote
         self.replaces = replaces
@@ -5650,7 +5650,7 @@ public struct Fact: Codable, Sendable, Equatable {
         case text
         case saidBy = "said_by"
         case readOutside = "read_outside"
-        case `private`
+        case keptHere = "kept_here"
         case session
         case quote
         case replaces
@@ -7529,7 +7529,7 @@ public struct Run: Codable, Sendable, Equatable {
     public let differs: Bool
 
     /// Whether it was kept on this Mac.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// The permission mode it ran under.
     public let mode: PermissionMode
@@ -7576,7 +7576,7 @@ public struct Run: Codable, Sendable, Equatable {
     public let trace: String?
 
     /// Makes the record from its fields.
-    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, modelChosenAt: Time? = nil, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, jobEnding: JobEnding? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, thinking: Thinking? = nil, answers: AnswerStyle, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, modelChosenAt: Time? = nil, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, jobEnding: JobEnding? = nil, differs: Bool, keptHere: Bool, mode: PermissionMode, thinking: Thinking? = nil, answers: AnswerStyle, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
         self.id = id
         self.session = session
         self.trigger = trigger
@@ -7594,7 +7594,7 @@ public struct Run: Codable, Sendable, Equatable {
         self.tests = tests
         self.jobEnding = jobEnding
         self.differs = differs
-        self.`private` = `private`
+        self.keptHere = keptHere
         self.mode = mode
         self.thinking = thinking
         self.answers = answers
@@ -7628,7 +7628,7 @@ public struct Run: Codable, Sendable, Equatable {
         case tests
         case jobEnding = "job_ending"
         case differs
-        case `private`
+        case keptHere = "kept_here"
         case mode
         case thinking
         case answers
@@ -8370,7 +8370,7 @@ public struct SearchHit: Codable, Sendable, Equatable {
     public let at: Time
 
     /// Whether the chat, the job, the fact or the artifact is kept on this Mac.
-    public let `private`: Bool
+    public let keptHere: Bool
 
     /// The chat an artifact was made in or a fact came from, while that chat is kept, or the run of
     /// a job the words are in.
@@ -8387,13 +8387,13 @@ public struct SearchHit: Codable, Sendable, Equatable {
     public let artifactType: ArtifactType?
 
     /// Makes the record from its fields.
-    public init(what: FoundKind, id: String, name: MarkedText? = nil, line: MarkedText? = nil, at: Time, `private`: Bool, session: SessionId? = nil, item: ItemId? = nil, replaced: Bool? = nil, artifactType: ArtifactType? = nil) {
+    public init(what: FoundKind, id: String, name: MarkedText? = nil, line: MarkedText? = nil, at: Time, keptHere: Bool, session: SessionId? = nil, item: ItemId? = nil, replaced: Bool? = nil, artifactType: ArtifactType? = nil) {
         self.what = what
         self.id = id
         self.name = name
         self.line = line
         self.at = at
-        self.`private` = `private`
+        self.keptHere = keptHere
         self.session = session
         self.item = item
         self.replaced = replaced
@@ -8406,7 +8406,7 @@ public struct SearchHit: Codable, Sendable, Equatable {
         case name
         case line
         case at
-        case `private`
+        case keptHere = "kept_here"
         case session
         case item
         case replaced

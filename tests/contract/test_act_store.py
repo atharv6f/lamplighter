@@ -760,7 +760,7 @@ def test_a_removed_job_is_kept_with_its_links_and_what_changed_until_it_is_empti
     world: World,
 ) -> None:
     first = dataclasses.replace(
-        job(), skill="tidy", from_chat="sess-a", channel="terminal", private=True
+        job(), skill="tidy", from_chat="sess-a", channel="terminal", kept_here=True
     )
     name = ThingName("job", first.id)
     chat = ByRun("sess-a", "run-1")

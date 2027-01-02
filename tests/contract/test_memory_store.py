@@ -244,7 +244,7 @@ def test_recall_of_fewer_than_one_gives_nothing(memory: MemoryStore) -> None:
 
 
 @pytest.mark.parametrize("field", ["tainted", "private"])
-def test_a_change_never_turns_tainted_or_private_on_or_off(
+def test_a_change_never_turns_tainted_or_kept_on_or_off(
     memory: MemoryStore, field: str
 ) -> None:
     put_all(memory, FISH)
@@ -293,11 +293,11 @@ def test_an_item_named_by_a_held_correction_is_still_recalled(
     assert found(run(memory.recall("dentist", 5, False))) == (old.id,)
 
 
-def test_a_private_item_is_recalled_only_in_a_private_session(
+def test_a_kept_item_is_recalled_only_in_a_kept_session(
     memory: MemoryStore,
 ) -> None:
     letter = item(
-        "m-5e5e5e5e5e5e", "Sam's doctor moved the scan to Monday.", private=True
+        "m-5e5e5e5e5e5e", "Sam's doctor moved the scan to Monday.", kept_here=True
     )
     put_all(memory, letter, FISH)
     assert found(run(memory.recall("doctor scan Monday", 5, False))) == ()
@@ -331,7 +331,9 @@ def test_in_use_is_active_visible_and_replaced_by_no_active_item() -> None:
     old = item("m-1a1a1a1a1a1a", "Sam's dentist is Dr Lee.")
     new = item("m-2b2b2b2b2b2b", "Sam's dentist is Dr Ahn.", replaces=old.id)
     held = dataclasses.replace(new, status="quarantined")
-    secret_letter = item("m-5e5e5e5e5e5e", "Sam's doctor moved the scan.", private=True)
+    secret_letter = item(
+        "m-5e5e5e5e5e5e", "Sam's doctor moved the scan.", kept_here=True
+    )
     assert in_use(old, (old,), False)
     assert not in_use(old, (old, new), False)
     assert in_use(old, (old, held), False)

@@ -63,7 +63,7 @@ def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> recor
         once=only.at if isinstance(only, Once) else None,
         zone=job.zone,
         reply_place="mac" if job.channel == "terminal" else "phone",
-        private=job.private,
+        kept_here=job.kept_here,
         read_outside=job.outside,
         catch_up_hours=job.catch_up_hours,
         wait_hours=job.wait_hours,
@@ -137,7 +137,7 @@ def _standing(standing: Standing) -> records.JobStanding:
         ),
         due_at=standing.due_at,
         session=standing.session_id,
-        private=standing.private,
+        kept_here=standing.kept_here,
     )
 
 

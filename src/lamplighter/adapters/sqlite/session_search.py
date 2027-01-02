@@ -5,10 +5,10 @@ from collections.abc import Sequence
 from typing import Any
 
 from lamplighter.adapters.sqlite.casefold import add_casefold, holds_every
-from lamplighter.adapters.sqlite.private_sessions import (
+from lamplighter.adapters.sqlite.kept_sessions import (
     YOUR_ACTS,
-    ever_private,
-    private_now,
+    ever_kept,
+    kept_now,
 )
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.core.event_types import (
@@ -172,7 +172,7 @@ class SqliteSessionSearch:
     ) -> tuple[FoundName, ...] | Failure:
         """Give the sessions whose name holds every word, newest name first."""
         sql = _NAMES.format(
-            private=private_now("json_extract(e.payload, '$.session')"),
+            kept_here=kept_now("json_extract(e.payload, '$.session')"),
             named=SESSION_NAMED,
             holds=holds_every("json_extract(e.payload, '$.name')", len(words)),
             kept=_NOT_LEFT_OVER.format(
@@ -189,8 +189,8 @@ class SqliteSessionSearch:
         if isinstance(rows, Failure):
             return rows
         return tuple(
-            FoundName(session_id=session, name=name, at=at, private=bool(private))
-            for session, name, at, private in rows
+            FoundName(session_id=session, name=name, at=at, kept_here=bool(kept_here))
+            for session, name, at, kept_here in rows
         )
 
     async def texts(
@@ -202,8 +202,8 @@ class SqliteSessionSearch:
     async def open_texts(
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
-        """Give as `texts` does, with those that are `once_private` left out first."""
-        kept = f"{private_now('e.session_id')} OR {ever_private('e.session_id')}"
+        """Give as `texts` does, with those that are `once_kept` left out first."""
+        kept = f"{kept_now('e.session_id')} OR {ever_kept('e.session_id')}"
         sql = _TEXTS.replace("{only}", f"AND NOT ({kept})")
         return self._found(_filled(sql, words), words, limit)
 
@@ -253,8 +253,8 @@ class SqliteSessionSearch:
 
 def _filled(sql: str, words: Sequence[str]) -> str:
     return sql.format(
-        private=private_now("e.session_id"),
-        once=ever_private("e.session_id"),
+        kept_here=kept_now("e.session_id"),
+        once=ever_kept("e.session_id"),
         may_hold_outside=_MAY_HOLD_OUTSIDE.format(
             own=_outside("e"),
             reply=REPLY_READY,
@@ -274,15 +274,15 @@ def _filled(sql: str, words: Sequence[str]) -> str:
 
 def _found_text(row: Sequence[Any]) -> FoundText:
     session, event_id, at, text, kind, outside, reply_kind, *marks = row
-    pressed, private, once, may_hold_outside, replaced = map(bool, marks)
+    pressed, kept_here, once, may_hold_outside, replaced = map(bool, marks)
     return FoundText(
         session_id=session,
         event_id=event_id,
         at=at,
         text=text,
         source=_source_of(kind, outside, reply_kind, pressed),
-        private=private,
-        once_private=private or once,
+        kept_here=kept_here,
+        once_kept=kept_here or once,
         may_hold_outside=may_hold_outside,
         replaced=replaced,
     )

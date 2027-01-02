@@ -128,7 +128,7 @@ class LiveChat:
         )(opened.blobs)
         close_at_end(self.tooling.close)
         spec = run_spec(
-            self.config, self.tooling, code_revision(REPO_ROOT), private=False
+            self.config, self.tooling, code_revision(REPO_ROOT), kept_here=False
         )
         missing = [text for text in drop_texts if text not in spec.system_texts]
         assert not missing, "a text to take out is not in the run's spec"

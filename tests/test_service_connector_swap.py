@@ -209,8 +209,8 @@ def test_the_tools_in_use_are_those_of_the_connectors_as_they_are_now(
         assert again is not None and not isinstance(again, Failure), again
         assert len(built) == before + 1
         # A sheet is looked up again with these too, and under the same rules.
-        for private in (False, True):
-            reads = await look_ups[0].reads(private)
+        for kept_here in (False, True):
+            reads = await look_ups[0].reads(kept_here)
             assert reads is not None and not isinstance(reads, Failure), reads
             assert reads.sets == (mail,)
             assert reads.rules

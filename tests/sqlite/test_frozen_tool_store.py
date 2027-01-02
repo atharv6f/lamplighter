@@ -125,7 +125,7 @@ WITH_OWNER_LINK = STORES / "version_7_owner_link.sql"
 WITH_FOOTER_APART = STORES / "version_9_footer_apart.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
-    (RUN_STARTED, 1): {"private": False},
+    (RUN_STARTED, 1): {"kept_here": False},
     (RUN_STARTED, 2): {"check": {"name": CLAIMS, "hash": CLAIMS_CHECK_HASH}},
     (RUN_STARTED, 3): {"attempt": 0},
     (MODEL_REQUEST, 1): {"model_name": None},

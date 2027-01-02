@@ -107,8 +107,8 @@ def test_the_day_gives_its_rows_and_the_times_still_due_soonest_first() -> None:
         ("2026-11-26T08:30:00.000Z", "page-watch", False),
         ("2026-11-26T09:00:00.000Z", "notes", True),
     ]
-    assert found.upcoming[0].job.private is False
-    assert found.upcoming[1].job.private is True
+    assert found.upcoming[0].job.kept_here is False
+    assert found.upcoming[1].job.kept_here is True
     # 16 hours of the hourly job and 32 of the half-hourly one are left.
     assert len(found.upcoming) == 16 + 32
     assert found.upcoming[-1].at == "2026-11-26T23:30:00.000Z"

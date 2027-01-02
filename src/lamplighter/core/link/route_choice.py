@@ -1,7 +1,7 @@
 """Which of the three choices your routes amount to, for the work that is not private.
 
 Private work always stays on this Mac, so only the routes that hold for
-every other run are read: those whose `when` is not `private`. The three
+every other run are read: those whose `when` is not `kept_here`. The three
 choices, from the one that keeps the most on this Mac:
 
 - `this_mac_only`: each such route lists only models on this Mac;

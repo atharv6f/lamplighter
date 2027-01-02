@@ -105,10 +105,10 @@ def test_every_version_is_a_note_of_what_changed(world: World) -> None:
     world.make(text(1, "Bread"))
     world.saved(WritePart(ONE, 1, {"md": "A secret recipe"}, "A secret recipe"))
     world.saved(SetTitle("Picnic plan", "Lunch plan"))
-    private = replace(change(change_id="mark"), asker="private_run", by=RUN)
-    done(run(world.store.save(replace(private, outside=True))))
+    kept_here = replace(change(change_id="mark"), asker="kept_run", by=RUN)
+    done(run(world.store.save(replace(kept_here, outside=True))))
     # It has the marks by now, so a second such save has nothing to note.
-    again = replace(private, outside=True, change_id="again")
+    again = replace(kept_here, outside=True, change_id="again")
     done(run(world.store.save(again)))
     assert notes(world) == [
         (1, "made", None, '{"title":"Picnic plan","type":"document"}'),
@@ -117,8 +117,8 @@ def test_every_version_is_a_note_of_what_changed(world: World) -> None:
         (
             3,
             "changed",
-            '{"outside":false,"private":false}',
-            '{"outside":true,"private":true}',
+            '{"outside":false,"kept_here":false}',
+            '{"outside":true,"kept_here":true}',
         ),
     ]
 
@@ -386,7 +386,7 @@ def _comment(store: SqliteArtifactStore, comments: SqliteArtifactComments) -> No
 
 def _answer(store: SqliteArtifactStore, comments: SqliteArtifactComments) -> None:
     del store
-    run(comments.add_line(ANSWER, RUN, "private_run", True))
+    run(comments.add_line(ANSWER, RUN, "kept_run", True))
 
 
 type Act = Callable[[SqliteArtifactStore, SqliteArtifactComments], None]

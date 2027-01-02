@@ -17,7 +17,7 @@ from lamplighter.ports import (
     job_json,
 )
 
-# How many rows of a job deleted long ago are read for whether it was private.
+# How many rows of a job deleted long ago are read for whether it was kept here.
 _ROWS_READ = 200
 
 
@@ -43,7 +43,7 @@ class JobReader:
             job = each.job
             if job.id == name.id:
                 version = job_hash(job_json(job))
-                return Thing(name, job.name, job.private, job.outside, version)
+                return Thing(name, job.name, job.kept_here, job.outside, version)
         kept = await gone(self.deleted, name)
         return await self._deleted_long_ago(name) if kept is None else kept
 
@@ -52,13 +52,13 @@ class JobReader:
         if isinstance(rows, Failure):
             return rows
         if not rows:
-            # Its changes don't say what it was, so it counts as private.
+            # Its changes don't say what it was, so it counts as kept here.
             changes = await self.changes.of(name)
             if isinstance(changes, Failure):
                 return changes
-            return Deleted(name, private=True) if changes else None
-        # One it was private in is enough, and rows not read may be such ones.
-        private = len(rows) == _ROWS_READ or any(
-            job_from_json(row.job_json).private for row in rows
+            return Deleted(name, kept_here=True) if changes else None
+        # One it was kept here in is enough, and rows not read may be such ones.
+        kept_here = len(rows) == _ROWS_READ or any(
+            job_from_json(row.job_json).kept_here for row in rows
         )
-        return Deleted(name, private)
+        return Deleted(name, kept_here)

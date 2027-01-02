@@ -20,7 +20,7 @@ NOW = datetime(2026, 12, 27, 20, 15, tzinfo=UTC)
 TODAY = NOW.date()
 ZONE = ZoneInfo("UTC")
 _DAY_MS = 24 * 3_600_000
-JOB_NAMES = {job: JobFacts(job, private=False, outside=False) for job in JOBS}
+JOB_NAMES = {job: JobFacts(job, kept_here=False, outside=False) for job in JOBS}
 
 
 def tallied(log: MadeUpLog) -> UseTally:
@@ -141,9 +141,7 @@ def test_a_name_the_asker_may_not_know_is_never_given_and_its_numbers_are() -> N
     about: JsonObject = {**asked, "only": {"about": "blood"}}
     hidden = told(log, about, names_of("run")).text
     assert "Nothing fits. No chat, folder or job has blood in its name." in hidden
-    assert (
-        "Blood test [sess-b]: $0.25" in told(log, asked, names_of("private_run")).text
-    )
+    assert "Blood test [sess-b]: $0.25" in told(log, asked, names_of("kept_run")).text
 
 
 def test_a_deleted_chat_s_money_stays_in_the_total_with_no_name() -> None:

@@ -27,7 +27,7 @@ NOW = START + timedelta(days=9)
 def timeline(life: JobLife, row: OccurrenceRow) -> Timeline:
     session = row.session_id or ""
     # The service looks the session's job up in the ledger.
-    name = records.JobName(job=row.job_id, private=False, rehearsal=False)
+    name = records.JobName(job=row.job_id, kept_here=False, rehearsal=False)
     return timeline_of(new_fold(session, Outside(job=name)), life.events(row))
 
 

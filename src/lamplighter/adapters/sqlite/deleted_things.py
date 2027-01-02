@@ -124,7 +124,7 @@ def set_aside(
             name.kind,
             name.id,
             thing.title,
-            int(thing.private),
+            int(thing.kept_here),
             thing.at,
             saved_json(kept),
         ),
@@ -241,14 +241,14 @@ def _drop_rows(c: sqlite3.Connection, name: ThingName) -> None:
 def _thing_of(
     row: tuple[str, str, str | None, int, str, str | None, str],
 ) -> DeletedThing:
-    kind, thing_id, title, private, at, emptied_at, kept = row
+    kind, thing_id, title, kept_here, at, emptied_at, kept = row
     fields = read_saved_json(kept)
     if not isinstance(fields, dict):
         raise ValueError("what is kept of a thing is an object")
     return DeletedThing(
         name=ThingName(cast(ThingKind, kind), thing_id),
         title=title,
-        private=bool(private),
+        kept_here=bool(kept_here),
         at=at,
         emptied_at=emptied_at,
         kept=fields,

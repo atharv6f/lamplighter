@@ -293,13 +293,13 @@ def test_a_day_or_month_written_short_was_read_as_the_whole_one() -> None:
     ],
 )
 def test_another_account_s_word_holds_each_text(
-    theirs: str, private: str, text: str, word: str
+    theirs: str, kept_here: str, text: str, word: str
 ) -> None:
     given = ToSend(
         text,
         JOB,
         "the team",
-        (ReadText(theirs, "slack"), ReadText(private, "gmail")),
+        (ReadText(theirs, "slack"), ReadText(kept_here, "gmail")),
         only_from="slack",
     )
     for first_try in (True, False):

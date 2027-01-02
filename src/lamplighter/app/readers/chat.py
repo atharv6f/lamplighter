@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lamplighter.app.chat_delete import title_of, was_private
+from lamplighter.app.chat_delete import title_of, was_kept
 from lamplighter.app.readers.gone import gone
 from lamplighter.core import Deleted, Thing
 from lamplighter.core.link.projector import fold
@@ -31,7 +31,7 @@ class ChatReader:
     async def __call__(self, name: ThingName) -> Thing | Deleted | None | Failure:
         """Give the chat, titled by its name or by the start of its first message.
 
-        It is private when it is now, or when a run of it ever was: what was
+        It is kept here when it is now, or when a run of it ever was: what was
         said then stays on this Mac, and a yes to send the chat to another
         model is for that chat alone.
         """
@@ -50,7 +50,7 @@ class ChatReader:
         return Thing(
             name=name,
             title=title_of(session),
-            private=was_private(session, events),
+            kept_here=was_kept(session, events),
             outside=any(map(holds_outside_text, events)),
             version=str(last),
         )

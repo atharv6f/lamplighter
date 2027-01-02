@@ -81,7 +81,7 @@ def coding_spec(
 
     The run works in the copy, behind `wall`, the copy's executor's record
     of its wall, with the copy's frozen set and the repository's test
-    rules. It is private when the chat's spec or the copy is, keeps
+    rules. It is kept here when the chat's spec or the copy is, keeps
     the chat's limits, and reads a text about its copy right after the
     order of authority. Its config id is worked out from the chat's and
     from all of these and that text, so a coding run found open after a
@@ -237,10 +237,10 @@ def _in_copy(
     wall: JsonObject,
     text: str,
 ) -> RunSpec:
-    private = spec.private or handle.private
+    kept_here = spec.kept_here or handle.kept_here
     # The taint mark is left out: a run that reads outside text marks its
     # copy, and its own config must not change for that.
-    copy = dataclasses.replace(handle, tainted=False, private=private)
+    copy = dataclasses.replace(handle, tainted=False, kept_here=kept_here)
     hashed = saved_json(
         {
             "coding": spec.config_id,
@@ -255,7 +255,7 @@ def _in_copy(
     return dataclasses.replace(
         spec,
         config_id=hashlib.sha256(hashed.encode("utf-8")).hexdigest(),
-        private=private,
+        kept_here=kept_here,
         system_texts=_with_copy_text(spec.system_texts, text),
         work_dir=handle.folder,
         wall=wall,

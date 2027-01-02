@@ -87,7 +87,7 @@ def _maybe_job(job: records.JobName | None) -> JobName | None:
 
 
 def _job(job: records.JobName) -> JobName:
-    return JobName(job.job, job.private, job.rehearsal)
+    return JobName(job.job, job.kept_here, job.rehearsal)
 
 
 def _maybe(time: records.Time | None) -> datetime | None:

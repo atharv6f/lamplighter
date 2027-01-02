@@ -1,7 +1,7 @@
 """Whether a model on this Mac has used its share of the run. Pure."""
 
 from lamplighter.core.model_choice import has_model_above
-from lamplighter.core.route_step import is_private, profiles
+from lamplighter.core.route_step import is_kept, profiles
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 
@@ -30,11 +30,11 @@ def share_used(view: RunView, spec: RunSpec) -> bool:
     route = view.route
     if route is None:
         return False
-    private = is_private(view, spec)
+    kept_here = is_kept(view, spec)
     known = profiles(spec)
     if not known[route.model].stays_on_mac:
         return False
-    if not has_model_above(spec.routes, known, private, route.position):
+    if not has_model_above(spec.routes, known, kept_here, route.position):
         return False
     share = spec.ladder_share_permille
     left = _USUAL_STEPS if spec.max_steps is None else spec.max_steps - route.step

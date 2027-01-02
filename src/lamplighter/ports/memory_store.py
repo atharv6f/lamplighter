@@ -47,7 +47,7 @@ MOST_REASON_CHARS = 220
 class MemoryItem:
     """One fact kept across sessions, with where it came from and whether it is used.
 
-    `tainted` and `private` never change once the item is saved. The three
+    `tainted` and `kept_here` never change once the item is saved. The three
     source fields, `session_id`, `reply_seq` and `call_index`, are set
     exactly when `via` is `remember`. `replaced_by` is set exactly when
     `status` is `replaced`. Times are in the log's time form.
@@ -64,7 +64,7 @@ class MemoryItem:
     source: MemorySource
     via: MemoryVia
     tainted: bool
-    private: bool
+    kept_here: bool
     session_id: str | None
     reply_seq: int | None
     call_index: int | None
@@ -95,7 +95,7 @@ class MemoryStore(Protocol):
       fields, it is `conflict`. It never changes an item that exists.
     - `change` replaces `before` with `after`, which must have the same id
       and `tainted`, else it is `invalid_input`. So it is when `after` is
-      `private` and `before` isn't: a fact any model may have had is never
+      `kept_here` and `before` isn't: a fact any model may have had is never
       kept on this Mac later, and your yes may let one kept here go out. When the saved
       item is not exactly `before`, it is `conflict` and nothing changes.
       When the saved item is already exactly `after`, it changes nothing
@@ -108,7 +108,7 @@ class MemoryStore(Protocol):
       id, and a line for each item it cannot. Two calls with no write
       between them give the same value.
     - `recall` gives at most `k` items, best first, each one `in_use` for a
-      session whose private flag is `private`. An item another writer saved
+      session whose kept flag is `kept_here`. An item another writer saved
       is found by the next call. The ranking is the adapter's own and is not
       promised to match another adapter's.
     - Each `put` that saves and each `change` that changes adds one line to
@@ -148,56 +148,58 @@ class MemoryStore(Protocol):
         ...
 
     async def recall(
-        self, query: str, k: int, private: bool
+        self, query: str, k: int, kept_here: bool
     ) -> tuple[MemoryItem, ...] | Failure:
         """Give at most `k` items in use that match the query, best first."""
         ...
 
 
-def visible(item: MemoryItem, private: bool) -> bool:
-    """Say whether a session whose private flag is `private` may see the item.
+def visible(item: MemoryItem, kept_here: bool) -> bool:
+    """Say whether a session whose kept flag is `kept_here` may see the item.
 
-    A private session sees every item. Any other sees only items that are
-    not private.
+    A kept session sees every item. Any other sees only items that are
+    not kept here.
     """
-    return may_know(run_asker(private), item.private)
+    return may_know(run_asker(kept_here), item.kept_here)
 
 
-def in_use(item: MemoryItem, items: Sequence[MemoryItem], private: bool) -> bool:
+def in_use(item: MemoryItem, items: Sequence[MemoryItem], kept_here: bool) -> bool:
     """Say whether the item is used: active, visible, and replaced by no such item.
 
     The last part makes a correction count the moment its new item is
     saved, before the old item's file is changed. One that is kept on this Mac
     counts only for a session that may see it: any other goes on with the item.
     """
-    if item.status != "active" or not visible(item, private):
+    if item.status != "active" or not visible(item, kept_here):
         return False
-    return item.id not in _replaced(items, private)
+    return item.id not in _replaced(items, kept_here)
 
 
-def in_use_items(items: Sequence[MemoryItem], private: bool) -> tuple[MemoryItem, ...]:
+def in_use_items(
+    items: Sequence[MemoryItem], kept_here: bool
+) -> tuple[MemoryItem, ...]:
     """Give the items `in_use` says are used, in their order, in one pass.
 
     The same answer as asking `in_use` of each, without reading every item
     again for each one, so a store of thousands is read in time.
     """
-    replaced = _replaced(items, private)
+    replaced = _replaced(items, kept_here)
     return tuple(
         item
         for item in items
         if item.status == "active"
-        and visible(item, private)
+        and visible(item, kept_here)
         and item.id not in replaced
     )
 
 
-def _replaced(items: Sequence[MemoryItem], private: bool) -> set[str]:
+def _replaced(items: Sequence[MemoryItem], kept_here: bool) -> set[str]:
     return {
         other.replaces
         for other in items
         if other.status == "active"
         and other.replaces is not None
-        and visible(other, private)
+        and visible(other, kept_here)
     }
 
 
@@ -254,7 +256,7 @@ def change_problem(before: MemoryItem, after: MemoryItem) -> str | None:
     """
     if (before.id, before.tainted) != (after.id, after.tainted):
         return "A change keeps the item's id and tainted."
-    if after.private and not before.private:
+    if after.kept_here and not before.kept_here:
         return "A change never makes an item private."
     problem = item_problem(after)
     if problem is not None:

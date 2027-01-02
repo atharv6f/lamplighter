@@ -2429,7 +2429,7 @@ def service_parts(
             signals,
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run", title_of),
-            ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "kept_run", title_of),
             SqliteFolderStore(connection),
             OwnUse(log),
             artifact_parts(
@@ -3452,7 +3452,7 @@ def github_ids(ready: ReadyServers) -> tuple[str, ...]:
     """Give the accounts of GitHub itself that any chat may use, the main one first.
 
     A file of yours that names another address is not GitHub's, whatever it
-    calls itself, so its token is never sent there. An account only for private
+    calls itself, so its token is never sent there. An account only for kept
     chats is not said to the others to be there.
     """
     server = HttpServer("http", GITHUB_SERVER)
@@ -4686,8 +4686,8 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     with contextlib.closing(SharedWorkFolder(config.tools.work_dir)) as work:
         blobs = InMemoryBlobStore(config.store.max_blob_bytes)
         tooling = builtin_tooling(config, clock, open_web(), work)(blobs)
-        for private in (False, True):
-            spec = asking_run_spec(run_spec(config, tooling, "", private))
+        for kept_here in (False, True):
+            spec = asking_run_spec(run_spec(config, tooling, "", kept_here))
             found.add(spec.config_id)
     return frozenset(found)
 
@@ -5274,7 +5274,7 @@ async def _delete(
     chat = ChatToDelete(
         name=name,
         title=found.title,
-        private=found.private,
+        kept_here=found.kept_here,
         folder=filed.get(session_id),
         events=events,
         helpers=helpers,

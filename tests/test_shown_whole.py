@@ -117,7 +117,7 @@ def test_a_yes_does_what_was_shown_or_nothing(
 
 
 def test_a_call_that_words_a_job_is_given_your_message_it_answers() -> None:
-    marks: JsonObject = {"private": False, "outside": False}
+    marks: JsonObject = {"kept_here": False, "outside": False}
     for name in ("propose_job", "change_job"):
         tool = Watering(name)
         events = after_a_yes(tool, lambda: None)

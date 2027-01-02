@@ -3,7 +3,7 @@
 The request is built from the session's events before it and the text
 its history was shown under, which is saved as a blob before each
 request. A step saved before that text was kept cannot be built again,
-and says so. A private session's text is shown too: this page is read
+and says so. A kept session's text is shown too: this page is read
 on this Mac only.
 """
 

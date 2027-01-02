@@ -98,7 +98,7 @@ WRITES: tuple[Write, ...] = (
     Write("Workspace", "export", "workspace"),
     Write("Workspace", "discard", "workspace"),
     Write("Workspace", "mark_tainted", "workspace"),
-    Write("Workspace", "mark_private", "workspace"),
+    Write("Workspace", "mark_kept_here", "workspace"),
     Write("Workspace", "send_out", "workspace"),
     Write("Workspace", "end_processes", "workspace"),
     # Kept apart from the kills of the service's stories: `test_files_here.py`

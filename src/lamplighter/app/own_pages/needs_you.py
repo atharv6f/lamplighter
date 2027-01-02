@@ -61,7 +61,7 @@ async def look(asking: Asking) -> Look | Refusal | Failure:
         about = await _about(asking, entry)
         if isinstance(about, Failure):
             return about
-        if about is not None and about.private and not asking.knows_kept:
+        if about is not None and about.kept_here and not asking.knows_kept:
             left_out.append(_kept(about))
             continue
         # A thing's title may hold words that came from outside, and so may what a
@@ -122,7 +122,7 @@ async def asked_already(asking: Asking, shown: PageChange) -> PageLink | None | 
         chat = await any_thing(asking, "chat", question.session)
         if isinstance(chat, Failure):
             return chat
-        if chat is not None and (asking.knows_kept or not chat.private):
+        if chat is not None and (asking.knows_kept or not chat.kept_here):
             return PageLink("chat", chat.title, chat.name.id, shown.line)
     return None
 
@@ -179,7 +179,7 @@ async def _entry(
     about = await _about(asking, entry)
     if isinstance(about, Failure):
         return about
-    if about is not None and about.private and not asking.knows_kept:
+    if about is not None and about.kept_here and not asking.knows_kept:
         return NOT_THERE.format(id=entry_id)
     return entry
 

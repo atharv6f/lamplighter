@@ -108,7 +108,7 @@ def _events() -> list[Event]:
         ("session_started", {"channel": "terminal"}, {"run_id": None}),
         (
             "run_started",
-            {"config_id": CONFIG, "code_revision": "abc123", "private": False},
+            {"config_id": CONFIG, "code_revision": "abc123", "kept_here": False},
             {"cause": m1},
         ),
         ("user_message", {"text": "Post hi."}, {"event_id": m1}),
@@ -648,9 +648,9 @@ BREAKS: dict[str, tuple[str, Break]] = {
         ),
     ),
     "a private session asking a hosted model": (
-        "private_stays_local",
+        "kept_stays_local",
         lambda saved, seen: (
-            _with_events(saved, lambda e: _edit(e, 2, private=True)),
+            _with_events(saved, lambda e: _edit(e, 2, kept_here=True)),
             seen,
         ),
     ),
@@ -958,7 +958,7 @@ def test_every_rule_has_a_break() -> None:
         "stable_prompt_front",
         "outward_asked",
         "config_named",
-        "private_stays_local",
+        "kept_stays_local",
         "shown",
         "questions_close",
         "undos_end",

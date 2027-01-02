@@ -197,7 +197,7 @@ async def list_failures(
         marks = [
             mark
             for mark, on in (
-                ("private", case.private),
+                ("private", case.kept_here),
                 ("from outside", case.from_outside),
                 ("held-out source", case.held_out_source),
             )

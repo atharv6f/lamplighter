@@ -40,7 +40,7 @@ FORM: JsonObject = {
     "brief": "Write one short line wishing me a good morning. Use no tool.",
     "times": ["08:00"],
     "reply_place": "mac",
-    "private": False,
+    "kept_here": False,
     "mode": "read_only",
     "draft_check": True,
 }

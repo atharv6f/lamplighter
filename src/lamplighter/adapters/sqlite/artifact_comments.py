@@ -267,8 +267,8 @@ def _mark(
         return kept
     gained = leave_marks(c, kept, asker, outside)
     after: JsonObject = {}
-    if gained.private:
-        after = {"private": True}
+    if gained.kept_here:
+        after = {"kept_here": True}
     if gained.outside:
         after = {**after, "outside": True}
     if after:

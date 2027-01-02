@@ -599,7 +599,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         SqliteJobStore(opened(store / "state.db")),
         lambda: "Pacific/Auckland",
         lambda: True,
-        lambda private: {"mail": ("mail__find",)},
+        lambda kept_here: {"mail": ("mail__find",)},
         any_skill,
         any_page,
         no_places,
@@ -609,7 +609,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         "once": "2030-01-01 09:00",
         "brief": "Hi.",
         "accounts": ["mail"],
-        "private": False,
+        "kept_here": False,
         "outside": False,
         "from_chat": "chat-1",
         "from_run": "run-1",
@@ -651,11 +651,11 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         ledger=stores.jobs,
         log=stores.stores.log,
         clock=made.parts.clock,
-        account_tools=lambda private: {},
+        account_tools=lambda kept_here: {},
         skill_problem=any_skill,
         page_to_keep=any_page,
         places=no_places,
-        asker="private_run",
+        asker="kept_run",
         starts_here=never_here,
         models=no_models,
         phone_paired=lambda: True,
@@ -678,20 +678,20 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
 def test_a_session_kept_here_has_every_tool_the_others_have(
     short_tmp: Path,
 ) -> None:
-    stores, ordinary, private = both_toolings(served(short_tmp))
+    stores, ordinary, kept_here = both_toolings(served(short_tmp))
     stores.connection.close()
 
     def names(tooling: Tooling) -> set[str]:
         return {entry.spec.name for entry in tooling.tools.list_tools()}
 
     assert {"propose_job", "propose_skill", "change_skill"} <= names(ordinary)
-    assert names(private) == names(ordinary)
+    assert names(kept_here) == names(ordinary)
 
 
-def test_only_a_private_session_finds_what_a_private_chat_holds(
+def test_only_a_kept_session_finds_what_a_kept_chat_holds(
     short_tmp: Path,
 ) -> None:
-    stores, ordinary, private = both_toolings(served(short_tmp))
+    stores, ordinary, kept_here = both_toolings(served(short_tmp))
     at = "2026-11-26T07:35:12.000Z"
 
     async def found(tooling: Tooling) -> str:
@@ -700,7 +700,7 @@ def test_only_a_private_session_finds_what_a_private_chat_holds(
         return got.text
 
     async def scene() -> tuple[str, str]:
-        for session, text, is_private in (
+        for session, text, is_kept in (
             ("sess-a", "The lamp is in the hall.", False),
             ("sess-b", "The lamp cost a made-up 40.", True),
         ):
@@ -708,28 +708,28 @@ def test_only_a_private_session_finds_what_a_private_chat_holds(
             reply = {"text": text, "kind": "reply", "held": False}
             batch = (
                 NewEvent(REPLY_READY, READ_VERSION[REPLY_READY], reply, at),
-                NewEvent(RUN_STARTED, started, {"private": is_private}, at),
+                NewEvent(RUN_STARTED, started, {"kept_here": is_kept}, at),
             )
             saved = await stores.stores.log.append(session, batch, 0)
             assert not isinstance(saved, Failure), saved
-        return await found(ordinary), await found(private)
+        return await found(ordinary), await found(kept_here)
 
-    seen_by_ordinary, seen_by_private = asyncio.run(scene())
+    seen_by_ordinary, seen_by_kept = asyncio.run(scene())
     stores.connection.close()
-    assert "in the hall" in seen_by_ordinary and "in the hall" in seen_by_private
+    assert "in the hall" in seen_by_ordinary and "in the hall" in seen_by_kept
     assert "made-up 40" not in seen_by_ordinary
-    assert "made-up 40" in seen_by_private
+    assert "made-up 40" in seen_by_kept
 
 
-def test_only_a_private_session_reads_a_private_chat(short_tmp: Path) -> None:
-    opened, ordinary, private = both_toolings(served(short_tmp))
+def test_only_a_kept_session_reads_a_kept_chat(short_tmp: Path) -> None:
+    opened, ordinary, kept_here = both_toolings(served(short_tmp))
     at = "2026-11-26T07:35:12.000Z"
     place: JsonObject = {"channel": "mac", "conversation": "sess-b", "mode": "auto"}
     begun = [
         NewEvent(kind, READ_VERSION[kind], payload, at)
         for kind, payload in (
             (SESSION_STARTED, place),
-            (RUN_STARTED, {"private": True}),
+            (RUN_STARTED, {"kept_here": True}),
         )
     ]
 
@@ -741,9 +741,9 @@ def test_only_a_private_session_reads_a_private_chat(short_tmp: Path) -> None:
     async def scene() -> tuple[str, str]:
         saved = await opened.stores.log.append("sess-b", begun, 0)
         assert not isinstance(saved, Failure), saved
-        return await read(ordinary), await read(private)
+        return await read(ordinary), await read(kept_here)
 
-    read_by_ordinary, read_by_private = asyncio.run(scene())
+    read_by_ordinary, read_by_kept = asyncio.run(scene())
     opened.connection.close()
     assert read_by_ordinary == NO_SUCH_CHAT
-    assert read_by_private == "The chat has 0 finished turns."
+    assert read_by_kept == "The chat has 0 finished turns."

@@ -70,8 +70,8 @@ class Broken(InMemoryMemoryStore):
         return Failure(kind="unavailable", effect="none", message="made up", source="t")
 
 
-def test_a_page_holds_facts_in_use_and_held_private_ones_too() -> None:
-    used = _numbered(1, private=True)
+def test_a_page_holds_facts_in_use_and_held_kept_ones_too() -> None:
+    used = _numbered(1, kept_here=True)
     held = _numbered(2, status="quarantined")
     gone = _numbered(3, status="forgotten", reason="forgotten: no")
     listed = _listed(memory_bench(used, held, gone))

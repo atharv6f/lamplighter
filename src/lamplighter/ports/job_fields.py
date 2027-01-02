@@ -91,7 +91,7 @@ def job_fields(job: ScheduledJob) -> JsonObject:
         "starts": [start_fields(start) for start in job.starts],
         "told": [_told_fields(line) for line in job.told],
         "channel": job.channel,
-        "private": job.private,
+        "kept_here": job.kept_here,
         "outside": job.outside,
         "catch_up_hours": job.catch_up_hours,
         "wait_hours": job.wait_hours,
@@ -261,7 +261,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
             for one in values["told"]
         ),
         channel=values.get("channel", "telegram"),
-        private=values.get("private", False),
+        kept_here=values.get("kept_here", False),
         outside=values.get("outside", False),
         catch_up_hours=values.get("catch_up_hours", DEFAULT_CATCH_UP_HOURS),
         wait_hours=values.get("wait_hours", DEFAULT_WAIT_HOURS),

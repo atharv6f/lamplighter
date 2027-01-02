@@ -21,7 +21,7 @@ from lamplighter.core.run_view import view_of
 from lamplighter.ports import Event, Failure, OccurrenceRow, utc_text
 
 # Gives the parts of a session's turn from its log, its job's row or None,
-# and whether it is private, as the worker's `run_parts` does.
+# and whether it is kept here, as the worker's `run_parts` does.
 type RunParts = Callable[
     [Sequence[Event], OccurrenceRow | None, bool], Awaitable[TurnParts | Failure]
 ]
@@ -46,7 +46,7 @@ async def from_step_parts(
 
     The run takes the config in use and the tools of a chat, as a shadow
     run you asked for, so every change is skipped, reads are made, and
-    nobody watches it. It is private when the first run stays on this Mac,
+    nobody watches it. It is kept here when the first run stays on this Mac,
     so it runs only on a model of this Mac. Its log is seen after the first
     run's events before the call.
 
@@ -64,10 +64,10 @@ async def from_step_parts(
     before = events_before(source, start)
     if source_id is None or before is None:
         return await _gone(own, key, deps, run_parts)
-    private = stays_on_this_mac(source, start.run_id)
+    kept_here = stays_on_this_mac(source, start.run_id)
     turn = await kept_if_it_starts_here(
-        lambda private: run_parts(own, None, private),
-        private,
+        lambda kept_here: run_parts(own, None, kept_here),
+        kept_here,
         is_open=own_start_seq(own) is not None,
     )
     if isinstance(turn, Failure):

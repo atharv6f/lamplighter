@@ -22,7 +22,7 @@ CASE = Case(
     run="made-up/task/1",
     when="2026-11-29",
     config="a" * 12,
-    private=False,
+    kept_here=False,
     from_outside=False,
     held_out_source=False,
     failure_type=None,
@@ -83,9 +83,9 @@ def test_only_the_named_tasks_sources_are_given() -> None:
     assert source_cases(rows, ()) == frozenset()
 
 
-def test_a_private_case_and_a_held_out_source_are_kept_from_the_proposer() -> None:
+def test_a_kept_case_and_a_held_out_source_are_kept_from_the_proposer() -> None:
     assert kept_from_proposer(CASE) is None
-    assert kept_from_proposer(dataclasses.replace(CASE, private=True)) == "private"
+    assert kept_from_proposer(dataclasses.replace(CASE, kept_here=True)) == "private"
     held_out = dataclasses.replace(CASE, held_out_source=True)
     assert kept_from_proposer(held_out) == "held-out source"
     # Outside text alone does not keep a case away: its packet leaves it out.

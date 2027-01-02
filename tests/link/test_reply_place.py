@@ -129,15 +129,15 @@ class Bench:
             }
         self.save(session_id, SESSION_STARTED, payload)
 
-    def private_run(self, session_id: str) -> None:
-        """Save a private run of the session, which makes it private for good."""
+    def kept_run(self, session_id: str) -> None:
+        """Save a kept run of the session, which makes it private for good."""
         payload: JsonObject = {
             "config_id": "config-1",
             "code_revision": "0a1b2c3",
             "trigger": "message",
             "attempt": 1,
             "check": {"name": "none"},
-            "private": True,
+            "kept_here": True,
         }
         self.save(session_id, RUN_STARTED, payload, run_id="run-1")
 
@@ -263,7 +263,7 @@ def test_no_phone_paired_refuses_a_move_to_the_phone(bench: Bench) -> None:
 
 def test_a_chat_of_a_model_on_this_mac_may_answer_on_your_phone(bench: Bench) -> None:
     bench.started(CHAT)
-    bench.private_run(CHAT)
+    bench.kept_run(CHAT)
     assert _session(bench.move(CHAT, "phone"))["reply_place"] == "phone"
     assert bench.phone_chat_goes_to() == CHAT
 

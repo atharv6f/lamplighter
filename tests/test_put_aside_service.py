@@ -59,8 +59,8 @@ class Asides(Service):
     # Whether a config is in use, which a run needs to start.
     in_use: bool = True
 
-    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
-        self.job_specs.append((row, private))
+    def job_spec(self, row: OccurrenceRow, kept_here: bool) -> RunSpec:
+        self.job_specs.append((row, kept_here))
         # Its wake test has run by the time the brief starts the run.
         return dataclasses.replace(JOB, wake=None) if self.waits_for_brief else JOB
 
@@ -69,12 +69,12 @@ class Asides(Service):
     turns: int = 0
 
     async def run_parts(
-        self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
+        self, events: Sequence[Event], job: OccurrenceRow | None, kept_here: bool
     ) -> TurnParts | Failure:
         self.turns += 1
         if not self.in_use:
             return NO_SETTINGS
-        return await super().run_parts(events, job, private)
+        return await super().run_parts(events, job, kept_here)
 
     async def settle(self, row: OccurrenceRow) -> Failure | None:
         # Once its brief is used up, the job's spec has its wake test again.

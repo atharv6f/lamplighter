@@ -58,6 +58,7 @@ from tests.service_table.scenarios import (
     DELETED,
     EMPTIED,
     JOB_ON_TIME,
+    KEPT_JOB_REFUSED,
     LONG_RUN,
     MAIL_PAST_THE_CAP,
     MOVED,
@@ -67,7 +68,6 @@ from tests.service_table.scenarios import (
     NOTICE_SHOWN,
     NOTICE_TOLD,
     PERMISSION_SET,
-    PRIVATE_JOB_REFUSED,
     RACED,
     RE_RUN_FROM_A_STEP,
     REPAIR_CAPPED,
@@ -687,8 +687,8 @@ def test_a_job_woken_by_its_page_runs_once_and_skips_the_same_page() -> None:
     assert reply.session_id == first.session_id
 
 
-def test_a_private_job_refused_for_no_local_model_keeps_its_notice_on_the_mac() -> None:
-    world = calm(PRIVATE_JOB_REFUSED)
+def test_a_kept_job_refused_for_no_local_model_keeps_its_notice_on_the_mac() -> None:
+    world = calm(KEPT_JOB_REFUSED)
     (row,) = world.saved().occurrences
     assert (row.state, row.reason, row.deliver_to) == (
         "refused",

@@ -1,4 +1,4 @@
-"""`telegram pair` on the fake Bot API: the code, from a private chat, confirmed."""
+"""`telegram pair` on the fake Bot API: the code, from a kept chat, confirmed."""
 
 import asyncio
 import io

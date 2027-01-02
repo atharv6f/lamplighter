@@ -86,18 +86,18 @@ class World:
             assert run(self.ledger.resolve(effect, outcome)) is None
         return MadeChange(tool, args)
 
-    def ran(self, session: str, private: bool) -> None:
+    def ran(self, session: str, kept_here: bool) -> None:
         """Save that a run of the session started, private or not."""
         held = run(self.log.read(session, 0))
         assert not isinstance(held, Failure), held
         event = NewEvent(
-            RUN_STARTED, READ_VERSION[RUN_STARTED], {"private": private}, AT
+            RUN_STARTED, READ_VERSION[RUN_STARTED], {"kept_here": kept_here}, AT
         )
         assert not isinstance(
             run(self.log.append(session, [event], len(held))), Failure
         )
 
-    def set_private(self, session: str, to: bool) -> None:
+    def set_kept(self, session: str, to: bool) -> None:
         """Save your turning Private on or off in the session's side log."""
         payload: JsonObject = {"session": session, "to": to, "client": "Made-up"}
         event = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, AT)
@@ -105,9 +105,9 @@ class World:
         assert not isinstance(run(self.acts.save(None, change)), Failure)
 
     def newest(
-        self, *accounts: str, private: bool = False, limit: int = 50
+        self, *accounts: str, kept_here: bool = False, limit: int = 50
     ) -> tuple[MadeChange, ...]:
-        found = run(self.changes.newest(accounts, private, limit))
+        found = run(self.changes.newest(accounts, kept_here, limit))
         assert not isinstance(found, Failure), found
         return found
 
@@ -160,17 +160,17 @@ def test_a_change_put_back_is_left_out(world: World) -> None:
     assert world.newest("gmail2") == (kept,)
 
 
-def test_a_private_chat_s_change_is_given_to_private_ones_alone(world: World) -> None:
+def test_a_kept_chat_s_change_is_given_to_kept_ones_alone(world: World) -> None:
     for session, was in (("sess-a", True), ("sess-b", False), ("sess-c", False)):
         world.ran(session, was)
-    in_private = world.change(session="sess-a")
+    in_kept = world.change(session="sess-a")
     open_one = world.change(session="sess-b")
     turned = world.change(session="sess-c")
-    # Private once is private here for good, and so is one you made private since.
-    world.set_private("sess-a", False)
-    world.set_private("sess-c", True)
+    # Kept once is kept here for good, and so is one you made kept here since.
+    world.set_kept("sess-a", False)
+    world.set_kept("sess-c", True)
     assert world.newest("gmail2") == (open_one,)
-    assert world.newest("gmail2", private=True) == (turned, open_one, in_private)
+    assert world.newest("gmail2", kept_here=True) == (turned, open_one, in_kept)
 
 
 class _Unread:

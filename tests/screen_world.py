@@ -119,7 +119,7 @@ def made_up_world(rng: random.Random) -> World:
     )
     carriers = CarrierInputs(
         carriers=tuple(real + bench),
-        private_sessions=frozenset({"s-private"}),
+        kept_sessions=frozenset({"s-private"}),
         held_out_texts=("import os\n" + HELD_OUT.upper() + "\n",),
         has_secret=lambda text: SECRET in text,
         spent=spent,

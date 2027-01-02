@@ -102,13 +102,13 @@ class CodeBench:
                 entry.inbound.conversation,
                 entry.inbound.text,
                 entry.inbound.workspace,
-                entry.inbound.private,
+                entry.inbound.kept_here,
             )
             for entry in pending
         ]
 
-    def make(self, workspace_id: str, private: bool = False) -> None:
-        request = dataclasses.replace(code_request(), private=private)
+    def make(self, workspace_id: str, kept_here: bool = False) -> None:
+        request = dataclasses.replace(code_request(), kept_here=kept_here)
         made = run(self.workspace.create(workspace_id, request, "2026-12-01T09:00:00Z"))
         assert not isinstance(made, Failure), made
 
@@ -219,7 +219,7 @@ def test_a_coding_start_saves_its_first_message_asking_for_a_new_copy(
         head=None,
         mode="code",
         pull=None,
-        private=True,
+        kept_here=True,
         head_is_own=True,
         job=None,
     )
@@ -271,8 +271,8 @@ def test_a_coding_start_carries_the_images_it_names(bench: CodeBench) -> None:
     assert [ask is not None for _, _, ask, _ in bench.asks()] == [True]
 
 
-def _with_facts(bench: CodeBench, private: bool) -> None:
-    fact = by_command("m-0123456789ab", "Tea is green.", private=private)
+def _with_facts(bench: CodeBench, kept_here: bool) -> None:
+    fact = by_command("m-0123456789ab", "Tea is green.", kept_here=kept_here)
     memory = memory_bench(fact).context.own.get(MemoryParts)
     own = bench.chat.context.own
     kept = [
@@ -284,7 +284,7 @@ def _with_facts(bench: CodeBench, private: bool) -> None:
 
 
 def test_a_coding_start_carries_what_it_links(bench: CodeBench) -> None:
-    _with_facts(bench, private=False)
+    _with_facts(bench, kept_here=False)
     _answer(_start(bench, links=("lamplighter://fact/m-0123456789ab",)))
     pending = run(bench.chat.inbox.pending())
     assert not isinstance(pending, Failure), pending
@@ -295,7 +295,7 @@ def test_a_coding_start_carries_what_it_links(bench: CodeBench) -> None:
 def test_a_coding_start_elsewhere_links_what_is_kept_here_with_your_yes(
     bench: CodeBench,
 ) -> None:
-    _with_facts(bench, private=True)
+    _with_facts(bench, kept_here=True)
     links = ("lamplighter://fact/m-0123456789ab",)
     _refused(_start(bench, links=links), "goes_out", GOES_OUT)
     assert bench.asks() == []
@@ -304,7 +304,7 @@ def test_a_coding_start_elsewhere_links_what_is_kept_here_with_your_yes(
 
 
 def test_a_coding_start_here_links_what_is_kept_here_unasked(bench: CodeBench) -> None:
-    _with_facts(bench, private=True)
+    _with_facts(bench, kept_here=True)
     local_first(bench.chat)
     _answer(_start(bench, links=("lamplighter://fact/m-0123456789ab",)))
     assert [kept for *_, kept in bench.asks()] == [True]
@@ -557,7 +557,7 @@ def test_a_new_session_in_a_copy_asks_for_that_copy_as_it_was_made(
 def test_a_copy_kept_here_is_carried_on_elsewhere_only_with_your_yes(
     bench: CodeBench,
 ) -> None:
-    bench.make(FIRST, private=True)
+    bench.make(FIRST, kept_here=True)
 
     _refused(_carry_on(bench, FIRST), "goes_out", GOES_OUT)
     assert bench.asks() == []
@@ -570,7 +570,7 @@ def test_a_copy_kept_here_is_carried_on_elsewhere_only_with_your_yes(
 def test_a_session_kept_here_carries_on_only_a_copy_kept_here(
     bench: CodeBench,
 ) -> None:
-    bench.make(FIRST, private=True)
+    bench.make(FIRST, kept_here=True)
     bench.make(THIRD)
     local_first(bench.chat)
 

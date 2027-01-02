@@ -53,9 +53,9 @@ class Jobs(Service):
 
     lanes: tuple[Lane, ...] = (CHAT_LANE, BACKGROUND_LANE)
 
-    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
-        self.job_specs.append((row, private))
-        return self.kept_or_not(JOB, private)
+    def job_spec(self, row: OccurrenceRow, kept_here: bool) -> RunSpec:
+        self.job_specs.append((row, kept_here))
+        return self.kept_or_not(JOB, kept_here)
 
 
 def after_the_job(row: OccurrenceRow) -> tuple[Jobs, Sequence[Event]]:
@@ -144,17 +144,17 @@ def test_only_a_reply_in_a_job_s_own_session_gets_the_job() -> None:
 
 
 def test_a_reply_under_a_job_kept_here_is_kept_here() -> None:
-    kept = row_of("private = true", 'channel = "terminal"')
+    kept = row_of("kept_here = true", 'channel = "terminal"')
     made, events = after_the_job(kept)
     assert made.specs == [True]
-    assert [each.payload["private"] for each in starts(events)] == [True, True]
+    assert [each.payload["kept_here"] for each in starts(events)] == [True, True]
 
 
 @pytest.mark.parametrize("sent_out", [False, True])
 def test_a_reply_under_a_job_that_never_ran_is_kept_until_you_send_it_out(
     sent_out: bool,
 ) -> None:
-    kept = row_of("private = true", 'channel = "terminal"')
+    kept = row_of("kept_here = true", 'channel = "terminal"')
     made = Jobs(in_memory(ModelByRequest(in_order(DONE)), JumpingClock()))
 
     async def scenario() -> None:

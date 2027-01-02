@@ -22,7 +22,7 @@ from lamplighter.core.job_words import outcome_words, time_words
 from lamplighter.core.kept_artifact import kept_for_job
 from lamplighter.core.live_path import live_path
 from lamplighter.core.put_aside import PutAside
-from lamplighter.core.session_privacy import private_now, session_is_private
+from lamplighter.core.session_privacy import kept_now, session_is_kept
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.user_message import before_of, in_tags, is_outside
 from lamplighter.ports import (
@@ -134,7 +134,7 @@ async def came_before(
     Only the newest times of the job are looked at.
     """
     job = job_of(row)
-    reader = PastReader(run_asker(job.private), job.sent_out_at)
+    reader = PastReader(run_asker(job.kept_here), job.sent_out_at)
     standing = await _standing(job, reader, stores)
     if isinstance(standing, Failure):
         return standing
@@ -198,10 +198,10 @@ async def readable_events(
         return None
     if not events:
         return None
-    private = await private_now(session_id, events, log)
-    if isinstance(private, Failure):
-        return private
-    once = private or session_is_private(events)
+    kept_here = await kept_now(session_id, events, log)
+    if isinstance(kept_here, Failure):
+        return kept_here
+    once = kept_here or session_is_kept(events)
     if may_know(reader.asker, once):
         return events
     yes = reader.sent_out_at
@@ -219,7 +219,7 @@ async def readable_standing(
     """
     if standing is None:
         return None
-    if not may_know(reader.asker, standing.private) and reader.sent_out_at is None:
+    if not may_know(reader.asker, standing.kept_here) and reader.sent_out_at is None:
         return None
     writers = {standing.session_id, standing.line_from, standing.next_from}
     for writer in writers - {None}:

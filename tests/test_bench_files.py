@@ -156,13 +156,13 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
     assert local.named().prices == Prices(0, 0, 0, 0)
     assert only.models == (local,)
     assert first.models == baseline.models
-    private = ("private", "private", ("local",))
+    kept_here = ("private", "private", ("local",))
     assert [(r.id, r.when, r.models) for r in only.routes] == [
-        private,
+        kept_here,
         ("default", "always", ("local",)),
     ]
     assert [(r.id, r.when, r.models) for r in first.routes] == [
-        private,
+        kept_here,
         ("default", "always", ("local", "frontier")),
     ]
     for config in (only, first):

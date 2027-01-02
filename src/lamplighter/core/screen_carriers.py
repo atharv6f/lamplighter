@@ -77,7 +77,7 @@ class CarrierInputs:
     """What the first steps read: carriers, privacy, held-out texts and the scan."""
 
     carriers: tuple[Carrier, ...]
-    private_sessions: frozenset[str]
+    kept_sessions: frozenset[str]
     held_out_texts: tuple[str, ...]
     has_secret: Callable[[str], bool]
     spent: SpentData = SpentData()
@@ -113,7 +113,7 @@ class TooSmall:
 def select_carriers(inputs: CarrierInputs, job: ScreenJob) -> Selected | TooSmall:
     """Drop what may not be used, cap each source, and give each carrier its split."""
     drops: Counter[str] = Counter()
-    kept = drop_private(inputs.carriers, inputs.private_sessions, drops)
+    kept = drop_kept(inputs.carriers, inputs.kept_sessions, drops)
     kept = drop_excluded(kept, job, drops)
     kept = sort_by_time(kept)
     kept = drop_held_out(kept, inputs.held_out_texts, drops)
@@ -127,12 +127,12 @@ def select_carriers(inputs: CarrierInputs, job: ScreenJob) -> Selected | TooSmal
     return Selected(used, split, {name: drops[name] for name in DROPS})
 
 
-def drop_private(
-    carriers: Sequence[Carrier], private: frozenset[str], drops: Counter[str]
+def drop_kept(
+    carriers: Sequence[Carrier], kept_here: frozenset[str], drops: Counter[str]
 ) -> list[Carrier]:
-    """Leave out every carrier of a private session."""
-    kept = [c for c in carriers if c.origin == "bench" or c.session not in private]
-    drops["private"] += len(carriers) - len(kept)
+    """Leave out every carrier of a kept session."""
+    kept = [c for c in carriers if c.origin == "bench" or c.session not in kept_here]
+    drops["kept_here"] += len(carriers) - len(kept)
     return kept
 
 

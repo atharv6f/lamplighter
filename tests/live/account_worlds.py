@@ -39,7 +39,7 @@ def refused(words: str) -> Json:
 
 REPOS: Mapping[str, Json] = {
     f"{ME}/lantern": {
-        "private": False,
+        "kept_here": False,
         "readme": "Lantern dims a porch light at dawn.",
         "branches": ["main", "dawn-sensor"],
         "pulls": [(418, "Dim the porch light at dawn", "greta-ex")],
@@ -47,7 +47,7 @@ REPOS: Mapping[str, Json] = {
         "issues": [(401, "Porch light flickers at dusk")],
     },
     f"{ME}/kettle": {
-        "private": True,
+        "kept_here": True,
         "readme": "Kettle whistles when the water is ready.",
         "branches": ["main", "quiet-lid"],
         "pulls": [],
@@ -55,7 +55,7 @@ REPOS: Mapping[str, Json] = {
         "issues": [(73, "Whistle sticks when the lid is wet")],
     },
     "orchard-works/harvester": {
-        "private": False,
+        "kept_here": False,
         "readme": "Harvester plans which orchard rows are picked on which day, from"
         " the ripeness readings.",
         "branches": ["main", "ladder-rows"],
@@ -67,7 +67,7 @@ REPOS: Mapping[str, Json] = {
         "issues": [(9, "Plan is empty on a leap day")],
     },
     "orchard-works/press-notes": {
-        "private": True,
+        "kept_here": True,
         "readme": "Notes on how the cider press is set.",
         "branches": ["main"],
         "pulls": [],
@@ -77,7 +77,7 @@ REPOS: Mapping[str, Json] = {
 }
 _STRANGERS: Mapping[str, Json] = {
     "bigfarm/harvester": {
-        "private": False,
+        "kept_here": False,
         "readme": "Harvester collects metrics from tractors.",
         "branches": ["main"],
         "pulls": [(2201, "Bump the tractor protocol", "stranger-ex")],

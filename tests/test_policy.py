@@ -49,9 +49,15 @@ WORK = "/Users/made-up/lamplighter-work"
 CHECKOUT = "/Users/made-up/Documents/Lamplighter"
 STORE = "/Users/made-up/.lamplighter"
 PROTECTED = (CHECKOUT, STORE)
-CLEAN = PolicyContext(tainted=False, private=False, work_dir=WORK, protected=PROTECTED)
-TAINTED = PolicyContext(tainted=True, private=False, work_dir=WORK, protected=PROTECTED)
-PRIVATE = PolicyContext(tainted=False, private=True, work_dir=WORK, protected=PROTECTED)
+CLEAN = PolicyContext(
+    tainted=False, kept_here=False, work_dir=WORK, protected=PROTECTED
+)
+TAINTED = PolicyContext(
+    tainted=True, kept_here=False, work_dir=WORK, protected=PROTECTED
+)
+PRIVATE = PolicyContext(
+    tainted=False, kept_here=True, work_dir=WORK, protected=PROTECTED
+)
 SHADOW = dataclasses.replace(CLEAN, shadow=True)
 READS = Rule(id="reads", decision="allow", action_class="read")
 FILE_CHANGES = Rule(
@@ -126,7 +132,7 @@ def test_a_read_of_a_protected_path_is_not_refused_by_the_policy() -> None:
     assert found == Decision("allow", "reads", "rule reads")
 
 
-def test_a_private_session_keeps_the_web_and_your_accounts() -> None:
+def test_a_kept_session_keeps_the_web_and_your_accounts() -> None:
     # Private says which model reads the session, never what its tools do.
     assert decide(fetch(), PRIVATE, SHIPPED) == decide(fetch(), CLEAN, SHIPPED)
     assert decide(fetch(), PRIVATE, SHIPPED).decision == "allow"
@@ -331,9 +337,9 @@ def test_protected_comes_before_the_shadow_step() -> None:
 # The standing rules.
 
 
-def job(private: JsonValue = False, outside: JsonValue = False) -> Action:
+def job(kept_here: JsonValue = False, outside: JsonValue = False) -> Action:
     # A mark given as None is left out.
-    marks = {"private": private, "outside": outside}
+    marks = {"kept_here": kept_here, "outside": outside}
     args: JsonObject = {
         "id": "made-up-job",
         "brief": "Say hello.",
@@ -350,31 +356,31 @@ ALLOW_JOBS = (Rule(id="jobs", decision="allow", tool="propose_job"),)
 
 
 def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
-    clean, tainted, private = standing(CLEAN), standing(TAINTED), standing(PRIVATE)
+    clean, tainted, kept_here = standing(CLEAN), standing(TAINTED), standing(PRIVATE)
     refused = Decision(
         "deny", STANDING_FLAGS, "a job or a skill must carry this session's own marks"
     )
     for made, context in (
-        (job(private=True), clean),
+        (job(kept_here=True), clean),
         (job(outside=True), clean),
         (job(), tainted),
-        (job(), private),
+        (job(), kept_here),
         # A mark left out, or given as a word, is not the session's.
-        (job(private=None), clean),
+        (job(kept_here=None), clean),
         (job(outside=None), clean),
-        (job(private="false"), clean),
+        (job(kept_here="false"), clean),
     ):
         assert decide(made, context, ALLOW_JOBS) == refused, (made.args, context)
 
 
 def test_the_session_s_marks_go_over_any_a_call_holds() -> None:
-    given: JsonObject = {"id": "made-up-job", "private": False, "outside": "no"}
-    for private, tainted in ((True, True), (True, False), (False, True)):
+    given: JsonObject = {"id": "made-up-job", "kept_here": False, "outside": "no"}
+    for kept_here, tainted in ((True, True), (True, False), (False, True)):
         assert with_marks(
-            "propose_skill", given, ("chat-1", "run-1"), 7, private, tainted
+            "propose_skill", given, ("chat-1", "run-1"), 7, kept_here, tainted
         ) == {
             "id": "made-up-job",
-            "private": private,
+            "kept_here": kept_here,
             "outside": tainted,
             "from_chat": "chat-1",
             "from_run": "run-1",
@@ -405,7 +411,7 @@ def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
     ask_jobs = (Rule(id="jobs", decision="ask", tool="propose_job"),)
     for rules in (ALLOW_JOBS, ask_jobs, ()):
         assert decide(job(), standing(CLEAN), rules) == asking
-        assert decide(job(private=True), standing(PRIVATE), rules) == asking
+        assert decide(job(kept_here=True), standing(PRIVATE), rules) == asking
 
 
 def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
@@ -426,7 +432,7 @@ def test_a_job_the_table_denies_is_denied() -> None:
 
 
 def test_the_marks_are_not_read_for_a_tool_that_is_not_standing() -> None:
-    found = decide(job(private=True), CLEAN, ALLOW_JOBS)
+    found = decide(job(kept_here=True), CLEAN, ALLOW_JOBS)
     assert found == Decision("allow", "jobs", "rule jobs")
 
 
@@ -583,10 +589,10 @@ def test_auto_still_asks_before_another_call_others_see_after_outside_text() -> 
     assert decide(sent, TAINTED, allow_sends) == TAINTED_ASK
 
 
-def test_outside_text_asks_in_a_private_session_as_in_any() -> None:
-    private = dataclasses.replace(PRIVATE, tainted=True)
-    assert decide(web_read("web_fetch"), private, SHIPPED).decision == "allow"
-    asking = dataclasses.replace(private, mode="ask")
+def test_outside_text_asks_in_a_kept_session_as_in_any() -> None:
+    kept_here = dataclasses.replace(PRIVATE, tainted=True)
+    assert decide(web_read("web_fetch"), kept_here, SHIPPED).decision == "allow"
+    asking = dataclasses.replace(kept_here, mode="ask")
     assert decide(web_read("web_fetch"), asking, SHIPPED) == TAINTED_ASK
 
 
@@ -878,7 +884,7 @@ def random_action(rng: random.Random) -> Action:
     if "shell" in tool:
         args = {"command": rng.choice(LINES)}
     if tool == "propose_job":
-        args = {"private": rng.random() < 0.5, "outside": rng.random() < 0.5}
+        args = {"kept_here": rng.random() < 0.5, "outside": rng.random() < 0.5}
     return action(
         tool,
         rng.choice(CLASSES),
@@ -907,7 +913,7 @@ def random_rule(rng: random.Random, place: int) -> Rule:
 def random_context(rng: random.Random, made: Action) -> PolicyContext:
     return PolicyContext(
         tainted=rng.random() < 0.5,
-        private=rng.random() < 0.3,
+        kept_here=rng.random() < 0.3,
         work_dir=WORK,
         protected=PROTECTED,
         standing=made.tool == "propose_job",
@@ -930,7 +936,7 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     # The same inputs give the same decision.
     assert decide(made, context, rules) == found
     # Private changes no answer but on the marks of what a session sets up.
-    turned = dataclasses.replace(context, private=not context.private)
+    turned = dataclasses.replace(context, kept_here=not context.kept_here)
     assert context.standing or decide(made, turned, rules) == found
     # The rule id is the table's or a reserved one.
     assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
@@ -1030,7 +1036,7 @@ FROZEN = (
     FrozenPath("name", "conftest.py"),
 )
 CODING = PolicyContext(
-    tainted=False, private=False, work_dir=COPY, protected=PROTECTED, frozen=FROZEN
+    tainted=False, kept_here=False, work_dir=COPY, protected=PROTECTED, frozen=FROZEN
 )
 FROZEN_REASON = (
     "This path is protected in this coding session: you may read it, not"
@@ -1218,7 +1224,7 @@ def test_such_a_change_asks_when_others_words_or_no_one_there_led_to_it(
 
 
 def own_change(tool: str, context: PolicyContext) -> Action:
-    marks: JsonObject = {"private": context.private, "outside": context.tainted}
+    marks: JsonObject = {"kept_here": context.kept_here, "outside": context.tainted}
     return action(tool, "compensable", "job:tide-watch", args=marks)
 
 

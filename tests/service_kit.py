@@ -318,7 +318,7 @@ def served(
             signals,
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run", title_of),
-            ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "kept_run", title_of),
             SqliteFolderStore(connection),
             OwnUse(log),
             artifact_parts(

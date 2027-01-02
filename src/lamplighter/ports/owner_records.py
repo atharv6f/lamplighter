@@ -1519,7 +1519,7 @@ class Artifact:
 
     # Whether it is kept on this Mac: only a model on this Mac has worked on it, and no
     # other model is given it without the owner's yes.
-    private: bool
+    kept_here: bool
 
     # Whether some of its words came from outside this Mac.
     outside: bool
@@ -1902,7 +1902,7 @@ class Session:
     # Whether it is kept on this Mac: a model on this Mac was set to answer it, and the
     # owner hasn't sent it to another one since. Only a model on this Mac answers it
     # then.
-    private: bool
+    kept_here: bool
 
     # The name of the model the owner set for this chat, in place of the main one. Null
     # when the main model answers. A session kept on this Mac uses it only when it is on
@@ -2418,7 +2418,7 @@ class Copy:
 
     # Whether it is kept on this Mac: a session on a model on this Mac has written in
     # it, and the owner hasn't sent it to another one.
-    private: bool
+    kept_here: bool
 
     # The job it belongs to, when it is a job's.
     job: JobId | None = None
@@ -3266,7 +3266,7 @@ class JobName:
 
     # Whether it is kept on this Mac: only a model on this Mac has worked on it, and no
     # other model is given it without the owner's yes.
-    private: bool
+    kept_here: bool
 
     # Whether this is a rehearsal, which does nothing in the world.
     rehearsal: bool
@@ -3475,7 +3475,7 @@ class JobStanding:
     session: SessionId
 
     # Whether that run was kept on this Mac.
-    private: bool
+    kept_here: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3522,7 +3522,7 @@ class Job:
 
     # Whether it is kept on this Mac: only a model on this Mac has worked on it, and no
     # other model is given it without the owner's yes.
-    private: bool
+    kept_here: bool
 
     # Whether each run starts as having read outside text, because the job was set up
     # after its chat had.
@@ -4499,7 +4499,7 @@ class LinkChoice:
 
     # Whether it is kept on this Mac. Linked in a session whose model isn't on this Mac,
     # it needs `send_out`.
-    private: bool
+    kept_here: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4527,7 +4527,7 @@ class LinkInUse:
 
     # Whether it is kept on this Mac. Linked again in a session whose model isn't on
     # this Mac, it needs `send_out`. False for a deleted one.
-    private: bool
+    kept_here: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4581,7 +4581,7 @@ class Fact:
     read_outside: bool
 
     # Whether only models on this Mac use it.
-    private: bool
+    kept_here: bool
 
     # The chat it came from.
     session: SessionId | None = None
@@ -5701,7 +5701,7 @@ class Run:
     differs: bool
 
     # Whether it was kept on this Mac.
-    private: bool
+    kept_here: bool
 
     # The permission mode it ran under.
     mode: PermissionMode
@@ -6153,7 +6153,7 @@ class SearchHit:
     at: Time
 
     # Whether the chat, the job, the fact or the artifact is kept on this Mac.
-    private: bool
+    kept_here: bool
 
     # The chat an artifact was made in or a fact came from, while that chat is kept, or
     # the run of a job the words are in.

@@ -117,9 +117,9 @@ class SqliteJobStore:
         def body(c: sqlite3.Connection) -> None:
             setup = _setup_of(c, job_id)
             job = None if setup is None else job_from_json(setup)
-            if job is None or job.private or claimed_at <= (job.sent_out_at or ""):
+            if job is None or job.kept_here or claimed_at <= (job.sent_out_at or ""):
                 return
-            kept = job_json(replace(job, private=True))
+            kept = job_json(replace(job, kept_here=True))
             c.execute("UPDATE jobs SET setup = ? WHERE job_id = ?", (kept, job_id))
 
         return write(self._connection, _SOURCE, body)
@@ -178,7 +178,7 @@ def remove_job(c: sqlite3.Connection, removal: JobRemoval, at: str) -> Failure |
     if setup is None:
         return None
     job, name = job_from_json(setup), ThingName("job", job_id)
-    set_aside(c, DeletedThing(name, job.name, job.private, at))
+    set_aside(c, DeletedThing(name, job.name, job.kept_here, at))
     insert_changes(c, (ThingChange(name, "deleted", at, removal.by, None, None),))
     return None
 

@@ -4,7 +4,7 @@ from collections.abc import Mapping, Set
 from dataclasses import dataclass
 
 from lamplighter.core.artifact_parts import ArtifactParts
-from lamplighter.core.session_privacy import sent_out_at, session_is_private
+from lamplighter.core.session_privacy import sent_out_at, session_is_kept
 from lamplighter.ports import (
     ArtifactHead,
     ArtifactVersion,
@@ -48,7 +48,7 @@ async def may_know_artifact(
     helpers that answer the chat's comments are no other session, but for what
     one of them wrote on a model on this Mac that you have not sent out since.
     """
-    if may_know(run_asker(reader.kept), head.private):
+    if may_know(run_asker(reader.kept), head.kept_here):
         return True
     if reader.session_id is None:
         return False
@@ -99,7 +99,7 @@ async def helper_words_known(
     events = await log.read(helper_id, 0)
     if isinstance(events, Failure):
         return events
-    if not session_is_private(events):
+    if not session_is_kept(events):
         return True
     if reader.session_id is None:
         return False

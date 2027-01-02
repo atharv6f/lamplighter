@@ -1,6 +1,6 @@
 """Whether what a session holds is kept from the models that aren't on this Mac.
 
-A run that is set to start on a model on this Mac is saved as `private`, and so
+A run that is set to start on a model on this Mac is saved as `kept_here`, and so
 is every later run of its session, until you send the chat to another model.
 """
 
@@ -12,16 +12,16 @@ from lamplighter.ports import RUN_STARTED, Event, EventLog, Failure, side_log_id
 from lamplighter.ports.json_value import JsonObject
 
 
-def session_is_private(events: Sequence[Event]) -> bool:
+def session_is_kept(events: Sequence[Event]) -> bool:
     """Say whether any run of the session was kept on this Mac.
 
     It is what every other session goes by. Your yes to send this chat to a
     model elsewhere is for this chat alone, so it changes nothing here.
     """
-    return any(_began_private(event) for event in events)
+    return any(_began_kept(event) for event in events)
 
 
-async def private_now(
+async def kept_now(
     session_id: str, events: Sequence[Event], log: EventLog
 ) -> bool | Failure:
     """Say whether what the session holds must stay on this Mac in its next run.
@@ -38,9 +38,7 @@ async def private_now(
         (event.pos for event in side if is_sent_out(event, session_id)), default=0
     )
     since = [event for event in (*events, *side) if event.pos > sent_at]
-    return any(
-        _began_private(event) or _switched_on(event, session_id) for event in since
-    )
+    return any(_began_kept(event) or _switched_on(event, session_id) for event in since)
 
 
 async def sent_out_at(session_id: str, log: EventLog) -> str | None | Failure:
@@ -52,7 +50,7 @@ async def sent_out_at(session_id: str, log: EventLog) -> str | None | Failure:
     return said[-1] if said else None
 
 
-def open_run_is_private(events: Sequence[Event]) -> bool | None:
+def open_run_is_kept(events: Sequence[Event]) -> bool | None:
     """Say whether the session's open run is kept, or None with none open.
 
     A run keeps to what it began as, whatever you choose while it is open.
@@ -60,7 +58,7 @@ def open_run_is_private(events: Sequence[Event]) -> bool | None:
     run_id = open_run_id(events)
     if run_id is None:
         return None
-    return any(event.run_id == run_id and _began_private(event) for event in events)
+    return any(event.run_id == run_id and _began_kept(event) for event in events)
 
 
 def is_sent_out(event: Event, session_id: str) -> bool:
@@ -76,8 +74,8 @@ def privacy_change(payload: JsonObject, session_id: str) -> bool | None:
     return to
 
 
-def _began_private(event: Event) -> bool:
-    return event.type == RUN_STARTED and event.payload.get("private") is True
+def _began_kept(event: Event) -> bool:
+    return event.type == RUN_STARTED and event.payload.get("kept_here") is True
 
 
 def _switched_on(event: Event, session_id: str) -> bool:

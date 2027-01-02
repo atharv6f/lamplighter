@@ -321,7 +321,7 @@ async def _stand(
     events = await deps.log.read(row.session_id or "", 0)
     if isinstance(events, Failure):
         return events
-    run = RunToStand(row, events, view.private, said)
+    run = RunToStand(row, events, view.kept_here, said)
     return await write_standing(run, deps.saved_jobs, deps.log)
 
 

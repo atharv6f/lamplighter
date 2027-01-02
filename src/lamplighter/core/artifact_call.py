@@ -122,7 +122,7 @@ class _Call:
     reply_seq: int
     by: ByRun
     arguments: JsonObject
-    private: bool
+    kept_here: bool
     outside: bool
     session_id: str
     view: RunView
@@ -186,7 +186,7 @@ async def run_artifact_call(
         reply_seq=call.reply_seq,
         by=ByRun(session_id, open_run_id(view)),
         arguments=arguments,
-        private=spec.private or view.private,
+        kept_here=spec.kept_here or view.kept_here,
         outside=tainted_at(view.tainted_from, call.reply_seq),
         session_id=session_id,
         view=view,
@@ -294,7 +294,7 @@ async def _head(work: _Call) -> ArtifactHead | ToolResult | Failure:
 
 
 def _reader(work: _Call) -> ArtifactReader:
-    return ArtifactReader(work.session_id, work.private, work.view.sent_out)
+    return ArtifactReader(work.session_id, work.kept_here, work.view.sent_out)
 
 
 def _is_the_jobs(work: _Call, artifact_id: str) -> bool:
@@ -480,7 +480,7 @@ async def _make_of(
         look=look,
         parts=parts,
         by=work.by,
-        asker=run_asker(work.private),
+        asker=run_asker(work.kept_here),
         outside=work.outside,
     )
     saved = await work.artifacts.store.make(new)
@@ -559,7 +559,7 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
             edits=edits,
             by=work.by,
             # A kept one that this run may read stays kept, whoever writes in it.
-            asker=run_asker(work.private or head.private),
+            asker=run_asker(work.kept_here or head.kept_here),
             outside=work.outside,
             line=replies.version_line(
                 change.edited.at, change.form, edited_parts(edits)
@@ -580,10 +580,10 @@ async def _keep_pages_of(work: _Call, head: ArtifactHead) -> Failure | None:
     A page that isn't kept gets no rows of a sheet that is, so the page would
     stand empty from the first row that a model on this Mac wrote.
     """
-    if head.private or not work.private:
+    if head.kept_here or not work.kept_here:
         return None
     library, sheet_id = work.artifacts.library, head.artifact_id
-    pages = await library.with_setting(SHEET_SETTING, sheet_id, private=False)
+    pages = await library.with_setting(SHEET_SETTING, sheet_id, kept_here=False)
     if isinstance(pages, Failure):
         return pages
     for page in pages:
@@ -592,7 +592,7 @@ async def _keep_pages_of(work: _Call, head: ArtifactHead) -> Failure | None:
             change_id=work.key,
             edits=(),
             by=work.by,
-            asker=run_asker(work.private),
+            asker=run_asker(work.kept_here),
             outside=False,
         )
         saved = await work.artifacts.store.save(only_the_mark)
@@ -820,7 +820,7 @@ async def _go_back(work: _Call, kept: JsonObject) -> _Did:
         head,
         to,
         read,
-        partial(_put_back, work, head.private),
+        partial(_put_back, work, head.kept_here),
     )
     if isinstance(went, Failure):
         return _failed(went, replies.NOTHING_CHANGED)
@@ -841,7 +841,7 @@ async def _put_back(
             edits=(edit,),
             by=work.by,
             # A kept one that this run may read stays kept, whoever writes in it.
-            asker=run_asker(work.private or kept_here),
+            asker=run_asker(work.kept_here or kept_here),
             outside=work.outside,
         )
     )
@@ -1011,7 +1011,7 @@ async def _find(work: _Call) -> ToolResult | Failure:
 
 async def _newest(work: _Call) -> ToolResult | Failure:
     """List the newest artifacts."""
-    every = await work.artifacts.library.all(private=True)
+    every = await work.artifacts.library.all(kept_here=True)
     if isinstance(every, Failure):
         return every
     hidden = await _hidden_among(work, every)
@@ -1025,9 +1025,9 @@ async def _newest(work: _Call) -> ToolResult | Failure:
 async def _holding(work: _Call, words: str) -> ToolResult | Failure:
     """List the artifacts that hold the words."""
     library = work.artifacts.library
-    found = await library.find(words, _MOST_FOUND, work.private)
+    found = await library.find(words, _MOST_FOUND, work.kept_here)
     # Asked apart, so that those kept on this Mac take no other's place.
-    every = await library.find(words, _MOST_FOUND, private=True)
+    every = await library.find(words, _MOST_FOUND, kept_here=True)
     if isinstance(found, Failure):
         return found
     if isinstance(every, Failure):
@@ -1035,7 +1035,7 @@ async def _holding(work: _Call, words: str) -> ToolResult | Failure:
     hidden = await _hidden_among(work, [each.head for each in every])
     if isinstance(hidden, Failure):
         return hidden
-    own = [e for e in every if e not in found and e.head.private]
+    own = [e for e in every if e not in found and e.head.kept_here]
     hits = (*found, *(each for each in own if each.head not in hidden))[:_MOST_FOUND]
     told = _told(replies.found_text(hits), any(each.head.outside for each in hits))
     return replace(told, left_out=named(hidden))

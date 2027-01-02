@@ -123,7 +123,7 @@ def connected(chat: LiveChat, google: MadeUpGmail, folder: Path) -> ServerLink:
         ExcelMaker(calculator, XlsxWorkbooks()),
     )
     revision = code_revision(REPO_ROOT)
-    spec = run_spec(chat.config, chat.tooling, revision, private=False)
+    spec = run_spec(chat.config, chat.tooling, revision, kept_here=False)
     chat.spec = artifact_run_spec(spec, chat.artifacts.forms)
     return link
 

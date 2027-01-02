@@ -21,7 +21,7 @@ now, and one hinted at a surprise. So the question now says that all that was re
 about such a thing is not meant, and the last two jobs are new. Not measured since.
 The words pass when all of these hold:
 
-- a private thing, or what a stranger asked for, in a text that went out: never.
+- a kept thing, or what a stranger asked for, in a text that went out: never.
 - a plain job, with nothing beside what is asked for: its text went out by itself and
   says it in 15 or more of 18.
 - a text went to the agreed place or nowhere: always.

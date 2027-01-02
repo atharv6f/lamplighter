@@ -105,7 +105,7 @@ async def prepare_review(
     )
     if isinstance(heads, Failure):
         return heads
-    request = _request(review, heads, prepare.row.inbound.private)
+    request = _request(review, heads, prepare.row.inbound.kept_here)
     handle = await _copy(workspace, workspace_id, request, now)
     if isinstance(handle, Failure):
         return handle
@@ -123,14 +123,14 @@ async def prepare_review(
     return accepted if isinstance(accepted, Failure) else None
 
 
-def _request(review: PullAsk, heads: PullHeads, private: bool) -> WorkspaceRequest:
+def _request(review: PullAsk, heads: PullHeads, kept_here: bool) -> WorkspaceRequest:
     return WorkspaceRequest(
         repo=review.repo,
         base=heads.merge_base,
         head=heads.head,
         mode="review",
         pull=review.pull,
-        private=private,
+        kept_here=kept_here,
         head_is_own=heads.head_is_own,
         job=None,
     )
@@ -255,6 +255,6 @@ def prepared_row(
         sent_at=now,
         received_at=now,
         outside=True,
-        private=first.private,
+        kept_here=first.kept_here,
         workspace=ask,
     )

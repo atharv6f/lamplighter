@@ -64,11 +64,11 @@ class CommentDelete:
     acts: ActStore
 
     async def change(
-        self, comment: ArtifactComment, private: bool, by: ChangedBy, at: str
+        self, comment: ArtifactComment, kept_here: bool, by: ChangedBy, at: str
     ) -> ActChange | Failure:
         """Stop the comment's helper, and give the change that deletes the comment.
 
-        `private` says whether its artifact is.
+        `kept_here` says whether its artifact is.
         """
         await self.helpers.let_go(comment.comment_id)
         # Read once the helper has stopped, so nothing is saved after it.
@@ -81,7 +81,7 @@ class CommentDelete:
             # Cut as a chat's is, since the list shows many. The kept rows have
             # all of it.
             title=comment.lines[0].text[:FIRST_WORDS],
-            private=private,
+            kept_here=kept_here,
             at=at,
             kept={ON_ARTIFACT: comment.artifact_id},
         )
@@ -92,10 +92,10 @@ class CommentDelete:
         )
 
     async def save(
-        self, comment: ArtifactComment, private: bool, by: ChangedBy, at: str
+        self, comment: ArtifactComment, kept_here: bool, by: ChangedBy, at: str
     ) -> Failure | None:
         """Delete the comment by itself, as `change` says."""
-        change = await self.change(comment, private, by, at)
+        change = await self.change(comment, kept_here, by, at)
         if isinstance(change, Failure):
             return change
         saved = await self.acts.save(None, change)

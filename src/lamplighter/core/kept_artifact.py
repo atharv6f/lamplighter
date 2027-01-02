@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 
 from lamplighter.core.artifact_tabs import types_in
 from lamplighter.core.page_rows import may_hold_rows, rows_in
-from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_privacy import session_is_kept
 from lamplighter.ports import (
     ArtifactHead,
     ArtifactLibrary,
@@ -50,11 +50,11 @@ class Kept:
 
 
 async def kept_artifact(
-    library: ArtifactLibrary, artifact_id: str, private: bool
+    library: ArtifactLibrary, artifact_id: str, kept_here: bool
 ) -> Kept | str | Failure:
     """Give what a job with this artifact keeps, or why it can't be kept.
 
-    `private` says whether the job is. One you deleted, or that the job may not
+    `kept_here` says whether the job is. One you deleted, or that the job may not
     know of, is as one that was never made.
     """
     at = await library.get(artifact_id)
@@ -63,7 +63,7 @@ async def kept_artifact(
     if (
         at is None
         or at.head.deleted_at is not None
-        or not may_know(run_asker(private), at.head.private)
+        or not may_know(run_asker(kept_here), at.head.kept_here)
     ):
         return NO_SUCH.format(id=artifact_id)
     named = rows_in(at)
@@ -90,11 +90,11 @@ async def kept_for_job(
     """
     if job.keeps is None:
         raise ValueError("the job keeps nothing up to date")
-    kept = await kept_artifact(library, job.keeps, private=True)
-    if job.private or not isinstance(kept, Kept):
+    kept = await kept_artifact(library, job.keeps, kept_here=True)
+    if job.kept_here or not isinstance(kept, Kept):
         return kept
     for head in (kept.artifact, kept.sheet):
-        if not head.private:
+        if not head.kept_here:
             continue
         opened = await _opened_by_your_yes(library, head, job, log)
         if isinstance(opened, Failure):
@@ -148,14 +148,14 @@ async def _by_a_run_elsewhere(
     if isinstance(events, Failure):
         return events
     # A deleted chat has no event left to say whether it was kept.
-    return bool(events) and not session_is_private(events)
+    return bool(events) and not session_is_kept(events)
 
 
 async def page_to_keep(
-    library: ArtifactLibrary, artifact_id: str, private: bool
+    library: ArtifactLibrary, artifact_id: str, kept_here: bool
 ) -> ArtifactHead | str | Failure:
     """Give the page or sheet that a job is to keep up to date, or why it can't."""
-    found = await kept_artifact(library, artifact_id, private)
+    found = await kept_artifact(library, artifact_id, kept_here)
     return found.artifact if isinstance(found, Kept) else found
 
 

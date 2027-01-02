@@ -160,7 +160,7 @@ class Chat:
 
 
 def started(events: tuple[Event, ...]) -> list[object]:
-    return [e.payload["private"] for e in events if e.type == "run_started"]
+    return [e.payload["kept_here"] for e in events if e.type == "run_started"]
 
 
 def tool_names(model: ModelByRequest) -> set[str]:
@@ -231,7 +231,7 @@ def test_starting_here_ends_an_open_run_elsewhere_as_changed_settings(
     made.change(with_local_first())
 
     async def open_run(saved: Saved) -> None:
-        payload = {"config_id": ordinary, "trigger": "message", "private": False}
+        payload = {"config_id": ordinary, "trigger": "message", "kept_here": False}
         run = NewEvent(type="run_started", v=2, payload=payload, at=AT, run_id="r-1")
         assert await saved.log.append(SESSION, [run], 0) == 1
 
@@ -266,7 +266,7 @@ def test_a_chat_kept_here_with_its_server_down_asks_no_other_model(
 
 
 @pytest.mark.mac
-def test_the_repos_settings_keep_a_private_chat_on_this_mac_with_its_server_stopped(
+def test_the_repos_settings_keep_a_kept_chat_on_this_mac_with_its_server_stopped(
     tmp_path: Path,
 ) -> None:
     text = SETTINGS.read_text()

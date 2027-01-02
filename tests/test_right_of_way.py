@@ -20,7 +20,7 @@ from tests.test_background_lane import JOBS_AND_CHATS, SLOW_S, job_put_in, slow_
 from tests.test_job_runs import row_of as job_row
 from tests.test_service_worker import AT_1, Service, chat
 
-HERE = on_this_mac(SPEC, private=False)
+HERE = on_this_mac(SPEC, kept_here=False)
 CHAT = "sess-chat"
 EARLIER = "morning-notes@2026-01-01T00:00:00Z"
 # The job is half way through its first answer when you write.
@@ -30,8 +30,8 @@ HALF_WAY = SLOW_S / 2
 class JobsElsewhere(Service):
     """A service whose jobs call a hosted model, beside chats on one here."""
 
-    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
-        super().job_spec(row, private)
+    def job_spec(self, row: OccurrenceRow, kept_here: bool) -> RunSpec:
+        super().job_spec(row, kept_here)
         return SPEC
 
 
@@ -45,7 +45,7 @@ def one_model_here(max_steps: int | None = None) -> Service:
 def jobs_elsewhere() -> JobsElsewhere:
     """Give chats on a slow model on this Mac, beside jobs on a hosted one."""
     made = JobsElsewhere(slow_service().loop, spec=HERE, lanes=JOBS_AND_CHATS)
-    made.private_deps = made.deps
+    made.kept_deps = made.deps
     return made
 
 

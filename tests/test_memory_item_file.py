@@ -130,7 +130,7 @@ def _random_item(chance: random.Random, letters: str) -> MemoryItem:
         type=chance.choice(MEMORY_TYPES),
         source=chance.choice(("you", "agent")),
         tainted=chance.random() < 0.5,
-        private=chance.random() < 0.5,
+        kept_here=chance.random() < 0.5,
         quote=words(500) if status != "emptied" and chance.random() < 0.6 else None,
         replaces="m-1a1a1a1a1a1a" if chance.random() < 0.3 else None,
         replaced_by="m-2b2b2b2b2b2b" if status == "replaced" else None,

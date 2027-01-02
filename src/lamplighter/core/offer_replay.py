@@ -77,7 +77,7 @@ class Replied:
 class _Message:
     day: date
     text: str
-    private: bool
+    kept_here: bool
     chat: str
     pages: list[str] = field(default_factory=list[str])
 
@@ -97,7 +97,7 @@ class _Day:
 @dataclass(slots=True)
 class _Chat:
     job: str | None = None
-    private: bool = False
+    kept_here: bool = False
     # Whether the run going on answers something they typed.
     answering: bool = False
     reply: str | None = None
@@ -129,7 +129,7 @@ class Replies:
         """Take the next event of the log."""
         chat = self._chats.setdefault(event.session_id, _Chat())
         if event.type == RUN_STARTED:
-            chat.private = event.payload.get("private") is True
+            chat.kept_here = event.payload.get("kept_here") is True
             chat.loads = SkillLoads()
         elif event.type == USER_MESSAGE:
             self._message(chat, event.session_id, event.payload)
@@ -167,7 +167,7 @@ class Replies:
         if isinstance(skill, str):
             chat.today.skill = skill
         if kept.strip():
-            message = _Message(day, kept, chat.private, session_id)
+            message = _Message(day, kept, chat.kept_here, session_id)
             chat.today.messages.append(message)
             self._typed.append(message)
 
@@ -184,12 +184,12 @@ class Replies:
         self.found.append(Replied(end.session_id, end.run_id, moment))
 
     def _moment(self, chat: _Chat, today: _Day, reply: str, at: str) -> Moment:
-        asker = run_asker(chat.private)
+        asker = run_asker(chat.kept_here)
         past = (
             Typed(message.day, message.text, tuple(message.pages), message.chat)
             for message in self._typed
             # What they typed to a model on this Mac is used only for one here.
-            if message.day < today.day and may_know(asker, message.private)
+            if message.day < today.day and may_know(asker, message.kept_here)
         )
         opened = [page for message in today.messages for page in message.pages]
         return Moment(
@@ -202,7 +202,7 @@ class Replies:
             job=today.job or chat.job,
             skill=today.skill,
             jobs=self._around.jobs,
-            facts=facts_at(self._around.facts, at, chat.private),
+            facts=facts_at(self._around.facts, at, chat.kept_here),
             connected=self._around.connected,
             done=frozenset(today.done),
         )
@@ -216,7 +216,7 @@ def typed_part(text: str) -> str:
     return first if len(first) <= MOST_FIRST_LINE_CHARS else ""
 
 
-def facts_at(items: Iterable[MemoryItem], at: str, private: bool) -> tuple[str, ...]:
+def facts_at(items: Iterable[MemoryItem], at: str, kept_here: bool) -> tuple[str, ...]:
     """Give the facts a chat used at that time, which may have changed since.
 
     The items hold only their last change. So one changed twice since is
@@ -224,7 +224,7 @@ def facts_at(items: Iterable[MemoryItem], at: str, private: bool) -> tuple[str, 
     from the day it was saved.
     """
     before = [item for item in items if item.created_at <= at]
-    now = {item.id for item in in_use_items(before, private)}
+    now = {item.id for item in in_use_items(before, kept_here)}
     gone_since = ("forgotten", "replaced")
     return tuple(
         item.text
@@ -233,7 +233,7 @@ def facts_at(items: Iterable[MemoryItem], at: str, private: bool) -> tuple[str, 
         or (
             item.status in gone_since
             and item.changed_at > at
-            and visible(item, private)
+            and visible(item, kept_here)
         )
     )
 

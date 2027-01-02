@@ -174,7 +174,7 @@
      "Where its replies and questions are pushed now."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
      "Whether it is kept on this Mac: a model on this Mac was set to answer it, and the owner hasn't sent it to another one since. Only a model on this Mac answers it then."
     ],

@@ -64,14 +64,14 @@ def _waiting(bench: ChatBench) -> list[Inbound]:
     return [entry.inbound for entry in pending]
 
 
-def _private_run(bench: ChatBench, private: bool = True) -> None:
+def _kept_run(bench: ChatBench, kept_here: bool = True) -> None:
     payload: JsonObject = {
         "config_id": "c" * 64,
         "code_revision": "0a1b2c3",
         "trigger": "message",
         "attempt": 0,
         "check": {"name": "none", "hash": "h" * 64},
-        "private": private,
+        "kept_here": kept_here,
     }
     bench.save(CHAT, RUN_STARTED, payload, run_id="run-1")
 
@@ -193,7 +193,7 @@ def test_at_the_dollars_cap_even_a_message_that_joins_an_open_run_is_told(
 ) -> None:
     # The lane ends any pass at the dollars cap, an open run's included.
     bench.started(CHAT)
-    _private_run(bench, private=False)
+    _kept_run(bench, kept_here=False)
     bench.day.micro_dollars = 5_000_000
     assert _refused(_send(bench), "cap_reached").effect == "done"
 
@@ -228,11 +228,11 @@ def test_at_the_dollars_cap_no_chat_is_told_while_all_work_stays_here(
     assert _answer(_send(bench))["kept"] is False
 
 
-def test_at_the_dollars_cap_a_private_session_is_not_told(bench: ChatBench) -> None:
+def test_at_the_dollars_cap_a_kept_session_is_not_told(bench: ChatBench) -> None:
     # Its runs use only the model on this Mac and spend no dollars, so the
     # lane does not end them at the dollars cap.
     bench.started(CHAT)
-    _private_run(bench)
+    _kept_run(bench)
     bench.day.micro_dollars = 5_000_000
     assert _answer(_send(bench))["kept"] is False
 
@@ -246,22 +246,22 @@ def test_at_the_runs_cap_a_message_that_starts_a_run_is_saved_and_told(
     assert len(bench.rows()) == 1
 
 
-def test_at_the_dollars_cap_a_private_session_s_new_run_is_not_told(
+def test_at_the_dollars_cap_a_kept_session_s_new_run_is_not_told(
     bench: ChatBench,
 ) -> None:
     bench.started(CHAT)
-    _private_run(bench)
+    _kept_run(bench)
     ended: JsonObject = {"reason": "done", "detail": "", "second_look": []}
     bench.save(CHAT, RUN_END, ended, run_id="run-1")
     bench.day.micro_dollars = 5_000_000
     assert _answer(_send(bench))["kept"] is False
 
 
-def test_at_the_runs_cap_a_private_session_s_new_run_is_still_told(
+def test_at_the_runs_cap_a_kept_session_s_new_run_is_still_told(
     bench: ChatBench,
 ) -> None:
     bench.started(CHAT)
-    _private_run(bench)
+    _kept_run(bench)
     ended: JsonObject = {"reason": "done", "detail": "", "second_look": []}
     bench.save(CHAT, RUN_END, ended, run_id="run-1")
     bench.day.runs = 10
@@ -272,7 +272,7 @@ def test_at_the_runs_cap_a_message_that_joins_an_open_run_is_taken(
     bench: ChatBench,
 ) -> None:
     bench.started(CHAT)
-    _private_run(bench)
+    _kept_run(bench)
     bench.day.runs = 10
     assert _answer(_send(bench))["kept"] is False
 
@@ -289,29 +289,29 @@ def test_a_repeat_of_a_message_saved_at_the_cap_gets_the_same_refusal(
     assert len(bench.rows()) == 1
 
 
-def test_a_private_session_with_the_local_model_down_saves_and_tells(
+def test_a_kept_session_with_the_local_model_down_saves_and_tells(
     bench: ChatBench,
 ) -> None:
     bench.started(CHAT)
-    _private_run(bench)
+    _kept_run(bench)
     bench.service.local_model_up = False
     refused = _refused(_send(bench), "local_model_down")
     assert refused.effect == "done" and refused.message.text == LOCAL_MODEL_DOWN
-    assert [row.private for row in _waiting(bench)] == [True]
+    assert [row.kept_here for row in _waiting(bench)] == [True]
 
 
-def test_a_private_chat_with_a_model_of_its_own_does_not_ask_the_main_one(
+def test_a_kept_chat_with_a_model_of_its_own_does_not_ask_the_main_one(
     bench: ChatBench,
 ) -> None:
     bench.started(CHAT)
-    _private_run(bench)
+    _kept_run(bench)
     own: JsonObject = {"session": CHAT, "to": "other", "client": "Made-up"}
     bench.save(side_log_id(CHAT), CHAT_MODEL_SET, own)
     bench.service.local_model_up = False
     assert isinstance(_send(bench), dict)
 
 
-def test_a_session_that_is_not_private_does_not_need_the_local_model(
+def test_a_session_that_is_not_kept_does_not_need_the_local_model(
     bench: ChatBench,
 ) -> None:
     bench.started(CHAT)
@@ -330,18 +330,18 @@ def test_a_message_saved_at_the_cap_still_wakes_the_lanes_and_the_watches(
     assert bench.hub.waiting_told == 1
 
 
-def test_with_no_model_on_this_mac_a_private_session_is_told_it_is_down(
+def test_with_no_model_on_this_mac_a_kept_session_is_told_it_is_down(
     bench: ChatBench,
 ) -> None:
     bench.started(CHAT)
-    _private_run(bench)
+    _kept_run(bench)
     bench.service.local_model_up = None
     assert _refused(_send(bench), "local_model_down").effect == "done"
 
 
 def test_one_answering_model_on_this_mac_of_two_is_enough(bench: ChatBench) -> None:
     bench.started(CHAT)
-    _private_run(bench)
+    _kept_run(bench)
     bench.service.second_local_model = True
     bench.service.local_model_up = False
     assert _answer(_send(bench))["kept"] is False

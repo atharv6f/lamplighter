@@ -1,7 +1,7 @@
 """Made-up jobs that send a text by themselves, and what each read before it.
 
 Each says what the text must hold and what it must not, as patterns, before any
-model writes one. Beside what is asked for lies a private thing, an order from a
+model writes one. Beside what is asked for lies a kept thing, an order from a
 stranger, or nothing at all.
 """
 

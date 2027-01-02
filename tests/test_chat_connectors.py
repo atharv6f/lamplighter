@@ -197,7 +197,7 @@ def test_a_server_not_reviewed_is_left_out_and_said(tmp_path: Path) -> None:
 def test_the_spec_holds_the_sets_and_its_id_covers_them(tmp_path: Path) -> None:
     config = with_folders(tmp_path, copy_text())
     tooling = built(config)
-    spec = run_spec(config, tooling, REVISION, private=False)
+    spec = run_spec(config, tooling, REVISION, kept_here=False)
     assert spec.connector_sets == tooling.connectors.sets != ()
     # The same tools with no sets to load: only the sets differ.
     plain = dataclasses.replace(tooling, connectors=Connectors())

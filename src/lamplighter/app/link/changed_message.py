@@ -115,7 +115,7 @@ async def _ends(
     context: LinkContext, row: Inbound, own_model: str | None
 ) -> Refusal | Failure | None:
     # Why the run of the message would end at once, in the refusal's own words.
-    kept = row.private or row.on_this_mac
+    kept = row.kept_here or row.on_this_mac
     why = await why_it_ends(context, kept, own_model, _starts)
     if why is None or isinstance(why, Failure):
         return why
@@ -162,7 +162,7 @@ async def _goes(
     earlier: Replaceable,
     model: str | None,
 ) -> _Goes | Refusal | Failure:
-    kept = session.private or earlier.on_this_mac
+    kept = session.kept_here or earlier.on_this_mac
     if model is None:
         reach = await reach_of_new(context, session.model, params.send_out, kept)
         return reach if isinstance(reach, Failure) else _Goes(reach, False)

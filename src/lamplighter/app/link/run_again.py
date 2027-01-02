@@ -125,7 +125,7 @@ async def _your_run_again(
         return message
     on_this_mac = params.on_this_mac is True
     now = utc_text(context.clock.now())
-    reach = await reach_of_new(context, session.model, None, session.private)
+    reach = await reach_of_new(context, session.model, None, session.kept_here)
     if isinstance(reach, Failure):
         return reach
     row = _row(params.request_id, session, reach.kept, message, on_this_mac, now)
@@ -156,11 +156,11 @@ async def _job_again(
     row = await run_by_hand(context, job.job, context.clock.now())
     if not isinstance(row, OccurrenceRow):
         return row
-    # The job as it is now says whether its run is private.
+    # The job as it is now says whether its run is kept here.
     on_this_mac = params.on_this_mac is True
     now_is = job_of(row)
     why = await why_it_ends(
-        context, now_is.private or on_this_mac, now_is.model, _starts
+        context, now_is.kept_here or on_this_mac, now_is.model, _starts
     )
     if isinstance(why, Failure):
         return why

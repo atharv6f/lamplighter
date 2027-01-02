@@ -384,7 +384,7 @@ class JobsPlace:
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
         sets = worlds.sets()
-        self.accounts = account_tools(sets, private=False)
+        self.accounts = account_tools(sets, kept_here=False)
         text = JOBS
         for word, account in (("MAIL_TOOLS", "gmail"), ("NOTION_TOOLS", "notion")):
             named = ", ".join(json.dumps(tool) for tool in self.accounts[account])
@@ -397,7 +397,7 @@ class JobsPlace:
             ledger=self.ledger,
             log=self.log,
             clock=chat.clock,
-            account_tools=lambda private: self.accounts,
+            account_tools=lambda kept_here: self.accounts,
             skill_problem=skill_problem,
             page_to_keep=any_page,
             places=no_places,
@@ -411,7 +411,7 @@ class JobsPlace:
             saved,
             lambda: ZONE,
             lambda: False,
-            lambda private: self.accounts,
+            lambda kept_here: self.accounts,
             skill_problem,
             any_page,
             no_places,
@@ -424,7 +424,7 @@ class JobsPlace:
             chat.tooling, tools=tools, connectors=Connectors(sets=sets)
         )
         chat.spec = run_spec(
-            chat.config, chat.tooling, code_revision(REPO_ROOT), private=False
+            chat.config, chat.tooling, code_revision(REPO_ROOT), kept_here=False
         )
 
     def jobs(self) -> dict[str, ScheduledJob]:

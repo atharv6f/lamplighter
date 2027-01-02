@@ -184,7 +184,7 @@ async def _kept_or_sent(
     if isinstance(here, Failure):
         return here
     if not needs_your_yes(job, here):
-        kept = dataclasses.replace(job, private=job.private or here)
+        kept = dataclasses.replace(job, kept_here=job.kept_here or here)
         return dataclasses.replace(formed, job=kept)
     if not send_out:
         return refusal("goes_out", GOES_OUT)
@@ -215,8 +215,8 @@ async def _within_the_caps(
 def _ladder(context: LinkContext, config: Config, formed: _Form) -> tuple[str, ...]:
     # The models that may draft the check now. Your switch that keeps all
     # work on this Mac holds a draft as it holds a run.
-    private = formed.job.private or context.settings.held.get().keep_here
-    return drafter_ladder(config, private, formed.dollars_spent)
+    kept_here = formed.job.kept_here or context.settings.held.get().keep_here
+    return drafter_ladder(config, kept_here, formed.dollars_spent)
 
 
 async def _formed(

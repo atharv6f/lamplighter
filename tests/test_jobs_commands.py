@@ -25,7 +25,7 @@ JOBS = (
     'zone = "Pacific/Chatham"\n'
     '[[jobs]]\nid = "morning-notes"\ntimes = ["20:15"]\nbrief = "Read my notes."\n'
     '[[jobs]]\nid = "diary"\nonce = "2026-11-30 09:00"\nbrief = "Read my diary."\n'
-    'private = true\nchannel = "terminal"\n'
+    'kept_here = true\nchannel = "terminal"\n'
     '[[jobs]]\nid = "gone"\nonce = "2026-01-01 09:00"\nbrief = "Too late."\n'
     '[[jobs]]\nid = "paused"\nevery_minutes = 60\nbrief = "Hi."\nenabled = false\n'
 )

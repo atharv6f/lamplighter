@@ -158,13 +158,13 @@ def test_a_held_reply_s_repair_answers_what_they_typed() -> None:
     assert replied.moment.said == ("Do it",)
 
 
-def test_a_private_chat_s_words_stay_in_private_chats() -> None:
+def test_a_kept_chat_s_words_stay_in_kept_chats() -> None:
     log = OfferLog()
-    log.chat("secret", "Private words", before(3), private=True)
+    log.chat("secret", "Private words", before(3), kept_here=True)
     log.chat("open", "Open words", before(2))
     log.chat("open", "Today")
     assert [typed.text for typed in last(log).past] == ["Open words"]
-    log.chat("secret", "Today", private=True)
+    log.chat("secret", "Today", kept_here=True)
     assert [t.text for t in last(log).past] == ["Private words", "Open words"]
 
 
@@ -247,12 +247,12 @@ SOONER, AFTER = "2026-11-30T12:00:00.000Z", "2026-12-02T12:00:00.000Z"
     [
         (item(), True),
         (item(created_at=AFTER), False),
-        (item(private=True), False),
+        (item(kept_here=True), False),
         (item(status="forgotten", changed_at=AFTER), True),
-        (item(status="forgotten", changed_at=AFTER, private=True), False),
+        (item(status="forgotten", changed_at=AFTER, kept_here=True), False),
         (item(status="forgotten", changed_at=SOONER), False),
         (item(status="rejected", changed_at=AFTER), False),
     ],
 )
 def test_the_facts_are_those_a_chat_used_then(fact: MemoryItem, used: bool) -> None:
-    assert bool(facts_at([fact], NOON, private=False)) is used
+    assert bool(facts_at([fact], NOON, kept_here=False)) is used

@@ -45,7 +45,7 @@ async def opened(
     if not isinstance(found, Thing):
         return refusal("no_such", _GONE[about.about_kind])
     thing = _about(about, found)
-    if not found.private or reach.kept:
+    if not found.kept_here or reach.kept:
         return thing
     if not reach.send_out:
         return refusal("goes_out", GOES_OUT)

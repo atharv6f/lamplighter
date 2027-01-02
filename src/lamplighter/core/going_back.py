@@ -90,7 +90,7 @@ async def rows_stay(
         return False
     if head.artifact_id in kept:
         return True
-    pages = await library.with_setting(SHEET_SETTING, head.artifact_id, private=True)
+    pages = await library.with_setting(SHEET_SETTING, head.artifact_id, kept_here=True)
     if isinstance(pages, Failure):
         return pages
     return any(page.artifact_id in kept for page in pages)

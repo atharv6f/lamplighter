@@ -10,7 +10,7 @@ from lamplighter.app.link import ACTS
 from lamplighter.app.link.chat_model import GOES_OUT, NOT_A_CHAT
 from lamplighter.app.link.session_send import ONLY_AGAIN
 from lamplighter.app.link.sessions import session_get
-from lamplighter.core import private_now
+from lamplighter.core import kept_now
 from lamplighter.core.event_types import (
     CHAT_ANSWERING_SET,
     CHAT_SENT_OUT,
@@ -110,7 +110,7 @@ def test_setting_what_is_set_saves_nothing(bench: ChatBench) -> None:
 
 
 def test_it_may_be_set_while_a_run_is_open(bench: ChatBench) -> None:
-    bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": False}, run_id="run-1")
+    bench.save(CHAT, RUN_STARTED, {**RUN_START, "kept_here": False}, run_id="run-1")
     assert shown(set_answering(bench, thinking="max")) == ("max", "normal")
 
 
@@ -199,7 +199,7 @@ def answered_chat(
     bench = bench_with(folder, "anthropic", copy=copy)
     history = History().start("Tea?", "m1", "run-9")
     history.answered()
-    bench.save(CHAT, RUN_STARTED, {**RUN_START, "private": kept}, run_id="run-9")
+    bench.save(CHAT, RUN_STARTED, {**RUN_START, "kept_here": kept}, run_id="run-9")
     for event in history.events[2:]:
         own = event.event_id if event.type == "user_message" else None
         bench.save(CHAT, event.type, event.payload, run_id="run-9", event_id=own)
@@ -223,7 +223,7 @@ def test_a_message_sent_again_may_be_answered_in_another_way_once(
     (row,) = waiting(bench)
     # What it does not say is as the chat is set, which stays as it was.
     assert row.how == HowToAnswer(thinking="deep", answers="short", model="local")
-    assert row.private is True
+    assert row.kept_here is True
     assert read(bench, CHAT) == ("quick", "short")
 
 
@@ -259,10 +259,10 @@ def test_once_elsewhere_sends_a_kept_chat_out_only_by_your_yes(tmp_path: Path) -
     assert waiting(bench) == [] and _sent_out(bench) == 0
     assert isinstance(again(bench, once, send_out=True, req="r-2"), dict)
     (row,) = waiting(bench)
-    assert (row.private, row.on_this_mac) == (False, False)
+    assert (row.kept_here, row.on_this_mac) == (False, False)
     # The yes is saved with the message.
     assert _sent_out(bench) == 1
-    assert run(private_now(CHAT, bench.events(CHAT), bench.log)) is False
+    assert run(kept_now(CHAT, bench.events(CHAT), bench.log)) is False
 
 
 def test_once_on_another_model_here_keeps_the_chat_here(tmp_path: Path) -> None:
@@ -270,7 +270,7 @@ def test_once_on_another_model_here_keeps_the_chat_here(tmp_path: Path) -> None:
     kept_run(bench, "run-10")
     assert isinstance(again(bench, AnswerOnce(model="local"), send_out=True), dict)
     (row,) = waiting(bench)
-    assert row.private is True and _sent_out(bench) == 0
+    assert row.kept_here is True and _sent_out(bench) == 0
 
 
 def _sent_out(bench: ChatBench) -> int:

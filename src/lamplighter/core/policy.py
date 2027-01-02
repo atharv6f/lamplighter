@@ -239,7 +239,7 @@ class PolicyContext:
 
     `tainted` says the session has read text you did not type,
     `others_skill` that it loaded a skill someone else wrote, and
-    `private` that only a model on this Mac may read it. `protected` are
+    `kept_here` that only a model on this Mac may read it. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `standing` says the call's tool sets up
     something that outlasts the session, such as a job or a skill.
@@ -266,7 +266,7 @@ class PolicyContext:
     """
 
     tainted: bool
-    private: bool
+    kept_here: bool
     work_dir: str
     protected: tuple[str, ...]
     standing: bool = False
@@ -323,7 +323,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     """Give the decision on one action. It reads nothing but its arguments.
 
     The fixed rules come first: a change to a protected path is refused, and so is a
-    file tool's change to a frozen one. A private session keeps every tool: private says
+    file tool's change to a frozen one. A kept session keeps every tool: private says
     which model may read it, and the marks of what it sets up, and nothing else. In a
     rehearsal a change is skipped, and so is a read off this Mac unless `reads_off_mac`
     lets it read. A standing action whose marks are not the session's is refused. Then
@@ -555,13 +555,13 @@ def with_marks(
     arguments: JsonObject,
     run: tuple[str, str],
     message: int | None,
-    private: bool,
+    kept_here: bool,
     tainted: bool,
 ) -> JsonObject:
     """Give a standing call's arguments with its session's own marks put in.
 
     A job run later keeps the marks of the session that made it, so a
-    private session's job stays private and a tainted one's starts tainted.
+    kept session's job stays private and a tainted one's starts tainted.
     A skill keeps the outside mark in its own file. `run` is the session's
     id and the run's. A job keeps the session, and `message`, the seq of your
     message the call answers, so its page can show where you told it. The chat
@@ -569,7 +569,7 @@ def with_marks(
     A skill's versions keep the session and the run, so all that one ask changed
     is one version, which names its chat.
     """
-    marked = {**arguments, "private": private, "outside": tainted}
+    marked = {**arguments, "kept_here": kept_here, "outside": tainted}
     if name in _SKILL_TOOLS:
         marked["from_chat"], marked["from_run"] = run
     if name not in _JOB_WORDS:
@@ -585,7 +585,7 @@ def _marks_match(action: Action, context: PolicyContext) -> bool:
     # still refuses a call without them, so a path that forgets to put them in
     # cannot set up a job that has lost them.
     return (
-        action.args.get("private") is context.private
+        action.args.get("kept_here") is context.kept_here
         and action.args.get("outside") is context.tainted
     )
 
@@ -616,7 +616,7 @@ def _standing_ask(tool: str, context: PolicyContext) -> Decision | None:
     # None for a change that keeps the table's answer. A job's run has nobody there
     # to see what it changed, so it never has one.
     if tool in _UNDONE_IN_THE_CHAT and not (
-        context.steered or context.in_job or context.private
+        context.steered or context.in_job or context.kept_here
     ):
         return None
     if context.tainted:
@@ -626,7 +626,7 @@ def _standing_ask(tool: str, context: PolicyContext) -> Decision | None:
             "this session has read text from outside, and this call sets up or changes"
             " a job, a skill or a folder of this Mac",
         )
-    if context.private and tool not in _JOB_WORDS:
+    if context.kept_here and tool not in _JOB_WORDS:
         # The words come from a run kept on this Mac, and the yes lets them out.
         return Decision(
             "ask", STANDING_CHANGE, "every chat can use this skill, on any model"

@@ -63,12 +63,12 @@ def test_every_run_of_a_session_given_the_index_had_its_facts() -> None:
     assert tally.uses_of(OTHER) == ()
 
 
-def test_a_fact_only_private_runs_are_given_is_counted_for_those_alone() -> None:
-    def started(seq: int, run: str, private: bool) -> Event:
-        return _event("s-a", seq, "run_started", {"private": private}, run)
+def test_a_fact_only_kept_runs_are_given_is_counted_for_those_alone() -> None:
+    def started(seq: int, run: str, kept_here: bool) -> Event:
+        return _event("s-a", seq, "run_started", {"kept_here": kept_here}, run)
 
-    def index(seq: int, run: str, private: bool, *listed: str) -> Event:
-        payload: JsonObject = {"listed": list(listed), "private": private}
+    def index(seq: int, run: str, kept_here: bool, *listed: str) -> Event:
+        payload: JsonObject = {"listed": list(listed), "kept_here": kept_here}
         return _event("s-a", seq, "memory_snapshot", payload, run)
 
     tally = FactUseTally()
