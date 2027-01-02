@@ -10,7 +10,7 @@ from typing import cast
 from docx.document import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import parse_xml
-from docx.oxml.ns import nsdecls, qn
+from docx.oxml.ns import nsdecls
 from docx.shared import Emu
 from docx.table import Table
 
@@ -38,7 +38,6 @@ def add_table(file: Document, part: ArtifactPart, look: Look, wide: Emu) -> Tabl
     table.autofit = False
     _set_lines(table, line_color(look))
     widths = _widths(lines, wide)
-    _set_width(table, sum(widths))
     for column, width in zip(table.columns, widths, strict=True):
         column.width = width
     for number, (row, cells) in enumerate(zip(table.rows, lines, strict=True)):
@@ -71,14 +70,6 @@ def _widths(lines: Sequence[Sequence[JsonValue]], wide: Emu) -> list[Emu]:
 
 def _length(runs: JsonValue) -> int:
     return sum(len(str(run["text"])) for run in saved_runs(runs))
-
-
-def _set_width(table: Table, width: int) -> None:
-    # Finder's preview takes no notice of the columns' own widths, and squeezes a
-    # table that doesn't say its whole width.
-    (whole,) = table._tbl.tblPr.findall(qn("w:tblW"))
-    whole.set(qn("w:type"), "dxa")
-    whole.set(qn("w:w"), str(Emu(width).twips))
 
 
 def _set_lines(table: Table, color: str) -> None:
