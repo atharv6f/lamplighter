@@ -1,8 +1,9 @@
 // The app "Lamplighter": the owner's own. It builds the adapters, hands them
-// to the core, opens the window and puts the lamp in the menu bar. It is the only place, with the trial
-// app, where an adapter is built. It reads no launch argument and nothing
-// from the environment: the checkout's folder is written into it when it is
-// built. An installed app has none, and carries the service inside it.
+// to the core, opens the window and puts the lamp in the menu bar. It is the
+// only place, with the trial app, where an adapter is built. It reads nothing
+// from the environment, and one launch argument, which ends it. The checkout's
+// folder is written into it when it is built. An installed app has none, and
+// carries the service inside it.
 
 import AppKit
 import AppUpdating
@@ -12,8 +13,21 @@ import MacAdapters
 import Screens
 import SwiftUI
 
-/// The owner's app.
+/// Where the app starts.
 @main
+enum Start {
+    /// Opens the app, or ends at once when it was started only to see that it can be.
+    ///
+    /// macOS loads every library of the app before this runs, and ends an app that
+    /// has one it refuses. So an update tries the new app with `--only-load`, which
+    /// opens nothing and reads nothing of the owner's, before it replaces this one.
+    @MainActor static func main() {
+        if CommandLine.arguments.dropFirst() == ["--only-load"] { return }
+        LamplighterApp.main()
+    }
+}
+
+/// The owner's app.
 struct LamplighterApp: App {
     @NSApplicationDelegateAdaptor private var dockAndMenuBar: DockAndMenuBar
     @State private var app: OwnersApp

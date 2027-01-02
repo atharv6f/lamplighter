@@ -39,6 +39,11 @@ for program in "$app" "$front" "$plain"; do
     fi
 done
 
+# The app starts: macOS takes every library in it. This opens no window.
+if ! "$app/Contents/MacOS/Lamplighter" --only-load; then
+    fail "the app ends as it starts."
+fi
+
 # The two small apps keep the one right each needs, or macOS refuses them.
 keeps() {
     if ! codesign -d --entitlements - --xml "$app/Contents/Helpers/$1" 2>/dev/null \
