@@ -17,6 +17,7 @@ from lamplighter.app.folder_writes import (
     FolderWrites,
     draft_differs,
     owed_writes,
+    write_own_file,
     writes_done_file,
 )
 from lamplighter.ports import (
@@ -153,6 +154,21 @@ def test_a_promotion_makes_your_folder_when_it_is_not_there(own: Own) -> None:
     assert own.text(SKILL_FILE) == SKILL
     assert stat.S_IMODE(own.own.stat().st_mode) == 0o700
     assert own.writes(rows) == FolderWrites((), ())
+
+
+def test_the_folders_above_yours_are_made_too_private_to_you(
+    own: Own, tmp_path: Path
+) -> None:
+    above = tmp_path / "home" / ".config"
+    wrote = write_own_file(above / "own", SKILL_FILE, None, SKILL, own.ids)
+    assert wrote == f"Wrote {SKILL_FILE} in your folder."
+    assert (above / "own" / SKILL_FILE).read_text() == SKILL
+    assert stat.S_IMODE(above.stat().st_mode) == 0o700
+    # One that is there keeps the mode you gave it.
+    shutil.rmtree(above / "own")
+    above.chmod(0o755)
+    write_own_file(above / "own", SKILL_FILE, None, SKILL, own.ids)
+    assert stat.S_IMODE(above.stat().st_mode) == 0o755
 
 
 def test_with_no_folder_of_yours_only_a_new_file_makes_it(own: Own) -> None:
@@ -300,17 +316,19 @@ def test_a_folder_that_cannot_be_written_is_said_and_tried_again(own: Own) -> No
         " was left as it is.",
     )
     own.unmarked()
-    # A new skill for a folder that cannot be made, as the folder above it
-    # is not there either. Nothing is marked done, so it is tried again.
+    # A new skill for a folder that cannot be made, as a file is where the
+    # folder above it would be. Nothing is marked done, so it is tried again.
     new_skill = whole_rollout(own.old, own.stored(own.base))
-    nowhere = own.own.parent / "not-there" / "own"
+    above = own.own.parent / "in-the-way"
+    above.write_text("a file")
+    nowhere = above / "own"
     failed = asyncio.run(
         owed_writes(new_skill, own.configs, nowhere, own.done_file, own.ids)
     )
     assert not isinstance(failed, Failure), failed
     assert failed.done == ()
     assert failed.failed == (
-        f"{SKILL_FILE} could not be written in your folder: No such file or"
+        f"{SKILL_FILE} could not be written in your folder: Not a"
         " directory. The next lamplighter command tries again.",
     )
     assert not own.done_file.exists()

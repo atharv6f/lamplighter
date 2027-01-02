@@ -12,6 +12,7 @@ from tests.link.run_record_kit import (
     SHELL_LINE,
     WRITE,
     MadeUpPaths,
+    made_action,
     record_context,
     saved_record,
 )
@@ -38,6 +39,12 @@ def test_a_runs_actions_are_given_oldest_first_from_the_ledger() -> None:
     assert write.command is None
     assert shell.command is not None
     assert (shell.command.text, shell.command.source) == (SHELL_LINE, "model")
+
+
+def test_a_skill_is_given_by_the_name_you_know_it_by() -> None:
+    made = made_action(2, "propose_skill", "skill:short-letters", {})
+    (row,) = _changes(record_context(saved_record((made, "run-1"))), "run-1").changes
+    assert row.target.text == "short-letters"
 
 
 def test_an_action_of_another_run_of_the_session_is_left_out() -> None:

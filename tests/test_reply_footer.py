@@ -138,6 +138,12 @@ def test_one_change_is_named_by_its_verb() -> None:
     assert footer_of(PASSED, False, changes, ()) == "[Changed: wrote notes/plan.md.]"
 
 
+def test_a_changed_skill_is_named_by_the_name_you_know_it_by() -> None:
+    changes = (change(1, "change_skill", "skill:short-letters"),)
+    said = footer_of(PASSED, False, changes, ())
+    assert said == "[Changed: the skill short-letters.]"
+
+
 def test_commands_are_one_phrase_where_the_oldest_of_them_is() -> None:
     changes = (
         change(1, "edit_file", "notes/todo.md"),

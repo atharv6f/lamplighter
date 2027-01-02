@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters.drive import flush
+from lamplighter.adapters.private_folder import make_private_folder
 from lamplighter.app.config_files import changed_files, changed_surfaces, config_files
 from lamplighter.app.config_record import read_draft
 from lamplighter.app.own_files import SKILL_FILE, SKILLS, TOOLS
@@ -280,7 +281,9 @@ def _make_own(own_dir: Path) -> None:
     # Your folder is read as holding nothing when it is not there, so the
     # first file the loop writes makes it, private to you, as the folders
     # below it are made. The folder above it is opened as your folder's
-    # path is read, following links.
+    # path is read, following links. It is ~/.config unless you chose another,
+    # which a new Mac doesn't have.
+    make_private_folder(own_dir.parent)
     above = os.open(own_dir.parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.mkdir(own_dir.name, 0o700, dir_fd=above)

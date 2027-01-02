@@ -3,6 +3,7 @@
 from lamplighter.app.link.path_changes import path_change
 from lamplighter.core import UndoPlan
 from lamplighter.core.link import marked, own_change_record
+from lamplighter.core.thing_touched import plain_target
 from lamplighter.core.undo_plan import UndoItem
 from lamplighter.core.undo_text import makes_up_call, makes_up_note
 from lamplighter.ports import (
@@ -39,7 +40,7 @@ def undo_line(item: UndoItem) -> records.UndoLine:
     return records.UndoLine(
         effect=item.effect_id,
         tool=item.tool,
-        target=marked(item.target, "model"),
+        target=marked(plain_target(item.tool, item.target), "model"),
         command=None if item.command is None else marked(item.command, "model"),
         heading=item.heading,
         reason=None if item.reason is None else marked(item.reason, "harness"),
