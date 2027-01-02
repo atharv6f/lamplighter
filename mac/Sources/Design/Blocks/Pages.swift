@@ -131,6 +131,7 @@ public struct PlacePage<
                     .padding(.horizontal, Space.parts)
                     .padding(.bottom, Space.cards)
                     .overlay(alignment: .top) { FadeOverTheFoot() }
+                    .drawsOpenMenuOfAFoot()
             }
             panel
         }
@@ -349,6 +350,9 @@ public struct ChatPage<
             talkColumn
             composerColumn
         }
+        // Around all three, since the talk cuts off what it draws at the
+        // message box's edge: there a menu lay behind the box.
+        .drawsOpenMenu()
         .frame(maxWidth: columnWidth)
     }
 
@@ -375,7 +379,7 @@ public struct ChatPage<
         .padding(.bottom, Space.related)
     }
 
-    /// The talk scrolls, and opens at its newest part, at the foot. This
+    /// The talk scrolls, and a long one opens at its newest part, at the foot. This
     /// stack makes all it holds, not only what is near the window: a lazy
     /// stack held at the foot never settled once a reply came under the
     /// newest message, and laid the page out again on every turn of the main
@@ -385,13 +389,16 @@ public struct ChatPage<
         ScrollView {
             VStack(alignment: .leading, spacing: Space.cards) { talk }
                 .id(WholeTalk())
-                .drawsOpenMenu()
                 .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.top, Space.cards)
                 .padding(.horizontal, Space.parts)
         }
-        .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        // A talk shorter than its room starts under the head, as designed. At
+        // the foot it stood far from the top, where the owner begins to read.
+        .defaultScrollAnchor(.top, for: .alignment)
         .modifier(
             HeldAtItsEnd(
                 scroll: scroll, toEnd: toEnd, mayFollow: follows, toEndWords: toEndWords))

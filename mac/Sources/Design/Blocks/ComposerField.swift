@@ -34,6 +34,8 @@ struct ComposerField: NSViewRepresentable {
         view.takesKeyboard =
             context.environment.composerTakesTheKeyboard && !context.environment.isOnlyShown
         view.awaitsKeyboard = view.takesKeyboard
+        view.opensBesideTheComposer =
+            view.takesKeyboard && context.environment.boxOpensBesideTheComposer
         let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
@@ -197,6 +199,9 @@ extension EnvironmentValues {
     /// Whether the composers inside take the keyboard as they open.
     @Entry fileprivate var composerTakesTheKeyboard = false
 
+    /// Whether the boxes inside open on a page that has its composer already.
+    @Entry fileprivate var boxOpensBesideTheComposer = false
+
     /// Whether the page is only shown, as in the tour, and none of it is to be
     /// used: a composer inside then never takes the keyboard.
     @Entry public var isOnlyShown = false
@@ -208,6 +213,14 @@ extension View {
     /// that only has a composer under what the owner came to read.
     public func composerTakesTheKeyboard() -> some View {
         environment(\.composerTakesTheKeyboard, true)
+    }
+
+    /// The owner types in this box as soon as it opens, also when the page's
+    /// composer has the keyboard, and in the composer again once it is gone.
+    /// For a box that a press on the page opens, such as the one an earlier
+    /// message is changed in.
+    public func takesTheKeyboardWhileOpen() -> some View {
+        composerTakesTheKeyboard().environment(\.boxOpensBesideTheComposer, true)
     }
 }
 
@@ -221,6 +234,10 @@ final class PlainTextView: NSTextView {
     var takesKeyboard = false
     /// Whether it still has to.
     var awaitsKeyboard = false
+    /// Whether the field is a box that a press opened beside the composer.
+    var opensBesideTheComposer = false
+    /// Whether it has had the keyboard since it opened.
+    private var hasOpened = false
     /// What was copied. A test sets its own.
     var copied: NSPasteboard = .general
     /// Centres the words in their lines.
@@ -233,6 +250,12 @@ final class PlainTextView: NSTextView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if awaitsKeyboard { takeAwaitedKeyboard() }
+    }
+
+    /// A box beside the composer is going, and the owner goes on typing there.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil, opensBesideTheComposer { giveTheComposerTheKeyboard(in: window) }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     /// Something over the page is closing, and the owner goes on typing here.
@@ -249,6 +272,16 @@ final class PlainTextView: NSTextView {
         Task {
             guard awaitsKeyboard, isEditable, let window else { return }
             awaitsKeyboard = false
+            // The composer of a page has the keyboard from the page's opening.
+            // The press that opened a box beside it says where the owner types.
+            let isOpening = opensBesideTheComposer && !hasOpened
+            hasOpened = true
+            if isOpening, let composer = window.firstResponder as? PlainTextView,
+                !composer.opensBesideTheComposer
+            {
+                window.makeFirstResponder(self)
+                return
+            }
             // The owner is typing in another field, such as a chat's new name.
             // A reply's text can have the keyboard too, as AppKit hands it on
             // when a menu that had it closes, but nobody types there.

@@ -52,18 +52,22 @@ final class KeyboardFromComposerView: NSView {
         }
     }
 
-    /// The composer is looked for once this view is gone, and not remembered
-    /// from when it came: the menu's own focus may have taken the keyboard
-    /// first. Something else may still be open, such as the menu a new folder
-    /// was named in. Then the composer waits for that to close.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil, isDone(), let page = window?.contentView {
-            Task {
-                guard !isCovered(page) else { return }
-                composerToTypeIn(under: page)?.awaitKeyboard()
-            }
-        }
+        if newWindow == nil, isDone() { giveTheComposerTheKeyboard(in: window) }
         super.viewWillMove(toWindow: newWindow)
+    }
+}
+
+/// Gives the composer the keyboard once the view that is now leaving the window
+/// is gone. The composer is looked for then, and not remembered from when the
+/// view came: a menu's own focus may have taken the keyboard first. Something
+/// else may still be open, such as the menu a new folder was named in. Then the
+/// composer waits for that to close.
+@MainActor func giveTheComposerTheKeyboard(in window: NSWindow?) {
+    guard let page = window?.contentView else { return }
+    Task {
+        guard !isCovered(page) else { return }
+        composerToTypeIn(under: page)?.awaitKeyboard()
     }
 }
 

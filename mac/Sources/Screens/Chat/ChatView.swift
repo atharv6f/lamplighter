@@ -367,11 +367,13 @@ extension ChatView {
         fading: Set<String>
     ) -> some View {
         ForEach(rows, id: \.0.id) { row, above in
-            ChatRowView(row: row, session: session, chat: chat, context: context)
-                .padding(.top, row.tie(to: above).closer)
-                .onScreenWhenSent(row, in: sentOnScreen)
-                .environment(\.foundWord, row.id == found ? word : nil)
-                .opacity(fading.contains(row.id) ? 0.8 : 1)
+            ChatRowView(
+                row: row, above: above, session: session, chat: chat, context: context
+            )
+            .padding(.top, row.tie(to: above).closer)
+            .onScreenWhenSent(row, in: sentOnScreen)
+            .environment(\.foundWord, row.id == found ? word : nil)
+            .opacity(fading.contains(row.id) ? 0.8 : 1)
         }
     }
 
