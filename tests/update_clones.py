@@ -51,12 +51,19 @@ def commit(folder: Path, files: dict[str, str]) -> None:
     git(folder, "commit", "-q", "-m", "made-up change")
 
 
-def write_app(app: Path, revision: str, checkout: str) -> None:
+def write_app(
+    app: Path, revision: str, checkout: str, its_id: str = "made.up", name: str = "Made"
+) -> None:
     """Write a made-up built app, whose only file says what it was built from."""
     # A build replaces the app of an earlier one whole.
     shutil.rmtree(app, ignore_errors=True)
     (app / "Contents").mkdir(parents=True)
-    said = {"LamplighterRevision": revision, "LamplighterCheckout": checkout}
+    said = {
+        "CFBundleIdentifier": its_id,
+        "CFBundleName": name,
+        "LamplighterRevision": revision,
+        "LamplighterCheckout": checkout,
+    }
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps(said))
 
 
@@ -102,7 +109,8 @@ class Clones:
     def _made(self, line: Sequence[str], folder: Path) -> Ran:
         if self.make.status == 0:
             given = dict(word.split("=", 1) for word in line[2:])
-            write_app(folder / APP, given["APP_REVISION"], given["APP_CHECKOUT"])
+            keys = ("APP_REVISION", "APP_CHECKOUT", "APP_ID", "APP_NAME")
+            write_app(folder / APP, *(given[key] for key in keys))
             if self.has_reminders:
                 (folder / APP / HELPER).mkdir(parents=True)
         return self.make
