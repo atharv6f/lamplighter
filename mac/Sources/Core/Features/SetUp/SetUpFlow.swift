@@ -19,6 +19,9 @@ private let alreadySetUp = "already_set_up"
 @MainActor @Observable public final class SetUpFlow {
     /// Whether a step is on its way, so the press waits.
     public private(set) var working = false
+    /// Whether the owner let the app look for a model in this run, so a way back
+    /// to that step shows what was found and does not ask again.
+    public var mayLookForModels = false
     /// The last step that did not end well, for the screen to say so.
     public private(set) var failure: StepOutcome?
 

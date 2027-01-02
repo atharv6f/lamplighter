@@ -55,6 +55,13 @@ extension SetUpPage {
         goOn()
     }
 
+    /// Back from the choice of a model to the look for one on this Mac, whose
+    /// model the owner passed over.
+    public func lookForModelAgain() {
+        switches.set(.setUpPastCheck, to: false)
+        navigation.openTop(.setUp(.checkMac))
+    }
+
     /// The owner wants no model now. The app remembers it, and asks again by
     /// itself only once it had a model and lost it.
     public func skipModel() {

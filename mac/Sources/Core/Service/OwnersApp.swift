@@ -272,7 +272,10 @@ public enum ServiceCode: Sendable, Equatable {
         self.ports = ports
         self.built = built
         homeFolder = ports.files.homeFolder()
-        let navigation = Navigation()
+        // Only a guess until the watcher answers, but one that saves a new
+        // owner from seeing the whole app flash by before the welcome.
+        let navigation = Navigation(
+            top: Self.serviceHasRun(files: ports.files) ? .home : .setUp(.welcome))
         self.navigation = navigation
         let main = Self.source(.service, ports: ports, built: built, navigation: navigation)
         // The steps ask the watcher's state at each press; the watcher is made
@@ -350,7 +353,18 @@ public enum ServiceCode: Sendable, Equatable {
     /// user's record the path is one no service listens on, so the app
     /// stays not connected rather than guessing another folder.
     public static func mainSocket(files: any FileFacts) -> String {
-        (files.homeFolder() ?? "") + "/.lamplighter/service.sock"
+        storeFolder(files: files) + "/service.sock"
+    }
+
+    /// The folder the owner's service keeps its data in.
+    private static func storeFolder(files: any FileFacts) -> String {
+        (files.homeFolder() ?? "") + "/.lamplighter"
+    }
+
+    /// Whether the owner's service ever ran on this Mac. It writes this file
+    /// at its first tick, and `service_state` tells from the same file.
+    private static func serviceHasRun(files: any FileFacts) -> Bool {
+        files.facts(of: storeFolder(files: files) + "/heartbeat").first?.kind == .file
     }
 
     /// Passes the Mac's events on until they end: sleep and waking to the
@@ -392,19 +406,26 @@ public enum ServiceCode: Sendable, Equatable {
     /// Opens the first set-up page each time the watcher finds the app not
     /// set up, until the task is cancelled. A set-up page already open stays.
     /// A set-up left part way in an earlier run goes on where it was, once the
-    /// service answers.
+    /// service answers. A welcome the app opened with before the watcher's first
+    /// answer gives way to the home page when that answer is another.
     public func followSetUp() async {
         var goesOn = setUp.way.isUnderWay
+        var welcomeIsAGuess = navigation.current == .setUp(.welcome)
         while !Task.isCancelled {
             let changed = OnceSignal()
-            let state = withObservationTracking {
-                watcher.state
+            let (state, cannotTell) = withObservationTracking {
+                (watcher.state, watcher.stateStepFailure != nil)
             } onChange: {
                 Task { @MainActor in changed.fire() }
+            }
+            if state.isSetUp || cannotTell, welcomeIsAGuess {
+                welcomeIsAGuess = false
+                if navigation.current == .setUp(.welcome) { navigation.openTop(.home) }
             }
             switch state {
             case .connecting: break
             case .notSetUp:
+                welcomeIsAGuess = false
                 goesOn = false
                 if !navigation.isInSetUp { navigation.openTop(.setUp(.welcome)) }
             // The set-up's pages have no "Start Lamplighter" and no word of

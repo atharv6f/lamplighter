@@ -43,6 +43,17 @@ extension WatcherState {
         case .notSetUp, .notRunning, .serving, .safeMode, .notKnown, .cannotTalk: false
         }
     }
+
+    /// Whether the watcher found Lamplighter set up here. On its first try it
+    /// does not know yet.
+    var isSetUp: Bool {
+        switch self {
+        case .connecting, .notSetUp: false
+        case .starting, .notRunning, .reconnecting, .catchingUp, .reading, .serving, .safeMode,
+            .notKnown, .cannotTalk:
+            true
+        }
+    }
 }
 
 /// Why the state is "Not set up".

@@ -124,8 +124,11 @@ struct ModelStep: View {
                 offers(suggestion, ways).disabled(!ways.isReady || choice.isBusy)
             }
             // Not while a press is on its way: it would move the window later.
-            StreetPress(SetUpWords.skip) { context.setUpWay.skipModel() }
-                .disabled(choice.isBusy)
+            HStack(spacing: StreetSpace.buttons) {
+                StreetPress(SetUpWords.back) { context.setUpWay.lookForModelAgain() }
+                StreetPress(SetUpWords.skip) { context.setUpWay.skipModel() }
+            }
+            .disabled(choice.isBusy)
         }
     }
 

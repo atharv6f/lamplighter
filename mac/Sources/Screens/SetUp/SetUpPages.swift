@@ -23,7 +23,7 @@ private struct SetUpStep: View {
 
     var body: some View {
         switch page {
-        case .welcome: WelcomeStep(flow: context.setUp)
+        case .welcome: WelcomeStep(flow: context.setUp, state: context.state)
         case .checkMac: CheckStep(context: context)
         case .chooseModel: ModelStep(context: context)
         case .connectApps: AppsStep(context: context)
