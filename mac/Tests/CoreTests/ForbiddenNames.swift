@@ -137,10 +137,11 @@ private let nowhere: [Forbidden] =
 /// links, may.
 private let notInTheOwnersApp: [Forbidden] = [
     // The small app for Pages is told by two paths where its request and its answer
-    // are. It does one thing, which no argument can change.
+    // are. It does one thing, which no argument can change. The owner's app knows one
+    // argument, which ends it before it opens or reads anything.
     Forbidden(
         name: "CommandLine", pattern: word("CommandLine"),
-        allowedIn: ["PagesApp/PagesApp.swift"]),
+        allowedIn: ["App/LamplighterApp.swift", "PagesApp/PagesApp.swift"]),
     Forbidden(name: "getenv", pattern: word("getenv"), allowedIn: []),
     Forbidden(
         name: "ProcessInfo's environment or arguments",
