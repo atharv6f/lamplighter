@@ -348,7 +348,12 @@ from lamplighter.app.config_commands import (
     add_config_parts,
     config_command,
 )
-from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.config_record import (
+    config_record,
+    read_draft,
+    refused_config,
+    why_refused,
+)
 from lamplighter.app.connector_commands import (
     ConnectorParts,
     check_command,
@@ -573,6 +578,7 @@ from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.app.tried_server import TriedServer, start_tried
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
+from lamplighter.app.updated_clone import clone_start
 from lamplighter.app.weights_fetch import FetchParts, fetch, plan
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import IMAGE_PYTHON, TESTS_RUNS, TESTS_USER, TrialRecord
@@ -2051,15 +2057,15 @@ def _service(
 def _version_start(
     config: Config, place: Place, settings: Path
 ) -> VersionStart | Literal["older"] | Failure | None:
-    """Prepare this start of an installed app's version, or give None in a clone.
+    """Prepare this start of a version, or give None when a clone's is not new.
 
-    It comes before anything reads the store, since a version that didn't work
-    may have left it changed, and that is put back here.
+    It comes before anything reads the store, since a version of the installed app
+    that didn't work may have left it changed, and that is put back here.
     """
     build = CODE.build
-    if build is None:
-        return None
     store = Path(config.store.dir)
+    if build is None:
+        return clone_start(_version_stores(settings, place), store)
     versions = Versions(
         folder=Path(os.path.expanduser(VERSIONS_FOLDER)),
         number=build.number,
@@ -2368,7 +2374,13 @@ def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
         return resume(mac, store)
     if args.action == "check":
         # The settings were loaded before any command ran, so getting here
-        # means they load; a file that does not raises its ValueError.
+        # means they load; a file that does not raises its ValueError. An update
+        # puts them in use as well, which asks more of them.
+        draft = read_draft(args.config)
+        refused = draft if isinstance(draft, str) else why_refused(draft.record)
+        if refused is not None:
+            mac.err.write(f"{refused}\n")
+            return 1
         mac.out.write(f"The settings in {args.config} load.\n")
         return 0
     if args.action == "stop":

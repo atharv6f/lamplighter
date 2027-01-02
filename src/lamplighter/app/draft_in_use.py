@@ -199,7 +199,14 @@ async def settings_in_use(stores: VersionStores, reason: str) -> str | Failure:
 
 
 async def settings_in_use_again(stores: VersionStores, reason: str) -> Failure | None:
-    """Put what the settings hold now in use, where a config is in use already."""
+    """Put what the settings hold now in use, where a config is in use already.
+
+    The writes a promotion still owes your folder are done first. Without them the
+    text it changed would go back to the old one.
+    """
+    owed = await finish_owed(stores)
+    if owed is not None:
+        return owed
     rows = await stores.rollout.rows()
     if isinstance(rows, Failure):
         return rows
