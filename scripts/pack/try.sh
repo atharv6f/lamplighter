@@ -63,11 +63,13 @@ service() {
   launchctl print "gui/$(id -u)/$label" | grep -E "state|pid|last exit"
   open -g "$app"; sleep 5; wait_for "it serves after a copy was dragged over" 60 running || fails
   pkill -x Lamplighter; launchctl bootout "gui/$(id -u)/$label"; rm -rf "$app" "$state" "$HOME/.lamplighter"; }
-updates() {
+updates() { make_updates "$1"; follow_updates "$1"; }
+make_updates() {
   pkill -x Lamplighter; launchctl bootout "gui/$(id -u)/$label"; sleep 2; rm -rf "$state" "$HOME/.lamplighter" "$HOME/update-try.log"
   uv run python scripts/pack/try_updates.py make "$1" || exit 1
   (cd /tmp/site && python3 -m http.server 8123 --bind 127.0.0.1 >/tmp/server.log 2>&1 &) 
-  rm -rf "$app"; ditto /tmp/first/Lamplighter.app "$app"; defaults write $id serviceRuns -bool true
+  rm -rf "$app"; ditto /tmp/first/Lamplighter.app "$app"; defaults write $id serviceRuns -bool true; defaults write $id serviceGivenByVersion -int 0; }
+follow_updates() {
   open -g "$app"; last=$((9 + $1)); n=$((60 * $1 + 240))
   while [ $n -gt 0 ]; do grep -q "^[^ ]* $last still here" "$HOME/update-try.log" 2>/dev/null && [ -s "$state/failed" ] && break
     n=$((n-5)); sleep 5; done
@@ -86,15 +88,15 @@ cutter() { turn=0
       sleep 12; fi
     pgrep -x Lamplighter >/dev/null || pgrep -x Autoupdate >/dev/null || { sleep 2; pgrep -x Lamplighter >/dev/null || open -g "$app"; }
   done; }
-cutoffs() { cutter >/tmp/cutter.log 2>&1 & c=$!; updates "$1"; kill $c; cat /tmp/cutter.log; }
+cutoffs() { make_updates "$1"; cutter >/tmp/cutter.log 2>&1 & c=$!; follow_updates "$1"; kill $c; cat /tmp/cutter.log; }
 # The service reads a guarded folder, and the question is photographed.
 question() {
-  rm -rf "$app" "$state" "$HOME/.lamplighter"; ditto mac/build/installed/Lamplighter.app "$app"; defaults write $id serviceRuns -bool true
+  rm -rf "$app" "$state" "$HOME/.lamplighter"; ditto mac/build/installed/Lamplighter.app "$app"; defaults write $id serviceRuns -bool true; defaults write $id serviceGivenByVersion -int 0
   main=$(ls "$app"/Contents/Resources/service/python/lib/*/site-packages/lamplighter/app/main.py); rm -f "$(dirname "$main")"/__pycache__/main.*
-  printf '\nimport threading as _t, os as _o\n_t.Timer(3, lambda: print("documents", _o.listdir(_o.path.expanduser("~/Documents")), flush=True)).start()\n' >> "$main"
+  printf '\nimport threading as _t, os as _o\n_t1 = _t.Timer(3, lambda: open("/tmp/documents.txt", "a").write(str(_o.listdir(_o.path.expanduser("~/Documents"))) + "\\n")); _t1.daemon = True; _t1.start()\n' >> "$main"
   uv run python -c "from pathlib import Path; from scripts.pack import mac_files; mac_files.sign(Path('$app'), 'Lamplighter Try')"
   touch "$HOME/Documents/made-up.txt"; tccutil reset SystemPolicyDocumentsFolder || true
-  open -g "$app"; sleep 25; mkdir -p /tmp/shots; screencapture -x /tmp/shots/question.png; ls -la /tmp/shots
+  open -g "$app"; sleep 25; mkdir -p /tmp/shots; screencapture -x /tmp/shots/question.png; ls -la /tmp/shots; cat /tmp/documents.txt; running && say "OK serves"
   log show --last 2m --style compact --predicate 'subsystem == "com.apple.TCC"' | grep -i "lamplighter" | tail -40
   tail -n 20 "$HOME/Library/Logs/Lamplighter"/*.log; }
 "$@"

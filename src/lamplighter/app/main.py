@@ -2297,8 +2297,9 @@ def with_screen_jobs(
     The trial shares your instance's screen agents and datasets, as it
     shares its model server, so its service gets neither. Two services
     each restarting the agents for their own configs would undo each other.
+    An installed app has no such agents: the trained screen needs the clone.
     """
-    if place.service.instance != "main":
+    if place.service.instance != "main" or CODE.build is not None:
         return parts
     return dataclasses.replace(
         parts,

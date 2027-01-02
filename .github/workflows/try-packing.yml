@@ -16,7 +16,11 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cd mac && swift test --filter MacAdaptersTests
+      - run: cd mac && swift build --build-tests
+      - run: cd mac && swift test --skip-build --filter 'AppCopiesTests|OpeningTheAppTests|RouterTests|NeedsNewerWordsTests'
+        timeout-minutes: 5
+      - run: cd mac && swift test --skip-build --filter MacAdaptersTests
+        timeout-minutes: 8
   pack:
     runs-on: macos-26
     timeout-minutes: 75
@@ -41,9 +45,9 @@ jobs:
         if: always()
       - run: |
           mkdir /tmp/packed-python && tar -xzf "$HOME"/Library/Caches/Lamplighter-pack/*.tar.gz -C /tmp/packed-python
-          PYTHONPATH=. bash scripts/pack/try.sh updates 3
+          PYTHONPATH=. bash scripts/pack/try.sh cutoffs 6
         if: always()
       - run: |
           rm -rf /tmp/site /tmp/first /tmp/next "$HOME/update-try.log"; pkill -f "http.server 8123" || true
-          PYTHONPATH=. bash scripts/pack/try.sh cutoffs 6
+          PYTHONPATH=. bash scripts/pack/try.sh updates 20
         if: always()

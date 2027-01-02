@@ -57,7 +57,8 @@ fi
 
 # The service, started as macOS starts it. Its home is new, so it finds nothing
 # on this Mac that an owner's Mac may not have.
-home="$(mktemp -d)"
+# The temporary folder is reached through a link, and the service takes none.
+home="$(cd "$(mktemp -d)" && pwd -P)"
 mkdir -p "$home/Library/Logs"
 env -i HOME="$home" PATH=/usr/bin:/bin "$front" agent &
 service=$!
