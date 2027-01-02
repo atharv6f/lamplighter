@@ -17,6 +17,7 @@ from typing import Any, Literal, cast
 from lamplighter.adapters.builtin_tools.file_change import NEW_SUFFIX, write_beside
 from lamplighter.adapters.builtin_tools.tree_copy import (
     MOST_ENTRIES,
+    differ,
     entry_in,
     folder_entries,
     path_entry,
@@ -138,7 +139,7 @@ class BuiltinUndoer:
         changed = sorted(
             path
             for path in before.keys() | after.keys()
-            if _differ(before.get(path), after.get(path))
+            if differ(before.get(path), after.get(path))
         )
         reason = _command_reason(changed, before, after)
         if reason is not None:
@@ -223,24 +224,6 @@ def _command_reason(
         if old is not None and old.get("kind") == "file" and old.get("kept") != "yes":
             return NOT_KEPT.get(str(old.get("kept")), NO_COPY)
     return None
-
-
-def _differ(one: JsonObject | None, other: JsonObject | None) -> bool:
-    """Say whether a command changed a path, comparing its two manifest entries.
-
-    Two `other` entries never differ, so a pipe the command did not touch
-    is not its change. `blob` and `kept` say how a copy was kept, and are
-    not part of what the path is.
-    """
-    if one is None or other is None:
-        return one is not other
-    if one.get("kind") != other.get("kind"):
-        return True
-    fields = {"dir": ("mode",), "file": ("hash", "mode"), "link": ("to",)}
-    return any(
-        one.get(name) != other.get(name)
-        for name in fields.get(str(one.get("kind")), ())
-    )
 
 
 def _side(raw: JsonObject | None) -> Entry | None:

@@ -365,7 +365,19 @@ def _kept_beside(name: str, result: ToolResult | Failure) -> dict[str, JsonValue
         fields["use"] = to_plain(result.use)
     if result.pages:
         fields["pages"] = [to_plain(page) for page in result.pages]
+    if _folder_kept(result.undo):
+        fields["undo_kept"] = True
     return fields
+
+
+def _folder_kept(undo: JsonObject | None) -> bool:
+    # A command counts as a change no undo puts back, until a copy of the folder
+    # shows that it can be. One that changed nothing has nothing to put back.
+    return (
+        undo is not None
+        and undo.get("kind") == "restore_tree"
+        and undo.get("changed") is True
+    )
 
 
 def _failure_fields(name: str, failure: Failure) -> dict[str, JsonValue]:

@@ -92,13 +92,14 @@ def can_undo(fold: SessionFold, run_id: records.RunId) -> bool:
     """Say whether any change the run made can still be put back.
 
     Only the steps of changes count, each kept by its row in the action
-    ledger, and only a kind of change an undo can put back.
+    ledger, and only a kind of change an undo can put back, or a command with
+    a copy of what it changed.
     """
     return any(
         step.run == run_id
-        and step.action_class not in CANNOT_UNDO
+        and (step.action_class not in CANNOT_UNDO or effect in fold.undo_kept)
         and step.state in _MAY_PUT_BACK
-        for step in fold.changed.values()
+        for effect, step in fold.changed.items()
     )
 
 

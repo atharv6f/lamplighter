@@ -282,6 +282,9 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
     )
     moved = _with_step(fold, place, step)
     moved = replace(moved, changed=_with_changed(moved.changed, step))
+    if payload.get("undo_kept") is True:
+        rows = {row for row, kept in moved.changed.items() if kept.id == step.id}
+        moved = replace(moved, undo_kept=moved.undo_kept | rows)
     changes: list[records.Change] = [
         records.ItemChange(session=fold.session_id, item=step)
     ]

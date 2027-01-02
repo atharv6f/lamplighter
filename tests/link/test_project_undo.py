@@ -24,7 +24,9 @@ WRITE = ToolCallPart(id="call-2", name="write_file", arguments={"path": "plan.tx
 PLAN: JsonObject = {"plan": {"sha256": "a" * 64}, "plan_hash": "a" * 64}
 
 
-def _changed(log: Log, write_class: str = "reversible_write") -> SessionFold:
+def _changed(
+    log: Log, write_class: str = "reversible_write", **result_of_write: JsonValue
+) -> SessionFold:
     # A session whose ended run edited one file and wrote another, each a
     # row in the action ledger: 7 and 8.
     events = [log.started(), log.run(), log.asked_model(), log.replied(EDIT, WRITE)]
@@ -47,6 +49,7 @@ def _changed(log: Log, write_class: str = "reversible_write") -> SessionFold:
             "call_id": call.id,
             "text": "Made-up output.",
             "is_error": False,
+            **(result_of_write if call is WRITE else {}),
         }
         events += [log.in_run(TOOL_INTENT, intent), log.in_run(TOOL_RESULT, result)]
     events.append(log.in_run(RUN_END, DONE_RUN))
@@ -275,3 +278,17 @@ def test_a_run_that_cannot_be_undone_is_not_kept_once_another_starts() -> None:
     first, second = events[:7], events[7:]
     folded = _folded([*first, planned, _undone(log, planned, undone=[7]), *second])
     assert folded.fold.older_undoable == {}
+
+
+def test_a_command_with_a_copy_can_be_undone_until_it_is() -> None:
+    log = Log()
+    state = _changed(log, "irreversible", undo_kept=True)
+    planned = _planned(log, planned=2)
+    state = fold(state, planned).fold
+    state = fold(state, _undone(log, planned, undone=[7], left=1)).fold
+    # The edit is put back, and the command is left.
+    assert state.run is not None and state.run.can_undo
+    planned = _planned(log, planned=1)
+    state = fold(state, planned).fold
+    state = fold(state, _undone(log, planned, undone=[8])).fold
+    assert state.run is not None and not state.run.can_undo

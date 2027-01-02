@@ -124,6 +124,14 @@ def test_the_plan_offered_is_the_one_the_folder_gives(tmp_path: Path) -> None:
     assert [item.heading for item in plan.items] == ["will_undo"]
 
 
+def test_a_command_that_changed_nothing_is_left_out_of_the_plan(tmp_path: Path) -> None:
+    undo = one_command(tmp_path)
+    [changed] = undo.rows()
+    undo.command(lambda work: (work / "a.txt").read_bytes())
+
+    assert [item.effect_id for item in shown(undo).items] == [changed.effect_id]
+
+
 def test_a_session_that_is_not_there_is_refused(tmp_path: Path) -> None:
     undo = one_command(tmp_path)
 

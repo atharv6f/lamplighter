@@ -66,11 +66,12 @@ class FolderCopy:
     """The copy taken before a command: its manifest, and what it could not keep.
 
     `not_kept` are the whole paths of the files and folders whose bytes are not in
-    the store, so no undo could put them back.
+    the store, so no undo could put them back. `entries` are the manifest's.
     """
 
     manifest: BlobHandle
     not_kept: tuple[str, ...]
+    entries: dict[str, JsonObject]
 
 
 class FolderCopies:
@@ -113,7 +114,9 @@ class FolderCopies:
         if isinstance(saved, Failure):
             return None if saved.kind == "too_large" else saved
         lost = [path for path, each in walked.entries.items() if _is_lost(each)]
-        return FolderCopy(saved, tuple(f"{self._work.root}/{path}" for path in lost))
+        return FolderCopy(
+            saved, tuple(f"{self._work.root}/{path}" for path in lost), walked.entries
+        )
 
     async def recipe(self, before: FolderCopy | None) -> JsonObject | None:
         """Walk the folder again, and give the undo recipe of the command that ran.
@@ -121,7 +124,8 @@ class FolderCopies:
         It is `no_copy` when either walk was past the bounds. None when the
         "after" manifest could not be saved: the command has run, so its
         result stands. An effect with no recipe is one undo says it has no
-        copy of, and the run's reply says so under "Cannot undo".
+        copy of, and the run's reply says so under "Cannot undo". `changed`
+        says whether the command left the folder another than it was.
         """
         if before is None:
             return NO_COPY
@@ -137,6 +141,10 @@ class FolderCopies:
             "root": self._work.root,
             "before": _handle_json(before.manifest),
             "after": _handle_json(after),
+            "changed": any(
+                differ(before.entries.get(path), walked.entries.get(path))
+                for path in before.entries.keys() | walked.entries.keys()
+            ),
         }
 
     async def _keep(self, path: str, read: _File) -> Kept | Failure:
@@ -172,6 +180,24 @@ class FolderCopies:
         # ASCII escapes, so a name that is not UTF-8 is kept exactly.
         text = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
         return await self._blobs.put(text.encode("ascii"), MANIFEST_TYPE)
+
+
+def differ(one: JsonObject | None, other: JsonObject | None) -> bool:
+    """Say whether a command changed a path, comparing its two manifest entries.
+
+    Two `other` entries never differ, so a pipe the command did not touch
+    is not its change. `blob` and `kept` say how a copy was kept, and are
+    not part of what the path is.
+    """
+    if one is None or other is None:
+        return one is not other
+    if one.get("kind") != other.get("kind"):
+        return True
+    fields = {"dir": ("mode",), "file": ("hash", "mode"), "link": ("to",)}
+    return any(
+        one.get(name) != other.get(name)
+        for name in fields.get(str(one.get("kind")), ())
+    )
 
 
 def _is_lost(entry: JsonObject) -> bool:
