@@ -1195,25 +1195,24 @@ def test_a_command_or_a_standing_change_allowed_by_the_table_needs_an_undo() -> 
 CHANGES_OF_YOURS = ("propose_skill", "change_skill", "change_job")
 
 
-def test_a_kept_chats_change_of_a_job_keeps_the_tables_answer() -> None:
+@pytest.mark.parametrize("tool", CHANGES_OF_YOURS)
+def test_a_kept_chats_change_of_yours_keeps_the_tables_answer(tool: str) -> None:
     allow = (Rule("undone", "allow", action_class="compensable"),)
     for context in (PRIVATE, dataclasses.replace(PRIVATE, tainted=True)):
-        made = own_change("change_job", context)
+        made = own_change(tool, context)
         assert decide(made, standing(context), allow).rule_id == "undone"
     # It asks as any chat's does where no one is there, or others' words led to it.
     for unseen in ({"steered": True}, {"in_job": True}):
         context = dataclasses.replace(PRIVATE, **unseen)
-        made = own_change("change_job", context)
+        made = own_change(tool, context)
         assert decide(made, standing(context), allow).decision == "ask"
 
 
-@pytest.mark.parametrize("tool", ["propose_skill", "change_skill"])
-def test_a_kept_chats_skill_asks_since_every_chat_can_use_it(tool: str) -> None:
-    allow = (Rule("undone", "allow", action_class="compensable"),)
-    found = decide(own_change(tool, PRIVATE), standing(PRIVATE), allow)
-    assert found == Decision(
-        "ask", STANDING_CHANGE, "every chat can use this skill, on any model"
-    )
+def test_a_kept_chats_open_folder_asks_for_the_reason_of_any_chat() -> None:
+    made = own_change("open_folder", PRIVATE)
+    found = decide(made, standing(PRIVATE), ())
+    assert found == decide(own_change("open_folder", CLEAN), standing(CLEAN), ())
+    assert found.rule_id == STANDING_CHANGE and "folder" in found.reason
 
 
 @pytest.mark.parametrize("tool", CHANGES_OF_YOURS)

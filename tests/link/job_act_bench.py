@@ -18,6 +18,7 @@ from lamplighter.adapters.sqlite import (
     SqliteJobLedger,
     SqliteJobStore,
 )
+from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.link import (
     ACTS,
     ActRunner,
@@ -84,6 +85,7 @@ class JobActBench:
     ledger: SqliteJobLedger
     acts: SqliteActStore
     runner: ActRunner
+    version: VersionStores
 
     def press(
         self, call: str, request_id: str = "req-1", **params: Any
@@ -175,4 +177,4 @@ def job_act_bench(
         ids=CountingIds("op"),
     )
     runner = ActRunner(context, runner_parts, ACTS, LEVELS)
-    return JobActBench(connection, clock, ledger, acts, runner)
+    return JobActBench(connection, clock, ledger, acts, runner, version)

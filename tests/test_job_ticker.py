@@ -194,6 +194,8 @@ class Jobs:
         self.asked_for: list[str | None] = []
         # The skills of the config in use, as a test sets them.
         self.skills: frozenset[str] | None | Failure = frozenset({"weekly-report"})
+        # Those that only a run kept on this Mac can load are among these.
+        self.skills_here: frozenset[str] = frozenset({"weekly-report"})
         # The models of the config in use, by name.
         self.profiles: Mapping[str, ModelProfile] | None | Failure = PROFILES
         self.woken = 0
@@ -264,8 +266,8 @@ class Jobs:
         self.asked_for.append(own_model)
         return self.local_of.get(own_model, self.local)
 
-    async def skills_in_use(self) -> frozenset[str] | None | Failure:
-        return self.skills
+    async def skills_in_use(self, kept_here: bool) -> frozenset[str] | None | Failure:
+        return self.skills_here if kept_here else self.skills
 
     async def profiles_in_use(self) -> Mapping[str, ModelProfile] | None | Failure:
         return self.profiles
@@ -688,7 +690,7 @@ def test_a_job_whose_skill_is_not_in_use_is_not_run_and_says_so(
     tmp_path: Path,
 ) -> None:
     jobs = by_skill(tmp_path)
-    jobs.skills = frozenset({"trips"})
+    jobs.skills = jobs.skills_here = frozenset({"trips"})
     jobs.tick()
     (row,) = jobs.rows()
     assert (row.state, row.reason) == ("refused", "skill_missing")
@@ -696,6 +698,20 @@ def test_a_job_whose_skill_is_not_in_use_is_not_run_and_says_so(
     assert notices(jobs) == [
         "Job notes, due 7:40 AM: not run, because its skill weekly-report is not in"
         " use. Put it back, or change the job."
+    ]
+
+
+def test_a_job_elsewhere_whose_skill_is_kept_here_says_what_to_do(
+    tmp_path: Path,
+) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.skills = frozenset({"trips"})
+    jobs.tick()
+    assert jobs.rows()[0].reason == "skill_missing"
+    assert notices(jobs) == [
+        "Job notes, due 7:40 AM: not run, because its skill weekly-report can be used"
+        " only by models on this Mac. Allow other models on the skill's page, or change"
+        " the job."
     ]
 
 

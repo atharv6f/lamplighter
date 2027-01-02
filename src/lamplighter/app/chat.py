@@ -35,6 +35,7 @@ from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.skills_here import SkillsHere
 from lamplighter.app.thinking_levels import with_levels
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
@@ -278,6 +279,12 @@ class Tooling:
     close: Callable[[], None] = _no_folder_held
 
 
+def with_skills_here(tooling: Tooling, config: Config) -> Tooling:
+    """Give the tools of a run kept on this Mac, which may load every skill."""
+    here = SkillsHere(tooling.tools, config.own.loadable_here())
+    return dataclasses.replace(tooling, tools=here)
+
+
 @dataclass(frozen=True)
 class ChatParts:
     """What a chat is built from beside the settings. A test gives its own.
@@ -496,6 +503,7 @@ class _OnConfig:
     shared: RunSpec
     kept: RunSpec
     deps: Deps
+    kept_deps: Deps
 
 
 class ChatConfigs:
@@ -593,9 +601,10 @@ class ChatConfigs:
 
     def _next_turn(self, made: _OnConfig) -> TurnParts:
         self._kept_here = self._kept_here or starts_on_this_mac(made.shared)
-        spec = made.kept if self._kept_here else made.shared
         # A chat carries on no coding session, so it makes no copy.
-        return TurnParts(spec, made.deps, None)
+        if self._kept_here:
+            return TurnParts(made.kept, made.kept_deps, None)
+        return TurnParts(made.shared, made.deps, None)
 
     def kill_all(self) -> None:
         """End the commands and local connector servers of every config's tools."""
@@ -667,7 +676,8 @@ class ChatConfigs:
             asking_run_spec(run_spec(config, tooling, parts.code_revision, kept_here))
             for kept_here in (False, True)
         )
-        return _OnConfig(shared, kept, deps)
+        here = with_skills_here(tooling, config).tools
+        return _OnConfig(shared, kept, deps, dataclasses.replace(deps, tools=here))
 
 
 async def _talk(
@@ -939,6 +949,8 @@ def run_spec(
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
     own = config.own
+    # Another run is never given a skill that only a model on this Mac may read.
+    skills = own.index_here() if kept_here else own.index()
     offers = offers_of(config.sub_runs, config.browser, config.models)
     browser = (
         None if config.browser is None else cast(JsonObject, to_plain(config.browser))
@@ -975,8 +987,8 @@ def run_spec(
         models=tuple(with_levels(entry).named() for entry in config.models),
         routes=config.routes,
         kept_here=kept_here,
-        system_texts=front_texts(run.system, own.instructions, own.index()),
-        skills=own.index(),
+        system_texts=front_texts(run.system, own.instructions, skills),
+        skills=skills,
         context=config.context,
         max_steps=limits.steps,
         max_seconds=limits.seconds,

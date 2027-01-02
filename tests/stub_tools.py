@@ -1,5 +1,8 @@
 """Two small tools that only read, so a test of the loop has something real to call."""
 
+from pathlib import Path
+
+from lamplighter.adapters.builtin_tools import builtin_entries, loaded_skill
 from lamplighter.ports import (
     Clock,
     Failure,
@@ -10,6 +13,7 @@ from lamplighter.ports import (
     ToolSpec,
     utc_text,
 )
+from tests.builtin_kit import settings_for
 
 _SOURCE = "ToolProvider/stub"
 
@@ -139,3 +143,21 @@ def _not_a_change(name: str) -> Failure:
         message=f"{name} is a read, so it has no plan.",
         source=_SOURCE,
     )
+
+
+class LoadsNothing(StubTools):
+    """The made-up tools, with a `load_skill` that has no skill to load."""
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        """Give the stub entries, and the one of `load_skill`."""
+        built = builtin_entries(settings_for(Path("/made-up")), (), False)
+        loads = [entry for entry in built if entry.spec.name == "load_skill"]
+        return (*super().list_tools(), *loads)
+
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        """Load nothing, and run the stubs as they are."""
+        if name == "load_skill":
+            return loaded_skill((), arguments)
+        return await super().call(name, arguments, confirmed)

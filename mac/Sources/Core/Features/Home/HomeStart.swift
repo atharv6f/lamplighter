@@ -76,6 +76,7 @@ import Words
     /// words into one of their own.
     @ObservationIgnored private let kept: NewChatDraft?
     @ObservationIgnored private let navigation: Navigation
+    @ObservationIgnored private let acts: ActRunner?
     /// What an area does with the new chat once the service saved it,
     /// before the chat opens. Done once.
     @ObservationIgnored private var afterStart: (@MainActor (SessionId) async -> Void)?
@@ -88,6 +89,7 @@ import Words
         control = acts?.control(for: Calls.sessionStart)
         codeControl = acts?.control(for: Calls.codeStart)
         self.navigation = navigation
+        self.acts = acts
         let start = navigation.takeHomeStart()
         let words = navigation.takeHomeDraft()
         chosen = start
@@ -146,15 +148,16 @@ import Words
 
     /// Sends the draft as the chat's first message, and opens the chat once
     /// the service saved it. `sendOut` says that the page told the owner which
-    /// linked things go to a paid model. Returns once the act has its answer,
-    /// or none.
-    public func send(sendOut: Bool) async {
+    /// linked things go to a paid model, and `lettingOut` names the picked skill
+    /// when it was one of them. Returns once the act has its answer, or none.
+    public func send(sendOut: Bool, lettingOut: SkillName? = nil) async {
         guard hasMessage, !isSending else { return }
         pressedForCode = !repos.isEmpty
         let added = attachments?.all ?? []
         let images = imageIds(of: added), files = fileIds(of: added)
         let linked = linkIds(of: links.all)
         unsent.isGoing = true
+        await acts?.letOut(lettingOut)
         if pressedForCode {
             await codeControl?.press(
                 CodeStartParams(

@@ -78,6 +78,11 @@
      "False when the owner turned it off. It is kept, and nothing uses it."
     ],
     [
+     "kept_here",
+     "bool",
+     "True when a chat on a model on this Mac wrote it, and no other model may read it yet. Chats and jobs on other models use its last text from before, or none."
+    ],
+    [
      "came_from",
      "MarkedText?",
      "For a skill someone else wrote, the link or the file it was added from."
@@ -479,6 +484,33 @@
    "confirm": "service",
    "safe_mode": "works",
    "why": "A press, as the owner confirmed for their own skill. A skill is part of the version in use, so saving it puts the owner's draft in use. If the draft holds other changes that are not in use yet, the service answers with a challenge that lists them all, because they would go in use too.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "bad_skill"
+   ]
+  },
+  "skill.let_out": {
+   "kind": "act",
+   "needs": "skills",
+   "doc": "Let every model read a skill that only models on this Mac could. Chats and jobs on other models use its text from then on.",
+   "params": [
+    [
+     "name",
+     "SkillName",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "skill",
+     "Skill",
+     "The skill as it now is."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A press, as sending a page that is kept on this Mac to another model is. A skill is part of the version in use, so saving it puts the owner's draft in use. If the draft holds other changes that are not in use yet, the service answers with a challenge that lists them all, because they would go in use too.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown",

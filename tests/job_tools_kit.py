@@ -114,7 +114,8 @@ class JobsBench:
         """Say whether a job with this model starts on this Mac: `self.here` do."""
         return model in self.here
 
-    async def skill_problem(self, name: str) -> str | None:
+    async def skill_problem(self, name: str, kept_here: bool) -> str | None:
+        del kept_here
         return skill_not_in_use(name, self.skills)
 
     async def page_to_keep(

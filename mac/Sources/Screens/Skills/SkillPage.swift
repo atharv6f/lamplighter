@@ -28,6 +28,7 @@ struct SkillPage: View {
     @State private var start: PageChatStart
     @State private var goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>?
     @State private var turn: ActControl<SkillSwitchParams, SkillSwitchReturns>?
+    @State private var letOut: ActControl<SkillLetOutParams, SkillLetOutReturns>?
     /// Whether the skill's other texts are shown.
     @State private var showsFiles = false
     /// The form of the edit, made from the skill as the page showed it when
@@ -59,6 +60,7 @@ struct SkillPage: View {
                 on: .skill(name), acts: context.acts, navigation: context.navigation))
         _goBack = State(initialValue: context.acts?.control(for: Calls.skillGoBack))
         _turn = State(initialValue: context.acts?.control(for: Calls.skillSwitch))
+        _letOut = State(initialValue: context.acts?.control(for: Calls.skillLetOut))
     }
 
     var body: some View {
@@ -91,7 +93,8 @@ struct SkillPage: View {
         .holdingJobs(in: loader)
         .readingAgain(
             after: [
-                goBack?.state, turn?.state, start.control?.state, forms.form?.save?.state,
+                goBack?.state, turn?.state, letOut?.state, start.control?.state,
+                forms.form?.save?.state,
             ]
         ) { tryAgain() }
         // Nothing is confirmed, or sent again, on a page the owner left.
@@ -99,6 +102,7 @@ struct SkillPage: View {
             start.control?.leave()
             goBack?.leave()
             turn?.leave()
+            letOut?.leave()
         }
     }
 
@@ -171,6 +175,7 @@ struct SkillPage: View {
                 RecordTextView(skill.name, role: .skillName).accessibilityAddTraits(.isHeader)
                 if let outside = skill.outside { SkillOriginLine(outside: outside) }
                 if let used = skill.used { Phrase(used, .note) }
+                if skill.keptHere, context.source.loader.hasPaidModel { onlyOnThisMac }
                 SkillJobsLine(name: name, isOn: skill.on, context: context)
             }
             if let outside = skill.outside {
@@ -186,6 +191,26 @@ struct SkillPage: View {
             }
         }
         .onWhiteSheet()
+    }
+
+    /// That only models on this Mac may read it, and the press that lets every
+    /// other one.
+    private var onlyOnThisMac: some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            HStack(spacing: Space.blocks) {
+                Phrase(SkillsWords.onlyOnThisMac, .note)
+                ActButton(
+                    SkillsWords.allowAllModels, kind: .line, height: .small,
+                    state: skillsButtonState(letOut), action: allowAllModels
+                )
+                .disabled(letOut == nil)
+            }
+            if let letOut { PageActAfter(control: letOut, pressAgain: allowAllModels) }
+        }
+    }
+
+    private func allowAllModels() {
+        Task { await letOut?.press(SkillLetOutParams(name: name)) }
     }
 
     /// The skill's text: formatted when Lamplighter or the owner wrote it, in

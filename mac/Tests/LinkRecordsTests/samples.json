@@ -15006,6 +15006,7 @@
    }
   },
   "in_use_since": "2026-12-09T22:15:04Z",
+  "kept_here": true,
   "last_used": {
    "asked": true,
    "at": "2026-12-09T22:15:04Z",
@@ -15094,6 +15095,7 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "kept_here": true,
    "last_used": {
     "asked": true,
     "at": "2026-12-09T22:15:04Z",
@@ -15253,6 +15255,7 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "kept_here": true,
    "last_used": {
     "asked": true,
     "at": "2026-12-09T22:15:04Z",
@@ -15398,6 +15401,7 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "kept_here": true,
    "last_used": {
     "asked": true,
     "at": "2026-12-09T22:15:04Z",
@@ -15478,6 +15482,96 @@
    }
   }
  },
+ "SkillLetOutParams": {
+  "name": "made-up SkillName"
+ },
+ "SkillLetOutReturns": {
+  "at_pos": 7,
+  "skill": {
+   "asked": 7,
+   "author": "someone_else",
+   "came_from": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "candidate": "made-up ConfigId",
+   "chats": 7,
+   "description": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "in_use_since": "2026-12-09T22:15:04Z",
+   "kept_here": true,
+   "last_used": {
+    "asked": true,
+    "at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId"
+   },
+   "loaded": 7,
+   "name": "made-up SkillName",
+   "not_measured": true,
+   "on": true,
+   "problem": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "read_outside": true,
+   "skill_rev": "made-up Rev",
+   "state": "left_out",
+   "written_by": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  }
+ },
  "SkillListParams": {},
  "SkillListReturns": {
   "at_pos": 7,
@@ -15509,6 +15603,7 @@
      }
     },
     "in_use_since": "2026-12-09T22:15:04Z",
+    "kept_here": true,
     "last_used": {
      "asked": true,
      "at": "2026-12-09T22:15:04Z",
@@ -15921,6 +16016,7 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "kept_here": true,
    "last_used": {
     "asked": true,
     "at": "2026-12-09T22:15:04Z",
@@ -16011,6 +16107,7 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "kept_here": true,
    "last_used": {
     "asked": true,
     "at": "2026-12-09T22:15:04Z",

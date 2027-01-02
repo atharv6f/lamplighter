@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from lamplighter.ports import DiskFolder, FolderAccess, name_key
 from lamplighter.ports.json_value import JsonValue
 
+# The tool that asks for one.
+OPEN_FOLDER = "open_folder"
 _DISKS = "/Volumes"
 NOT_A_PATH = "Give the folder's whole path, from / or from ~/."
 OUTSIDE_HOME = (

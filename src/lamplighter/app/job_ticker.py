@@ -116,6 +116,10 @@ ONLY_KEPT = (
 )
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
 SKILL_MISSING = "its skill {skill} is not in use. Put it back, or change the job"
+SKILL_KEPT_HERE = (
+    "its skill {skill} can be used only by models on this Mac. Allow other models on"
+    " the skill's page, or change the job"
+)
 CHANGE_THE_JOB = "{problem}. Put it back, or change the job"
 # Every reason a job is refused before it starts, each told by its own notice.
 REFUSAL_REASONS = (
@@ -156,8 +160,9 @@ class JobParts:
     `local_models(own_model)` gives the health checks of the models that a run
     kept on this Mac may call on the config in use, one of which it needs, or
     None when no config is in use. `own_model` is the job's own, or None for
-    your main one. `skills()` gives the names of the skills of the
-    config in use, and `profiles()` its models, each None when there is none.
+    your main one. `skills(kept_here)` gives the names of the skills of the
+    config in use that a run kept on this Mac can load, or any other run, and
+    `profiles()` its models, each None when there is none.
     `wake` wakes the workers and
     the sender once a tick has put work in. `rehearse(row, before)` puts the
     rehearsal of an occurrence whose run starts, when one is wanted, with what
@@ -188,7 +193,7 @@ class JobParts:
     ]
     starts_here: Callable[[str | None], Awaitable[bool | Failure]]
     phone_paired: Callable[[], bool]
-    skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
+    skills: Callable[[bool], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
     rehearse: Callable[[OccurrenceRow, CameBefore | None], Awaitable[Failure | None]]
@@ -523,13 +528,16 @@ class JobTicker:
         # without it, and its result would not say so.
         if job.skill is None:
             return None
-        names = await self._parts.skills()
+        names = await self._parts.skills(job.kept_here)
         if isinstance(names, Failure):
             return names
         if names is None:
             return NO_CONFIG_REASON, NO_CONFIG_WHY
         if job.skill in names:
             return None
+        here = await self._parts.skills(True)
+        if isinstance(here, frozenset) and job.skill in here:
+            return "skill_missing", SKILL_KEPT_HERE.format(skill=job.skill)
         return "skill_missing", SKILL_MISSING.format(skill=job.skill)
 
     async def _settings_refusal(

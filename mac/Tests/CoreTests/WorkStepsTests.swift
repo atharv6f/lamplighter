@@ -189,6 +189,8 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
         // A yes does not hide that the step then failed, or that it came so
         // late that nothing ran on it.
         (.yes, .failed, "Ran ls (failed)"), (.yes, .skipped, "Didn't run ls"),
+        // The yes to a card of several that left this one out.
+        (.yes, .refused, "Didn't run ls"),
     ]
     for (ending, state, line) in endings {
         let work = row(

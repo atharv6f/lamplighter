@@ -61,7 +61,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "undo", calls: ["undo.plan", "undo.apply"], after: ["sessions"]),
     CapabilityRow(name: "settings", calls: ["settings.get", "settings.set"], after: ["sessions"]),
     CapabilityRow(name: "rules", calls: ["rule.list", "permission.set", "rule.remove", "instructions.get", "instructions.save"], after: ["settings"]),
-    CapabilityRow(name: "skills", calls: ["skill.list", "skill.get", "skill.save", "skill.go_back", "skill.switch", "skill.remove"], after: ["sessions"]),
+    CapabilityRow(name: "skills", calls: ["skill.list", "skill.get", "skill.save", "skill.go_back", "skill.switch", "skill.let_out", "skill.remove"], after: ["sessions"]),
     CapabilityRow(name: "skill_adding", calls: ["skill.look_link", "skill.look_file", "skill.add"], after: ["skills"]),
     CapabilityRow(name: "usage", calls: ["usage.limits", "usage.view", "usage.set_limits", "usage.chat", "usage.answer"], after: ["settings"]),
 ]

@@ -51,6 +51,7 @@ from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.kept_here import starts_here
 from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.saved_job import job_with_a_page
+from lamplighter.app.link.skill_reach import why_not_chosen
 from lamplighter.app.planted_cases import planted_folder
 from lamplighter.core import (
     DraftedCheck,
@@ -152,7 +153,7 @@ async def job_draft(
         formed = await _kept_or_sent(context, formed, params.form.send_out is True)
     if not isinstance(formed, _Form):
         return formed
-    unknown = await _skill_refused(drafting, formed.new_skill)
+    unknown = await _skill_refused(context, drafting, formed)
     if unknown is None and formed.new_model:
         unknown = await _model_refused(drafting, formed.job)
     if unknown is not None:
@@ -265,16 +266,18 @@ def _changed(parts: JobsParts, form: JobForm, before: ScheduledJob) -> _Form | R
 
 
 async def _skill_refused(
-    drafting: JobDrafting, skill: str | None
+    context: LinkContext, drafting: JobDrafting, formed: _Form
 ) -> Refusal | Failure | None:
     # A skill the form gives the job must be in use now, or every run of the
-    # job would be refused.
-    if skill is None:
-        return None
+    # job would be refused. And its models must be able to read the one it has.
+    stays = await why_not_chosen(context, formed.job)
+    skill = formed.new_skill
+    if stays is not None or skill is None:
+        return stays
     config = await _config_in_use(drafting, refusal("bad_job", NO_SKILL.format(skill)))
     if not isinstance(config, Config):
         return config
-    if any(each.name == skill for each in config.own.index()):
+    if any(each.name == skill for each in config.own.index_here()):
         return None
     return refusal("bad_job", NO_SKILL.format(skill))
 

@@ -135,6 +135,7 @@ struct MessageEditBox: View {
         }
         .environment(\.composerAddedWords, edit.added)
         .holdingChanges(since: edit.since, of: chat.session, in: context.source)
+        .holdingSkills(in: context.source.loader)
         .composerTakesTheKeyboard()
         // A file pasted on the page goes with the composer's message, and
         // this one keeps its own.

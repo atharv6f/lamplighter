@@ -59,6 +59,7 @@ from lamplighter.app.own_files import (
     MOST_REFERENCES,
     MOST_TOOL_DESCRIPTION_CHARS,
     REFERENCES,
+    SHARED_FILE,
     SKILL_FILE,
     SKILLS,
     TOOLS,
@@ -67,6 +68,7 @@ from lamplighter.app.own_files import (
     instructions_too_long,
     is_tool_name,
     refused_line,
+    shared_problem,
 )
 from lamplighter.app.policy_settings import check_rules, read_policy
 from lamplighter.app.run_offers import offers_of
@@ -463,6 +465,8 @@ def _skill_files(skill: ReadSkill) -> JsonObject:
     files: dict[str, JsonValue] = {SKILL_FILE: skill.text}
     for name, text in skill.references:
         files[f"{REFERENCES}/{name}"] = text
+    if skill.shared is not None:
+        files[SHARED_FILE] = skill.shared
     return {"files": files}
 
 
@@ -662,10 +666,19 @@ def _skill(name: str, entry: JsonObject) -> ReadSkill:
     if read.name != name:
         raise _Refused(f"skill {name} has the name {read.name} in its header")
     references = [
-        _reference(name, path) for path in sorted(files) if path != SKILL_FILE
+        _reference(name, path)
+        for path in sorted(files)
+        if path not in (SKILL_FILE, SHARED_FILE)
     ]
     if len(references) > MOST_REFERENCES:
         raise _Refused(f"skill {name} has more than {MOST_REFERENCES} references")
+    shared = files.get(SHARED_FILE)
+    if shared is not None:
+        if not read.kept_here:
+            raise _Refused(f"skill {name} has {SHARED_FILE} and is not kept here")
+        problem = shared_problem(name, shared)
+        if problem is not None:
+            raise _Refused(f"skill {name}: {problem}")
     base = f"{SKILLS}/{name}"
     return ReadSkill(
         name=read.name,
@@ -680,6 +693,8 @@ def _skill(name: str, entry: JsonObject) -> ReadSkill:
         outside=read.outside,
         by_others=read.came_from is not None,
         on=read.on,
+        kept_here=read.kept_here,
+        shared=shared,
     )
 
 

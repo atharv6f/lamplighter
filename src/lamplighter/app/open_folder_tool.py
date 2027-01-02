@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from lamplighter.app.folder_handles import path_on_disk
 from lamplighter.core.disk_folders import (
     NOT_A_PATH,
+    OPEN_FOLDER,
     Places,
     folder_of,
     same_place,
@@ -28,7 +29,6 @@ from lamplighter.ports import (
     ToolSpec,
 )
 
-OPEN_FOLDER = "open_folder"
 _OUTPUT_CAP = 2_000
 _PROBE_KIND = "disk_folder"
 _SPEC = ToolSpec(

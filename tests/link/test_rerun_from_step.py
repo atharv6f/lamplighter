@@ -73,7 +73,8 @@ def rehearsing(
     ) -> Mapping[str, HealthCheck] | None | Failure:
         return {"local": Health(local_up)}
 
-    async def skills() -> frozenset[str] | None | Failure:
+    async def skills(kept_here: bool) -> frozenset[str] | None | Failure:
+        del kept_here
         return frozenset()
 
     async def profiles() -> Mapping[str, ModelProfile] | None | Failure:
