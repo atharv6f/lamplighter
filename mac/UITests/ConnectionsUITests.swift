@@ -31,6 +31,14 @@ final class ConnectionsUITests: XCTestCase {
         picture.lifetime = .keepAlways
         add(picture)
         XCTAssertTrue(carded, "No card for the challenge under Allow")
+        // The page scrolls for the card by itself, so none of it is under the
+        // message box. The scroll comes a moment after the card.
+        let box = app.textViews["Message"]
+        for _ in 0..<10 where confirm.frame.midY > box.frame.minY - 60 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        XCTAssertLessThanOrEqual(
+            confirm.frame.midY, box.frame.minY - 60, "The card is under the message box")
         // A text's value can be styled text, which a query's predicate
         // cannot search, so each text is read here.
         let statement = app.staticTexts.allElementsBoundByIndex.first {
