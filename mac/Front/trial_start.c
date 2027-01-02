@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #ifndef BUILD_NUMBER
@@ -63,12 +64,20 @@ static int write_numbers(const char *name, const char *text) {
     return rename(fresh, path);
 }
 
+// Opens the app in a program of its own and waits for that, because its exit
+// must not become ours: macOS would start us again after one that isn't 0.
 static void open_app(const char *contents) {
     char app[PATH_MAX];
     snprintf(app, sizeof app, "%s", contents);
     char *slash = strrchr(app, '/');
     if (slash != NULL) *slash = '\0';
-    execl("/usr/bin/open", "open", "-g", app, (char *)NULL);
+    pid_t opener = fork();
+    if (opener < 0) perror("fork");
+    if (opener == 0) {
+        execl("/usr/bin/open", "open", "-g", app, (char *)NULL);
+        _exit(1);
+    }
+    if (opener > 0) waitpid(opener, NULL, 0);
 }
 
 int may_start(const char *contents) {
