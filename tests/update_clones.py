@@ -1,7 +1,7 @@
 """Made-up clones for the tests of `service update`, over a real git.
 
 A made-up "upstream" repository takes the new version's commits, and the
-clones fetch them. launchctl, uv, make and codesign are written down only,
+clones fetch them. launchctl, uv, make, security and codesign are written down only,
 so no test touches launchd, installs packages or builds an app: `make`
 leaves a made-up app that says which commit it was built from.
 """
@@ -78,6 +78,8 @@ class Clones:
     checks: dict[Path, Ran] = field(default_factory=lambda: dict[Path, Ran]())
     make: Ran = Ran(0, "")
     signed: Ran = Ran(0, "Signature=adhoc\n")
+    # What the Keychain lists as able to sign.
+    certificates: Ran = Ran(0, "     0 valid identities found\n")
     # Whether a built app holds the small app for Reminders.
     has_reminders: bool = False
 
@@ -92,6 +94,8 @@ class Clones:
                 return self._made(line, folder or Path())
             case "codesign", "-dvv":
                 return self.signed
+            case "security", _:
+                return self.certificates
             case _:
                 return Ran(0, "")
 

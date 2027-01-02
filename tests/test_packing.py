@@ -28,9 +28,10 @@ from scripts.pack.service_folder import (
     packed_settings,
     put_licences,
 )
+from scripts.pack.signer import Signer
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEVELOPER = "Developer ID Application: Made Up (TEAM123456)"
+DEVELOPER = Signer("A" * 40, "TEAM123456")
 POLICY = "NSUpdateSecurityPolicy"
 
 
@@ -204,7 +205,7 @@ def test_a_library_looks_for_the_others_in_the_one_folder(
 
 
 def finished(
-    contents: Path, identity: str, updates: UpdateList | None
+    contents: Path, signer: Signer, updates: UpdateList | None
 ) -> dict[str, object]:
     made = {
         "CFBundleIdentifier": f"{mac_files.APP_ID}.dev",
@@ -215,7 +216,7 @@ def finished(
     }
     contents.mkdir()
     (contents / "Info.plist").write_bytes(plistlib.dumps(made))
-    mac_files.finish_info(contents, "1.5", 12, identity, updates)
+    mac_files.finish_info(contents, "1.5", 12, signer, updates)
     return plistlib.loads((contents / "Info.plist").read_bytes())
 
 
@@ -243,7 +244,7 @@ def test_a_signed_app_names_who_may_change_it_and_its_plain_python_is_not_one(
 
 def test_an_app_looks_for_versions_only_in_a_signed_list(tmp_path: Path) -> None:
     updates = UpdateList("https://example.com/versions.xml", "made-up-key")
-    info = finished(tmp_path / "Contents", mac_files.ADHOC, updates)
+    info = finished(tmp_path / "Contents", Signer("-", None), updates)
     assert POLICY not in info
     assert {key: value for key, value in info.items() if key.startswith("SU")} == {
         "SUFeedURL": "https://example.com/versions.xml",
@@ -257,20 +258,12 @@ def test_an_app_looks_for_versions_only_in_a_signed_list(tmp_path: Path) -> None
     }
 
 
-@pytest.mark.parametrize(
-    ("identity", "team"),
-    [(DEVELOPER, "TEAM123456"), ("-", None), ("Made on this Mac", None)],
-)
-def test_only_a_developer_id_has_a_team(identity: str, team: str | None) -> None:
-    assert mac_files.team_of(identity) == team
-
-
 @pytest.mark.parametrize("identity", ["-", "Made on this Mac"])
 def test_a_signature_with_no_team_has_no_hardened_runtime(
     tmp_path: Path, lines: list[tuple[str, ...]], identity: str
 ) -> None:
     # Under it the program would refuse every library, since none has its team.
-    mac_files.sign(made_app(tmp_path), identity)
+    mac_files.sign(made_app(tmp_path), Signer(identity, None))
     for line in lines[:-1]:
         assert line[2] == "--timestamp=none"
         assert "runtime" not in line
@@ -304,7 +297,7 @@ def test_everything_compiled_is_signed_from_the_inside_out(
     ]
     for line in signed:
         assert line[2:5] == ("--timestamp", "--options", "runtime")
-        assert line[-3:-1] == ("--sign", DEVELOPER)
+        assert line[-3:-1] == ("--sign", DEVELOPER.identity)
     assert checked[1:4] == ("--verify", "--deep", "--strict")
 
 
