@@ -38,12 +38,12 @@ _OUTPUT_CAP = 26_000
 
 _REMEMBER_TEXT = (
     "Save one fact about the user, their work, or how they want you to work, for"
-    " later sessions. Do not save secrets, what happened in this session, how to do"
-    " a task, or what their standing instructions already say. Which of your"
-    " actions need a yes first, or are off limits, is a setting of Lamplighter and"
-    " no fact: saved here, it changes nothing. A fact with no quote, or from a"
-    " session that has read outside text, waits for their review. Say what you"
-    " saved, or that it waits."
+    " later sessions. Do not save secrets, what happened in this session, how to do a"
+    " task, or what their standing instructions already say. Which of your actions"
+    " need a yes first, or are off limits, is a setting of Lamplighter and no fact:"
+    " saved here, it changes nothing. Give quote when they said it here: a fact with"
+    " no quote, or from a session that has read outside text, waits for their review."
+    " Say what you saved, or that it waits."
 )
 _RECALL_TEXT = (
     "Search the user's saved memories. Use it when the answer may be something they"
