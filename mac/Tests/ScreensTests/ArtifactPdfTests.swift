@@ -76,12 +76,22 @@ private func shown(
         let files = ["Plan.docx", "Costs.xlsx"].map {
             FileToSave(name: $0, data: Data($0.utf8))
         }
-        let wrapper = MadeFile.wrapper(of: .files(files))
+        let wrapper = fileWrapper(of: .files(files))
         #expect(wrapper.isDirectory)
         let held = try #require(wrapper.fileWrappers)
         #expect(held.keys.sorted() == ["Costs.xlsx", "Plan.docx"])
         #expect(held["Plan.docx"]?.regularFileContents == Data("Plan.docx".utf8))
-        let one = MadeFile.wrapper(of: .data(Data([1])))
+        let one = fileWrapper(of: .data(Data([1])))
         #expect(one.regularFileContents == Data([1]))
+    }
+
+    @MainActor
+    @Test(arguments: [
+        ("Costs.xlsx", "org.openxmlformats.spreadsheetml.sheet"), ("Plan.pdf", "com.adobe.pdf"),
+        ("Costs.csv", "public.comma-separated-values-text"),
+    ])
+    func theSavePanelKeepsToTheKindOfTheFile(name: String, kind: String) {
+        let panel = savePanel(for: FileToSave(name: name, data: Data()), note: nil)
+        #expect(panel.allowedContentTypes.map(\.identifier) == [kind])
     }
 }
