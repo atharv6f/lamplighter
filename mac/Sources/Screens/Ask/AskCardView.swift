@@ -40,6 +40,8 @@ struct AskCardView: View {
     @State private var showsReason = false
     /// Whether the card's own window is in front.
     @Environment(\.appearsActive) private var appearsActive
+    /// The chat the card stands in, which a changed word of a check goes to.
+    @Environment(\.chatPart) private var chatPart
 
     var body: some View {
         if let ending = card.question.ending {
@@ -75,6 +77,11 @@ struct AskCardView: View {
 
     private var question: Question { card.question }
 
+    /// The owner wrote other words in the place of some on a check's card.
+    private func ask(for change: String, _ sends: ChatSends) {
+        Task { await sends.send(change) }
+    }
+
     private var openCard: some View {
         let controls = card.controls(facts.maySend, pick: facts.pick)
         return ApprovalCard {
@@ -86,7 +93,12 @@ struct AskCardView: View {
             }
         } content: {
             if showsReason { reason }
-            changesBox
+            // Asked with other changes, a check stands among them with all it says.
+            if card.changes.count == 1, let plan = question.proposesJob.flatMap(checkPlan) {
+                checkBox(plan)
+            } else {
+                changesBox
+            }
         } actions: {
             actions(controls)
         }
@@ -189,6 +201,21 @@ struct AskCardView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// A check in its sentence, whose words can be pressed.
+    private func checkBox(_ plan: CheckPlan) -> some View {
+        let sends = chatPart?.chat.sends
+        let change = sends.map { sends in { (words: String) in ask(for: words, sends) } }
+        return TallBox(takesFreeRoom: true) {
+            card.boxShows(to: $0, of: $1)
+        } content: {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                CheckPlanView(plan: plan, change: answerIsAtAnEnd ? change : nil)
+                // Such as which words of it go to a paid model.
+                bodies[.job]
+            }
         }
     }
 

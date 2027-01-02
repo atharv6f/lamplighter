@@ -47,6 +47,10 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let draft = JobsDraftRow(
         draft: "drf_1", opens: .jobForm(draft: "drf_1"), name: RecordText("Bins"),
         words: "Not saved: check not read yet", isHeld: true)
+    let check = await sent {
+        deletion(ofCheck: watch, named: RecordText("The lease"), acts: $0)
+    }
+    #expect(check.method == job.method && check.params == job.params)
     let unsaved = await sent { deletion(ofJobDraft: draft, acts: $0) }
     #expect(unsaved.method == .string("job.discard_draft"))
     #expect(
@@ -78,6 +82,13 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let artifact = await sent { deletion(ofArtifact: picnic, acts: $0) }
     #expect(artifact.method == .string("artifact.delete"))
     #expect(artifact.params["artifact"] == .string(plan.rawValue))
+}
+
+@MainActor @Test func onlyAChatTakesItsChecksWithIt() throws {
+    let runner = ActRig().runner
+    let chat: Session = try chatRecord(sessionJSON())
+    #expect(ChatDelete(of: chat, in: Store(), acts: runner).chats == [chat.id])
+    #expect(deletion(ofJob: watch, acts: runner).chats.isEmpty)
 }
 
 @MainActor @Test func theQuestionNamesTheKindAndWhatStays() {

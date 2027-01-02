@@ -4,7 +4,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.core.job_settings import CodeRepos
-from lamplighter.ports import ChangeStore, JobLedger, JobStore, RolloutLedger
+from lamplighter.ports import (
+    ChangeStore,
+    FindingStore,
+    JobLedger,
+    JobStore,
+    RolloutLedger,
+)
 
 
 @dataclass(frozen=True)
@@ -17,7 +23,8 @@ class JobsParts:
     the store's, which holds the checks folder a job's first look is read
     from. `repos` are the repositories a job may code in. `rollout` says
     which config is in use, the one a job's next run takes. `changes` holds what
-    was changed of each job, so its last change can be put back.
+    was changed of each job, so its last change can be put back. `findings` holds
+    what the checks among them found.
     """
 
     ledger: JobLedger
@@ -26,3 +33,4 @@ class JobsParts:
     repos: CodeRepos
     rollout: RolloutLedger
     changes: ChangeStore
+    findings: FindingStore

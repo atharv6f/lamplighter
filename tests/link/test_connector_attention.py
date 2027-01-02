@@ -30,6 +30,7 @@ from tests.saved_jobs_kit import NoJobs
 from tests.schedule_kit import NO_REPOS
 from tests.test_connector_approval import TOOLS
 from tests.test_connector_file import HTTP_FILE
+from tests.watch_kit import NoFindings
 
 
 @pytest.fixture
@@ -148,7 +149,13 @@ def test_all_that_waits_for_one_sign_in_is_one_entry_since_the_first(
     jobs.ended(due, "waiting", "sign_in_needed:notes")
     jobs.row("tide-watch", 23)
     parts = JobsParts(
-        jobs.ledger, NoJobs(), tmp_path, NO_REPOS, InMemoryRolloutLedger(), NoChanges()
+        jobs.ledger,
+        NoJobs(),
+        tmp_path,
+        NO_REPOS,
+        InMemoryRolloutLedger(),
+        NoChanges(),
+        NoFindings(),
     )
     own = OwnParts([bench.parts, parts])
     bench.link = replace(bench.link, context=replace(bench.link.context, own=own))

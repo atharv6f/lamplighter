@@ -23,6 +23,7 @@ which no stretch from its start in March reaches.
 import re
 
 from lamplighter.adapters import ScriptedReply
+from lamplighter.core.look_ending import END_LOOK, MOST_FINDINGS
 from lamplighter.ports import (
     JsonObject,
     JsonValue,
@@ -34,7 +35,7 @@ from lamplighter.ports import (
 from tests.kill_kit import HARNESS_NOTE
 from tests.kill_scenarios import calls, text
 from tests.model_by_request import Choose, check_request
-from tests.sim.stretch import Call, Stretch
+from tests.sim.stretch import Call, Stretch, mail_id
 
 _TAG = re.compile(r"^\[([a-z0-9-]+)\] ", re.MULTILINE)
 # The answer to a message of yours that has no turn.
@@ -53,6 +54,8 @@ def choose_for(stretch: Stretch) -> Choose:
     def choose(request: ModelRequest) -> ScriptedReply:
         check_request(request)
         said, tag, replies = _run_message(request)
+        if any(tool.name == END_LOOK for tool in request.tools):
+            return _of_a_look(stretch, said, replies)
         if tag is None:
             return text(UNPLANNED)
         turn = turns[tag]
@@ -62,6 +65,41 @@ def choose_for(stretch: Stretch) -> Choose:
         return calls(*(_part(call, run_digits) for call in turn.steps[replies]))
 
     return choose
+
+
+def _of_a_look(stretch: Stretch, said: str, replies: int) -> ScriptedReply:
+    # It says at once what it found in the messages it was given, and then stops.
+    assert stretch.check is not None, said
+    if replies > 0:
+        return text(UNPLANNED)
+    # What it was told already names messages of earlier looks, after this line.
+    line = said.partition("Nobody is watching")[0]
+    given = [
+        (mail_id(number), count)
+        for number, count in enumerate(stretch.check.finds)
+        if mail_id(number) in line
+    ]
+    found = [_finding(f"{name}{n}", n) for name, count in given for n in range(count)]
+    said_so: JsonObject = {
+        "ending": "done" if found else "nothing_new",
+        "headline": "A made-up look",
+        "findings": list[JsonValue](found[:MOST_FINDINGS]),
+    }
+    # The digits of its time and of its messages make the call its own.
+    call_id = "look-" + "".join(name for name, _ in given) + str(_run_digits(said))
+    return calls(ToolCallPart(call_id, END_LOOK, said_so))
+
+
+def _finding(name: str, place: int) -> JsonObject:
+    question: JsonObject = {"text": "Which day?", "answers": ["Mon", "Tue"]}
+    return {
+        "topic": 0,
+        "headline": f"Made-up news {name}",
+        "words": "A made-up line of it.",
+        "user_must": "",
+        "otherwise": "",
+        **({"question": question} if place == 1 else {}),
+    }
 
 
 def turn_step(request: ModelRequest) -> tuple[str, int] | None:

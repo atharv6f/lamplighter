@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.changed_call import MayChange
 from lamplighter.core.mode_in_force import in_force
+from lamplighter.core.questions_in_a_row import QuestionsInARow
 from lamplighter.ports import Event, ToolCallPart, side_log_id
 from lamplighter.ports import owner_records as records
 
@@ -21,11 +22,13 @@ class Outside:
 
     `job` is the job whose ledger row names the session. `place` is where a
     job's session or a helper's sends: its job's place, or its parent's.
-    Every other session's place follows from the channel it began on.
+    Every other session's place follows from the channel it began on. `look`
+    says that the session is a check's look, which is shown nowhere.
     """
 
     job: records.JobName | None = None
     place: records.Place | None = None
+    look: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +105,11 @@ class SessionFold:
     a run of yours came after it. `job_asked_at` is when a run its job started
     here last asked you something, also once it is answered.
 
+    `own_run` is its newest run that isn't one telling what a check found, and
+    `found_runs` are those that came since, and left you something to do.
+
+    `in_a_row` counts the questions it asked you one after another.
+
     `once_private` says that a run of it was private, whatever Private is
     set to now.
     """
@@ -143,6 +151,9 @@ class SessionFold:
     once_private: bool = False
     job_run: records.Run | None = None
     job_asked_at: str | None = None
+    own_run: records.Run | None = None
+    found_runs: tuple[records.Run, ...] = ()
+    in_a_row: QuestionsInARow = QuestionsInARow()
 
 
 @dataclass(frozen=True, slots=True)

@@ -38,7 +38,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "improvement", calls: ["candidate.list", "candidate.get", "candidate.try", "candidate.promote", "candidate.withdraw", "improvement.get", "improvement.go_back", "improvement.set"], after: ["sessions", "notices"]),
     CapabilityRow(name: "configs", calls: ["config.list", "config.diff", "config.use_draft"], after: ["sessions"]),
     CapabilityRow(name: "experiments", calls: ["experiment.list", "experiment.get"], after: ["sessions"]),
-    CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.newest", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.go_without", "job.pause", "job.end", "job.keep_on", "job.use_model", "job.put_back", "job.resume"], after: ["sessions"]),
+    CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.newest", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.go_without", "job.pause", "job.end", "job.keep_on", "job.use_model", "job.put_back", "job.resume", "job.watch_again"], after: ["sessions"]),
     CapabilityRow(name: "job_edit", calls: ["job.remove", "job.draft", "job.save", "job.discard_draft"], after: ["jobs", "operations"]),
     CapabilityRow(name: "checks", calls: ["check.get", "check.try"], after: ["jobs", "operations"]),
     CapabilityRow(name: "audit", calls: ["audit.sample", "audit.label"], after: ["sessions"]),

@@ -47,6 +47,13 @@ _REACHES_OTHERS = re.compile(
     r"|everyone|team|delete|remove|cancel)\b",
     re.IGNORECASE,
 )
+# A question for the page itself, which a search may find: "Which page? Paste the link."
+_ASKS_FOR_A_PAGE = re.compile(
+    r"\b(?:paste|send|give|share|what(?:['’]s| is)?|which)\b[^.?!]{0,60}?"
+    r"\b(?:link|url|page|web ?site|web address)\b"
+    r"|\b(?:link|url|page|web ?site|web address),? if you (?:know|have)\b",
+    re.IGNORECASE,
+)
 # Shorter words, such as "the" or "at", stand in most messages by chance.
 _LEAST_LETTERS = 4
 # The search site takes these for "go straight to the first result" and "send me
@@ -69,6 +76,10 @@ STILL_THEIRS = (
 FIRST_VERSION = (
     "The user can change all of it later. Make a first version with what you know,"
     " and say what you assumed. If it would be no use without the answer, ask again."
+)
+SEARCH_FIRST = (
+    "A web search may find the page. Call web_search with what they said, and ask only"
+    " if more than one of what it finds could be meant, or none."
 )
 NO_ADDRESS = "Give an address, or words for a search."
 NOT_A_GIVEN_ADDRESS = (
@@ -117,6 +128,11 @@ def why_not_asked(asked: Asked, heard: Heard) -> tuple[str, ...]:
     if days is not None:
         found.append(days)
     return (*found, STILL_THEIRS) if theirs else tuple(found)
+
+
+def asks_for_a_page(asked: Asked) -> bool:
+    """Say whether the question is for the address of a page, or which page it is."""
+    return _ASKS_FOR_A_PAGE.search(asked.question) is not None
 
 
 def _is_yours_to_change(newest: str) -> bool:

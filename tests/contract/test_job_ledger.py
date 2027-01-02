@@ -16,9 +16,12 @@ from lamplighter.ports import (
     OccurrenceState,
     RowsQuery,
     SavedMailMark,
+    job_json,
     job_session_id,
 )
 from tests.contract.stores import Stores
+from tests.schedule_kit import job
+from tests.watch_kit import check_job
 
 AT = "2026-11-30T06:30:15.000Z"
 LATER = "2026-11-30T06:41:02.000Z"
@@ -575,3 +578,14 @@ def test_a_mark_that_is_none_is_refused(
 ) -> None:
     assert failure_of(mark(ledger, wrong)).kind == "invalid_input"
     assert ok(run(ledger.mail_marks())) == {}
+
+
+def test_a_page_can_leave_out_the_looks_of_your_checks(ledger: JobLedger) -> None:
+    look = skipped("the-lease@2026-11-29T06:00:00Z")
+    look = dataclasses.replace(look, job_json=job_json(check_job()))
+    own = skipped("notes@2026-11-28T06:00:00Z")
+    own = dataclasses.replace(own, job_json=job_json(job("notes", every_minutes=60)))
+    assert tick(ledger, [own, look]) is None
+    found = ok(run(ledger.page(RowsQuery(but_looks=True, limit=1))))
+    assert [r.key for r in found] == [own.key]
+    assert len(ok(run(ledger.page(RowsQuery())))) == 2

@@ -72,7 +72,9 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
 
     /// Whether the card holds every text of the job whole.
     public var isWhole: Bool {
-        JobsCardText.allCases.allSatisfy { text($0)?.cut != true }
+        // A check shows its sentence, and none of its texts.
+        if let words = draft?.watch { return words.isWhole }
+        return JobsCardText.allCases.allSatisfy { text($0)?.cut != true }
     }
 
     /// What the call gives that the job's lines say, or its two scripts. A
@@ -81,6 +83,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
     /// and the card's reason says it.
     public var argumentsItShows: Set<String> {
         guard let draft else { return [] }
+        guard draft.watch == nil else { return checkArguments }
         guard draft.before == nil else { return jobsChangeArguments }
         return [
             "id", "name", "brief", "times", "days", "every_minutes", "once", "more_times",
@@ -122,6 +125,12 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         }
     }
 }
+
+/// What a call that sets up or changes a check gives, each said by its sentence
+/// and the lines under it, or for a name by its row in the chat once it runs.
+private let checkArguments: Set<String> = [
+    "name", "email", "pages", "tells", "at_night", "until", "last_month", "check", "state",
+]
 
 /// What a call to change a job gives, each said by the card's lines.
 private let jobsChangeArguments: Set<String> = [

@@ -27,6 +27,7 @@ from lamplighter.app.chat import (
     listed,
     run_spec,
 )
+from lamplighter.app.check_undo import CheckUndo
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
@@ -45,6 +46,7 @@ from lamplighter.app.copies_at_start import (
 )
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_sweep import FileSweep
+from lamplighter.app.finding_teller import FindingTeller, FindingTellerParts
 from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
@@ -59,6 +61,7 @@ from lamplighter.app.job_tools_parts import (
     PageToKeep,
     skill_not_in_use,
 )
+from lamplighter.app.joined_compensator import JoinedCompensator
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.kept_things import DailyEmptier, EmptierParts
 from lamplighter.app.levels_said import LevelsSaid
@@ -240,6 +243,7 @@ from lamplighter.core.model_called import NamedModel
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
+    CHECKS_SERVER,
     ActChange,
     ActStore,
     Asker,
@@ -252,6 +256,7 @@ from lamplighter.ports import (
     DiskFolderStore,
     Event,
     Failure,
+    FindingStore,
     FolderStore,
     HealthCheck,
     IdSource,
@@ -323,6 +328,7 @@ class ServiceStores:
     """The chat's stores, the conversations of chats that are not sessions, the jobs.
 
     `jobs` is the run ledger, and `saved_jobs` how each job is set up.
+    `findings` holds what the looks of your checks found.
     `acts` saves the owner link's acts, each with the change it makes.
     `operations` holds the rows of long work the link's acts start, and
     `artifacts` what changes and reads the artifacts.
@@ -344,6 +350,7 @@ class ServiceStores:
     conversations: Conversations
     jobs: JobLedger
     saved_jobs: JobStore
+    findings: FindingStore
     acts: ActStore
     operations: OperationStore
     artifact_stores: ArtifactStores
@@ -793,7 +800,7 @@ def store_tools(
         on_jobs.page_to_keep,
         on_jobs.places,
     )
-    ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
+    ordinary = tools_on_jobs(replace(on_jobs, asker="run"), zone)
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
@@ -816,7 +823,7 @@ def store_tools(
         ),
         (
             jobs,
-            *tools_on_jobs(on_jobs),
+            *tools_on_jobs(on_jobs, zone),
             *private_chats,
             use_for("private_run"),
             *reminding,
@@ -1122,6 +1129,7 @@ class _Service:
             )
         )
         self._jobs = JobTicker(self._job_parts())
+        self._findings = FindingTeller(self._finding_parts())
         self._mail = MailWatch(
             MailWatchParts(
                 saved=self._opened.saved_jobs,
@@ -1146,6 +1154,7 @@ class _Service:
             folder=self._folder,
             saved=self._opened.saved_jobs,
             ledger=self._opened.jobs,
+            findings=self._opened.findings,
             inbox=stores.inbox,
             outbox=stores.outbox,
             log=stores.log,
@@ -1164,6 +1173,27 @@ class _Service:
             phone_paired=self._phone_paired,
             mail=lambda could_start: self._mail.ready(could_start),
         )
+
+    def _finding_parts(self) -> FindingTellerParts:
+        stores = self._opened.stores
+        return FindingTellerParts(
+            saved=self._opened.saved_jobs,
+            findings=self._opened.findings,
+            log=stores.log,
+            outbox=stores.outbox,
+            clock=self._parts.clock,
+            ids=self._parts.ids,
+            zone=self._told_zone,
+            if_idle=self._if_chats_idle,
+            wake=lambda: self._sender.wake.wake(),
+        )
+
+    async def _if_chats_idle(
+        self, work: Callable[[], Awaitable[Failure | None]]
+    ) -> Failure | None:
+        # With no workers yet, or none in safe mode, no chat is written to.
+        workers = self._workers
+        return None if workers is None else await workers.chat.if_idle(work)
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
         self._safe = safe
@@ -1980,7 +2010,8 @@ class _Service:
                 config, row, tooling, private, revision, session_private, yours
             )
             spec = parts.levels_said.put_in(spec, config.models)
-            return self._with_artifacts(spec)
+            # A look changes nothing, so it makes no artifact.
+            return spec if spec.look is not None else self._with_artifacts(spec)
 
         def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
             return dataclasses.replace(spec_of_job(row, private), kind="shadow")
@@ -2214,8 +2245,12 @@ class _Service:
         moved = await self._rollout.tick()
         if moved is not None:
             return moved
-        failed = await self._jobs.tick()
-        return await self._sign_ins_told() if failed is None else failed
+        # What a look found is kept as the jobs' tick settles it, and told after.
+        return (
+            await self._jobs.tick()
+            or await self._findings.tick()
+            or await self._sign_ins_told()
+        )
 
     async def _sign_ins_told(self) -> Failure | None:
         # After the jobs' tick, so a job that has just begun to wait is told
@@ -2342,14 +2377,16 @@ class _Service:
         )
 
     def _undone_by(self, others: Compensator | None) -> Compensator:
-        # A change of a skill or a job is taken back here, and all else by `others`.
+        # A change of a skill, a job or a check is taken back here, and all else by
+        # `others`.
         own = OwnStores(
             skills=self._version_stores(),
             jobs=self._opened.saved_jobs,
             clock=self._parts.clock,
             skills_changed=self._tell_of_versions,
         )
-        return OwnUndo(own, others)
+        checks = CheckUndo(self._opened.saved_jobs, self._parts.clock)
+        return OwnUndo(own, JoinedCompensator({CHECKS_SERVER: checks}, others))
 
     def _skill_tools(self) -> tuple[ToolProvider, ...]:
         # The tools that write a skill write your draft too.

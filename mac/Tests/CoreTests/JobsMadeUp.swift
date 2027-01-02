@@ -112,7 +112,7 @@ enum JobsMadeUp {
         _ id: String, job: String, checkDrafted: Bool, jobFields: [String: Json] = [:],
         planted: [(wrong: Bool, caught: Bool)] = [], replaces: String? = nil,
         fromChat: String? = nil, changed: [String] = [], before: [String: Json]? = nil,
-        sendsOut: Bool = false, page: String? = nil
+        sendsOut: Bool = false, page: String? = nil, watch: WatchWords? = nil
     ) -> JobDraft {
         let check: Json =
             checkDrafted
@@ -124,7 +124,7 @@ enum JobsMadeUp {
             draftBase,
             [
                 "draft": .string(id), "check_text": check, "sends_out": .bool(sendsOut),
-                "changed": .array(changed.map(Json.string)),
+                "changed": .array(changed.map(Json.string)), "watch": watch.map(encoded) ?? .null,
                 "replaces": replaces.map(Json.string) ?? .null,
                 "page": page.map(Json.string) ?? .null,
                 "from_chat": fromChat.map(Json.string) ?? .null,

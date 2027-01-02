@@ -12,6 +12,8 @@ public enum JobState: Sendable, Equatable {
     case loading
     /// The job's read failed.
     case failed(ReadFailure)
+    /// It is a check, which has no page: its name, and the chat it lives in.
+    case check(RecordText, chat: SessionId)
     /// The job, and its results as far as they are read.
     case loaded(JobFacts, results: JobResultsList)
 }
@@ -99,6 +101,7 @@ public func jobState(
     case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
+        if let chat = checkHome(answer.job) { return .check(jobsName(answer.job), chat: chat) }
         return .loaded(
             jobFacts(
                 answer, stands: jobStandsNow(answer.job, runs), accounts: accounts,

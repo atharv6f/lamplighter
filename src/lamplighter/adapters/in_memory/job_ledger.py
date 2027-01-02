@@ -14,6 +14,7 @@ from lamplighter.ports import (
     SavedMailMark,
     check_move,
     check_tick_rows,
+    job_from_json,
 )
 
 _SOURCE = "JobLedger/in_memory"
@@ -210,4 +211,9 @@ def _kept(row: OccurrenceRow, query: RowsQuery) -> bool:
         and (query.start is None or row.due_at >= query.start)
         and (query.end is None or row.due_at < query.end)
         and (query.older_than is None or place < query.older_than)
+        and not (query.but_looks and _is_look(row))
     )
+
+
+def _is_look(row: OccurrenceRow) -> bool:
+    return job_from_json(row.job_json).watch is not None

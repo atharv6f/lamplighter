@@ -406,6 +406,9 @@ def session_started(inbound: Inbound, at: str, mode: PermissionMode | None) -> N
         # A brief's id is its occurrence's key: the job, an `@` and a time.
         # Named here since the brief may be used up with no run.
         payload["job"] = inbound.native_id.partition("@")[0]
+    if inbound.look:
+        # Such a session is shown nowhere, and this alone tells it apart.
+        payload["look"] = True
     return NewEvent(
         type=SESSION_STARTED,
         v=READ_VERSION[SESSION_STARTED],

@@ -22,6 +22,7 @@ from tests.run_history import SESSION, History
 from tests.schedule_kit import NO_REPOS
 from tests.settings_text import GOOD, with_local
 from tests.sqlite.helpers import opened
+from tests.watch_kit import NoFindings
 
 
 def link_of(folder: Path, settings: str = GOOD, zone: str = "UTC") -> VersionLink:
@@ -34,6 +35,7 @@ def link_of(folder: Path, settings: str = GOOD, zone: str = "UTC") -> VersionLin
         NO_REPOS,
         InMemoryRolloutLedger(),
         SqliteChangeStore(connection),
+        NoFindings(),
     )
     folders = FolderParts(
         SqliteFolderStore(connection), SqliteLinkStore(connection), CountingIds("f")

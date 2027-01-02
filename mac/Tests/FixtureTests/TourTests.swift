@@ -24,11 +24,11 @@ private let example = URL(fileURLWithPath: #filePath)
         list: loader.state(Calls.jobList, JobListParams()),
         newest: loader.state(Calls.jobNewest, JobNewestParams()), left: [],
         store: frame.source.store, now: frame.now(), zone: frame.zone)
-    guard case .loaded(let cards, _, _) = state else {
+    guard case .loaded(let page) = state else {
         Issue.record("The jobs were not read: \(state)")
         return
     }
-    let jobs = cards.map(\.id)
+    let jobs = page.cards.map(\.id)
     #expect(jobs.contains(TourExample.job))
 }
 

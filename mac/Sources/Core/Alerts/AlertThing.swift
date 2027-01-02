@@ -11,6 +11,8 @@ struct AlertThing: Hashable {
         /// An entry of what needs the owner, by its id.
         case entry(String)
         case run(RunId)
+        /// What a check found, by its id.
+        case finding(String)
         /// Safe mode, by when it began: each time is a new thing.
         case safeMode(since: String)
         case notice(ItemId)
@@ -20,6 +22,7 @@ struct AlertThing: Hashable {
             case .question(let id): id.rawValue
             case .entry(let id): id
             case .run(let id): id.rawValue
+            case .finding(let id): id
             case .safeMode(let since): since
             case .notice(let id): id.rawValue
             }
@@ -72,6 +75,17 @@ struct AlertThing: Hashable {
         }
     }
     return things
+}
+
+/// What the checks among the jobs found, each with the chat it is told in.
+func findings(in jobs: [Job]) -> [AlertThing] {
+    jobs.flatMap { job in
+        (job.watch?.found ?? []).compactMap { finding in
+            job.fromChat.map {
+                AlertThing(kind: .found, subject: .finding(finding.id), place: .chat($0))
+            }
+        }
+    }
 }
 
 /// What the service lists as waiting beyond the open questions: something

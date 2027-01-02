@@ -8,21 +8,24 @@ import hashlib
 from collections.abc import Sequence
 from datetime import datetime
 
-from lamplighter.core.job_state import job_state
+from lamplighter.core.job_state import JobState, job_state
 from lamplighter.core.link.marked_text import marked, marked_up_to_limit
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     WEEKDAYS,
     AtTimes,
     Every,
+    Finding,
     JobSkip,
     Once,
     OnEmail,
+    SavedFinding,
     SavedJob,
     ScheduledJob,
     SendLine,
     Standing,
     Start,
+    Watch,
     canonical_json,
     check_id_of_tests,
     job_hash,
@@ -33,12 +36,21 @@ from lamplighter.ports import (
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_wire import to_wire
 
+# How many of the things a check found are given: more than come due at one time.
+MOST_FOUND = 5
 
-def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> records.Job:
+
+def job_record(
+    saved: SavedJob,
+    wake_script: str | None,
+    now: datetime,
+    found: Sequence[SavedFinding] = (),
+) -> records.Job:
     """Give a job as the link shows it, with its next due time after `now`.
 
     `wake_script` is the text of the job's wake test, which its first look
-    runs, or None when it has none. A job that is paused or over is due
+    runs, or None when it has none. `found` is what a check found, the newest
+    first. A job that is paused or over is due
     never, so its `next_due` is None.
     """
     job = saved.job
@@ -92,6 +104,34 @@ def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> recor
         from_chat=job.from_chat,
         keeps=job.keeps,
         next_due=None if due is None else utc_text(due),
+        watch=None if job.watch is None else _watch(job.watch, saved, state, found),
+    )
+
+
+def _watch(
+    watch: Watch, saved: SavedJob, state: JobState, found: Sequence[SavedFinding]
+) -> records.JobWatch:
+    # One whose time has not come is not given: it is not to reach you yet.
+    due = [(each.finding, each.due_at) for each in found if each.dropped_at is None]
+    shown = [_found(one, at) for one, at in due if at is not None]
+    until = None if saved.job.until is None else saved.job.until.words
+    over = None if saved.standing is None else saved.standing.over
+    asks = over is not None and over == until != saved.job.kept_on and state == "on"
+    return records.JobWatch(
+        kind="web" if watch.account is None else "email",
+        found=tuple(shown[:MOST_FOUND]),
+        over=over if asks else None,
+    )
+
+
+def _found(finding: Finding, due_at: str) -> records.WatchFinding:
+    written = "outside" if finding.outside else "model"
+    return records.WatchFinding(
+        id=finding.id,
+        headline=marked(finding.headline, written),
+        words=marked(finding.words, written),
+        needs_owner=bool(finding.user_must) or finding.question is not None,
+        due_at=due_at,
     )
 
 

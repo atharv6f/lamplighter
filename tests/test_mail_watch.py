@@ -26,6 +26,7 @@ from tests.fake_telling import FakeTelling
 from tests.mail_start_kit import mail_job
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import job, paused
+from tests.watch_kit import check_job
 
 HERE = ("post-room", "gmail")
 
@@ -173,6 +174,17 @@ def test_an_account_that_can_t_be_asked_for_good_is_told_at_once() -> None:
     watch.after_a_restart()
     watch.look(RETRY_S)
     assert watch.teller.asked[1][1].episode == told.episode
+
+
+def test_a_check_that_can_t_be_looked_at_is_told_by_its_name() -> None:
+    watch = Watch(dataclasses.replace(check_job(), id="post-room"))
+    watch.fails("denied", "The Gmail API is off.")
+    watch.look()
+    ((_, told),) = watch.teller.asked
+    assert told.text == (
+        'The check "The lease" can\'t look at new email now. The Gmail API is off. The'
+        " email that comes meanwhile waits, and the check looks at it after that."
+    )
 
 
 def test_a_network_that_is_down_is_told_after_a_day() -> None:
