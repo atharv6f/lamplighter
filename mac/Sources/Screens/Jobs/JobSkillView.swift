@@ -62,11 +62,3 @@ struct JobSkillPart: View {
         }
     }
 }
-
-extension View {
-    /// Holds the skills a job's form offers, while a page that has it is on
-    /// screen.
-    func holdingSkills(in loader: ReadLoader) -> some View {
-        holdingRead(Calls.skillList, SkillListParams(), in: loader)
-    }
-}

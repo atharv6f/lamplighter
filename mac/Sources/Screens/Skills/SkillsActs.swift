@@ -20,8 +20,9 @@ extension View {
 }
 
 extension View {
-    /// Holds the list of skills, which says of a skill a message takes along
-    /// whether only models on this Mac may read it.
+    /// Holds the list of skills while a page is on screen. A job's form offers
+    /// them, and a message asks the list whether only models on this Mac may
+    /// read the skill it takes along.
     func holdingSkills(in loader: ReadLoader) -> some View {
         holdingRead(Calls.skillList, SkillListParams(), in: loader)
     }
