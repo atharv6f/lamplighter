@@ -15,6 +15,7 @@ from lamplighter.adapters.board_text import (
     read_added,
     read_board,
     too_full,
+    without_words,
 )
 from lamplighter.adapters.whiteboards.board_by_hand import by_hand_edits, near
 from lamplighter.adapters.whiteboards.board_changes import board_edits, typed_edits
@@ -148,10 +149,11 @@ class WhiteboardForm:
         self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
     ) -> tuple[ArtifactEdit, ...] | Unreadable:
         """Give the edits that make the board the one in `text`."""
-        board = read_board(text)
+        kept = kept_board(at.parts)
+        board = read_board(text, unwritten=without_words(kept.board))
         if isinstance(board, Unreadable):
             return board
-        return board_edits(kept_board(at.parts), board, at.version, new_id)
+        return board_edits(kept, board, at.version, new_id)
 
     async def insert(
         self, at: ArtifactAt, place: Place, text: str, new_id: NewPartId
@@ -217,10 +219,10 @@ class WhiteboardForm:
         if part.kind == DRAWING:
             return "A drawing"
         if part.kind != ARROW:
-            return str(part.body.get("text", ""))
+            return self.words(part) or f"An empty {self.word(at, part)}"
         words = {box.key: box.text for box in kept_board(at.parts).board.boxes}
         ends = (str(part.settings.get(end, "")) for end in ("from", "to"))
-        return " to ".join(words.get(key, key) for key in ends)
+        return " to ".join(words.get(key) or key for key in ends)
 
     async def faults(self, at: ArtifactAt) -> tuple[str, ...]:
         """Name each question's arrow with no answer, and each new box left alone.

@@ -86,7 +86,11 @@ indirect enum BoardSaid: Equatable, Sendable {
     case removed([BoardRef])
     case grouped([BoardRef])
     case ungrouped([BoardRef])
+    /// "Duplicate": another of each, beside it.
     case copied([BoardRef])
+    /// "Copy", and "Paste" of what was copied.
+    case held([BoardRef])
+    case pasted
     case linedUp([BoardRef])
     case tidied
     case undid
@@ -148,6 +152,8 @@ indirect enum BoardSaid: Equatable, Sendable {
             case "group": .grouped(known)
             case "ungroup": .ungrouped(known)
             case "copy": .copied(known)
+            case "hold": .held(known)
+            case "paste": .pasted
             case "line": .linedUp(known)
             case "tidy": .tidied
             case "undo": .undid
@@ -174,9 +180,11 @@ indirect enum BoardSaid: Equatable, Sendable {
         }
 
         private var added: BoardSaid? {
-            guard let shape = shape.flatMap(Board.Shape.init), let text, !text.isEmpty,
+            guard let shape = shape.flatMap(Board.Shape.init), let text,
                 let place = place.flatMap(BoardRect.init)
             else { return nil }
+            // Of a text with no words there is nothing to see.
+            if text.isEmpty, shape == .text { return nil }
             return .added(NewBox(shape: shape, text: text, place: place, from: ends[0]))
         }
 

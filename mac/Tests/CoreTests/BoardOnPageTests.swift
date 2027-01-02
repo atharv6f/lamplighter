@@ -294,6 +294,8 @@ private func boardWithNew(_ key: String, version: Int) throws -> ShownArtifact {
         parts: shown.parts + [try JSONDecoder().decode(ArtifactPart.self, from: Data(part.utf8))])
 }
 
+private struct NoBox: Error {}
+
 @Suite @MainActor struct BoardOnPageTests {
     @Test(.timeLimit(.minutes(1))) func aMovedBoxStandsThereAtOnceAndIsSaved() async throws {
         let working = try await Working()
@@ -348,6 +350,36 @@ private func boardWithNew(_ key: String, version: Int) throws -> ShownArtifact {
         await typing
         // It is marked once, and not again by each drawing after it.
         #expect(working.shows("data-picked=\"\"") && working.shows(">Thank Kim<"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aBoxDrawnWithoutWordsStays() async throws {
+        let working = try await Working()
+        let add = #"{"do":"add","shape":"oval","text":"","place":[0,400,90,40]}"#
+        await working.board.hear(#"{"do":"draft","draft":\#(add)}"#)
+        // The page closes before a word is typed.
+        async let leaving: Void = working.board.leaves()
+        let sent = await working.save(as: 7)
+        await leaving
+        guard case .object(let new)? = try settingsAsked(sent)["add"],
+            case .array(let boxes)? = new["boxes"], case .object(let box)? = boxes.first
+        else { throw NoBox() }
+        #expect(box["text"] == .string("") && box["shape"] == .string("oval"))
+        #expect(working.shows("data-ref=\"box:new1\""))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aCopiedBoxIsPasted() async throws {
+        let working = try await Working()
+        let drawings = working.board.drawings
+        await working.does("paste")
+        #expect(working.board.drawings == drawings + 1)
+        // The board is as it was, so the page is not drawn anew.
+        await working.does("hold", "box:b2")
+        #expect(working.board.drawings == drawings + 1)
+        async let pasting: Void = working.does("paste")
+        let sent = await working.save(as: 7)
+        await pasting
+        #expect(try settingsAsked(sent)["add"] != nil)
+        #expect(working.shows("data-ref=\"box:new1\"") && working.shows("data-ref=\"box:b2\""))
     }
 
     @Test(.timeLimit(.minutes(1))) func whatIsNotSavedGoesBackAndSaysWhy() async throws {

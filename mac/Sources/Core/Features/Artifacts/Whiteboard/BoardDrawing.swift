@@ -237,7 +237,8 @@ public struct BoardDrawing: Sendable {
     }
 
     private func joins(_ placed: BoardLayout.PlacedArrow) -> String {
-        layout.ends(of: placed).map { $0?.box.text ?? "" }.joined(separator: " → ")
+        layout.ends(of: placed).compactMap { $0?.box.text }
+            .map { $0.isEmpty ? BoardWords.box.text : $0 }.joined(separator: " → ")
     }
 
     private func arrow(_ placed: BoardLayout.PlacedArrow) -> String {
