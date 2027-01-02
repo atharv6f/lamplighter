@@ -316,6 +316,7 @@ from lamplighter.app.chatgpt_command import (
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.child_tools import OpenChild, OpenedChild
+from lamplighter.app.clone_only import NEEDS_CLONE, needs_clone
 from lamplighter.app.code_commands import (
     CodeParts,
     code_on_copy,
@@ -1056,6 +1057,9 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command is None:
         print("lamplighter: nothing to run yet")
         return 0
+    if CODE.build is not None and needs_clone(args.command, vars(args).get("action")):
+        print(NEEDS_CLONE, file=sys.stderr)
+        return 1
     if args.command == "bench":
         # The settings file is the bench's to load: a plan refuses one that
         # does not load, with its own line. The key stays in the bench's
@@ -1074,6 +1078,12 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     done = _without_store(args, config)
     if done is not None:
         return done
+    return _with_store(args, config, secrets)
+
+
+def _with_store(
+    args: argparse.Namespace, config: Config, secrets: SecretStore | None
+) -> int:
     state = Path(config.store.dir) / "state.db"
     # A store command never makes a store, so a mistyped path cannot leave
     # a new empty one behind.

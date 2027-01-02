@@ -6,6 +6,7 @@ from this table and the contract's own rows, never kept by hand.
 
 from collections.abc import Mapping
 
+from lamplighter.app.code_place import CODE
 from lamplighter.app.link import (
     account_acts,
     all_artifacts,
@@ -285,10 +286,17 @@ def built_capabilities() -> tuple[str, ...]:
     return tuple(name for name in CAPABILITIES if name in found)
 
 
+# What reads the repository's tests and the bench's book, which an installed
+# app hasn't got. The app shows no page for what the service doesn't list.
+_NEEDS_CLONE = frozenset({"self_tests", "experiments"})
+
+
 def listed_capabilities() -> tuple[str, ...]:
     """Give the built capabilities whose needs are all listed.
 
     This is the list `link.hello` gives, and the one the capability gate holds calls to.
     """
     needs_of = {row.name: row.after for row in CAPABILITIES.values()}
-    return listed(needs_of, built_capabilities())
+    absent = frozenset[str]() if CODE.build is None else _NEEDS_CLONE
+    here = [name for name in built_capabilities() if name not in absent]
+    return listed(needs_of, here)

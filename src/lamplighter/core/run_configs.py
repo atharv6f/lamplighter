@@ -23,7 +23,10 @@ from lamplighter.ports import (
     rollout_state,
 )
 
-NO_CONFIG = "No config is in use. Type lamplighter config use at the Mac."
+NO_CONFIG = (
+    "No settings are in use yet. Finish setting Lamplighter up in the app, or type"
+    " lamplighter config use at the Mac."
+)
 
 
 @dataclass(frozen=True)

@@ -47,7 +47,8 @@ def test_a_reviewed_server_signed_in_for_long_needs_nothing(tmp_path: Path) -> N
 
 def test_a_server_not_reviewed_is_held_back(tmp_path: Path) -> None:
     assert states(Commands(tmp_path)) == [
-        "notes is held back until you review it: lamplighter connectors review notes"
+        "notes is held back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes"
     ]
 
 
@@ -65,8 +66,8 @@ def test_a_server_that_changed_a_tool_needs_you(tmp_path: Path) -> None:
     commands = reviewed(tmp_path)
     changed_a_tool(commands)
     assert states(commands) == [
-        "notes changed its tools since you approved them:"
-        " lamplighter connectors review notes"
+        "notes changed its tools since you approved them. Review it"
+        " in the app, under Connections, or with lamplighter connectors review notes"
     ]
 
 

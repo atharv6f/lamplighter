@@ -38,6 +38,7 @@ from lamplighter.ports import (
     definition_hash,
     is_hash,
     saved_json,
+    where_to_review,
 )
 
 _log = logging.getLogger(__name__)
@@ -91,10 +92,7 @@ def copy_path(store_dir: str, server: str) -> Path:
 
 def held_back_line(server: str) -> str:
     """Give the line that says a server waits for your review."""
-    return (
-        f"{server} is held back until you review it: lamplighter connectors review"
-        f" {server}"
-    )
+    return f"{server} is held back until you review it {where_to_review(server)}"
 
 
 def read_connector(

@@ -603,8 +603,9 @@ def test_a_job_kept_here_with_no_config_in_use_is_refused_and_says_so(
         row.session_id or "", row.key, "no_config"
     )
     assert notice.text == (
-        "Job diary, due 7:40 AM: not run, because no config is in use:"
-        " type lamplighter config use at the Mac."
+        "Job diary, due 7:40 AM: not run, because no settings are in use yet:"
+        " finish setting Lamplighter up in the app, or type lamplighter config use"
+        " at the Mac."
     )
 
 
@@ -825,7 +826,7 @@ def test_a_job_naming_a_tool_no_reviewed_server_offers_is_refused(
     assert run(jobs.inbox.pending()) == ()
     assert notices(jobs) == [
         "Job notes, due 7:40 AM: not run, because it names notes__find, which no"
-        " reviewed server offers now: lamplighter connectors list."
+        " connected app offers now: see Connections in the app."
     ]
 
 
@@ -1119,7 +1120,8 @@ def test_a_job_naming_a_held_back_server_s_tool_is_refused_and_says_how(
     assert (row.state, row.reason) == ("refused", "connector_held_back")
     assert notices(jobs) == [
         "Job notes, due 7:40 AM: not run, because notes is held back until you"
-        " review it: lamplighter connectors review notes."
+        " review it in the app, under Connections, or with"
+        " lamplighter connectors review notes."
     ]
     assert broker.asked == []
 

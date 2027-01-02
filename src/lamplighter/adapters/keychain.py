@@ -72,8 +72,8 @@ class KeychainSecrets:
         if ran.code == _NOT_FOUND:
             missing = _failed(
                 "needs_user",
-                f"There is no Keychain item {item}. Add it with the command in the"
-                " README.",
+                f"There is no Keychain item {item}. Add it in the app's settings, or"
+                " with the command in the README.",
             )
             return replace(missing, detail=MISSING)
         if ran.code in _LOCKED_OR_REFUSED:
@@ -226,7 +226,7 @@ def _read(name: str, item: str, output: bytes) -> Secret | Failure:
         return _failed(
             "needs_user",
             f"The Keychain item {item} holds bytes that are not text. Add it again"
-            " with the command in the README.",
+            " in the app's settings, or with the command in the README.",
         )
     return Secret(name, value)
 

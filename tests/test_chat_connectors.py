@@ -190,7 +190,8 @@ def test_a_server_not_reviewed_is_left_out_and_said(tmp_path: Path) -> None:
     assert not any("__" in e.spec.name for e in tooling.tools.list_tools())
     assert tooling.connectors.sets == ()
     assert tooling.connectors.left_out == (
-        "notes is held back until you review it: lamplighter connectors review notes",
+        "notes is held back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes",
     )
 
 

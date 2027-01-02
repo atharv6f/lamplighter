@@ -402,7 +402,8 @@ def test_the_report_ends_with_each_connector_server_that_needs_you(
     assert before_the_loop(capsys.readouterr().out)[-3:] == [
         "Memory: none",
         "Connectors:",
-        "  notes is held back until you review it: lamplighter connectors review notes",
+        "  notes is held back until you review it in the app, under Connections, or"
+        " with lamplighter connectors review notes",
     ]
     assert bench.is_dir()
 

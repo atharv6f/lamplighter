@@ -9,15 +9,29 @@ import os
 import plistlib
 import subprocess
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 ADHOC = "-"
 _COMPILED = (".so", ".dylib")
 _HELPERS = ("lamplighter-python", "lamplighter")
 APP_ID = "io.github.atharv6f.lamplighter"
-# The programs that may change the app's files: the app alone, and the updater
-# inside it, which runs under the app's own name.
-_MAY_UPDATE = (APP_ID,)
+# Sparkle's two programs, which put a new version in the app's place.
+_SPARKLE = "org.sparkle-project.Sparkle"
+_INSTALLER = f"{_SPARKLE}.Autoupdate"
+_PROGRESS = f"{_SPARKLE}.Updater"
+# The programs that may change the app's files. macOS would let every program
+# of the same team do it, and the plain Python in the app, which runs any script
+# for anybody, is one.
+_MAY_UPDATE = (APP_ID, _INSTALLER, _PROGRESS)
+
+
+@dataclass(frozen=True)
+class UpdateList:
+    """Where the app reads which versions there are, and the key that signs them."""
+
+    address: str
+    public_key: str
 
 
 def run(*line: str) -> str:
@@ -100,8 +114,14 @@ def team_of(identity: str) -> str | None:
     return last.rstrip(")")
 
 
-def finish_info(contents: Path, shown: str, number: int, identity: str) -> None:
-    """Write the version into the app's `Info.plist`, and who may change the app."""
+def finish_info(
+    contents: Path, shown: str, number: int, identity: str, updates: UpdateList | None
+) -> None:
+    """Write what the app is into its `Info.plist`.
+
+    That is its version, who may change it and, when it has a list of versions,
+    where that is. With no list the app never looks for a new one.
+    """
     path = contents / "Info.plist"
     info = plistlib.loads(path.read_bytes())
     info["CFBundleShortVersionString"] = shown
@@ -111,7 +131,25 @@ def finish_info(contents: Path, shown: str, number: int, identity: str) -> None:
     team = team_of(identity)
     if team is not None:
         info["NSUpdateSecurityPolicy"] = {"AllowProcesses": {team: list(_MAY_UPDATE)}}
+    if updates is not None:
+        info |= _update_keys(updates)
     path.write_bytes(plistlib.dumps(info))
+
+
+def _update_keys(updates: UpdateList) -> dict[str, object]:
+    return {
+        "SUFeedURL": updates.address,
+        "SUPublicEDKey": updates.public_key,
+        # The list is signed too, so nobody who can change it can hold a
+        # version back or name another app's. Nothing is unpacked unchecked.
+        "SURequireSignedFeed": True,
+        "SURequireFeedBundleIdentifier": True,
+        "SUVerifyUpdateBeforeExtraction": True,
+        "SUAllowsPackageUpdates": False,
+        # The app says when to look, and puts a version in itself.
+        "SUEnableAutomaticChecks": False,
+        "SUAllowsAutomaticUpdates": False,
+    }
 
 
 def sign(app: Path, identity: str) -> None:
@@ -122,6 +160,8 @@ def sign(app: Path, identity: str) -> None:
     """
     contents = app / "Contents"
     for library in sorted((contents / "Frameworks").iterdir()):
+        if library.name == "Sparkle.framework":
+            _sign_sparkle(library / "Versions" / "B", identity)
         _sign(library, identity)
     for name in _HELPERS:
         # A name of its own for the plain Python, so nothing macOS grants the
@@ -131,6 +171,13 @@ def sign(app: Path, identity: str) -> None:
         _sign(inner, identity, "--preserve-metadata=entitlements,identifier")
     _sign(app, identity)
     run("codesign", "--verify", "--deep", "--strict", str(app))
+
+
+def _sign_sparkle(version: Path, identity: str) -> None:
+    for service in sorted((version / "XPCServices").glob("*.xpc")):
+        _sign(service, identity, "--preserve-metadata=entitlements,identifier")
+    _sign(version / "Autoupdate", identity, "-i", _INSTALLER)
+    _sign(version / "Updater.app", identity, "-i", _PROGRESS)
 
 
 def _part(helper: str) -> str:

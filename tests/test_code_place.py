@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.code_place import Build, code_place
-from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.code_revision import REPO_ROOT, code_revision
 
 NOTE = {"version": "1.5", "number": 12, "commit": "a" * 40}
 
@@ -27,6 +27,7 @@ def test_this_code_runs_from_its_clone() -> None:
     assert (place.root, place.files, place.build) == (REPO_ROOT, REPO_ROOT, None)
     assert place.settings_to_read() == Path("lamplighter.toml")
     assert place.protected_root() == REPO_ROOT.resolve()
+    assert place.revision() == code_revision(REPO_ROOT)
 
 
 def test_an_installed_app_is_whole_and_says_its_version(tmp_path: Path) -> None:

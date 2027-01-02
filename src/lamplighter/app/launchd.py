@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TypedDict
 
+from lamplighter.app.code_place import CODE
 from lamplighter.app.config import Instance
 from lamplighter.app.service_log import log_folder
 from lamplighter.core import Serving
@@ -18,6 +19,8 @@ AGENTS = ("service", "phoenix", "model", "screen", "screen-candidate")
 # What `service stop` and `service start` take. `screen` is both screen
 # agents, since the service keeps them serving together.
 AGENT_NAMES = ("service", "phoenix", "model", "screen")
+# The service's label in the installed app, which its agent's file there has too.
+INSTALLED_SERVICE = "io.github.atharv6f.lamplighter.service"
 LAUNCH_AGENTS = Path("Library") / "LaunchAgents"
 LAUNCHCTL_S = 10.0
 # launchd's own PATH has no Homebrew, and the model's start script needs uv.
@@ -123,9 +126,11 @@ def _quiet(folder: Path | None, seconds: float) -> _RunOptions:
 def agents_of(instance: Instance) -> tuple[str, ...]:
     """Give the agents an instance installs: yours has them all, the trial its service.
 
-    The trial shares your instance's model server and Phoenix.
+    The trial shares your instance's model server and Phoenix, and the installed
+    app has no others.
     """
-    return AGENTS if instance == "main" else ("service",)
+    alone = instance != "main" or CODE.build is not None
+    return ("service",) if alone else AGENTS
 
 
 def unit(instance: Instance, agent: str) -> str:
@@ -138,12 +143,20 @@ def unit(instance: Instance, agent: str) -> str:
 
 
 def label(unit: str) -> str:
-    """Give the label of an agent: a reverse-domain name that is no real domain."""
+    """Give the label of an agent: a reverse-domain name that is no real domain.
+
+    The installed app's service has the name of the app, which starts it. So it
+    and a service run from a clone are never taken for each other.
+    """
+    if unit == "service" and CODE.build is not None:
+        return INSTALLED_SERVICE
     return f"local.lamplighter.{unit}"
 
 
 def plist_path(home: Path, unit: str) -> Path:
-    """Give where the agent's plist is written."""
+    """Give where the agent's plist is: yours, or the one the installed app carries."""
+    if label(unit) == INSTALLED_SERVICE:
+        return CODE.root / "Contents" / LAUNCH_AGENTS / f"{INSTALLED_SERVICE}.plist"
     return home / LAUNCH_AGENTS / f"{label(unit)}.plist"
 
 

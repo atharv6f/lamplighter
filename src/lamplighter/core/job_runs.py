@@ -66,7 +66,10 @@ JOB_SENDER = Sender(id="jobs", verified=True)
 # The refusal of a job's time when no config is in use, so its run could
 # not start, and the words of its notice after "not run, because".
 NO_CONFIG_REASON = "no_config"
-NO_CONFIG_WHY = "no config is in use: type lamplighter config use at the Mac"
+NO_CONFIG_WHY = (
+    "no settings are in use yet: finish setting Lamplighter up in the app, or type"
+    " lamplighter config use at the Mac"
+)
 
 # How the line before a brief begins.
 _FIRST_WORDS = "[Scheduled job "

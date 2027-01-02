@@ -8,6 +8,10 @@ It takes the app Xcode built, puts the service in it, and signs it:
 `--sign` names the Developer ID to sign with. `-` signs for this Mac alone,
 without the hardened runtime's check of who made each library, so such an app
 is for a try of everything but that.
+
+`--updates` and `--key` name the signed list of versions the app reads and the
+public half of the key that signs them. Without them the app never looks for a
+new version.
 """
 
 import argparse
@@ -18,6 +22,7 @@ from pathlib import Path
 
 from scripts.pack import mac_files
 from scripts.pack.python_source import VERSION, fetched_python
+from scripts.pack.service_agent import put_agent
 from scripts.pack.service_folder import (
     LIBRARY,
     PACKAGES,
@@ -39,7 +44,12 @@ def main() -> None:
     parser.add_argument("--version", required=True, help="what people see: 1.5")
     parser.add_argument("--number", required=True, type=int, help="one up each time")
     parser.add_argument("--sign", default=mac_files.ADHOC, metavar="IDENTITY")
+    parser.add_argument("--updates", metavar="ADDRESS")
+    parser.add_argument("--key", metavar="PUBLIC_KEY")
     args = parser.parse_args()
+    if (args.updates is None) != (args.key is None):
+        parser.error("--updates and --key go together")
+    updates = args.updates and mac_files.UpdateList(args.updates, args.key)
     version = Version(args.version, args.number, _commit())
     app = INTO / "Lamplighter.app"
     shutil.rmtree(app, ignore_errors=True)
@@ -49,7 +59,9 @@ def main() -> None:
         packages = Path(made) / "packages"
         install_packages(REPOSITORY, packages)
         _fill(app / "Contents", Sources(python, packages, REPOSITORY), version)
-    mac_files.finish_info(app / "Contents", args.version, args.number, args.sign)
+    mac_files.finish_info(
+        app / "Contents", args.version, args.number, args.sign, updates or None
+    )
     mac_files.sign(app, args.sign)
     print(app)
 
@@ -87,6 +99,7 @@ def _fill(contents: Path, sources: Sources, version: Version) -> None:
     frameworks = contents / "Frameworks"
     frameworks.mkdir(exist_ok=True)
     lay_out(service, sources, version)
+    put_agent(contents)
     put_licences(sources.packages, sources.python, contents / "Resources" / "licences")
     library = sources.python / "lib" / "libpython3.13.dylib"
     shutil.copyfile(library, frameworks / library.name)
