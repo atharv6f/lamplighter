@@ -32,7 +32,7 @@ from collections.abc import (
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
-from typing import NoReturn, TextIO, cast
+from typing import Literal, NoReturn, TextIO, cast
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -330,7 +330,7 @@ from lamplighter.app.code_copies import (
     copy_path,
     listed_workspace,
 )
-from lamplighter.app.code_place import CODE
+from lamplighter.app.code_place import CODE, VERSIONS_FOLDER
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import (
@@ -366,7 +366,7 @@ from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
 from lamplighter.app.current_place_names import CurrentPlaceNames
 from lamplighter.app.daily_sweep import DailySweep
-from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.draft_in_use import VersionStores, settings_in_use_again
 from lamplighter.app.file_server import (
     FileServer,
     FileServerParts,
@@ -455,6 +455,13 @@ from lamplighter.app.model_settings import (
 )
 from lamplighter.app.model_test_run import ModelTestParts
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.new_version import (
+    Versions,
+    VersionStart,
+    begin_start_locked,
+    is_kept,
+    keep_version,
+)
 from lamplighter.app.offer_marks import offer_book
 from lamplighter.app.offers import (
     OfferParts,
@@ -1995,6 +2002,13 @@ def _service(
     if unlogged is not None:
         print(unlogged, file=sys.stderr)
         return EXIT_STORE
+    version = _version_start(config, place, settings)
+    if isinstance(version, Failure):
+        return _failed(version)
+    if version == "older":
+        _log.error("A newer Lamplighter was used on this Mac. Install that one.")
+        # An exit of 0 is one macOS doesn't start again.
+        return 0
     _notices(config, key_in_shell)
     clock = SystemClock()
     browsers = _reader_place(config, secrets, clock)
@@ -2014,7 +2028,41 @@ def _service(
     wired = link_wired(parts, config, settings, secrets, redaction, clock)
     if isinstance(wired, Failure):
         return _failed(wired)
-    return serve(config, with_screen_jobs(wired, place, settings, clock))
+    whole = with_screen_jobs(wired, place, settings, clock)
+    return serve(config, dataclasses.replace(whole, version=version))
+
+
+def _version_start(
+    config: Config, place: Place, settings: Path
+) -> VersionStart | Literal["older"] | Failure | None:
+    """Prepare this start of an installed app's version, or give None in a clone.
+
+    It comes before anything reads the store, since a version that didn't work
+    may have left it changed, and that is put back here.
+    """
+    build = CODE.build
+    if build is None:
+        return None
+    store = Path(config.store.dir)
+    versions = Versions(
+        folder=Path(os.path.expanduser(VERSIONS_FOLDER)),
+        number=build.number,
+        held={"store": store, "own": Path(config.context.own_dir)},
+    )
+    start = begin_start_locked(versions, store)
+    if start == "older" or isinstance(start, Failure):
+        return start
+    stores = _version_stores(settings, place)
+
+    async def keep() -> Failure | None:
+        if is_kept(versions):
+            return None
+        # What is new in our settings counts only once it is in use. On a Mac
+        # that isn't set up yet, set-up puts the first ones in use.
+        used = await settings_in_use_again(stores, f"Version {build.version}.")
+        return used if used is not None else keep_version(versions)
+
+    return VersionStart(on_trial=start == "trial", keep=keep)
 
 
 def image_keeper(config: Config, blobs: BlobStore) -> KeepImage:
@@ -4792,6 +4840,10 @@ def _bench_book() -> BenchBook | Failure:
     if isinstance(settings, Failure):
         return settings
     folder = Path(settings.dir)
+    ledger = BenchBook(FileLedger(folder / "ledger.jsonl"))
+    if CODE.build is not None:
+        # An installed app has no bench, so it makes no folder for one.
+        return ledger
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     except OSError as error:
@@ -4801,7 +4853,7 @@ def _bench_book() -> BenchBook | Failure:
             message=f"The bench's folder {folder} could not be made: {error.strerror}.",
             source="audit",
         )
-    return BenchBook(FileLedger(folder / "ledger.jsonl"))
+    return ledger
 
 
 def _label(config: Config, ledger: FileLedger) -> int:
@@ -5413,6 +5465,9 @@ async def _audit_line(day: str) -> str | None:
     # said in the report, and the rest of the report is still shown. The
     # folder is made as `audit` makes it, so a bench with no ledger yet
     # says the audit is due.
+    if CODE.build is not None:
+        # An installed app has no `audit` to run, so none is ever due.
+        return None
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
         return audit_not_checked(settings.message)

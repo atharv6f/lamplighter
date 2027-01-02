@@ -25,6 +25,9 @@ _UNDER_SERVICE = 6
 _UNDER_APP = 2
 # Your own settings of an installed app, which only holds what you changed.
 YOUR_SETTINGS = Path("~/.config/lamplighter/settings.toml")
+# What the installed app keeps about its own versions: which one works, and a
+# copy of the store while a new one shows that it does.
+VERSIONS_FOLDER = Path("~/Library/Application Support/Lamplighter")
 
 
 @dataclass(frozen=True, slots=True)

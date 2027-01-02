@@ -17,7 +17,7 @@ from lamplighter.app.browser_settings import (
     read_browser,
     read_browser_place,
 )
-from lamplighter.app.code_place import CODE
+from lamplighter.app.code_place import CODE, VERSIONS_FOLDER
 from lamplighter.app.code_settings import CodeSettings, read_code
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
@@ -251,7 +251,8 @@ class Config:
     def protected(self) -> tuple[str, ...]:
         """Give the paths no change may touch and no command may read.
 
-        They are the settings, the checkout, the store, the screen's folder,
+        They are the settings, the checkout, the store, the folder that may
+        hold a copy of it while a new version starts, the screen's folder,
         whose adapters were trained on your results and are as private as
         they are, your own folder and the bench's. A run that wrote a skill
         into your folder would promote itself, past the gate, and one that
@@ -263,6 +264,7 @@ class Config:
             self.settings_dir,
             self.checkout,
             self.store.dir,
+            os.path.expanduser(VERSIONS_FOLDER),
             screen_home,
             self.context.own_dir,
             self.bench_dir,

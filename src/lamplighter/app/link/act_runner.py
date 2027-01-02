@@ -301,7 +301,8 @@ class RunnerParts:
     log that raises the feed's flag. `lock` is the act lock, which the
     service's own notices take too, since they write the same store. It is
     never held while waiting for a lane, a model, the network or a client.
-    `ids` makes the id of each piece of long work.
+    `ids` makes the id of each piece of long work. `on_trial` says whether this
+    is a new version of the app that hasn't shown yet that it works.
     """
 
     acts: ActStore
@@ -312,6 +313,7 @@ class RunnerParts:
     saved: Callable[[], None]
     lock: asyncio.Lock
     ids: IdSource
+    on_trial: Callable[[], bool] = lambda: False
 
 
 class ActRunner:
@@ -562,6 +564,10 @@ class ActRunner:
         return await self._noted(act, clash.result)
 
     def _state_refusal(self, call: str) -> Refusal | None:
+        # If a new version turns out not to work, what is saved is put back as it
+        # was before it, and a message taken now would be lost.
+        if self._parts.on_trial():
+            return refusal("not_ready", "A new version of Lamplighter is starting.")
         # Only acts that would run work now are refused; a message is kept.
         if CALLS[call].safe_mode != "refused":
             return None
