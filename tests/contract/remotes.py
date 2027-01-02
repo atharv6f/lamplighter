@@ -5,7 +5,7 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.adapters.in_memory import InMemoryRepoRemote, MadeUpPull, MadeUpRepo
 from lamplighter.ports import RepoRemote
 from tests.contract.made_up_git import GIT, MADE_UP
@@ -46,7 +46,7 @@ def _git(root: Path) -> RemoteMaker:
             {"shop": remote.as_uri()},
             GIT,
             MADE_UP["PATH"],
-            sys.executable,
+            script_helper(sys.executable),
             sign_in(TOKEN) if signed_in else signed_out,
         )
 

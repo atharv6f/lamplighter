@@ -17,7 +17,7 @@ from tests.made_pdf import made_pdf
 
 
 def read(body: bytes, most: int = 10_000, seconds: float = 30) -> PdfText | Failure:
-    return asyncio.run(pdf_text(body, most, seconds))
+    return asyncio.run(pdf_text(body, most, seconds, ()))
 
 
 def test_each_page_stands_under_its_number_and_an_empty_one_is_left_out() -> None:
@@ -83,7 +83,7 @@ def test_a_reader_that_takes_too_long_is_stopped(
 ) -> None:
     busy = tmp_path / "busy.py"
     busy.write_text("while True: pass\n")
-    monkeypatch.setattr(pdf_module, "_PROGRAM", busy)
+    monkeypatch.setattr(pdf_module, "PROGRAM", busy)
     began = time.monotonic()
     got = read(made_pdf("Green tea"), seconds=0.5)
     assert time.monotonic() - began < 10

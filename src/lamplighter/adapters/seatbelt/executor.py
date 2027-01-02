@@ -28,6 +28,7 @@ from lamplighter.adapters.seatbelt.profile import (
     protected_param,
     texts_sha256,
 )
+from lamplighter.adapters.seatbelt.python_folder import python_folder
 from lamplighter.ports import (
     Clock,
     Command,
@@ -148,7 +149,7 @@ class SeatbeltExecutor:
             f"-DWORK={self._work}",
             f"-DSCRATCH={self._scratch}",
             f"-DSTATE={self._state}",
-            f"-DPYTHON={os.path.realpath(sys.base_prefix)}",
+            f"-DPYTHON={python_folder()}",
             *(
                 f"-D{protected_param(place)}={path}"
                 for place, path in enumerate(self._protected)

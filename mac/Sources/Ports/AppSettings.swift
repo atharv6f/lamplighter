@@ -1,5 +1,5 @@
 // The port for the app's own few switches. Another program running as the
-// owner can change them, so each may only change how the app looks.
+// owner can change them, so none may matter for safety.
 
 /// One of the app's own switches.
 public enum AppSetting: Sendable, CaseIterable {
@@ -28,14 +28,20 @@ public enum AppSetting: Sendable, CaseIterable {
     /// Whether the owner said "Skip" when asked for a model, so the app does
     /// not ask again by itself.
     case skippedModel
+    /// Whether the service inside the app should run: it was set up, and the
+    /// owner did not stop it.
+    case serviceRuns
+    /// Whether new versions of an installed app are put in by themselves.
+    case updatesByItself
 
     /// The value before the owner sets it. Notifications start off, so macOS
     /// asks its permission only when the owner turns them on.
     public var startingValue: Bool {
         switch self {
-        case .showInMenuBar, .openFromAnyApp: true
+        case .showInMenuBar, .openFromAnyApp, .updatesByItself: true
         case .notifyMe, .showDeveloper, .sawPlanWelcome, .memoryByDate,
-            .settingUp, .setUpPastCheck, .setUpPastModel, .setUpPastApps, .skippedModel:
+            .settingUp, .setUpPastCheck, .setUpPastModel, .setUpPastApps, .skippedModel,
+            .serviceRuns:
             false
         }
     }

@@ -146,11 +146,15 @@ extension OwnersApp {
             steps: steps, stepSource: stepSource,
             setUpDone: { [watcher] in watcher.setUpDone() }, setUp: setUp, keepHere: keepHere,
             keySetUp: keySetUp, update: update, seen: seen,
-            trial: TrialEntry(
-                state: trial.state, open: { [trial] in Task { await trial.open() } }),
+            trial: steps.has(.trialStart)
+                ? TrialEntry(
+                    state: trial.state, open: { [trial] in Task { await trial.open() } })
+                : nil,
             switches: switches, alerting: alerting, opener: ports.opener, icons: ports.icons,
             copies: ports.copies, documents: ports.documents, loginItem: loginItem,
-            appVersion: built.appVersion, ids: ports.ids, homeFolder: homeFolder)
+            installed: installed, uninstalling: uninstalling, updates: updates,
+            appVersion: built.appVersion, ids: ports.ids,
+            homeFolder: homeFolder)
     }
 }
 

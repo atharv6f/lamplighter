@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from lamplighter.adapters import FakeWallProcesses, SystemClock
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.in_memory import (
     InMemoryRepoRemote,
@@ -172,7 +172,7 @@ def _hosted_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
         {name: (sources / name).as_uri() for name in repos},
         GIT,
         MADE_UP["PATH"],
-        sys.executable,
+        script_helper(sys.executable),
         signed_out,
     )
     return _git_kind_on(
@@ -224,7 +224,7 @@ def _git_kind_on(
             {"shop": origin.as_uri()},
             GIT,
             MADE_UP["PATH"],
-            sys.executable,
+            script_helper(sys.executable),
             signed_out,
         )
         return fetched(remote, workspace_id, number)

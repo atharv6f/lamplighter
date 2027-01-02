@@ -246,7 +246,8 @@ def test_an_edit_during_the_review_is_not_covered_by_the_yes(tmp_path: Path) -> 
     assert copy is not None and copy.file_text == HTTP_FILE
     held = read_connector(str(review.own), str(review.store), "notes", review.limits)
     assert held == (
-        "notes is held back until you review it: lamplighter connectors review notes"
+        "notes is held back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes"
     )
 
 
@@ -637,7 +638,10 @@ def test_a_changed_confirm_word_is_marked_and_holds_the_server_back(
     review.write(with_confirm().replace('"MADE_UP_ONCE"', '"MADE_UP_TWICE"'))
     assert read_connector(
         str(review.own), str(review.store), "notes", review.limits
-    ) == ("notes is held back until you review it: lamplighter connectors review notes")
+    ) == (
+        "notes is held back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes"
+    )
     review.answer = "no"
     review.run()
     assert '* server.confirm.yes = "MADE_UP_TWICE"' in review.said

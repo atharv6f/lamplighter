@@ -901,7 +901,10 @@ async def _saved(
         lines.append(replies.results_text(results))
     if "back_to" not in work.arguments:
         # An earlier version is wanted as it was, with what was wrong in it.
-        lines.append(await _faults(work, form, at))
+        # `_edited` refuses a look with a new fault, so after a change each one is old.
+        # Told of it every time, a model altered a color nobody had asked about.
+        look = look_faults(at.look) if what == "made" else ()
+        lines.append(await _faults(work, form, at, look))
         if not told:
             # The words of a file are not the model's to check.
             lines.append(_read_again(work, form, at, saved.parts))
@@ -943,16 +946,16 @@ def _read_again(
     return replies.read_again_text(not_given(text, given))
 
 
-async def _faults(work: _Call, form: ArtifactForm, at: ArtifactAt) -> str:
+async def _faults(
+    work: _Call, form: ArtifactForm, at: ArtifactAt, look: Sequence[str]
+) -> str:
+    """Say what is wrong in what was saved, after `look`, what is wrong in its look."""
     found = await form.faults(at)
-    if isinstance(found, Failure):
-        return replies.not_checked_text(found.kind)
-    rows_only = await _rows_only(work, at.head)
-    if isinstance(rows_only, Failure):
-        return replies.not_checked_text(rows_only.kind)
-    # A run that may change only rows can't put the look right.
-    look = () if rows_only else look_faults(at.look)
     rounds = replies.rounds_told(_saving(work.view), at.head.artifact_id)
+    if isinstance(found, Failure):
+        # The look needs no check of the form's, and is told of only this once.
+        unchecked = replies.not_checked_text(found.kind)
+        return "\n".join(filter(None, (replies.faults_text(look, rounds), unchecked)))
     return replies.faults_text((*look, *found), rounds)
 
 

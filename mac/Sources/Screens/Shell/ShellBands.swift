@@ -37,6 +37,8 @@ struct ShellBands: View {
     /// safe mode".
     let acts: ActRunner?
     let store: Store
+    /// The service inside an installed app, for "Open System Settings".
+    let installed: InstalledService?
     @State private var restart = ModelRestart()
     @State private var leave = SafeModeLeave()
 
@@ -50,6 +52,14 @@ struct ShellBands: View {
 
     @ViewBuilder private func bandView(_ band: ShellBand) -> some View {
         switch band {
+        case .turnedOff:
+            Band(.down, band.words(in: zone)) {
+                bandButton(InstalledServiceWords.openSettings) {
+                    Task { await installed?.openSystemSettings() }
+                }
+            }
+        case .doesNotStart:
+            Band(.down, band.words(in: zone))
         case .reading:
             Band(.calm, band.words(in: zone)) { EmptyView() }
         case .safeMode:
@@ -79,7 +89,11 @@ struct ShellBands: View {
             }
         case .reader:
             Band(.down, band.words(in: zone)) {
-                bandButton(BandWords.startLamplighter, action: actions.startService)
+                // A press can start neither a service turned off in System
+                // Settings nor a version that doesn't start.
+                if !bands.contains(.turnedOff), !bands.contains(.doesNotStart) {
+                    bandButton(BandWords.startLamplighter, action: actions.startService)
+                }
             }
         case .trial:
             Band(.calm, band.words(in: zone)) {

@@ -41,7 +41,8 @@ from tests.test_connector_file import HTTP_FILE, URL
 from tests.tooling_kit import tooling_for
 
 HELD_BACK = (
-    "notes is held back until you review it: lamplighter connectors review notes"
+    "notes is held back until you review it in the app, under Connections, or with"
+    " lamplighter connectors review notes"
 )
 
 

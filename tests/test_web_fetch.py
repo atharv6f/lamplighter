@@ -97,7 +97,7 @@ def redirect(to: str, status: int = 302) -> Answer:
 
 def fetch(work: Path, net: Net, url: str, **settings: int) -> ToolResult:
     chosen = replace(settings_for(work), **settings)
-    return asyncio.run(web_fetch(chosen, net.web(), WaitingClock(), {"url": url}))
+    return asyncio.run(web_fetch(chosen, net.web(), WaitingClock(), {"url": url}, ()))
 
 
 def error(text: str) -> ToolResult:
@@ -202,7 +202,9 @@ def test_a_pdf_comes_as_its_text_page_by_page(work: Path) -> None:
 def test_a_long_text_from_a_small_pdf_is_cut_and_says_so(
     work: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def long(body: bytes, most: int, seconds: float) -> PdfText:
+    async def long(
+        body: bytes, most: int, seconds: float, wall: tuple[str, ...]
+    ) -> PdfText:
         return PdfText("", "x" * most, True)
 
     monkeypatch.setattr(web_fetch_module, "pdf_text", long)
@@ -467,7 +469,9 @@ def test_a_body_that_drips_is_cut_at_the_deadline(work: Path) -> None:
         resolve = Net().resolve
         web = WebAccess(resolve, lambda: httpx.MockTransport(answer), FakeWebSearch())
         task = asyncio.create_task(
-            web_fetch(settings_for(work), web, clock, {"url": "https://example.test/"})
+            web_fetch(
+                settings_for(work), web, clock, {"url": "https://example.test/"}, ()
+            )
         )
         await asyncio.sleep(0.05)
         assert not task.done()
@@ -489,7 +493,11 @@ def test_no_connection_and_a_cancelled_fetch(work: Path) -> None:
     web = WebAccess(Net().resolve, lambda: httpx.MockTransport(refuse), FakeWebSearch())
     assert asyncio.run(
         web_fetch(
-            settings_for(work), web, WaitingClock(), {"url": "https://example.test/"}
+            settings_for(work),
+            web,
+            WaitingClock(),
+            {"url": "https://example.test/"},
+            (),
         )
     ) == error("Could not connect to example.test.")
 
@@ -574,6 +582,7 @@ def tls_fetch(
                 web,
                 WaitingClock(),
                 {"url": "https://example.test/"},
+                (),
             )
         return result, seen
 
@@ -616,7 +625,11 @@ def test_a_type_it_does_not_read_is_refused_before_the_body_is_read(work: Path) 
     web = WebAccess(Net().resolve, lambda: httpx.MockTransport(answer), FakeWebSearch())
     result = asyncio.run(
         web_fetch(
-            settings_for(work), web, WaitingClock(), {"url": "https://example.test/"}
+            settings_for(work),
+            web,
+            WaitingClock(),
+            {"url": "https://example.test/"},
+            (),
         )
     )
     assert result.is_error

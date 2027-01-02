@@ -3,7 +3,6 @@
 import dataclasses
 import os
 import re
-import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +17,7 @@ from lamplighter.app.browser_settings import (
     read_browser,
     read_browser_place,
 )
-from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.code_place import CODE, VERSIONS_FOLDER
 from lamplighter.app.code_settings import CodeSettings, read_code
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
@@ -31,8 +30,8 @@ from lamplighter.app.model_settings import (
 )
 from lamplighter.app.own_context import OwnContext, own_context
 from lamplighter.app.policy_settings import read_policy
-from lamplighter.app.protected import checked_checkout
 from lamplighter.app.run_offers import offers_of
+from lamplighter.app.settings_file import read_settings
 from lamplighter.core import (
     DEFAULT_SCREEN,
     SCREEN_HOME,
@@ -252,7 +251,8 @@ class Config:
     def protected(self) -> tuple[str, ...]:
         """Give the paths no change may touch and no command may read.
 
-        They are the settings, the checkout, the store, the screen's folder,
+        They are the settings, the checkout, the store, the folder that may
+        hold a copy of it while a new version starts, the screen's folder,
         whose adapters were trained on your results and are as private as
         they are, your own folder and the bench's. A run that wrote a skill
         into your folder would promote itself, past the gate, and one that
@@ -264,6 +264,7 @@ class Config:
             self.settings_dir,
             self.checkout,
             self.store.dir,
+            os.path.expanduser(VERSIONS_FOLDER),
             screen_home,
             self.context.own_dir,
             self.bench_dir,
@@ -338,7 +339,7 @@ def load_config(path: Path) -> Config:
         str(_tool_folder("checks.scratch_dir", sections.checks.scratch_dir, home))
     )
     settings_dir = str(path.resolve().parent)
-    checkout = str(checked_checkout(REPO_ROOT))
+    checkout = str(CODE.protected_root())
     bench_dir = _bench_folder(home)
     check_across(store, tools, context, checks, (settings_dir, checkout, bench_dir))
     apart = _code_apart(store.dir, tools.work_dir, tools.scratch_dir, checks)
@@ -457,7 +458,7 @@ def read_place(path: Path) -> Place:
     checks = CheckSettings(str(checks_dir))
     apart = _code_apart(store.dir, str(work_dir), str(scratch_dir), checks)
     settings_dir = str(path.resolve().parent)
-    checkout = str(checked_checkout(REPO_ROOT))
+    checkout = str(CODE.protected_root())
     bench_dir = _bench_folder(home)
     protected = _code_protected(settings_dir, checkout, str(own_dir), bench_dir)
     return Place(
@@ -564,8 +565,7 @@ def _browser_place_of(table: object) -> BrowserPlace | None:
 
 
 def _settings_plain(path: Path) -> dict[str, Any]:
-    with path.open("rb") as file:
-        plain: dict[str, Any] = tomllib.load(file)
+    plain = read_settings(path)
     hidden = hidden_in(plain, "the settings")
     if hidden is not None:
         raise ValueError(hidden)
@@ -835,7 +835,7 @@ def _bench_folder(home: Path) -> str:
     `bench/bench.toml` stops a chat and the service too: without it, the
     folder that holds the gate's results could not be protected.
     """
-    bench = load_bench_settings(REPO_ROOT / "bench" / "bench.toml", home)
+    bench = load_bench_settings(CODE.files / "bench" / "bench.toml", home)
     if isinstance(bench, Failure):
         raise ValueError(bench.message)
     return str(Path(bench.dir).resolve())

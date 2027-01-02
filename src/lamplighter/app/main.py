@@ -7,7 +7,6 @@ import contextlib
 import dataclasses
 import functools
 import getpass
-import importlib.metadata
 import io
 import logging
 import os
@@ -32,7 +31,7 @@ from collections.abc import (
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
-from typing import NoReturn, TextIO, cast
+from typing import Literal, NoReturn, TextIO, cast
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -94,6 +93,7 @@ from lamplighter.adapters.browser import (
 )
 from lamplighter.adapters.builtin_tools import (
     HIDDEN_NAMES,
+    PDF_PROGRAM,
     BuiltinTools,
     BuiltinUndoer,
     FolderCopies,
@@ -118,7 +118,7 @@ from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.docx_reader import CHILD as WORD_CHILD
 from lamplighter.adapters.docx_reader import DocxReader
 from lamplighter.adapters.extra_tools import ExtraTools
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
@@ -315,6 +315,7 @@ from lamplighter.app.chatgpt_command import (
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.child_tools import OpenChild, OpenedChild
+from lamplighter.app.clone_only import NEEDS_CLONE, needs_clone
 from lamplighter.app.code_commands import (
     CodeParts,
     code_on_copy,
@@ -330,7 +331,7 @@ from lamplighter.app.code_copies import (
     copy_path,
     listed_workspace,
 )
-from lamplighter.app.code_revision import REPO_ROOT, code_revision
+from lamplighter.app.code_place import CODE, VERSIONS_FOLDER
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import (
@@ -366,7 +367,8 @@ from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
 from lamplighter.app.current_place_names import CurrentPlaceNames
 from lamplighter.app.daily_sweep import DailySweep
-from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.draft_in_use import VersionStores, settings_in_use_again
+from lamplighter.app.erase import IN_A_CLONE, NOT_ASKED, Erasing, erase
 from lamplighter.app.file_server import (
     FileServer,
     FileServerParts,
@@ -455,6 +457,13 @@ from lamplighter.app.model_settings import (
 )
 from lamplighter.app.model_test_run import ModelTestParts
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.new_version import (
+    Versions,
+    VersionStart,
+    begin_start_locked,
+    is_kept,
+    keep_version,
+)
 from lamplighter.app.offer_marks import offer_book
 from lamplighter.app.offers import (
     OfferParts,
@@ -657,7 +666,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import NewConnection
 from lamplighter.ports.owner_records import ROUTE_CHOICE_VALUES
 
-BENCH = REPO_ROOT / "bench"
+BENCH = CODE.files / "bench"
 # A local connector server's own folder, its HOME and TMPDIR: a cache,
 # since nothing in it is kept for you.
 SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
@@ -695,6 +704,8 @@ _KEYED = (
 _PROJECT_IN_CURSOR = "lamplighter"
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
+_ERASE = "delete all Lamplighter keeps on this Mac, before you remove the app"
+_ERASE_SURE = "delete the chats, jobs, memory, settings, sign-ins and models"
 _RESTART = "kill the service and start it again"
 _UPDATE = "bring the service, and the app built on this Mac, to the newest code"
 _JSON_HELP = "print one JSON line, for the app"
@@ -1048,6 +1059,9 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command is None:
         print("lamplighter: nothing to run yet")
         return 0
+    if CODE.build is not None and needs_clone(args.command, vars(args).get("action")):
+        print(NEEDS_CLONE, file=sys.stderr)
+        return 1
     if args.command == "bench":
         # The settings file is the bench's to load: a plan refuses one that
         # does not load, with its own line. The key stays in the bench's
@@ -1066,6 +1080,12 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     done = _without_store(args, config)
     if done is not None:
         return done
+    return _with_store(args, config, secrets)
+
+
+def _with_store(
+    args: argparse.Namespace, config: Config, secrets: SecretStore | None
+) -> int:
     state = Path(config.store.dir) / "state.db"
     # A store command never makes a store, so a mistyped path cannot leave
     # a new empty one behind.
@@ -1105,13 +1125,16 @@ def _trace_viewer(config: Config) -> NoReturn:
     # The viewer starts only once the settings file loads, as the service
     # does; launchd tries again until it does.
     port = viewer_port(config.traces.phoenix_url, your_trace_port(config))
-    start_viewer(REPO_ROOT / "scripts" / "phoenix" / "start.sh", port)
+    start_viewer(CODE.files / "scripts" / "phoenix" / "start.sh", port)
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lamplighter")
     parser.add_argument(
-        "--config", type=Path, default=Path("lamplighter.toml"), help="settings file"
+        "--config",
+        type=Path,
+        default=CODE.settings_to_read(),
+        help="settings file",
     )
     commands = parser.add_subparsers(dest="command")
     talk = commands.add_parser("chat", help="talk to one session in the terminal")
@@ -1215,6 +1238,8 @@ def _parser() -> argparse.ArgumentParser:
     reader.add_argument(
         "--socket", type=Path, required=True, help="the socket to answer on"
     )
+    erasing = commands.add_parser("erase", help=_ERASE)
+    erasing.add_argument("--delete-everything", action="store_true", help=_ERASE_SURE)
     service = commands.add_parser("service", help="the service that runs all day")
     service.set_defaults(json=False)
     service_steps = service.add_subparsers(dest="action", required=True)
@@ -1561,7 +1586,7 @@ def connector_link_for(
     `on_held_back(server, text)` hears once of a server whose live tools
     changed since its review.
     """
-    version = importlib.metadata.version("lamplighter")
+    version = CODE.version
     blobs = _kept_blobs(config.store, SystemClock())
 
     def link_for(
@@ -1669,7 +1694,7 @@ def _chat(
         sys.stdin.fileno(),
         sys.stdout,
         sys.stderr,
-        code_revision(REPO_ROOT),
+        CODE.revision(),
         config_readers(browsers),
         redaction,
     )
@@ -1826,7 +1851,7 @@ def loop_built(
             rollout=rollout,
             configs=configs,
             ledger=ledger,
-            rule_file=REPO_ROOT / ROLLOUT_RULE,
+            rule_file=CODE.files / ROLLOUT_RULE,
             settings_file=settings,
             clock=clock,
         )
@@ -1901,7 +1926,7 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         bench=bench,
         clock=clock,
         ids=SystemIds(),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         ask=_terminal_question if sys.stdin.isatty() else None,
         read_log=read_log,
         out=sys.stdout,
@@ -1948,7 +1973,7 @@ def _version_stores(settings: Path, place: Place) -> VersionStores:
         rollout=rollout_ledger(place.store.dir),
         ids=SystemIds(),
         clock=SystemClock(),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
     )
 
 
@@ -1965,7 +1990,7 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
         rollout=rollout_ledger(place.store.dir),
         clock=SystemClock(),
         ids=SystemIds(),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         ask=_terminal_question if sys.stdin.isatty() else None,
         out=sys.stdout,
         errors=sys.stderr,
@@ -1992,6 +2017,13 @@ def _service(
     if unlogged is not None:
         print(unlogged, file=sys.stderr)
         return EXIT_STORE
+    version = _version_start(config, place, settings)
+    if isinstance(version, Failure):
+        return _failed(version)
+    if version == "older":
+        _log.error("A newer Lamplighter was used on this Mac. Install that one.")
+        # An exit of 0 is one macOS doesn't start again.
+        return 0
     _notices(config, key_in_shell)
     clock = SystemClock()
     browsers = _reader_place(config, secrets, clock)
@@ -2011,7 +2043,41 @@ def _service(
     wired = link_wired(parts, config, settings, secrets, redaction, clock)
     if isinstance(wired, Failure):
         return _failed(wired)
-    return serve(config, with_screen_jobs(wired, place, settings, clock))
+    whole = with_screen_jobs(wired, place, settings, clock)
+    return serve(config, dataclasses.replace(whole, version=version))
+
+
+def _version_start(
+    config: Config, place: Place, settings: Path
+) -> VersionStart | Literal["older"] | Failure | None:
+    """Prepare this start of an installed app's version, or give None in a clone.
+
+    It comes before anything reads the store, since a version that didn't work
+    may have left it changed, and that is put back here.
+    """
+    build = CODE.build
+    if build is None:
+        return None
+    store = Path(config.store.dir)
+    versions = Versions(
+        folder=Path(os.path.expanduser(VERSIONS_FOLDER)),
+        number=build.number,
+        held={"store": store, "own": Path(config.context.own_dir)},
+    )
+    start = begin_start_locked(versions, store)
+    if start == "older" or isinstance(start, Failure):
+        return start
+    stores = _version_stores(settings, place)
+
+    async def keep() -> Failure | None:
+        if is_kept(versions):
+            return None
+        # What is new in our settings counts only once it is in use. On a Mac
+        # that isn't set up yet, set-up puts the first ones in use.
+        used = await settings_in_use_again(stores, f"Version {build.version}.")
+        return used if used is not None else keep_version(versions)
+
+    return VersionStart(on_trial=start == "trial", keep=keep)
 
 
 def image_keeper(config: Config, blobs: BlobStore) -> KeepImage:
@@ -2041,6 +2107,11 @@ def image_preparer(config: Config) -> PillowImagePreparer:
 def pdf_reader(config: Config) -> PdfiumReader:
     """Give what opens every PDF you add, each in a walled program of its own."""
     return PdfiumReader(opener_wall(str(PDF_CHILD), config.store.dir, config.protected))
+
+
+def pdf_wall(config: Config) -> tuple[str, ...]:
+    """Give the wall of what reads a PDF's text for the tools."""
+    return opener_wall(str(PDF_PROGRAM), config.store.dir, config.protected)
 
 
 def workbook_reader(config: Config) -> OpenpyxlReader:
@@ -2198,7 +2269,7 @@ def compare_parts(settings: Path, secrets: SecretStore) -> CompareParts | None:
     measure = measure_parts(bench, version, secrets)
     bakeoff = dataclasses.replace(measure.bakeoff, open_log=survey_log)
     server = TriedServer(
-        script=REPO_ROOT / "scripts" / "local_model.sh",
+        script=CODE.files / "scripts" / "local_model.sh",
         settings=settings,
         logs=Path(bench.dir) / "compare",
     )
@@ -2226,8 +2297,9 @@ def with_screen_jobs(
     The trial shares your instance's screen agents and datasets, as it
     shares its model server, so its service gets neither. Two services
     each restarting the agents for their own configs would undo each other.
+    An installed app has no such agents: the trained screen needs the clone.
     """
-    if place.service.instance != "main":
+    if place.service.instance != "main" or CODE.build is not None:
         return parts
     return dataclasses.replace(
         parts,
@@ -2245,7 +2317,7 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
 def _self_test_place() -> SelfTestPlace:
     # The tests are the clone's own, run by the Python this process runs on,
     # which is the clone's.
-    return SelfTestPlace(REPO_ROOT, Path(sys.executable), Path.home())
+    return SelfTestPlace(CODE.files, Path(sys.executable), Path.home())
 
 
 def _drill_model(profile: ModelProfile, turns: Sequence[Turn]) -> ModelClient:
@@ -2273,7 +2345,7 @@ def _launch_agents(config: Config) -> LaunchAgents:
 def _mac(config: Config, out: TextIO, err: TextIO) -> Mac:
     return Mac(
         Path.home(),
-        REPO_ROOT,
+        CODE.files,
         os.getuid(),
         run_program,
         time.sleep,
@@ -2465,7 +2537,7 @@ def service_parts(
 
     rollout = rollout_ledger(config.store.dir)
     configs = config_store(config.store.dir)
-    revision = code_revision(REPO_ROOT)
+    revision = CODE.revision()
     return ServiceParts(
         # Each request reads the key as it is then: a new one is used at once.
         models=lambda each: models_with_keys(each, keys, clock),
@@ -2504,7 +2576,7 @@ def service_parts(
         pid=os.getpid(),
         coding=coding_build(config, clock, connectors),
         rollout=rollout,
-        rollout_rule=read_rollout_rule(REPO_ROOT / ROLLOUT_RULE),
+        rollout_rule=read_rollout_rule(CODE.files / ROLLOUT_RULE),
         configs=configs,
         place=place,
         reader=readers,
@@ -2530,7 +2602,8 @@ def _reminders(config: Config, clock: Clock) -> Reminders | None:
     """
     if config.service.instance != "main":
         return FakeReminders()
-    app = built_app(REPO_ROOT)
+    # An installed app holds the small one, and a clone holds the app it built.
+    app = built_app(CODE.files) if CODE.build is None else CODE.root
     if app is None or not (app / HELPER).is_dir():
         return None
     return AppleReminders(app / HELPER, clock)
@@ -2725,7 +2798,7 @@ def probe_parts(
     return ProbeParts(
         clock=clock,
         ids=SystemIds(),
-        code_revision=code_revision(REPO_ROOT),
+        code_revision=CODE.revision(),
         open_store=open_store,
         # Each attempt works in a folder of its own, so each has its own handle.
         tooling=lambda config: builtin_tooling(
@@ -2888,7 +2961,7 @@ def open_web() -> WebAccess:
     The search needs no account and no key, so it works from the first
     start and beside any model, one on this Mac included.
     """
-    version = importlib.metadata.version("lamplighter")
+    version = CODE.version
     # A free service refuses past a limit it does not say, so a second one
     # stands behind the first.
     return system_web(SearchInTurn(ParallelSearch(version), KeenableSearch(version)))
@@ -2932,6 +3005,7 @@ def builtin_tooling(
             skills,
             work=folder,
             copies=copies,
+            pdf_wall=pdf_wall(config),
             images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
@@ -2969,6 +3043,7 @@ def tools_in_folders(
                 web,
                 work=folder,
                 copies=None,
+                pdf_wall=pdf_wall(config),
                 images=image_use(config, blobs),
                 never_searched=HIDDEN_NAMES,
             )
@@ -3091,9 +3166,18 @@ def code_remote(
         remotes_of(code),
         code.git,
         copy_path(code),
-        sys.executable,
+        _token_helper(),
         token,
     )
+
+
+def _token_helper() -> tuple[str, ...]:
+    # The app's plain Python runs any script for anybody, so the program that
+    # holds a sign-in is the one that runs Lamplighter's own code only.
+    front = CODE.front_program()
+    if front is None:
+        return script_helper(sys.executable)
+    return (str(front), "git-token")
 
 
 def tests_runner(
@@ -3211,6 +3295,7 @@ def copy_tooling(
             skills,
             work=folder,
             copies=copies,
+            pdf_wall=pdf_wall(config),
             images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
@@ -3739,7 +3824,7 @@ def reader_place(
         ids=ids,
         owner=os.getpid(),
         token=ids.new_id(),
-        client_version=importlib.metadata.version("lamplighter"),
+        client_version=CODE.version,
         log_path=lambda unique: logs / f"{unique}.jsonl",
         secrets=secrets,
     )
@@ -3826,7 +3911,7 @@ def browser_parts(
     `browser/sign_in`, which `npm ci` installs there.
     """
     home = str(Path.home())
-    cli = REPO_ROOT / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
+    cli = CODE.files / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
     return BrowserParts(
         settings=browser,
         secrets=secrets,
@@ -4099,6 +4184,7 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
             config.own.loadable(),
             work=folder,
             copies=None,
+            pdf_wall=pdf_wall(config),
             images=image_use(config, blobs),
         )
         return Tooling(built, wall, close=folder.close)
@@ -4156,7 +4242,7 @@ def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks
     The made-up server is this repo's own code, as the bench is, and every
     one has no sign-in, so the broker is never asked for a token.
     """
-    version = importlib.metadata.version("lamplighter")
+    version = CODE.version
     clock = SystemClock()
     links = {
         server.name: ServerLink(
@@ -4263,7 +4349,7 @@ def _fetch(args: argparse.Namespace) -> int:
 
 
 def _memory_limit() -> int | Failure:
-    rule = rule_in(REPO_ROOT)
+    rule = rule_in(CODE.files)
     return rule if isinstance(rule, Failure) else rule.memory_limit_bytes
 
 
@@ -4275,7 +4361,7 @@ def _screen(args: argparse.Namespace) -> int:
     parts = ScreenParts(
         home=home,
         user_home=str(Path.home()),
-        repo=REPO_ROOT,
+        repo=CODE.files,
         path=os.environ.get("PATH", "/usr/bin:/bin"),
         run_uv=run_uv,
         run_python=run_python,
@@ -4323,7 +4409,7 @@ def screen_sources(
         log=log,
         ledger=FileLedger(bench / "ledger.jsonl"),
         jobs=harbor_jobs(bench),
-        repo=REPO_ROOT,
+        repo=CODE.files,
         has_secret=lambda text: scan.has_hit(text.encode("utf-8")),
     )
     return sources, close
@@ -4359,9 +4445,9 @@ def open_dataset(
     sources, close = opened
     parts = DatasetParts(
         sources=sources,
-        repo=REPO_ROOT,
+        repo=CODE.files,
         home=home,
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         store=dataset_store_name(load_config(config_path)),
         clock=SystemClock(),
         ids=SystemIds(),
@@ -4377,7 +4463,7 @@ def open_fit(home: Path) -> FitParts | Failure:
         return settings
     run = RunParts(
         home=home,
-        scripts=REPO_ROOT / "models" / "screen",
+        scripts=CODE.files / "models" / "screen",
         user_home=str(Path.home()),
         run_python=run_python,
         clock=SystemClock(),
@@ -4385,7 +4471,7 @@ def open_fit(home: Path) -> FitParts | Failure:
     return FitParts(
         run=run,
         ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         ids=SystemIds(),
         out=sys.stdout,
     )
@@ -4516,7 +4602,7 @@ def open_test(home: Path) -> ScreenTestParts | Failure:
         home=home,
         server=server_start(home, "training-server.log", clock),
         ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         clock=clock,
         ids=SystemIds(),
         out=sys.stdout,
@@ -4529,10 +4615,10 @@ def open_mark(home: Path) -> MarkParts | Failure:
     if isinstance(settings, Failure):
         return settings
     return MarkParts(
-        repo=REPO_ROOT,
+        repo=CODE.files,
         home=home,
         ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         clock=SystemClock(),
         ids=SystemIds(),
     )
@@ -4588,7 +4674,7 @@ def survey_log(config: Config) -> tuple[EventLog, Callable[[], None]] | Failure:
 def server_start(home: Path, log_name: str, clock: Clock) -> ServerStart:
     """Give how a command serves a base for its work, with output to `log_name`."""
     return ServerStart(
-        script=REPO_ROOT / "scripts" / "screen_server.sh",
+        script=CODE.files / "scripts" / "screen_server.sh",
         server_dir=str(home / "env"),
         log=home / "logs" / log_name,
         listener=port_listener,
@@ -4788,6 +4874,10 @@ def _bench_book() -> BenchBook | Failure:
     if isinstance(settings, Failure):
         return settings
     folder = Path(settings.dir)
+    ledger = BenchBook(FileLedger(folder / "ledger.jsonl"))
+    if CODE.build is not None:
+        # An installed app has no bench, so it makes no folder for one.
+        return ledger
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     except OSError as error:
@@ -4797,7 +4887,7 @@ def _bench_book() -> BenchBook | Failure:
             message=f"The bench's folder {folder} could not be made: {error.strerror}.",
             source="audit",
         )
-    return BenchBook(FileLedger(folder / "ledger.jsonl"))
+    return ledger
 
 
 def _label(config: Config, ledger: FileLedger) -> int:
@@ -4816,7 +4906,7 @@ def _label(config: Config, ledger: FileLedger) -> int:
         ledger=ledger,
         clock=clock,
         ids=SystemIds(),
-        root=REPO_ROOT,
+        root=CODE.files,
         ask=sys.stdin.readline,
         out=sys.stdout,
         errors=sys.stderr,
@@ -4927,7 +5017,7 @@ async def _read_until_closed(
     )
     folder = Path(config.store.dir)
     owner = read_owner(folder)
-    revision = code_revision(REPO_ROOT)
+    revision = CODE.revision()
     # Both files are only read here: a read of either makes nothing.
     rollout = rollout_ledger(config.store.dir)
     facts = ReaderFacts(
@@ -4998,7 +5088,21 @@ async def _read_until_closed(
     )
 
 
+def _erase(args: argparse.Namespace) -> int:
+    # A clone shares its store and its sign-ins with an installed app, and its
+    # owner works on it.
+    if CODE.build is None:
+        print(IN_A_CLONE, file=sys.stderr)
+        return 1
+    if not args.delete_everything:
+        print(NOT_ASKED, file=sys.stderr)
+        return 1
+    place = Erasing(Path.home(), KeychainSecrets(), args.config)
+    return erase(place, sys.stdout, sys.stderr)
+
+
 _NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
+    "erase": _erase,
     "reader": _reader,
     "models": _models,
     "screen": _screen,
@@ -5027,7 +5131,7 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
         ledger=FileLedger(folder / "ledger.jsonl"),
         clock=clock,
         ids=ids,
-        root=REPO_ROOT,
+        root=CODE.files,
         work_dir=config.tools.work_dir,
         ask=sys.stdin.readline,
         out=sys.stdout,
@@ -5084,7 +5188,7 @@ def bench_parts(
         ledger=FileLedger(folder / "ledger.jsonl"),
         clock=SystemClock(),
         ids=SystemIds(),
-        root=REPO_ROOT,
+        root=CODE.files,
         settings=settings,
         harbor_version=version,
         portable_id=settings_portable_id,
@@ -5116,7 +5220,7 @@ def harbor_jobs(bench: Path) -> HarborJobs:
         HarborPaths(
             start_script=harbor / "start.sh",
             bench=bench,
-            checkout=REPO_ROOT,
+            checkout=CODE.files,
             compose=harbor / "no_network.yaml",
             agent_class="harbor_shim.agent:HarnessAgent",
             reference_class="harbor_shim.reference:ReferenceAsCommandUser",
@@ -5149,7 +5253,7 @@ async def bench_trial(request: TrialRequest) -> TrialRecord:
 def _loaded_revision() -> str:
     # Worked out at the first trial and kept: it names the code this process
     # loaded, which a later change to the checkout does not change.
-    return code_revision(REPO_ROOT)
+    return CODE.revision()
 
 
 async def _store_command(
@@ -5394,9 +5498,9 @@ async def _loop_lines(
         rollout=rollout_ledger(config.store.dir),
         bench_ledger=FileLedger(folder / "ledger.jsonl"),
         bench_jobs=harbor_jobs(folder),
-        root=REPO_ROOT,
+        root=CODE.files,
         settings=read_loop_settings(settings),
-        rule=read_rollout_rule(REPO_ROOT / ROLLOUT_RULE),
+        rule=read_rollout_rule(CODE.files / ROLLOUT_RULE),
         jobs=ledger,
         log=log,
         configs=config_store(config.store.dir),
@@ -5409,6 +5513,9 @@ async def _audit_line(day: str) -> str | None:
     # said in the report, and the rest of the report is still shown. The
     # folder is made as `audit` makes it, so a bench with no ledger yet
     # says the audit is due.
+    if CODE.build is not None:
+        # An installed app has no `audit` to run, so none is ever due.
+        return None
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
         return audit_not_checked(settings.message)

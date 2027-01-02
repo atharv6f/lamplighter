@@ -589,7 +589,8 @@ def test_a_file_changed_since_its_review_is_held_back(tmp_path: Path) -> None:
     edited = HTTP_FILE.replace("seen_by_others = false", "seen_by_others = true")
     own, store = place(tmp_path, edited, copy_text())
     assert read_connector(own, store, "notes", limits(tmp_path)) == (
-        "notes is held back until you review it: lamplighter connectors review notes"
+        "notes is held back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes"
     )
 
 

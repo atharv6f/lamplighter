@@ -2,7 +2,7 @@
 
 import sys
 
-from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.code_place import CODE
 from lamplighter.app.config import Config
 from lamplighter.app.connector_file import FileLimits
 
@@ -12,5 +12,5 @@ def connector_limits(config: Config) -> FileLimits:
     return FileLimits(
         config.tools.output_cap_chars,
         sys.executable,
-        str(REPO_ROOT / "bench" / "connectors" / "fake_server.py"),
+        str(CODE.files / "bench" / "connectors" / "fake_server.py"),
     )

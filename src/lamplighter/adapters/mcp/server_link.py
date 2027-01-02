@@ -10,7 +10,14 @@ from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_session import McpSession, Transport
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
-from lamplighter.ports import Clock, ConfirmRule, Failure, Secret, definition_hash
+from lamplighter.ports import (
+    Clock,
+    ConfirmRule,
+    Failure,
+    Secret,
+    definition_hash,
+    where_to_review,
+)
 
 # How long the live tools are trusted to match the approved ones before a
 # call checks them again. A server can change its tools while it runs, and
@@ -191,8 +198,7 @@ class ServerLink:
             return None
         self._held_back = (
             f"{self._server} changed its tools since you approved them, so it is"
-            f" held back until you review it: lamplighter connectors review"
-            f" {self._server}"
+            f" held back until you review it {where_to_review(self._server)}"
         )
         # Held back stays held back for the process, so this is said once.
         self._on_held_back(self._server, self._held_back)

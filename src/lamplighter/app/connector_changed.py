@@ -25,6 +25,7 @@ from lamplighter.ports import (
     json_in_order,
     saved_json,
     utc_text,
+    where_to_review,
 )
 
 _KEYS = frozenset({"v", "revision", "definitions", "read_at"})
@@ -80,8 +81,8 @@ def changed_line(store_dir: str, server: ConnectorServer) -> str | None:
     if found == server.hashes:
         return None
     return (
-        f"{server.name} changed its tools since you approved them:"
-        f" lamplighter connectors review {server.name}"
+        f"{server.name} changed its tools since you approved them. Review it"
+        f" {where_to_review(server.name)}"
     )
 
 

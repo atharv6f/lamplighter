@@ -181,6 +181,7 @@ class Probing:
                     (),
                     work=folder,
                     copies=None,
+                    pdf_wall=(),
                     images=None,
                 )
                 self.tools_open += 1
