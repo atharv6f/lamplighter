@@ -66,6 +66,14 @@ private let alreadySetUp = "already_set_up"
         way.startOver()
     }
 
+    /// It started after all, later than the app waited for. Lamplighter is set up
+    /// now, so a press on the welcome would be refused: the steps go on.
+    public func startedLate() {
+        guard !working else { return }
+        failure = nil
+        way.begin()
+    }
+
     /// Writes the first settings, and says whether they are there. The step
     /// writes nothing over settings already there, which an earlier press
     /// whose install did not end well, or an earlier run of the app, left:

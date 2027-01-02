@@ -408,10 +408,12 @@ public enum ServiceCode: Sendable, Equatable {
     /// A set-up left part way in an earlier run goes on where it was, once the
     /// service answers. A welcome the app opened with before the watcher's first
     /// answer gives way to the home page when that answer is another. A service
-    /// that does not start after it was installed leads back to the welcome.
+    /// that does not start after it was installed leads back to the welcome, and
+    /// on again if it starts later.
     public func followSetUp() async {
         var goesOn = setUp.way.isUnderWay
         var welcomeIsAGuess = navigation.current == .setUp(.welcome)
+        var mayStartLate = false
         while !Task.isCancelled {
             let changed = OnceSignal()
             let (state, cannotTell) = withObservationTracking {
@@ -434,6 +436,7 @@ public enum ServiceCode: Sendable, Equatable {
                     // Past the welcome's press, so the service was installed.
                     // No later step can work without it.
                     setUp.didNotStart()
+                    mayStartLate = true
                 }
             // The set-up's pages have no "Start Lamplighter" and no word of
             // safe mode or of what needs the owner, so it opens over none of
@@ -441,6 +444,8 @@ public enum ServiceCode: Sendable, Equatable {
             case .serving:
                 if goesOn, !navigation.isInSetUp, needsYouToday == 0 { setUp.way.goOn() }
                 goesOn = false
+                if mayStartLate, navigation.current == .setUp(.welcome) { setUp.startedLate() }
+                mayStartLate = false
             default: break
             }
             await changed.wait()
