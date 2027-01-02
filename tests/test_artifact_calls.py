@@ -53,7 +53,7 @@ from tests.documents.kit import id_of, whole
 from tests.dying_artifact_store import DiesOnce
 from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
-from tests.page_kit import page_form
+from tests.page_kit import MadeUpTrial, page_form
 from tests.run_history import SESSION, SPEC, inbound
 from tests.sheet_kit import NO_EXCEL
 
@@ -216,6 +216,26 @@ def test_a_look_is_kept_as_asked_and_a_color_hard_to_read_is_told(
     at = now(chat, saved(result)[0])
     assert (at.look.text, at.look.heading_size) == ("#eeeeee", 30)
     assert "The look's text color #eeeeee is hard to read" in str(result["text"])
+
+
+def test_a_color_hard_to_read_is_told_though_the_rest_can_not_be_checked(
+    chat: ArtifactChat,
+) -> None:
+    parts = chat.loop.artifacts
+    assert parts is not None
+    closed = Failure(kind="unavailable", effect="none", message="No app.", source="app")
+    pages = page_form(chat.world.library, MadeUpTrial(closed))
+    forms: dict[ArtifactType, ArtifactForm] = {**FORMS, "page": pages}
+    chat.loop.artifacts = replace(parts, forms=forms)
+    chat.spec = artifact_run_spec(SPEC, forms)
+    page = {"type": "page", "title": "Plan", "text": "<p>Bring cups.</p>"}
+    (pale,) = chat.run(call("make_artifact", **page, look={"text": "#eeeeee"}))
+    said = plain_text(pale)
+    assert "The look's text color #eeeeee is hard to read" in said
+    assert "It could not be checked for mistakes (unavailable)" in said
+    (plain,) = chat.run(call("make_artifact", **page))
+    assert "It could not be checked for mistakes (unavailable)" in plain_text(plain)
+    assert "What is wrong in it:" not in plain_text(plain)
 
 
 def test_a_new_look_that_can_not_be_read_changes_nothing(chat: ArtifactChat) -> None:

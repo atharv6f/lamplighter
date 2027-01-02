@@ -901,8 +901,8 @@ async def _saved(
         lines.append(replies.results_text(results))
     if "back_to" not in work.arguments:
         # An earlier version is wanted as it was, with what was wrong in it.
-        # A change can add no fault to a look: it would have been refused. Told of an
-        # old one after every change, a model altered a color nobody had asked about.
+        # `_edited` refuses a look with a new fault, so after a change each one is old.
+        # Told of it every time, a model altered a color nobody had asked about.
         look = look_faults(at.look) if what == "made" else ()
         lines.append(await _faults(work, form, at, look))
         if not told:
@@ -951,9 +951,11 @@ async def _faults(
 ) -> str:
     """Say what is wrong in what was saved, after `look`, what is wrong in its look."""
     found = await form.faults(at)
-    if isinstance(found, Failure):
-        return replies.not_checked_text(found.kind)
     rounds = replies.rounds_told(_saving(work.view), at.head.artifact_id)
+    if isinstance(found, Failure):
+        # The look needs no check of the form's, and is told of only this once.
+        unchecked = replies.not_checked_text(found.kind)
+        return "\n".join(filter(None, (replies.faults_text(look, rounds), unchecked)))
     return replies.faults_text((*look, *found), rounds)
 
 
