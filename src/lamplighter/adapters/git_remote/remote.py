@@ -55,6 +55,11 @@ _TOKEN_MAY_NOT = "refusing to allow"
 _MOST_REASON_CHARS = 300
 
 
+def script_helper(python: str) -> tuple[str, ...]:
+    """Give the command that hands git the token, run as a script by `python`."""
+    return (python, "-I", _HELPER)
+
+
 class GitRemote:
     """Fetches pull requests and branches into the stage, and pushes.
 
@@ -65,7 +70,8 @@ class GitRemote:
     asked at each call that may use it. A
     fetch goes on without one, as a public repository needs none, and when
     the remote then refuses, the failure says why there is no token.
-    `python` runs the credential helper.
+    `helper` is the command that hands git the token, whose next word is the
+    pipe it is read from (see `script_helper`).
     """
 
     def __init__(
@@ -74,7 +80,7 @@ class GitRemote:
         remotes: Mapping[str, str],
         git: str,
         path: str,
-        python: str,
+        helper: tuple[str, ...],
         token: Callable[[str], Awaitable[Secret | Failure]],
     ) -> None:
         """Use the stages under the copies' folder `root`, running `git` with `path`."""
@@ -82,7 +88,7 @@ class GitRemote:
         self._remotes = remotes
         self._git = StageGit(git, os.path.join(root, "home-git"), path, _SOURCE)
         self._joined = JoinedStages(root, self._git)
-        self._python = python
+        self._helper = helper
         self._token_now = token
 
     async def fetch_pull(
@@ -358,7 +364,7 @@ class GitRemote:
                 os.write(writing, value)
             finally:
                 os.close(writing)
-            helper = (self._python, "-I", _HELPER, str(reading))
+            helper = (*self._helper, str(reading))
             return await self._git.run_reaching_github(stage, args, helper, reading)
         finally:
             os.close(reading)

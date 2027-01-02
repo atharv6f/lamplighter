@@ -94,6 +94,7 @@ from lamplighter.adapters.browser import (
 )
 from lamplighter.adapters.builtin_tools import (
     HIDDEN_NAMES,
+    PDF_PROGRAM,
     BuiltinTools,
     BuiltinUndoer,
     FolderCopies,
@@ -118,7 +119,7 @@ from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.docx_reader import CHILD as WORD_CHILD
 from lamplighter.adapters.docx_reader import DocxReader
 from lamplighter.adapters.extra_tools import ExtraTools
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
@@ -2094,6 +2095,11 @@ def pdf_reader(config: Config) -> PdfiumReader:
     return PdfiumReader(opener_wall(str(PDF_CHILD), config.store.dir, config.protected))
 
 
+def pdf_wall(config: Config) -> tuple[str, ...]:
+    """Give the wall of what reads a PDF's text for the tools."""
+    return opener_wall(str(PDF_PROGRAM), config.store.dir, config.protected)
+
+
 def workbook_reader(config: Config) -> OpenpyxlReader:
     """Give what opens every Excel file you add, each in a walled program."""
     wall = opener_wall(str(WORKBOOK_CHILD), config.store.dir, config.protected)
@@ -2984,6 +2990,7 @@ def builtin_tooling(
             skills,
             work=folder,
             copies=copies,
+            pdf_wall=pdf_wall(config),
             images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
@@ -3021,6 +3028,7 @@ def tools_in_folders(
                 web,
                 work=folder,
                 copies=None,
+                pdf_wall=pdf_wall(config),
                 images=image_use(config, blobs),
                 never_searched=HIDDEN_NAMES,
             )
@@ -3143,9 +3151,18 @@ def code_remote(
         remotes_of(code),
         code.git,
         copy_path(code),
-        sys.executable,
+        _token_helper(),
         token,
     )
+
+
+def _token_helper() -> tuple[str, ...]:
+    # The app's plain Python runs any script for anybody, so the program that
+    # holds a sign-in is the one that runs Lamplighter's own code only.
+    front = CODE.front_program()
+    if front is None:
+        return script_helper(sys.executable)
+    return (str(front), "git-token")
 
 
 def tests_runner(
@@ -3263,6 +3280,7 @@ def copy_tooling(
             skills,
             work=folder,
             copies=copies,
+            pdf_wall=pdf_wall(config),
             images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
@@ -4151,6 +4169,7 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
             config.own.loadable(),
             work=folder,
             copies=None,
+            pdf_wall=pdf_wall(config),
             images=image_use(config, blobs),
         )
         return Tooling(built, wall, close=folder.close)

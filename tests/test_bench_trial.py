@@ -289,6 +289,7 @@ class Trial:
                 config.own.loadable(),
                 work=folder,
                 copies=None,
+                pdf_wall=(),
                 images=image_use(config, blobs),
             )
             return Tooling(built, wall, close=folder.close)

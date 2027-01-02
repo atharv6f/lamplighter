@@ -126,6 +126,7 @@ async def _asked(config: Config, text: str, added: Added) -> Asked:
         NO_WEB,
         work=work_folder(config.tools.work_dir),
         copies=None,
+        pdf_wall=(),
         images=image_use(config, blobs),
     )
     models = build_models(config, None, clock)

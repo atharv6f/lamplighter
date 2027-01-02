@@ -61,6 +61,12 @@ class CodePlace:
         """The settings file that comes with the code."""
         return self.files / "lamplighter.toml"
 
+    def front_program(self) -> Path | None:
+        """Give the app's own `lamplighter` program, or None in a clone."""
+        if self.build is None:
+            return None
+        return self.root / "Contents" / "Helpers" / "lamplighter"
+
     def settings_to_read(self) -> Path:
         """Give the settings file a command reads when it is told of no other.
 

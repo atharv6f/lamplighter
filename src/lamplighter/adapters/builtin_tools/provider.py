@@ -86,6 +86,7 @@ class BuiltinTools:
         work: WorkFolder,
         copies: FolderCopies | None,
         images: ImageUse | None,
+        pdf_wall: tuple[str, ...],
         never_searched: tuple[str, ...] = (),
     ) -> None:
         """Work as the settings say. Keep old copies and read cut results in `blobs`.
@@ -96,6 +97,7 @@ class BuiltinTools:
         be whole, as in a trial, whose commands write outside the work
         folder in their container. `images` is None where no model can see
         one, and `zoom_image` and `look_at_page` are then not listed.
+        `pdf_wall` goes before the command that opens a PDF, and is empty off a Mac.
         `never_searched` are shell patterns of names a search leaves out.
         """
         if work.root != settings.work_dir:
@@ -111,6 +113,7 @@ class BuiltinTools:
         self._skills = skills
         self._copies = copies
         self._images = images
+        self._pdf_wall = pdf_wall
         self._never_searched = never_searched
         self._entries = builtin_entries(settings, skills, images is not None)
 
@@ -144,7 +147,9 @@ class BuiltinTools:
             return load_skill.load_skill(self._skills, arguments)
         if name == "read_file":
             cap = self._settings.output_cap_chars
-            return await read_file.read_file(self._work, arguments, cap, self._images)
+            return await read_file.read_file(
+                self._work, arguments, cap, self._images, self._pdf_wall
+            )
         if name == zoom_image.NAME and self._images is not None:
             return await zoom_image.zoom_image(self._images, arguments)
         if name == look_at_page.NAME and self._images is not None:
@@ -155,7 +160,7 @@ class BuiltinTools:
             )
         if name == "web_fetch":
             return await web_fetch.web_fetch(
-                self._settings, self._web, self._clock, arguments
+                self._settings, self._web, self._clock, arguments, self._pdf_wall
             )
         if name == "web_search":
             return await web_search.web_search(self._web.search, self._clock, arguments)

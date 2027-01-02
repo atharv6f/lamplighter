@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from lamplighter.adapters import FakeWallProcesses, SystemClock
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.in_memory import (
     InMemoryRepoRemote,
@@ -71,7 +71,7 @@ def _git(root: Path) -> Several:
         {name: (origins / name).as_uri() for name in REPOS},
         GIT,
         MADE_UP["PATH"],
-        sys.executable,
+        script_helper(sys.executable),
         signed_in("made-up-token"),
     )
     workspace = GitWorkspace(

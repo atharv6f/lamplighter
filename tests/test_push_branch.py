@@ -22,7 +22,7 @@ from lamplighter.adapters.coding_tools.push_branch import (
     NOTHING_SAVED,
     PUSHED,
 )
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.in_memory import (
     InMemoryRepoRemote,
@@ -82,7 +82,7 @@ class Shop:
             {"shop": self.origin.as_uri()},
             GIT,
             MADE_UP["PATH"],
-            sys.executable,
+            script_helper(sys.executable),
             signed_in(TOKEN),
         )
 
