@@ -61,17 +61,17 @@ struct CommentsOverPage: View {
         }
     }
 
-    /// On the upper right corner of what it is for, so that the pointer gets to
-    /// it without leaving that.
+    /// Right at what it is for, and left of where the folded marks stand.
     private func button(at place: PlaceInPage, in room: CGSize) -> some View {
         let side = FoldedComment.side
+        let marks = side + Space.blocks
+        let at = place.button(
+            side: Double(side), in: (Double(room.width - marks), Double(room.height)))
         return RoundCommentButton(CommentWords.comment, action: beside.write) {
             IconView(.talk, size: .size15).foregroundStyle(Palette.teal)
         }
         .onHover { beside.isOnButton = $0 }
-        .offset(
-            x: min(max(place.right - side / 2, 0), room.width - 2 * side - Space.blocks),
-            y: min(max(place.top - side / 2, 0), room.height - side))
+        .offset(x: at.left, y: at.top)
     }
 
     /// Puts what is open right under its place in the page.

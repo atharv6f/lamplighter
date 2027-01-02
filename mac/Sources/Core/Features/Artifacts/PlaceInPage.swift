@@ -46,6 +46,26 @@ public struct PlaceInPage: Sendable, Equatable, Decodable {
             min(max(wanted, 0), max(room.height - height, 0))
         )
     }
+
+    /// Where a round button for this place has its top left corner. It touches
+    /// the place, so that the pointer gets there without crossing anything else,
+    /// and covers none of what it says: beside its first line, or over or under
+    /// it where there is no room beside it. Only what fills the room has the
+    /// button on its corner.
+    public func button(side: Double, in room: (width: Double, height: Double))
+        -> (left: Double, top: Double)
+    {
+        let lowest = max(room.height - side, 0)
+        if right + side <= room.width {
+            // Level with a line that is lower than the button.
+            let level = top + min(height - side, 0) / 2
+            return (max(right, 0), min(max(level, 0), lowest))
+        }
+        let left = max(min(right, room.width) - side, 0)
+        if top >= side { return (left, min(top - side, lowest)) }
+        if bottom <= lowest { return (left, max(bottom, 0)) }
+        return (left, min(max(top, 0), lowest))
+    }
 }
 
 /// Where the folded comments stand along the page's edge.
