@@ -103,7 +103,7 @@ private func pathChange(_ change: PathChange, named: Bool) -> ChatPathChange {
 }
 
 /// What happened to a path, by what it was and what it became.
-private func pathWhat(_ change: PathChange) -> AppWords {
+func pathWhat(_ change: PathChange) -> AppWords {
     switch (change.before, change.after) {
     case (nil, let after?): return ChatWords.newPath(kind: after.pathKind)
     case (_?, nil): return ChatWords.removed
