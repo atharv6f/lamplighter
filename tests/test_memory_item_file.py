@@ -26,7 +26,7 @@ status: "active"
 source: "you"
 via: "remember"
 tainted: false
-private: false
+kept_here: false
 session_id: "s-7c1e"
 reply_seq: 41
 call_index: 0
@@ -58,6 +58,16 @@ def test_render_writes_the_header_in_the_order_of_the_fields() -> None:
 
 def test_parse_reads_the_example_back() -> None:
     assert parse(EXAMPLE, ID) == ItemFile(item(), ())
+
+
+@pytest.mark.parametrize("kept", [True, False])
+def test_a_file_from_before_kept_here_had_its_name_is_read(kept: bool) -> None:
+    now = item(kept_here=kept)
+    earlier = fact_change(item(), item(confirmed_at=LATER), YOU)
+    written = render(now, (earlier,))
+    older = written.replace("\nkept_here: ", "\nprivate: ")
+    assert older != written
+    assert parse(older, ID) == ItemFile(now, (earlier,))
 
 
 def test_changes_are_the_last_lines_of_the_header_oldest_first() -> None:

@@ -95,7 +95,7 @@ _OUTPUT_CAP = 2_000
 _AS_GIVEN = (
     "id",
     "channel",
-    "private",
+    "kept_here",
     "outside",
     "catch_up_hours",
     "wait_hours",

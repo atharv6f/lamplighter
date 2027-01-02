@@ -4,8 +4,7 @@ A run has a fact when the index its session was given at its start lists
 it, or when a recall in the run gave it. The index is saved once, as the
 session's `memory_snapshot` in its first run, and every later run of the
 session starts with the same index, so each of those runs had the fact
-too. A chat whose Private you turned on or off has one for its kept
-runs and one for its others.
+too. A chat that had both kept runs and others has one for each kind.
 """
 
 from collections.abc import Container, Sequence

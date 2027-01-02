@@ -35,7 +35,7 @@ class ConfigRunParts:
     proposes a skill, for a session that is kept here. A job's runs are on
     `job_spec(row, kept_here)`, built from the job its row holds and kept here
     when the session is. A shadow session rehearses the job of its row on
-    `shadow_spec(row, kept_here)`, private when the job is.
+    `shadow_spec(row, kept_here)`, kept here when the job is.
     A call the app hands over runs on `handed_spec(kept_here)`.
     `copies` give the ports of a run in a coding session's copy, or are
     None when no copy can be made.
@@ -68,7 +68,7 @@ async def kept_if_it_starts_here(
     kept_here: bool,
     is_open: bool,
 ) -> TurnParts | Failure:
-    """Give a turn's parts, private when its new run is set to start on this Mac.
+    """Give a turn's parts, kept here when its new run is set to start on this Mac.
 
     This is the one place that says so for every way a run starts: your
     message, a job, a run done again. `parts_when(kept_here)` gives the parts
@@ -99,7 +99,7 @@ class RunConfigs:
       rollout has left the shadow stage, so it never starts. A rehearsal
       you asked for takes the active config.
     - A rehearsal of a job kept on this Mac, or one that starts on a model
-      here, is kept here too: it runs on the private deps.
+      here, is kept here too: it runs on the kept deps.
     """
 
     def __init__(

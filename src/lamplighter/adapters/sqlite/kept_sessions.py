@@ -19,6 +19,13 @@ WITH sent_out AS MATERIALIZED (
 """
 
 
+# A run saved before the field had this name says `private`, and its event is
+# never rewritten, so both names are read.
+_BEGAN_KEPT = """coalesce(
+        json_extract(r.payload, '$.kept_here'), json_extract(r.payload, '$.private')
+      ) = 1"""
+
+
 def kept_now(session: str) -> str:
     """Give the condition for a session that is kept now, by the core's own rule.
 
@@ -33,7 +40,7 @@ def kept_now(session: str) -> str:
   ) OR EXISTS (
     SELECT 1 FROM events AS r
     WHERE r.session_id = {session} AND r.type = '{RUN_STARTED}'
-      AND json_extract(r.payload, '$.private') = 1 AND r.pos > {sent}
+      AND {_BEGAN_KEPT} AND r.pos > {sent}
   )
 )"""
 
@@ -43,5 +50,5 @@ def ever_kept(session: str) -> str:
     return f"""EXISTS (
   SELECT 1 FROM events AS r
   WHERE r.session_id = {session} AND r.type = '{RUN_STARTED}'
-    AND json_extract(r.payload, '$.private') = 1
+    AND {_BEGAN_KEPT}
 )"""

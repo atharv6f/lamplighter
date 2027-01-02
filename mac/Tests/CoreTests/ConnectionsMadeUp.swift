@@ -86,13 +86,13 @@ func repoList(_ repos: [Repo], connected: Bool = true, problem: MarkedText? = ni
 func madeUpCopy(
     _ id: String, repos: [String] = ["example/site-tools"], forReview: Bool = false,
     heldBy: String? = nil,
-    made: Time? = memoryDaysAgo(2), readOutside: Bool = false, isPrivate: Bool = false,
+    made: Time? = memoryDaysAgo(2), readOutside: Bool = false, isKept: Bool = false,
     state: CopyState = .ready, job: String? = nil, sessions: [String] = []
 ) -> Copy {
     Copy(
         id: WorkspaceId(rawValue: id), repos: repos, state: state, forReview: forReview,
         base: "base-1", tip: "tip-1", createdAt: made, readOutside: readOutside,
-        private: isPrivate, job: job.map { JobId(rawValue: $0) },
+        keptHere: isKept, job: job.map { JobId(rawValue: $0) },
         heldBy: heldBy.map { SessionId(rawValue: $0) },
         sessions: sessions.map { SessionId(rawValue: $0) })
 }
@@ -101,7 +101,7 @@ func madeUpCopy(
 func madeUpChat(_ id: String, _ name: String, last: Time = memoryDaysAgo(1)) -> Session {
     Session(
         id: SessionId(rawValue: id), sessionKind: .coding, name: name, beganOn: .mac,
-        replyPlace: .mac, private: false, thinking: .normal, answers: .normal, readOutside: false,
+        replyPlace: .mac, keptHere: false, thinking: .normal, answers: .normal, readOutside: false,
         mode: .auto,
         startedAt: memoryDaysAgo(3), lastAt: last, state: .idle)
 }

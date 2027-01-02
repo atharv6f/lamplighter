@@ -93,7 +93,7 @@ private func came(_ results: [(Occurrence, Run)]) -> ReadState<JobNewestReturns>
     let kept: Json = .object([
         "headline": jobsMarked("2 of 6 are in"), "line": jobsMarked("The rest come in January."),
         "next": .array([]), "due_at": .string("2026-12-09T07:00:00Z"),
-        "session": .string("ses_tax"), "private": .bool(false),
+        "session": .string("ses_tax"), "kept_here": .bool(false),
     ])
     let store = Store()
     store.applySnapshot(
@@ -106,7 +106,7 @@ private func came(_ results: [(Occurrence, Run)]) -> ReadState<JobNewestReturns>
                         "session": .string("ses_busy"), "since": .string("2026-12-09T14:15:00Z"),
                         "step": .int(2),
                         "job": .object([
-                            "job": .string("busy"), "private": .bool(false),
+                            "job": .string("busy"), "kept_here": .bool(false),
                             "rehearsal": .bool(false),
                         ]),
                     ])

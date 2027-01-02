@@ -163,8 +163,8 @@ def _make_page(bench: Bench) -> None:
 
 @pytest.mark.parametrize(
     "mark",
-    ["paused_at", "paused_until", "ended_at", "private", "outside", "sent_out_at"]
-    + ["kept_on", "without"],
+    ["paused_at", "paused_until", "ended_at", "kept_here", "outside", "sent_out_at"]
+    + ["kept_on", "without", "private"],
 )
 def test_what_goes_on_or_is_held_is_no_part_of_how_a_job_is_set_up(mark: str) -> None:
     before: JsonObject = {mark: "a", "name": "Tides"}
@@ -173,6 +173,23 @@ def test_what_goes_on_or_is_held_is_no_part_of_how_a_job_is_set_up(mark: str) ->
     at = "2026-11-26T07:35:00.000Z"
     change = ThingChange(name, "changed", at, ByYou("app"), before, after)
     assert what_changed(change, "UTC") == ("name",)
+
+
+def test_a_job_changed_before_the_new_name_goes_back(bench: Bench) -> None:
+    bench.change(dataclasses.replace(LATER, kept_here=True))
+    # The note of the change as older code wrote it.
+    notes = "SELECT change_id, was, became FROM changes WHERE thing_id = 'notes'"
+    for change_id, was, became in bench.connection.execute(notes).fetchall():
+        older = [
+            text and text.replace('"kept_here"', '"private"') for text in (was, became)
+        ]
+        bench.connection.execute(
+            "UPDATE changes SET was = ?, became = ? WHERE change_id = ?",
+            (*older, change_id),
+        )
+    bench.connection.commit()
+    bench.back()
+    assert bench.job("notes") == dataclasses.replace(NOTES, kept_here=True)
 
 
 @pytest.mark.parametrize(

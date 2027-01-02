@@ -43,7 +43,7 @@
     "daily_at": null,
     "every_minutes": 15,
     "job_id": "job-1",
-    "private": false
+    "kept_here": false
    }
   ],
   "messages": [

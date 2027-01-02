@@ -211,7 +211,7 @@ async def session_delete(
     if name is None:
         return refusal("no_such", "No session has that id.")
     # Read first: the save holds the log to this read, so nothing saved
-    # after it, such as a run that made the session private, is passed over.
+    # after it, such as a run that made it a kept session, is passed over.
     events = await context.log.read(params.session, 0)
     if isinstance(events, Failure):
         return events

@@ -1281,6 +1281,6 @@ def test_a_run_under_the_switch_is_routed_as_kept_from_your_settings(
     assert [(route["route_id"], route["kept_here"]) for route in routes] == [
         ("private", True)
     ]
-    # The run itself is not made kept here: only where its model calls go.
+    # The run itself is not kept here: only where its model calls go.
     (started,) = [event for event in events if event.type == "run_started"]
     assert started.payload["kept_here"] is False

@@ -48,7 +48,7 @@ public func copyUse(_ id: WorkspaceId, _ read: ReadState<CopyListReturns>) -> Co
         else { return .held(ConnectionsWords.copyGone) }
         guard answer.holdersKnown else { return .held(ConnectionsWords.holdersNotKnown) }
         guard copy.heldBy == nil else { return .held(ConnectionsWords.copyInUse) }
-        return copy.forReview ? .review : .free(isKept: copy.private)
+        return copy.forReview ? .review : .free(isKept: copy.keptHere)
     }
 }
 

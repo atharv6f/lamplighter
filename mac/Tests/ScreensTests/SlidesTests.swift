@@ -42,7 +42,7 @@ private func deck(
     return ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .slides, title: "Bakery",
-            private: false, outside: false, version: 1),
+            keptHere: false, outside: false, version: 1),
         version: 1,
         look: ArtifactLook(
             name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",

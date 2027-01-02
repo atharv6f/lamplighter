@@ -259,7 +259,7 @@ class CommentDesk:
                 self.wake.wake()
 
     async def _steps(self, comment_id: str) -> Literal["over", "wait"] | Failure:
-        # Read afresh at each step: you may type, delete or go kept here while
+        # Read afresh at each step: you may type, delete or send the chat out while
         # the helper works.
         while True:
             comment = await self._artifacts.comments.get(comment_id)

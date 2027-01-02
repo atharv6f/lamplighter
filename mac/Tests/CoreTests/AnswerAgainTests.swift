@@ -90,7 +90,7 @@ private func before(_ fields: String) throws -> AnswerBefore {
 }
 
 /// A chat with its models read, and the menu open under its newest answer.
-@MainActor private func opened(isPrivate: Bool = false, main: String = "paid") async throws -> (
+@MainActor private func opened(isKept: Bool = false, main: String = "paid") async throws -> (
     EditRig, PipeFarEnd
 ) {
     let rig = try EditRig()
@@ -103,7 +103,7 @@ private func before(_ fields: String) throws -> AnswerBefore {
     await models
     rig.source.store.applyRead(
         SessionGetReturns(
-            session: try chatRecord(sessionJSON(isPrivate: isPrivate, run: "r2")), atPos: 102))
+            session: try chatRecord(sessionJSON(isKept: isKept, run: "r2")), atPos: 102))
     rig.chat.openAgain(try #require(rig.state?.rows.last?.runLine))
     return (rig, farEnd)
 }
@@ -153,7 +153,7 @@ private func params(_ call: [String: Json]) -> [String: Json] {
 @MainActor @Test(.timeLimit(.minutes(1))) func aChatOnThisMacGoesToAPaidModelOnlyAfterAYes()
     async throws
 {
-    let (rig, farEnd) = try await opened(isPrivate: true, main: "local")
+    let (rig, farEnd) = try await opened(isKept: true, main: "local")
     await rig.chat.tryAgain(.by("paid"))
     let asked = rig.chat.again?.asked?.sends
     #expect(asked?.isWholeChat == true && asked?.paid.model == RecordText("Made-Up Paid 2"))
@@ -176,7 +176,7 @@ private func params(_ call: [String: Json]) -> [String: Json] {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aYesIsOnlyForTheModelTheMenuNamed() async throws {
-    let (rig, farEnd) = try await opened(isPrivate: true, main: "local")
+    let (rig, farEnd) = try await opened(isKept: true, main: "local")
     await rig.chat.tryAgain(.by("paid"))
     // The name stands for another model by now.
     let moved = Model(
@@ -194,7 +194,7 @@ private func params(_ call: [String: Json]) -> [String: Json] {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anotherModelOnThisMacAsksNothing() async throws {
-    let (rig, farEnd) = try await opened(isPrivate: true, main: "local")
+    let (rig, farEnd) = try await opened(isKept: true, main: "local")
     async let sent: Void = rig.chat.tryAgain(.by("local"))
     let call = await sentCall(farEnd, "session.send")
     #expect(params(call)["send_out"] == nil)

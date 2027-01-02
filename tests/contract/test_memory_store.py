@@ -243,7 +243,7 @@ def test_recall_of_fewer_than_one_gives_nothing(memory: MemoryStore) -> None:
     assert found(run(memory.recall("fish", -1, False))) == ()
 
 
-@pytest.mark.parametrize("field", ["tainted", "private"])
+@pytest.mark.parametrize("field", ["tainted", "kept_here"])
 def test_a_change_never_turns_tainted_or_kept_on_or_off(
     memory: MemoryStore, field: str
 ) -> None:

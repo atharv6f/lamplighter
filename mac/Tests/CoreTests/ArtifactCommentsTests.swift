@@ -23,7 +23,7 @@ func artifactShown(parts: Int = 2, type: ArtifactType = .document) throws -> Sho
     }
     return ShownArtifact(
         artifact: Artifact(
-            id: id, type: type, title: "Picnic plan", private: false, outside: false,
+            id: id, type: type, title: "Picnic plan", keptHere: false, outside: false,
             version: 7),
         version: 7,
         look: ArtifactLook(

@@ -59,10 +59,10 @@ extension Source {
     /// is said there stays on this Mac. A message goes into the run at work, which
     /// keeps to where it began whatever the main model is by now.
     public func paidModel(of session: SessionId) -> PaidModel? {
-        guard let chat = store.sessions[session], !chat.private else { return nil }
+        guard let chat = store.sessions[session], !chat.keptHere else { return nil }
         let atWork = store.runs.values.first { $0.session == session && $0.endedAt == nil }
         guard let atWork else { return loader.paidModel(own: chat.model) }
-        guard !atWork.private else { return nil }
+        guard !atWork.keptHere else { return nil }
         let model = atWork.totals?.models.last ?? chat.model
         return loader.paidModel(own: model)
             ?? PaidModel(model: RecordText(model ?? ""), account: nil)

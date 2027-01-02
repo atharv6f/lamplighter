@@ -78,7 +78,8 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
     /// What the call gives that the job's lines say, or its two scripts. A
     /// limit the call sets is not among them, so the card lists it.
     /// `outside` is the chat's own mark, which the service holds the call to,
-    /// and the card's reason says it.
+    /// and the card's reason says it. `private` is what an older question calls
+    /// `kept_here`.
     public var argumentsItShows: Set<String> {
         guard let draft else { return [] }
         guard draft.before == nil else { return jobsChangeArguments }
@@ -86,7 +87,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
             "id", "name", "brief", "times", "days", "every_minutes", "once", "more_times",
             "on_email",
             "catch_up_hours",
-            "channel", "private", "outside", "accounts", "sends", "skill", "page",
+            "channel", "kept_here", "private", "outside", "accounts", "sends", "skill", "page",
             "until", "check", "wake_test", "wake_on_change",
         ]
     }
@@ -127,7 +128,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
 private let jobsChangeArguments: Set<String> = [
     "job", "name", "brief", "skill", "model", "times", "days", "every_minutes", "once",
     "more_times", "on_email",
-    "accounts", "sends", "page", "paused", "private", "outside",
+    "accounts", "sends", "page", "paused", "kept_here", "private", "outside",
 ]
 
 /// One of the draft's texts as it came.

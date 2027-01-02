@@ -29,7 +29,7 @@ private func kept(on day: String = "2026-12-09", next: [Json] = []) -> Json {
     .object([
         "headline": jobsMarked("2 of 6 are in"), "line": jobsMarked("The rest come in January."),
         "next": .array(next), "due_at": .string("\(day)T07:00:00Z"),
-        "session": .string("ses_tax"), "private": .bool(false),
+        "session": .string("ses_tax"), "kept_here": .bool(false),
     ])
 }
 
@@ -112,7 +112,7 @@ private func title(_ facts: JobFacts?) -> String {
     func kept(madeIn chat: SessionId?) -> ListedArtifact {
         ListedArtifact(
             artifact: Artifact(
-                id: id, type: .page, title: "Training log", private: false, outside: false,
+                id: id, type: .page, title: "Training log", keptHere: false, outside: false,
                 version: 1),
             changedAt: Time(text: "2026-12-09T07:00:00Z")!, session: chat)
     }

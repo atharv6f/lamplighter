@@ -11,8 +11,8 @@ enum MadeUpWork {
     static let harnessText =
         #"{"source": "harness", "text": "made-up line", "cut": false, "unseen": []}"#
 
-    static func jobName(_ job: String, private isPrivate: Bool = false) -> String {
-        #"{"job": "\#(job)", "private": \#(isPrivate), "rehearsal": false}"#
+    static func jobName(_ job: String, keptHere isKept: Bool = false) -> String {
+        #"{"job": "\#(job)", "kept_here": \#(isKept), "rehearsal": false}"#
     }
 
     /// A job, `fields` first so they win over the filled-in ones.
@@ -20,7 +20,7 @@ enum MadeUpWork {
         #"""
         {\#(fields) "id": "\#(id)", "job_hash": "made-up", "brief": \#(harnessText),
          "times": ["15:00"], "days": null, "every_minutes": null, "once": null,
-         "zone": "Europe/London", "reply_place": "mac", "private": false,
+         "zone": "Europe/London", "reply_place": "mac", "kept_here": false,
          "read_outside": false, "catch_up_hours": 12, "wait_hours": 12,
          "limits": {"steps": 20, "seconds": 300, "cost": 0}, "enabled": true,
          "check": "made-up", "first_look": null, "connector_tools": [], "repo": null,
@@ -64,7 +64,7 @@ enum MadeUpWork {
             {\#(fields) "id": "\#(id)", "session": "\#(session)", "trigger": "job", "attempt": 1,
              "state": "ended", "started_at": "2026-12-09T08:59:00Z",
              "ended_at": "2026-12-09T09:00:00Z", "verdict": \#(verdict), "differs": false,
-             "private": false, "mode": "auto", "config": "made-up", "answers": "normal", "code_revision": "made-up",
+             "kept_here": false, "mode": "auto", "config": "made-up", "answers": "normal", "code_revision": "made-up",
              "changes": 0, "can_undo": false, "second_look": [], "seen": false}
             """#
     }
@@ -121,7 +121,7 @@ enum MadeUpWork {
         return decoded(
             #"""
             {"id": "\#(id)", "session_kind": "\#(kind)", "name": \#(named), "began_on": "mac", "thinking": "normal", "answers": "normal",
-             "reply_place": "mac", "private": false, "read_outside": false, "mode": "auto",
+             "reply_place": "mac", "kept_here": false, "read_outside": false, "mode": "auto",
              "folder": \#(filed),
              "started_at": "2026-12-09T09:00:00Z", "last_at": "2026-12-09T09:00:00Z",
              "state": "idle"}

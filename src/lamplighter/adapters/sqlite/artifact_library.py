@@ -30,11 +30,11 @@ from lamplighter.ports import (
 _SOURCE = "ArtifactLibrary/sqlite"
 
 _HEAD = (
-    "a.artifact_id, a.type, a.title, a.private, a.outside, a.version, a.made_at,"
+    "a.artifact_id, a.type, a.title, a.kept_here, a.outside, a.version, a.made_at,"
     " a.changed_at, a.deleted_at"
 )
 # What a list or a search may give: not deleted, and kept here only when asked.
-_MAY_GIVE = "a.deleted_at IS NULL AND (? OR a.private = 0)"
+_MAY_GIVE = "a.deleted_at IS NULL AND (? OR a.kept_here = 0)"
 
 _HELD_AT = "{row}.since <= ? AND ({row}.until IS NULL OR {row}.until > ?)"
 _PARTS = f"""

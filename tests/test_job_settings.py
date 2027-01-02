@@ -33,7 +33,7 @@ def test_a_job_codes_only_in_a_repository_of_the_settings(
 
 
 @pytest.mark.parametrize(
-    ("model", "private", "said"),
+    ("model", "kept_here", "said"),
     [
         (None, True, None),
         ("far", False, None),

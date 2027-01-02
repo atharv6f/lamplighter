@@ -74,7 +74,7 @@ class Things:
     ) -> Thing | Deleted | None | Failure:
         """Give the thing, that it was deleted, or None when there is none.
 
-        A kept thing gives None to a run that isn't private, as an id
+        A kept thing gives None to a run that isn't kept, as an id
         that was never there does.
         """
         found = await self._readers[name.kind](name)

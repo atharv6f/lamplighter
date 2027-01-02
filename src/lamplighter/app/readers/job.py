@@ -57,7 +57,7 @@ class JobReader:
             if isinstance(changes, Failure):
                 return changes
             return Deleted(name, kept_here=True) if changes else None
-        # One it was kept here in is enough, and rows not read may be such ones.
+        # One kept here is enough, and rows not read may be such ones.
         kept_here = len(rows) == _ROWS_READ or any(
             job_from_json(row.job_json).kept_here for row in rows
         )

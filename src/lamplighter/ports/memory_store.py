@@ -35,7 +35,7 @@ KEPT_STATUSES: frozenset[MemoryStatus] = frozenset({"active", "quarantined"})
 MOST_CHANGES = 50
 # The fields a change of a fact names. Never its words, its quote or a reason
 # you typed, since the list stays when a fact is forgotten.
-_CHANGED_FIELDS = ("status", "replaced_by", "confirmed_at", "private")
+_CHANGED_FIELDS = ("status", "replaced_by", "confirmed_at", "kept_here")
 # The most characters of a fact, of the quote it rests on, and of a reason.
 # A reason is a word, or `forgotten: ` and up to 200 characters of yours.
 MOST_TEXT_CHARS = 300
@@ -252,12 +252,12 @@ def change_problem(before: MemoryItem, after: MemoryItem) -> str | None:
     """Give the line that refuses a change, or None when the store may make it.
 
     A change keeps the id, and never makes an item stop being from outside
-    text, nor start being so. It never makes one private either.
+    text, nor start being so. It never makes one kept here either.
     """
     if (before.id, before.tainted) != (after.id, after.tainted):
         return "A change keeps the item's id and tainted."
     if after.kept_here and not before.kept_here:
-        return "A change never makes an item private."
+        return "A change never makes an item kept here."
     problem = item_problem(after)
     if problem is not None:
         return f"This item cannot be saved: {problem}."

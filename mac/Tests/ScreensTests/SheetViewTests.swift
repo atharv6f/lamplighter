@@ -34,7 +34,7 @@ private func answers() -> [HeldAnswer] {
     let sheet: Json = .object([
         "artifact": .object([
             "id": .string("a-00000000000a"), "type": .string("sheet"),
-            "title": .string("Receipts"), "private": .bool(false), "outside": .bool(false),
+            "title": .string("Receipts"), "kept_here": .bool(false), "outside": .bool(false),
             "version": .int(1),
         ]),
         "version": .int(1),

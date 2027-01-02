@@ -73,7 +73,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(comment.method == .string("artifact.comment_delete"))
     #expect(comment.params["comment"] == .string("c-1"))
     let picnic = Artifact(
-        id: plan, type: .document, title: "Picnic plan", private: false, outside: false,
+        id: plan, type: .document, title: "Picnic plan", keptHere: false, outside: false,
         version: 1)
     let artifact = await sent { deletion(ofArtifact: picnic, acts: $0) }
     #expect(artifact.method == .string("artifact.delete"))

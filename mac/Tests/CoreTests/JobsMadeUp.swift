@@ -30,7 +30,7 @@ enum JobsMadeUp {
                 "reason": reason.map(Json.string) ?? .null, "tries": .int(tries),
                 "session": session.map(Json.string) ?? .null,
                 "job": .object([
-                    "job": .string(job), "private": .bool(false), "rehearsal": .bool(rehearsal),
+                    "job": .string(job), "kept_here": .bool(false), "rehearsal": .bool(rehearsal),
                 ]),
             ])
     }
@@ -87,7 +87,7 @@ enum JobsMadeUp {
                     .object([
                         "since": .string("2026-12-09T13:00:00Z"),
                         "job": .object([
-                            "job": .string(job), "private": .bool(false),
+                            "job": .string(job), "kept_here": .bool(false),
                             "rehearsal": .bool(false),
                         ]),
                     ])
@@ -102,7 +102,7 @@ enum JobsMadeUp {
             [
                 "step": .int(step),
                 "job": .object([
-                    "job": .string(job), "private": .bool(false), "rehearsal": .bool(false),
+                    "job": .string(job), "kept_here": .bool(false), "rehearsal": .bool(false),
                 ]),
             ])
     }
@@ -234,7 +234,7 @@ private let markedText =
 
 private let jobBase = """
     {"job_hash": "made-up-hash", "brief": \(markedText), "times": ["14:15"],
-     "zone": "Europe/London", "reply_place": "mac", "private": false, "read_outside": false,
+     "zone": "Europe/London", "reply_place": "mac", "kept_here": false, "read_outside": false,
      "catch_up_hours": 12, "wait_hours": 12,
      "limits": {"steps": 40, "seconds": 1200, "cost": 1000000}, "enabled": true,
      "check": "made-up-check", "connector_tools": [], "mode": "auto", "telling": "always",

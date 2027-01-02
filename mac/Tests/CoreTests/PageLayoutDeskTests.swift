@@ -20,7 +20,7 @@ private func wanted(_ ids: String..., rev: String) -> PageLayoutWantedReturns {
 
 private let deck = ArtifactGetReturns(
     artifact: Artifact(
-        id: id, type: .slides, title: "Picnic", private: false, outside: false, version: 3),
+        id: id, type: .slides, title: "Picnic", keptHere: false, outside: false, version: 3),
     version: 3,
     look: ArtifactLook(
         name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",

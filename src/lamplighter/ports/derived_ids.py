@@ -204,6 +204,7 @@ def job_workspace_id(
     and a cloud one never do, and a discard or a change of repository,
     base or privacy gives the next occurrence a new one.
     """
+    # The word a copy's id was first made with, so a job keeps the copy it has.
     place = "private" if kept_here else "cloud"
     key = ["workspace", "job", job_id, repo, base or "", place, generation]
     return "w" + _hash(key)[:16]

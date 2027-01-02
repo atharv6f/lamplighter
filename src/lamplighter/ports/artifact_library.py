@@ -131,7 +131,7 @@ class ArtifactLibrary(Protocol):
       None, and no version.
     - `get` of an earlier version gives exactly the parts and the look it
       had. A version that was never made gives None.
-    - `kept_here` says whether the asker may know of private artifacts.
+    - `kept_here` says whether the asker may know of kept artifacts.
       Without it, `all` and `find` give what they would give if there were
       none, the `limit` included. Neither gives a deleted one.
     - `your_hand` counts only what you did in the app, up to that version. What

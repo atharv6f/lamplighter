@@ -95,7 +95,7 @@ def test_the_jobs_fill_their_range() -> None:
     for stretch in STRETCHES:
         jobs = stretch.jobs
         seen[f"{len(jobs)} jobs"] += 1
-        seen[f"{sum(job.kept_here for job in jobs)} private"] += 1
+        seen[f"{sum(job.kept_here for job in jobs)} kept here"] += 1
         seen[f"{sum(job.check is not None for job in jobs)} checked"] += 1
         for job in jobs:
             assert (job.every_minutes is None) != (job.daily_at is None)
@@ -107,8 +107,8 @@ def test_the_jobs_fill_their_range() -> None:
     assert set(seen) >= {
         "1 jobs",
         "3 jobs",
-        "0 private",
-        "1 private",
+        "0 kept here",
+        "1 kept here",
         "0 checked",
         "2 checked",
         "every 15",
@@ -117,7 +117,7 @@ def test_the_jobs_fill_their_range() -> None:
         "catch up 0",
         "catch up 12",
     }
-    assert not {"0 jobs", "4 jobs", "2 private", "3 checked"} & set(seen)
+    assert not {"0 jobs", "4 jobs", "2 kept here", "3 checked"} & set(seen)
     assert sum(key.startswith("daily at") for key in seen) > 50
 
 

@@ -323,7 +323,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     """Give the decision on one action. It reads nothing but its arguments.
 
     The fixed rules come first: a change to a protected path is refused, and so is a
-    file tool's change to a frozen one. A kept session keeps every tool: private says
+    file tool's change to a frozen one. A kept session keeps every tool: kept says
     which model may read it, and the marks of what it sets up, and nothing else. In a
     rehearsal a change is skipped, and so is a read off this Mac unless `reads_off_mac`
     lets it read. A standing action whose marks are not the session's is refused. Then
@@ -561,7 +561,7 @@ def with_marks(
     """Give a standing call's arguments with its session's own marks put in.
 
     A job run later keeps the marks of the session that made it, so a
-    kept session's job stays private and a tainted one's starts tainted.
+    kept session's job stays kept and a tainted one's starts tainted.
     A skill keeps the outside mark in its own file. `run` is the session's
     id and the run's. A job keeps the session, and `message`, the seq of your
     message the call answers, so its page can show where you told it. The chat

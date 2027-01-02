@@ -114,7 +114,7 @@ import Testing
 }
 
 private let log = Artifact(
-    id: ArtifactId(rawValue: "a-00000000000a"), type: .page, title: "Log", private: false,
+    id: ArtifactId(rawValue: "a-00000000000a"), type: .page, title: "Log", keptHere: false,
     outside: true, version: 1)
 
 @MainActor @Test func aPagesWordsAreNoCommentOnThePartPressedBefore() throws {

@@ -23,7 +23,7 @@ public enum LookWords {
     /// kept on this Mac, since the chat beside it may be on another model.
     public static func start(for artifact: Artifact) -> String {
         let name =
-            artifact.outside || artifact.private ? artifact.id.rawValue : "“\(artifact.title)”"
+            artifact.outside || artifact.keptHere ? artifact.id.rawValue : "“\(artifact.title)”"
         return "Give \(name) this look: "
     }
 }

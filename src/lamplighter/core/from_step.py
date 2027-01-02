@@ -123,7 +123,7 @@ def stays_on_this_mac(events: Sequence[Event], run_id: str) -> bool:
 
     `events` is its session's log. As the run loop reads it: a kept
     run, or one asked to use only the model on this Mac. Read strictly: a
-    run whose start does not say it was not kept here is.
+    run whose start does not say it was not kept, is.
     """
     for event in events:
         if event.type == RUN_STARTED and event.run_id == run_id:

@@ -152,7 +152,7 @@ def test_fewer_than_five_or_more_than_ten_cases_are_refused(count: int) -> None:
     [
         ({"failure_type": "made-up-other"}, "is not of the type read-before-write"),
         ({"failure_type": None}, "is not of the type read-before-write"),
-        ({"kept_here": True}, "is never shown to the proposer (private)"),
+        ({"kept_here": True}, "is never shown to the proposer (kept on this Mac)"),
         ({"held_out_source": True}, "never shown to the proposer (held-out source)"),
         ({"run": f"{HELD_OUT_RUN_SET}/made-up-task/0"}, "from a held-out run set"),
         ({"run": f"{NAMED_WITH_A_SLASH}/made-up-task/0"}, "from a held-out run set"),

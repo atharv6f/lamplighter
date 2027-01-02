@@ -87,7 +87,7 @@ class World:
         return MadeChange(tool, args)
 
     def ran(self, session: str, kept_here: bool) -> None:
-        """Save that a run of the session started, private or not."""
+        """Save that a run of the session started, kept here or not."""
         held = run(self.log.read(session, 0))
         assert not isinstance(held, Failure), held
         event = NewEvent(
@@ -166,7 +166,7 @@ def test_a_kept_chat_s_change_is_given_to_kept_ones_alone(world: World) -> None:
     in_kept = world.change(session="sess-a")
     open_one = world.change(session="sess-b")
     turned = world.change(session="sess-c")
-    # Kept once is kept here for good, and so is one you made kept here since.
+    # Kept once is kept here for good, and so is one kept since.
     world.set_kept("sess-a", False)
     world.set_kept("sess-c", True)
     assert world.newest("gmail2") == (open_one,)

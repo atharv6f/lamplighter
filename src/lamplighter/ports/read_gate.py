@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-# `you` is the app or the terminal. A `kept_run` is a run of a private
+# `you` is the app or the terminal. A `kept_run` is a run of a kept
 # chat or job, and a `run` any other.
 type Asker = Literal["you", "kept_run", "run"]
 
@@ -21,7 +21,7 @@ def may_know(asker: Asker, kept_here: bool) -> bool:
     """Say whether the asker may know of a thing that is `kept_here`, or isn't.
 
     It is the one rule of privacy between saved things: only a run that isn't
-    private is kept from a kept thing, and to that run it must look as if
+    kept is never given a kept thing, and to that run it must look as if
     there were no such thing.
     """
     return asker != "run" or not kept_here

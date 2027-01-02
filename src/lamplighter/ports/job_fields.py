@@ -140,7 +140,17 @@ def job_json(job: ScheduledJob) -> str:
 
 
 def job_hash(text: str) -> str:
-    """Give the SHA-256 of a job's JSON text, as 64 hex characters."""
+    """Give the SHA-256 of a job's JSON text, as 64 hex characters.
+
+    `kept_here` counts under its first name, `private`. So a job saved before
+    the name changed has the same hash as it has now, and no open question or
+    undo of it goes stale.
+    """
+    fields: object = json.loads(text)
+    if isinstance(fields, dict) and "kept_here" in fields:
+        named = cast(dict[str, JsonValue], fields)
+        named["private"] = named.pop("kept_here")
+        text = canonical_json(named)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -166,8 +176,14 @@ def job_from_fields(fields: Mapping[str, object]) -> ScheduledJob | str:
 
     The checks run in a fixed order: each field by itself, then the rules
     between fields. What comes back for a job that breaks one is a sentence
-    that names the field.
+    that names the field. A job saved before `kept_here` had that name calls
+    it `private`.
     """
+    if "private" in fields and "kept_here" not in fields:
+        fields = {
+            "kept_here" if key == "private" else key: value
+            for key, value in fields.items()
+        }
     for key, check in _CHECKS:
         if key in fields:
             wrong = check(fields[key])
@@ -554,7 +570,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("starts", _check_starts),
     ("told", _check_told),
     ("channel", _one_of("channel", ("telegram", "terminal"))),
-    ("private", _flag("private")),
+    ("kept_here", _flag("kept_here")),
     ("outside", _flag("outside")),
     (
         "code",

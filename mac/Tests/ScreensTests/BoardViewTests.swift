@@ -26,7 +26,7 @@ private func shownBoard() throws -> ShownArtifact {
     ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .whiteboard, title: "Moving day",
-            private: false, outside: false, version: 1), version: 1,
+            keptHere: false, outside: false, version: 1), version: 1,
         look: ArtifactLook(
             name: "Plain", pageColor: "#e0f0d0", textColor: "#111111", quietColor: "#777777",
             accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia",
@@ -531,7 +531,7 @@ private let nowhere = NSPoint(x: 860, y: 20)
         await board.shows(
             ShownArtifact(
                 artifact: Artifact(
-                    id: artifact.id, type: artifact.type, title: "Another day", private: false,
+                    id: artifact.id, type: artifact.type, title: "Another day", keptHere: false,
                     outside: false, version: 2), version: 2, look: first.look, parts: first.parts))
         #expect(
             try await comesTrue {

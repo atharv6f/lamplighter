@@ -28,7 +28,7 @@ private func answer(title: String = "Rent or buy") -> Json {
     return .object([
         "artifact": .object([
             "id": .string("a-00000000000a"), "type": .string("page"),
-            "title": .string(title), "private": .bool(false), "outside": .bool(false),
+            "title": .string(title), "kept_here": .bool(false), "outside": .bool(false),
             "version": .int(1),
         ]),
         "version": .int(1),

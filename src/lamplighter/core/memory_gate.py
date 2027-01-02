@@ -17,7 +17,7 @@ accepted as yours, and anything else is held as inferred.
 A kept item is kept on this Mac and reaches only the sessions kept here. So
 an item never takes the place of one that reaches further: a kept twin is no
 duplicate of a shared candidate, and a kept item never retires a shared
-one. Each would leave the other sessions without the fact. A private
+one. Each would leave the other sessions without the fact. A kept
 correction of a shared item is saved beside it: the sessions kept here go by
 the correction, and the others by the item, until you let the correction out.
 """

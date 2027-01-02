@@ -33,7 +33,7 @@ def confirmed(item: MemoryItem, at: str) -> MemoryItem:
 
 
 def for_every_chat(item: MemoryItem, at: str) -> MemoryItem:
-    """Give a private `item` as one that any model may be told, by your yes."""
+    """Give a kept `item` as one that any model may be told, by your yes."""
     return dataclasses.replace(item, kept_here=False, changed_at=at)
 
 

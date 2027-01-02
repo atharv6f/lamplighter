@@ -92,7 +92,7 @@ import Words
         stop = acts?.control(for: Calls.sessionStop)
         carryOnHere = acts?.control(for: Calls.runAgain)
         let model = ChatModel(session: session, acts: acts, loader: source.loader) { pick in
-            guard source.store.sessions[session]?.private == true,
+            guard source.store.sessions[session]?.keptHere == true,
                 let sources = source.loader.modelSources
             else { return nil }
             return paidModel(pick, sources)
@@ -399,7 +399,7 @@ import Words
         let paid =
             once.model.map { source.loader.paidModel(own: $0) } ?? source.paidModel(of: session)
         guard let paid else { return nil }
-        let isWholeChat = source.store.sessions[session]?.private == true
+        let isWholeChat = source.store.sessions[session]?.keptHere == true
         let linked = source.loader.willBeSent(message.links, to: paid)
         guard isWholeChat || linked != nil else { return nil }
         return AnswerSendsOut(paid: paid, isWholeChat: isWholeChat, linked: linked)

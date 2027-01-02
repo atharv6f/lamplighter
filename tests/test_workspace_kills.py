@@ -303,7 +303,7 @@ def wrong_after_call(shop: Shop) -> list[str]:
     if shop.tainted and not infos[0].tainted:
         wrong.append("the taint was lost")
     if shop.kept_here and not infos[0].kept_here:
-        wrong.append("the private mark was lost")
+        wrong.append("the mark of a kept copy was lost")
     return wrong
 
 

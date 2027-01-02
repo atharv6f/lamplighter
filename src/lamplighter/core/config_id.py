@@ -101,6 +101,7 @@ def config_id(
         "tools": [_hashed_entry(entry) for entry in tools],
         "tool_settings": tool_settings,
         "wall": wall,
+        # The name it was first hashed under, so no id from before changes.
         "private": kept_here,
         "context": context,
         "own_files": own_files,

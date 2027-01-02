@@ -20,7 +20,7 @@ type Split = Literal["train", "valid", "test"]
 
 # The drops, in the order of the steps that make them.
 DROPS = (
-    "private",
+    "kept_here",
     "excluded",
     "held_out",
     "secret",

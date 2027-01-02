@@ -662,8 +662,8 @@ def test_the_marks_of_the_session_s_copy_are_kept_across_its_runs() -> None:
     history.add("workspace_marked", {"workspace_id": "w1", "mark": "tainted"})
     history.answered()
     history.start(native_id="m2", run_id="run-2")
-    history.add("workspace_marked", {"workspace_id": "w1", "mark": "private"})
-    assert view(history).workspace_marks == {"tainted", "private"}
+    history.add("workspace_marked", {"workspace_id": "w1", "mark": "kept_here"})
+    assert view(history).workspace_marks == {"tainted", "kept_here"}
 
 
 def test_a_mark_this_code_does_not_know_is_a_broken_log() -> None:

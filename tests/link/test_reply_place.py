@@ -130,7 +130,7 @@ class Bench:
         self.save(session_id, SESSION_STARTED, payload)
 
     def kept_run(self, session_id: str) -> None:
-        """Save a kept run of the session, which makes it private for good."""
+        """Save a kept run of the session, which makes it kept for good."""
         payload: JsonObject = {
             "config_id": "config-1",
             "code_revision": "0a1b2c3",

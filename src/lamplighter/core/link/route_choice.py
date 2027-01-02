@@ -1,6 +1,6 @@
-"""Which of the three choices your routes amount to, for the work that is not private.
+"""Which of the three choices your routes amount to, for the work not kept here.
 
-Private work always stays on this Mac, so only the routes that hold for
+Kept work always stays on this Mac, so only the routes that hold for
 every other run are read: those whose `when` is not `kept_here`. The three
 choices, from the one that keeps the most on this Mac:
 
@@ -19,7 +19,7 @@ from lamplighter.ports.owner_records import RouteChoice
 def route_choice(
     ladders: Sequence[Sequence[str]], on_this_mac: frozenset[str]
 ) -> RouteChoice | None:
-    """Give the choice the ladders of the routes that are not private amount to.
+    """Give the choice the ladders of the routes for work not kept here amount to.
 
     `ladders` are those routes' lists of models, main model first, and
     `on_this_mac` the names of the models that run on this Mac. None when

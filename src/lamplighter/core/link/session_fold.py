@@ -102,8 +102,8 @@ class SessionFold:
     a run of yours came after it. `job_asked_at` is when a run its job started
     here last asked you something, also once it is answered.
 
-    `once_kept` says that a run of it was kept here, whatever Private is
-    set to now.
+    `once_kept` says that a run of it was kept here, whatever its
+    newest run is.
     """
 
     session_id: records.SessionId

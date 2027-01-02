@@ -174,7 +174,7 @@ extension JobsFormValues {
         catchUpHours = job.catchUpHours
         replyPlace = job.replyPlace
         model = job.model
-        isKept = job.private
+        isKept = job.keptHere
         mode = job.mode
         limits = job.limits
         waitHours = job.waitHours

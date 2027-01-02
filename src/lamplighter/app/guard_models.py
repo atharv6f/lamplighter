@@ -1,6 +1,6 @@
 """The other models a candidate is guarded on, and a config's copy sent to one of them.
 
-Every bench trial is built not kept here, so it takes the config's
+Every bench trial is not kept here, so it takes the config's
 `always` route and runs that route's first model, and the next only when
 a run moves up. The config may send other runs to other models, such as
 kept runs to the model on this Mac, which reads the same skills and

@@ -25,7 +25,7 @@ private func unseen(_ text: String, at place: Int, name: String) -> Json {
 }
 
 private let job: Json = .object([
-    "job": .string("inbox-digest"), "private": .bool(false), "rehearsal": .bool(false),
+    "job": .string("inbox-digest"), "kept_here": .bool(false), "rehearsal": .bool(false),
 ])
 
 /// A store that has caught up, with a named chat, and the rules that have

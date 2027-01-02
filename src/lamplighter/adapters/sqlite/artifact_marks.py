@@ -38,7 +38,7 @@ def kept_artifact(
     when it is deleted.
     """
     row = c.execute(
-        "SELECT artifact_no, title, version, private, outside, deleted_at"
+        "SELECT artifact_no, title, version, kept_here, outside, deleted_at"
         " FROM artifacts WHERE artifact_id = ?",
         (artifact_id,),
     ).fetchone()
@@ -75,7 +75,7 @@ def leave_marks(
     )
     if gained.kept_here or gained.outside:
         c.execute(
-            "UPDATE artifacts SET private = private OR ?, outside = outside OR ?"
+            "UPDATE artifacts SET kept_here = kept_here OR ?, outside = outside OR ?"
             " WHERE artifact_no = ?",
             (gained.kept_here, gained.outside, kept.artifact_no),
         )

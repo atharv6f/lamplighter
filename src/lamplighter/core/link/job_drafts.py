@@ -19,7 +19,7 @@ from lamplighter.ports.owner_wire import to_wire
 # brief, which is all of it. Whether it is kept on this Mac follows from the
 # rest, and what a save would send out is said by `sends_out`.
 _NOT_COMPARED = frozenset(
-    {"id", "job_hash", "from_chat", "next_due", "told", "standing", "private"}
+    {"id", "job_hash", "from_chat", "next_due", "told", "standing", "kept_here"}
 )
 # The fields whose value is words of the job's own, or a name others gave a place. A
 # line in the harness's words can't hold them, so they get lines of their own.

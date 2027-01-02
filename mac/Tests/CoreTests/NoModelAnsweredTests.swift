@@ -18,11 +18,11 @@ private func ended(trouble: String, models: String = #"["paid"]"#) -> String {
 }
 
 @MainActor private func shown(
-    _ run: String, isPrivate: Bool = false, leftAlone: Set<RunId> = []
+    _ run: String, isKept: Bool = false, leftAlone: Set<RunId> = []
 ) throws -> ChatState {
     let store = try chatStore(
-        session: sessionJSON(isPrivate: isPrivate), items: [messageJSON("m1", "A made-up ask")],
-        runs: [runJSON(isPrivate: isPrivate, fields: run)])
+        session: sessionJSON(isKept: isKept), items: [messageJSON("m1", "A made-up ask")],
+        runs: [runJSON(isKept: isKept, fields: run)])
     return try #require(shownChat(store, leftAlone: leftAlone))
 }
 
@@ -44,7 +44,7 @@ private func failed(
         try shown(ended(trouble: "out_of_credit", models: models)).stuck?.ending
             == .noAnswer(failed(.outOfCredit)))
     #expect(
-        try shown(ended(trouble: "model_failed"), isPrivate: true).stuck?.ending
+        try shown(ended(trouble: "model_failed"), isKept: true).stuck?.ending
             == .noAnswer(failed(.modelFailed, isKeptChat: true)))
     // A reason this app does not know offers nothing it could be wrong about.
     let other = try shown(ended(trouble: "made_up_later"))
@@ -65,9 +65,9 @@ private func ofAJob(rehearsal: Bool = false) -> Session {
     MadeUp.session(
         "s1",
         with: [
-            "session_kind": .string("job"), "private": .bool(true),
+            "session_kind": .string("job"), "kept_here": .bool(true),
             "job": .object([
-                "job": .string("inbox-digest"), "private": .bool(true),
+                "job": .string("inbox-digest"), "kept_here": .bool(true),
                 "rehearsal": .bool(rehearsal),
             ]),
         ])
@@ -84,7 +84,7 @@ private func ofAJob(rehearsal: Bool = false) -> Session {
     #expect(asked?.job == nil && asked?.isKeptChat == true)
     // A coding chat can't be sent out: its copies stay with its first model.
     let coding = MadeUp.session(
-        "s1", with: ["session_kind": .string("coding"), "private": .bool(true)])
+        "s1", with: ["session_kind": .string("coding"), "kept_here": .bool(true)])
     #expect(noAnswer(yours, session: coding)?.isKeptChat == false)
 }
 
@@ -120,7 +120,7 @@ private let paidMain = ModelsMadeUp.sources(
 private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = nil)
     -> NoAnswerOffers
 {
-    var fields: [String: Json] = ["private": .bool(ended.isKeptChat)]
+    var fields: [String: Json] = ["kept_here": .bool(ended.isKeptChat)]
     if let own { fields["model"] = .string(own) }
     return noAnswerOffers(ended, sources, in: MadeUp.session("s1", with: fields))
 }
@@ -226,7 +226,7 @@ private func wait(
     models: ModelListReturns = coming, _ download: ModelDownload
 ) -> ModelWait? {
     modelWait(
-        MadeUp.session("s1", with: ["state": .string(state), "private": .bool(isKept)]),
+        MadeUp.session("s1", with: ["state": .string(state), "kept_here": .bool(isKept)]),
         working: working, models: models, downloads: [download])
 }
 

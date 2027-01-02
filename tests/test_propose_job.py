@@ -579,7 +579,7 @@ def test_the_probe_finds_the_job_once_it_is_saved(tmp_path: Path) -> None:
 
 def asked_for(**fields: JsonValue) -> JsonObject:
     """Give the job as the model asks for it, with no marks."""
-    marks = ("private", "outside", "from_chat", "from_run")
+    marks = ("kept_here", "outside", "from_chat", "from_run")
     asked: JsonObject = {"accounts": [], **proposed(**fields)}
     return {k: v for k, v in asked.items() if k not in marks}
 

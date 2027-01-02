@@ -611,7 +611,7 @@ def _calls_here(view: RunView, spec: RunSpec) -> bool:
 
 
 def _no_model_end(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) -> EndRun:
-    # A kept session says so first: it stays private whatever the switch.
+    # A kept session says so first: it stays so whatever the switch.
     if is_kept(view, spec):
         notice = private_no_model_notice(len(answer.ladder))
         return EndRun("failed", "no_model", "notice", notice)

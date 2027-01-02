@@ -661,7 +661,7 @@ class Worker:
         if isinstance(job, Failure):
             return job
         # A message you took back is used up by the turn before anything
-        # else, so it never makes the session private, asks for a copy, or
+        # else, so it never makes the session kept, asks for a copy, or
         # names the channel the turn is shown on.
         waiting = entries
         entries = [entry for entry in entries if not entry.taken_back]

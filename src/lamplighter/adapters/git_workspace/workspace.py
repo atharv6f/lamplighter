@@ -16,6 +16,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from typing import cast
 
 from lamplighter.adapters.durable_files import sync_folder, write_durably
 from lamplighter.adapters.file_lock import held
@@ -69,8 +70,9 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "GitWorkspace"
-# The second version keeps the test rules the copy was made under.
-_RECORD_VERSION = 2
+# The second version keeps the test rules the copy was made under. The third calls
+# `kept_here` what the second called `private`, and both are read.
+_RECORD_VERSION = 3
 _SAVE_SCRIPT = (Path(__file__).parent / "save_script.sh").read_text()
 # A save's own time limit, and the most output of it that is kept.
 _SAVE_MS = 300_000
@@ -1469,6 +1471,8 @@ def _record_json(record: _Record) -> dict[str, object]:
 
 
 def _record_of(data: dict[str, object]) -> _Record:
+    if data["v"] == 2:
+        data = _from_version_2(data)
     if data["v"] != _RECORD_VERSION or data["state"] not in ("ready", "discarded"):
         raise ValueError("not a record this adapter wrote")
     last = data["last_save"]
@@ -1485,6 +1489,15 @@ def _record_of(data: dict[str, object]) -> _Record:
         last_save=None if last is None else _Save(**last),  # pyright: ignore
         rules=data["rules"],  # pyright: ignore
     )
+
+
+def _from_version_2(data: dict[str, object]) -> dict[str, object]:
+    named: dict[str, object] = {"v": _RECORD_VERSION}
+    for part in ("request", "handle"):
+        inner = dict(cast(dict[str, object], data[part]))
+        inner["kept_here"] = inner.pop("private")
+        named[part] = inner
+    return {**data, **named, "kept_here": data["private"]}
 
 
 def _refused(problem: str) -> Snapshot:

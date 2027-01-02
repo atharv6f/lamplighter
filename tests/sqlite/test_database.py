@@ -579,6 +579,12 @@ def test_a_version_7_store_gains_the_run_lookup_and_it_finds_a_saved_run(
     assert any("USING INDEX events_run" in row[-1] for row in plan), plan
 
 
+def with_the_old_name(connection: sqlite3.Connection) -> None:
+    """Call what is kept on this Mac `private` again, as every layout before 24 did."""
+    for table in ("artifacts", "deleted_things"):
+        connection.execute(f"ALTER TABLE {table} RENAME COLUMN kept_here TO private")
+
+
 def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     connection = opened(path)
@@ -592,6 +598,7 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
     ):
         connection.execute(f"DROP TABLE {table}")
     connection.execute("ALTER TABLE artifact_comments DROP COLUMN written_in_chat")
+    with_the_old_name(connection)
     connection.execute("PRAGMA user_version = 17")
     connection.commit()
     connection.close()
@@ -629,6 +636,7 @@ def test_a_version_20_store_s_comments_were_written_in_the_chat(tmp_path: Path) 
         "INSERT INTO artifact_comments (comment_id, artifact_id, at_version)"
         " VALUES ('c-000000000001', 'a-000000000001', 1)"
     )
+    with_the_old_name(connection)
     connection.execute("PRAGMA user_version = 20")
     connection.commit()
     connection.close()
@@ -640,6 +648,7 @@ def test_a_version_22_store_gains_the_look_ups_of_sheets(tmp_path: Path) -> None
     path = tmp_path / "state.db"
     connection = opened(path)
     connection.execute("DROP TABLE artifact_look_ups")
+    with_the_old_name(connection)
     connection.execute("PRAGMA user_version = 22")
     connection.commit()
     connection.close()

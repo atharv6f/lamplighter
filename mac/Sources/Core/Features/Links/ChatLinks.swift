@@ -91,7 +91,7 @@ public func usedInBeforeDeleting(_ links: LinkListReturns?) -> JobsLine? {
 /// things kept on this Mac it links, since what it read of them is sent with
 /// it. Nil when none.
 public func keptThingsRead(_ links: LinkListReturns?) -> JobsLine? {
-    let names = (links?.uses ?? []).filter(\.private).compactMap {
+    let names = (links?.uses ?? []).filter(\.keptHere).compactMap {
         $0.title.map { RecordText($0) }
     }
     guard !names.isEmpty else { return nil }

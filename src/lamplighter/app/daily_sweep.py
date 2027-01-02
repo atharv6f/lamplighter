@@ -20,7 +20,7 @@ class DailySweep:
     sweep waits while a screen command holds the lock, and runs at the first
     tick after it lets go. A sweep that fails is logged and tried again the
     next day: deleting a session sweeps at once too, so this one is only
-    the catch for a session made kept here.
+    the catch for a session kept here since.
     """
 
     def __init__(

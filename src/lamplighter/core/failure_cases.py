@@ -18,7 +18,7 @@ type CaseSource = Literal["bench"]
 CASE_ID_CHARS = 16
 # A case's config is shown by the start of its id, as the rows show one.
 CONFIG_CHARS = 12
-PRIVATE = "private"
+KEPT_HERE = "kept on this Mac"
 HELD_OUT_SOURCE = "held-out source"
 
 
@@ -103,7 +103,7 @@ def kept_from_proposer(case: Case) -> str | None:
     let the proposer learn what a held-out task tests.
     """
     if case.kept_here:
-        return PRIVATE
+        return KEPT_HERE
     if case.held_out_source:
         return HELD_OUT_SOURCE
     return None

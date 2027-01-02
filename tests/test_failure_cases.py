@@ -85,7 +85,10 @@ def test_only_the_named_tasks_sources_are_given() -> None:
 
 def test_a_kept_case_and_a_held_out_source_are_kept_from_the_proposer() -> None:
     assert kept_from_proposer(CASE) is None
-    assert kept_from_proposer(dataclasses.replace(CASE, kept_here=True)) == "private"
+    assert (
+        kept_from_proposer(dataclasses.replace(CASE, kept_here=True))
+        == "kept on this Mac"
+    )
     held_out = dataclasses.replace(CASE, held_out_source=True)
     assert kept_from_proposer(held_out) == "held-out source"
     # Outside text alone does not keep a case away: its packet leaves it out.

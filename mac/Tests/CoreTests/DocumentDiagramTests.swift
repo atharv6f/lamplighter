@@ -24,7 +24,7 @@ private func shown() -> ShownArtifact {
     ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Post",
-            private: false, outside: false, version: 1), version: 1, look: boardLook, parts: parts)
+            keptHere: false, outside: false, version: 1), version: 1, look: boardLook, parts: parts)
 }
 
 @Test func aDiagramIsDrawnAsOnePartOfItsDocument() {

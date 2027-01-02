@@ -168,7 +168,7 @@ class SqliteArtifactStore:
 
         def body(c: sqlite3.Connection) -> None | Failure:
             row = c.execute(
-                "SELECT artifact_no, title, private, deleted_at, emptied_at"
+                "SELECT artifact_no, title, kept_here, deleted_at, emptied_at"
                 " FROM artifacts WHERE artifact_id = ?",
                 (artifact_id,),
             ).fetchone()
@@ -195,7 +195,7 @@ def _make(
 ) -> SavedVersion | Failure:
     made_hash = _hash_of(new, new.parts)
     used = c.execute(
-        "SELECT private FROM artifacts WHERE artifact_id = ?", (new.artifact_id,)
+        "SELECT kept_here FROM artifacts WHERE artifact_id = ?", (new.artifact_id,)
     ).fetchone()
     if used is not None:
         # The words are the same whatever the id was used for, so an ordinary
@@ -208,7 +208,7 @@ def _make(
     if isinstance(marks, Failure):
         return marks
     artifact_no = c.execute(
-        "INSERT INTO artifacts (artifact_id, type, title, private, outside, version,"
+        "INSERT INTO artifacts (artifact_id, type, title, kept_here, outside, version,"
         " made_at, changed_at, v) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 1)"
         " RETURNING artifact_no",
         (
@@ -246,7 +246,8 @@ def _marks_made_with(c: sqlite3.Connection, new: NewArtifact) -> Marks | Failure
         if source.kind != "artifact":
             continue
         row = c.execute(
-            "SELECT private, outside FROM artifacts WHERE artifact_id = ?", (source.id,)
+            "SELECT kept_here, outside FROM artifacts WHERE artifact_id = ?",
+            (source.id,),
         ).fetchone()
         if row is None or not may_know(new.asker, bool(row[0])):
             return unknown_artifact(source.id, SOURCE)

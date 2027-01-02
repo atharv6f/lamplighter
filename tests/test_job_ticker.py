@@ -1741,7 +1741,7 @@ def test_a_job_kept_here_runs_on_the_tools_for_it(tmp_path: Path) -> None:
         settings = job_settings(config, row)
         expected = expected_of(settings, each, kept_here)
         assert (spec.config_id, spec.kept_here) == (expected.config_id, kept_here)
-    # A session made kept here keeps the job's run private too.
+    # A session kept here since keeps the job's run here too.
     row = job_row()
     spec = job_spec(config, row, tooling, kept_tooling, "rev", True, NO_LIMITS)
     settings = job_settings(config, row)

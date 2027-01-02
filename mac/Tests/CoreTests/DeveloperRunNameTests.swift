@@ -66,7 +66,7 @@ import Words
         with: [
             "started_at": .string("2026-12-09T20:57:00Z"), "state": .string("ended"),
             "job": .object([
-                "job": .string("s1"), "private": .bool(false), "rehearsal": .bool(true),
+                "job": .string("s1"), "kept_here": .bool(false), "rehearsal": .bool(true),
             ]),
         ])
     #expect(
@@ -81,7 +81,8 @@ import Words
         with: [
             "started_at": .string("2026-12-09T08:00:00Z"), "state": .string("ended"),
             "job": .object([
-                "job": .string("bills-reminder"), "private": .bool(false), "rehearsal": .bool(true),
+                "job": .string("bills-reminder"), "kept_here": .bool(false),
+                "rehearsal": .bool(true),
             ]),
         ])
     #expect(

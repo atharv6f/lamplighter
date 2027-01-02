@@ -773,12 +773,12 @@ def job_spec(
     session_kept: bool,
     yours: RunLimits,
 ) -> RunSpec:
-    """Give a job's run spec: its settings, its check, and the kept tools if private.
+    """Give a job's run spec: its settings and check, and a kept run's own tools.
 
     `yours` are the limits you set for any run, which hold where the job
     has none of its own.
 
-    It is kept here when the job is, or when the session has become kept here, as
+    It is kept here when the job is, or when the session is by now, as
     when a chat's run in it started on a model on this Mac. The hashes of the check and
     the wake test are the ones its row kept at the claim, never the files'
     now, so every run of the occurrence is judged by the same scripts. A

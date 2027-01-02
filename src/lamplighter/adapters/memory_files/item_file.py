@@ -43,7 +43,7 @@ _KEYS = (
     "source",
     "via",
     "tainted",
-    "private",
+    "kept_here",
     "session_id",
     "reply_seq",
     "call_index",
@@ -63,14 +63,16 @@ _REQUIRED = (
     "source",
     "via",
     "tainted",
-    "private",
+    "kept_here",
     "created_at",
     "confirmed_at",
     "changed_at",
     "reason",
 )
 _WHOLE = frozenset({"v", "reply_seq", "call_index"})
-_YES_NO = frozenset({"tainted", "private"})
+# A file written before the field had this name says `private`.
+_FIRST_NAMES = {"private": "kept_here"}
+_YES_NO = frozenset({"tainted", "kept_here"})
 
 _CHANGE = "change: "
 _CHANGE_WORDS: Mapping[str, ChangeWord] = {
@@ -181,7 +183,8 @@ def _header(lines: list[str]) -> dict[str, _Value] | str:
         matched = _LINE.fullmatch(line)
         if matched is None:
             return f"bad line {number}"
-        key, written = matched.groups()
+        name, written = matched.groups()
+        key = _FIRST_NAMES.get(name, name)
         if key not in _KEYS:
             return f"unknown key {key}"
         if key in found:

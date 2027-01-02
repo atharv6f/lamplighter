@@ -1,4 +1,4 @@
-"""The screen's sweep: datasets holding a session deleted or made kept here go."""
+"""The screen's sweep: datasets holding a session deleted or kept here go."""
 
 import asyncio
 import json

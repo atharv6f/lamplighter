@@ -27,7 +27,7 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "DeletedStore/sqlite"
-_COLUMNS = "kind, thing_id, title, private, deleted_at, emptied_at, kept"
+_COLUMNS = "kind, thing_id, title, kept_here, deleted_at, emptied_at, kept"
 
 # A row put back into one of these gives way to one made in the meantime: a
 # conversation has moved on to another session, or a message arrived again.

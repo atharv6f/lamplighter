@@ -120,7 +120,7 @@ async def _gone(
     put = await deps.inbox.accept(gone_stop(key, utc_text(deps.clock.now())))
     if isinstance(put, Failure):
         return put
-    # Private, so even a call made before the stop is seen stays here.
+    # Kept here, so even a call made before the stop is seen stays here.
     turn = await run_parts(own, None, True)
     return turn if isinstance(turn, Failure) else _rehearsing(turn, turn.deps)
 

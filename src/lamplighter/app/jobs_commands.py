@@ -52,7 +52,7 @@ def _job_lines(jobs: tuple[ScheduledJob, ...], now: datetime) -> list[str]:
 
 def _named(job: ScheduledJob) -> str:
     # At the Mac's own terminal a kept job may be named.
-    marks = f"{job.zone}, private" if job.kept_here else job.zone
+    marks = f"{job.zone}, kept on this Mac" if job.kept_here else job.zone
     return f"{job.id} ({marks})"
 
 

@@ -105,11 +105,11 @@ def check_question(
     assert asked.payload["rule_id"] == rule
     # You are shown the marks, though the model never gave them.
     summary = str(asked.payload["summary"])
-    assert f"private: {str(kept_here).lower()}" in summary
+    assert f"kept_here: {str(kept_here).lower()}" in summary
     assert f"outside: {str(outside).lower()}" in summary
 
 
-@pytest.mark.parametrize(("private", "outside"), EVERY_SESSION)
+@pytest.mark.parametrize(("kept_here", "outside"), EVERY_SESSION)
 def test_a_job_takes_its_session_s_marks(
     tmp_path: Path, kept_here: bool, outside: bool
 ) -> None:
@@ -134,7 +134,7 @@ def test_a_job_takes_its_session_s_marks(
 def test_a_job_takes_the_mark_of_the_run_that_proposes_it(
     tmp_path: Path, kept_here: bool
 ) -> None:
-    # A chat is made kept here by its switch, with settings that are not.
+    # A chat may be kept here with settings that are not.
     call = ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=JOB)
     clock = JumpingPastThreadsClock()
     tools = JoinedTools(StubTools(clock), job_tool(tmp_path, store_of()))
@@ -165,5 +165,5 @@ def test_a_model_may_give_neither_mark(tmp_path: Path) -> None:
     _, skill = SkillKit(tmp_path).tool.list_tools()
     for entry, given in ((job, JOB), (skill, SKILL)):
         assert problems(entry.spec.arguments_schema, given) == ()
-        for mark in ("private", "outside"):
+        for mark in ("kept_here", "outside"):
             assert problems(entry.spec.arguments_schema, {**given, mark: False})

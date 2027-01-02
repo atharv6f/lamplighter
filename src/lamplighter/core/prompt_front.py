@@ -87,10 +87,10 @@ def texts_for(texts: Sequence[str], model: NamedModel) -> tuple[str, ...]:
     """Give the system texts as `model` is sent them: the facts name it.
 
     The name goes in when a request is built, since only then is it known
-    which model answers: a chat may have its own, Private changes it, and a
-    backup may take over. A provider keeps each model's cache apart, so a
-    front that differs from one model to the next costs no cache that a
-    switch would not have lost. Only the facts are filled in, so your own
+    which model answers: a chat may have its own, a kept one stays on this
+    Mac, and a backup may take over. A provider keeps each model's cache
+    apart, so a front that differs from one model to the next costs no cache
+    that a switch would not have lost. Only the facts are filled in, so your own
     texts are sent as you wrote them, whatever they hold.
     """
     facts = ABOUT_LAMPLIGHTER.replace(MODEL_IN_USE, _named(model))

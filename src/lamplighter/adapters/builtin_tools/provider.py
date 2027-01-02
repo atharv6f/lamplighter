@@ -44,7 +44,7 @@ type _JobMaker = Callable[..., _Job | ToolResult]
 # the work folder it changes. Every set of tools on one folder shares its
 # list: a change one set left running, as a cut-off call does, still
 # guards the folder when another set works there, as the kept tools do
-# once a session turns kept here. Only the event loop's thread reads it.
+# once a session becomes one. Only the event loop's thread reads it.
 _AT_WORK: dict[str, list[tuple[str, str]]] = {}
 
 # The argument each tool's target comes from. A tool not named here, such

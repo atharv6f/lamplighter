@@ -23,7 +23,7 @@ private let artifacts = URL(fileURLWithPath: #filePath)
     let long = String(repeating: "made-up words ", count: 12)
     let listed = ListedArtifact(
         artifact: Artifact(
-            id: ArtifactId(rawValue: "a-000000000001"), type: .page, title: long, private: false,
+            id: ArtifactId(rawValue: "a-000000000001"), type: .page, title: long, keptHere: false,
             outside: false, version: 1),
         changedAt: Time(text: "2026-01-11T10:00:00Z")!,
         line: MarkedText(text: long, source: .outside, unseen: [], cut: false))

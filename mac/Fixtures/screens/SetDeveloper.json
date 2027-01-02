@@ -106,7 +106,7 @@
               "state": "ended",
               "started_at": "2026-12-09T09:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "8873a0c4e91b",
               "answers": "normal",
@@ -129,7 +129,7 @@
               },
               "job": {
                 "job": "bills-reminder",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "answers": "normal"
@@ -142,7 +142,7 @@
               "state": "ended",
               "started_at": "2026-12-07T15:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "8873a0c4e91b",
               "answers": "normal",
@@ -165,7 +165,7 @@
               },
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "answers": "normal"
@@ -178,7 +178,7 @@
               "state": "ended",
               "started_at": "2026-12-08T21:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "8873a0c4e91b",
               "answers": "normal",
@@ -201,7 +201,7 @@
               },
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "answers": "normal"
@@ -214,7 +214,7 @@
               "state": "ended",
               "started_at": "2026-12-09T14:02:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "8873a0c4e91b",
               "answers": "normal",

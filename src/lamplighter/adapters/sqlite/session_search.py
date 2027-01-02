@@ -118,7 +118,7 @@ _NAMES = (
     YOUR_ACTS
     + """
 SELECT json_extract(e.payload, '$.session'), json_extract(e.payload, '$.name'), e.at,
-  {private}
+  {kept_here}
 FROM events AS e
 WHERE e.type = '{named}' AND json_type(e.payload, '$.name') = 'text'
   AND e.seq = (
@@ -135,7 +135,7 @@ LIMIT ?
 _FOUND = """
 SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type,
   json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'),
-  {pressed}, {private},
+  {pressed}, {kept_here},
   {once}, {may_hold_outside}, {replaced}
 """
 _IS_TEXT = """e.type IN ('{message}', '{reply}')

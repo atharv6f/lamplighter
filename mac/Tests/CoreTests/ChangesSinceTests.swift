@@ -52,7 +52,7 @@ private func fact(_ id: String, at time: String, in session: String = "s1") -> S
     #"""
     {"id": "\#(id)", "memory_type": "preference", "status": "active",
      "text": \#(madeUpWords("made-up fact " + id)), "said_by": "agent", "read_outside": false,
-     "private": false, "session": "\#(session)", "created_at": "2026-12-09T\#(time)Z",
+     "kept_here": false, "session": "\#(session)", "created_at": "2026-12-09T\#(time)Z",
      "confirmed_at": "2026-12-09T\#(time)Z", "fact_rev": "f"}
     """#
 }

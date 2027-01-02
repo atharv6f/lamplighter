@@ -192,7 +192,7 @@ def test_a_job_the_carriers_fill_gives_each_split(
     assert surveyed.run() is None
     said = surveyed.out.getvalue()
     assert "A dataset would hold: test 1, valid 1, train " in said
-    assert "Dropped: private 1, excluded " in said
+    assert "Dropped: kept_here 1, excluded " in said
 
 
 def test_with_no_base_none_is_timed(surveyed: Survey) -> None:

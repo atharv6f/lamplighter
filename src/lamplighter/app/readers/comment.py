@@ -15,7 +15,7 @@ from lamplighter.ports import (
 
 @dataclass(frozen=True)
 class CommentReader:
-    """Reads the comments. One is kept here when the artifact is, which it is on."""
+    """Reads the comments. One is kept here when its artifact is."""
 
     comments: ArtifactComments
     library: ArtifactLibrary

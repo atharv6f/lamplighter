@@ -192,7 +192,7 @@ class NewArtifact:
     """An artifact to make, with its first parts.
 
     `made_from` names what it was made from, such as another artifact, whose
-    private and outside marks it gets. For a thing of another kind the
+    kept and outside marks it gets. For a thing of another kind the
     caller says so itself, with the marks the gate gave for it, in `asker`
     and `outside`, which are as in `ArtifactChange`.
     """
@@ -283,7 +283,7 @@ class ArtifactStore(Protocol):
       nothing else. One takes the place of the same call for the same table, and
       of all that another run made.
     - `kept_here` and `outside` of an artifact are never lost: a save by a
-      kept run makes it private, one by a writer that has read outside
+      kept run makes it kept, one by a writer that has read outside
       text marks it so, also when nothing else changed.
     - To `run`, a kept artifact is one that was never made. Its id is
       still used, so `make` under it is `conflict`, and says no more.

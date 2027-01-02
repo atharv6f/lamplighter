@@ -125,7 +125,7 @@ WITH_OWNER_LINK = STORES / "version_7_owner_link.sql"
 WITH_FOOTER_APART = STORES / "version_9_footer_apart.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
-    (RUN_STARTED, 1): {"kept_here": False},
+    (RUN_STARTED, 1): {"private": False},
     (RUN_STARTED, 2): {"check": {"name": CLAIMS, "hash": CLAIMS_CHECK_HASH}},
     (RUN_STARTED, 3): {"attempt": 0},
     (MODEL_REQUEST, 1): {"model_name": None},
@@ -344,26 +344,28 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
         (WITH_REVISION, 5 + 8 + 5 + 4 + 3 + 4 + 8),
         # Every store's five run_started are raised, since none holds its
         # check, and its four reply_ready, since none says it was held.
-        (WITH_ROUTES, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        # From here on a store has five route_decided, which are raised since
+        # they say `private` for `kept_here`.
+        (WITH_ROUTES, 5 + 8 + 5 + 4 + 3 + 4 + 8 + 5),
         # Every store before the hash has its eight model_request raised.
-        (WITH_CONTEXT, 5 + 8 + 5 + 4 + 3 + 4 + 8),
-        (WITH_FLAGS, 5 + 8 + 5 + 4 + 3 + 4 + 8),
-        (WITH_DECISIONS, 5 + 8 + 5 + 4 + 3 + 4 + 8),
-        (WITH_HASH, 5 + 5 + 4 + 3 + 4 + 8),
-        (WITH_DECISIONS_AND_HASH, 5 + 5 + 4 + 3 + 4 + 8),
+        (WITH_CONTEXT, 5 + 8 + 5 + 4 + 3 + 4 + 8 + 5),
+        (WITH_FLAGS, 5 + 8 + 5 + 4 + 3 + 4 + 8 + 5),
+        (WITH_DECISIONS, 5 + 8 + 5 + 4 + 3 + 4 + 8 + 5),
+        (WITH_HASH, 5 + 5 + 4 + 3 + 4 + 8 + 5),
+        (WITH_DECISIONS_AND_HASH, 5 + 5 + 4 + 3 + 4 + 8 + 5),
         # A store with verdicts has its four check_verdict raised too.
-        (WITH_VERDICTS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
-        (WITH_STAMPS, 5 + 8 + 5 + 4 + 3 + 4 + 8),
-        (WITH_STAMPS_AND_HASH, 5 + 5 + 4 + 3 + 4 + 8),
-        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
-        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4 + 3 + 4 + 8),
-        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
-        (WITH_SEEN, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
+        (WITH_VERDICTS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8 + 5),
+        (WITH_STAMPS, 5 + 8 + 5 + 4 + 3 + 4 + 8 + 5),
+        (WITH_STAMPS_AND_HASH, 5 + 5 + 4 + 3 + 4 + 8 + 5),
+        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8 + 5),
+        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4 + 3 + 4 + 8 + 5),
+        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8 + 5),
+        (WITH_SEEN, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8 + 5),
         # Its four verdicts were saved before a verdict said what a
         # repository's tests found, its five messages before a message saved
         # its channel and skill, and its four replies before one saved its
-        # footer apart.
-        (WITH_VERDICTS_STAMPS_AND_HASH, 4 + 3 + 4 + 5 + 4 + 8),
+        # footer apart. Its five run_started have the older name too.
+        (WITH_VERDICTS_STAMPS_AND_HASH, 4 + 3 + 4 + 5 + 4 + 8 + 5 + 5),
     ],
     ids=[
         "first",
@@ -396,8 +398,8 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     # when saved. Before repairs, each run was a first attempt, no message
     # started a repair, and every reply was sent. Before a job's check ran
     # its repository's tests, no verdict said what they found. Before the
-    # cache was kept for an hour, no reply's usage counted it. Nothing else
-    # of an event changes.
+    # cache was kept for an hour, no reply's usage counted it. What is kept on
+    # this Mac was called `private`. Nothing else of an event changes.
     connection = frozen(tmp_path, text)
     found = 0
     for session in SESSIONS:
@@ -420,7 +422,10 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
             if row.type == MODEL_RESPONSE:
                 usage = cast(dict[str, object], row.payload["usage"])
                 extra["usage"] = {**usage, "cache_write_hour": 0}
-            assert event.payload == {**row.payload, **extra}
+            saved = {**row.payload, **extra}
+            if row.type in (RUN_STARTED, ROUTE_DECIDED):
+                saved["kept_here"] = saved.pop("private")
+            assert event.payload == saved
             assert dataclasses.replace(event, v=row.v, payload=row.payload) == row
     assert found == raised
 
@@ -886,8 +891,9 @@ def test_the_newest_frozen_tool_store_reads_as_this_code_writes_it(
     expected = before_cost_with_no_cache(written)
     assert list(read_through_this_code(connection, actions)) == expected
     # Every event was saved at the version read today, so no upcaster runs, but
-    # for a run's end: it was saved before a job's run said how the job went.
-    saved_at = {**READ_VERSION, RUN_END: 2}
+    # for a run's end, saved before a job's run said how the job went, and for
+    # the two that say `private` for `kept_here`.
+    saved_at = {**READ_VERSION, RUN_END: 2, RUN_STARTED: 4, ROUTE_DECIDED: 1}
     for session in SESSIONS:
         for event in rows_as_events(connection, session):
             assert event.v == saved_at[event.type], (event.type, event.v)

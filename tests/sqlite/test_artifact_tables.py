@@ -117,8 +117,8 @@ def test_every_version_is_a_note_of_what_changed(world: World) -> None:
         (
             3,
             "changed",
-            '{"outside":false,"kept_here":false}',
-            '{"outside":true,"kept_here":true}',
+            '{"kept_here":false,"outside":false}',
+            '{"kept_here":true,"outside":true}',
         ),
     ]
 

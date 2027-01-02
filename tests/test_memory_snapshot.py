@@ -213,7 +213,7 @@ def test_kept_runs_of_a_session_have_an_index_and_its_other_runs_another() -> No
         True,
     )
     assert only_kept.payload["listed"] == [FISH.id, LETTER.id]
-    # The run after them, with Private off, never sends the kept fact.
+    # The run after them, not kept here, never sends the kept fact.
     assert len(recorder.requests) == 2
     for request in recorder.requests:
         assert request.system == (*SPEC.system_texts, ordinary.payload["text"])

@@ -108,11 +108,11 @@ type RunReason = Literal["done", "limit", "cancelled", "failed"]
 type MessageKind = Literal["reply", "notice"]
 
 type Answer = Literal["yes", "no"]
-type WorkspaceMark = Literal["tainted", "private"]
+type WorkspaceMark = Literal["tainted", "kept_here"]
 
 _REASONS: tuple[RunReason, ...] = ("done", "limit", "cancelled", "failed")
 _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
-_MARKS: tuple[WorkspaceMark, ...] = ("tainted", "private")
+_MARKS: tuple[WorkspaceMark, ...] = ("tainted", "kept_here")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
 _CODE_REASONS = ("cannot_undo", "outside_text", "standing_change", "others_see")
@@ -405,7 +405,7 @@ class RunView:
     run has used is summed over its saved events, so a resumed run keeps
     counting from where it was.
 
-    `kept_here` says the open run was started as kept here. It keeps to that to
+    `kept_here` says the open run was kept here when it started. It keeps to that to
     its end: whether the session is kept here changes only between runs.
     `images` and `files` are the session's, in the order of their numbers. They, the
     `sent_out`, `session_size` and `your_words` leave out what a message you changed
