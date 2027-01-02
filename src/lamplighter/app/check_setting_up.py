@@ -92,24 +92,31 @@ _OUTPUT_CAP = 2_000
 _MOST_ID_CHARS = 36
 _SPEC = ToolSpec(
     SET_UP_CHECK,
-    (
-        "Watch for something and tell the user in this chat when it comes: an email"
-        " from someone, or a page that changes. Use it for whatever they want to hear"
-        " of from now on, also only for a time such as a holiday. Words such as watch,"
-        " keep an eye on, tell me when and while I'm away say so, and looking once now"
-        " is not enough. Use it, and not propose_job, when all they want is to be"
-        " told. Fill in what to look at, what is worth telling, when, and what ends it"
-        " yourself, from their words and good sense: they see the whole check before"
-        " it starts and can press any word to change it. Look up who people are in"
-        " their email, and which page they mean with a web search. Ask, with ask_you,"
-        " only when they named just a source that many things come from, such as my"
-        " bank account, the school or answers to my ad. Then ask what should reach"
-        " them, with several, and with amounts where more or less matters, such as"
-        " More than $10 higher. Never ask what they said already. You can't look into"
-        " anyone else's phone or accounts: if the thing is there, ask how word of it"
-        " reaches them, and never promise to watch it. Before a check of email, search"
-        " it once for what came last month that the check would have told."
-    ),
+    "Watch for something and tell the user in this chat when it comes: an email from"
+    " someone, or a page that changes. Use it for whatever they want to hear of from"
+    " now on, also only for a time such as a holiday. Words such as watch, keep an eye"
+    " on, tell me when and while I'm away say so, and looking once now is not enough."
+    " Use it, and not propose_job, when all they want is to be told."
+    " A check needs four things: what to look at, what is worth telling, when to tell"
+    " it, and what ends it. Fill in all four yourself first, from their words and good"
+    " sense. Look up who people are in their email, and which page they mean with a web"
+    " search, before you ask for an address. They see the whole check before it starts"
+    " and can press any word to change it."
+    " Ask with ask_you only if the check would be useless or would bother them often"
+    " without the answer, and only they know it. That is mostly what is worth telling,"
+    " when they named only a source that many things come from which they may not care"
+    " about, such as my bank account, the school, a bill or answers to my ad. Then ask"
+    " what should reach them, with several, before you call this. If their words say"
+    " already what is worth telling, ask nothing. Ask one question at a time, the one"
+    " that changes the check the most, and about one thing only. They can always type"
+    " an answer of their own, so none of yours says that they will type something."
+    " When more or less matters to them, the answers hold amounts, such as More than"
+    " $10 higher. Never ask what they said already. Three questions at most, and most"
+    " checks need none or one. You can't look into anyone else's phone or accounts: if"
+    " the thing is there, ask how word of it reaches them, and never promise to watch"
+    " it."
+    " For a check of email, search it once first for what came last month that the"
+    " check would have told, and give how many as last_month.",
     {
         "type": "object",
         "properties": {
@@ -120,9 +127,8 @@ _SPEC = ToolSpec(
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 1000,
-                "description": (
-                    "How many that search found. Left out when you didn't search."
-                ),
+                "description": "How often it would have told them last month, counted"
+                " in a search of that email. Left out when you didn't search.",
             },
         },
         "required": ["name", "tells"],

@@ -44,7 +44,7 @@ TOO_LONG = (
 # breaks off at the last letter, often with a stray sign. TOO_LONG tells it instead.
 _WORDS = {"type": "string", "minLength": 1}
 _SHORT = f"At most {MOST_WATCH_WORDS} characters."
-_PERSON = "What the user calls it, such as Rosa or the passport office."
+_NAMED = "What the user calls it, such as Rosa or the passport office."
 CHECK_NAME = {
     **_WORDS,
     "description": f"A few words, such as The lease. At most {MOST_NAME_CHARS}"
@@ -52,11 +52,11 @@ CHECK_NAME = {
 }
 
 
-def _named(name: str, address: str) -> JsonObject:
+def _named(address: str) -> JsonObject:
     return {
         "type": "object",
         "properties": {
-            "name": {**_WORDS, "description": name},
+            "name": {**_WORDS, "description": _NAMED},
             "address": {"type": "string", "description": address},
         },
         "required": ["name", "address"],
@@ -66,38 +66,37 @@ def _named(name: str, address: str) -> JsonObject:
 
 _EMAIL: JsonObject = {
     "type": "object",
-    "description": "To watch new email.",
+    "description": "Reads new email within 5 minutes after it comes.",
     "properties": {
         "account": {
             "type": "string",
-            "description": "The connected account, such as gmail.",
+            "description": "The connected email account, such as gmail.",
         },
         "senders": {
             "type": "array",
             "maxItems": 5,
             "description": "Only email from these, or [] for whoever writes. Find each"
             " address in their email or contacts, and never guess one.",
-            "items": _named(
-                _PERSON, "An address, or a domain such as larkspur.example."
-            ),
+            "items": _named("An email address, or a domain such as larkspur.example."),
         },
     },
     "additionalProperties": False,
 }
 _PAGES: JsonObject = {
     "type": "object",
-    "description": "To watch web pages, at times with days or every_minutes.",
+    "description": "Looks at web pages at set times. Give times with days, or"
+    " every_minutes.",
     "properties": {
         "pages": {
             "type": "array",
             "minItems": 1,
             "maxItems": 5,
-            "items": _named("What the user calls it.", "The whole https:// address."),
+            "items": _named("The page's whole https:// address."),
         },
         "times": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "Local HH:MM, such as 08:00.",
+            "description": "Local times HH:MM, such as 08:00.",
         },
         "days": {
             "type": "array",
@@ -121,21 +120,18 @@ TELLING_FIELDS: JsonObject = {
     "tells": {
         "type": "array",
         "maxItems": 4,
-        "description": (
-            "What is worth telling, a few words each, such as the lease and repairs."
-            " Keep each amount, place and name the user gave, such as a used desk in"
-            " town under $90. [] when they want whatever is urgent in all their new"
-            " email."
-        ),
+        "description": "What is worth telling them, a few words each, such as the"
+        " lease and repairs. Keep each amount, place and name they gave, such as a"
+        " used desk in town under $90. [] when they want whatever is urgent or can't"
+        " wait in all their new email: a look has a rule of its own for that.",
         "items": {
             "type": "object",
             "properties": {
                 "about": {**_WORDS, "description": _SHORT},
                 "at": {
                     "type": "string",
-                    "description": (
-                        "Local HH:MM to tell it at. Right away when left out."
-                    ),
+                    "description": "A local time HH:MM to tell it at. Left out, right"
+                    " away.",
                 },
             },
             "required": ["about"],
@@ -145,17 +141,14 @@ TELLING_FIELDS: JsonObject = {
     "at_night": {
         "type": "string",
         "enum": list(NIGHT_RULES),
-        "description": (
-            "What it may tell from 10 PM to 7 AM. due_next_day when left out."
-        ),
+        "description": "What it may tell between 10 PM and 7 AM. Left out,"
+        " due_next_day.",
     },
     "until": {
         "type": "object",
-        "description": (
-            "What ends it: a last day, or what has to happen first. Left out for what"
-            " comes again and again. A time away or a holiday ends on the day they are"
-            " back: ask for that day if you can't find it."
-        ),
+        "description": "What ends it: a last day, or what has to have happened. Left"
+        " out for a thing that comes again and again. While I'm away or on holiday ends"
+        " on the day they are back: ask for that day if you can't find it.",
         "properties": {
             "date": {"type": "string", "description": "YYYY-MM-DD, the last day."},
             "words": {

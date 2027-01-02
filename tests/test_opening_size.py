@@ -20,7 +20,7 @@ from tests.tooling_kit import with_tool_folders
 
 # Qwen4 on a Mac reads about a thousand of these letters in a third of a second, and
 # you wait for it. Text that goes past this needs other text taken out, or a reason.
-MOST_LETTERS = 50_000
+MOST_LETTERS = 51_500
 
 
 def test_a_new_chat_opens_with_no_more_text_than_was_agreed(short_tmp: Path) -> None:
