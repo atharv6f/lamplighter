@@ -198,7 +198,8 @@ class CheckLife(CheckChat):
         """Say that the made-up model on this Mac is up."""
         return None
 
-    async def _skills(self) -> frozenset[str] | None | Failure:
+    async def _skills(self, kept_here: bool) -> frozenset[str] | None | Failure:
+        del kept_here
         return self.skills
 
     async def _profiles(self) -> Mapping[str, ModelProfile] | None | Failure:

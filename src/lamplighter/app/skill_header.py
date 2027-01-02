@@ -30,6 +30,10 @@ _WRITTEN_BY_KEY = "written-by"
 # by itself which of its skills are used.
 _OFF_KEY = "turned-off"
 _OFF_LINE = f'  {_OFF_KEY}: "yes"'
+# The mark of a skill with words of a chat kept on this Mac. Only a model here reads
+# it, until you let it out.
+_KEPT_KEY = "kept-on-this-mac"
+_KEPT_LINE = f'  {_KEPT_KEY}: "yes"'
 _METADATA = "metadata:"
 _KEYS = frozenset(
     {"name", "description", "license", "compatibility", "allowed-tools", "metadata"}
@@ -69,7 +73,7 @@ class SkillFile:
     from outside, as its metadata says. `came_from` is where a skill someone
     else wrote was added from, and None for any other, and `written_by` the
     author that skill's own text named. `on` is False for a skill you turned
-    off.
+    off, and `kept_here` says that only a model on this Mac may read it.
     """
 
     name: str
@@ -79,6 +83,7 @@ class SkillFile:
     came_from: str | None = None
     written_by: str | None = None
     on: bool = True
+    kept_here: bool = False
 
 
 def read_skill_file(text: str) -> SkillFile | str:
@@ -112,6 +117,7 @@ def read_skill_file(text: str) -> SkillFile | str:
         came_from=metadata.get(_CAME_FROM_KEY),
         written_by=metadata.get(_WRITTEN_BY_KEY),
         on=metadata.get(_OFF_KEY) != "yes",
+        kept_here=metadata.get(_KEPT_KEY) == "yes",
     )
 
 
@@ -177,11 +183,30 @@ def turned_on(text: str) -> str:
     off and on again gives back the same text. A file without the mark is
     given as it is.
     """
+    return _without_mark(text, _OFF_LINE)
+
+
+def with_kept_mark(text: str) -> str:
+    """Give a SKILL.md that reads with the mark of a skill kept on this Mac.
+
+    A file that has the mark is given as it is.
+    """
+    return _with_mark(text, _KEPT_LINE)
+
+
+def let_out(text: str) -> str:
+    """Give a SKILL.md that reads without the mark of a skill kept on this Mac."""
+    return _without_mark(text, _KEPT_LINE)
+
+
+def _without_mark(text: str, mark: str) -> str:
+    if mark not in text:
+        return text
     lines = text.split("\n")
     end = _header_end(lines)
-    if not any(_line(line).rstrip() == _OFF_LINE for line in lines[1:end]):
+    if not any(_line(line).rstrip() == mark for line in lines[1:end]):
         return text
-    header = [line for line in lines[1:end] if _line(line).rstrip() != _OFF_LINE]
+    header = [line for line in lines[1:end] if _line(line).rstrip() != mark]
     kept = [
         line
         for place, line in enumerate(header)

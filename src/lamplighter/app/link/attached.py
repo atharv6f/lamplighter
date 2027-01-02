@@ -13,6 +13,7 @@ from lamplighter.app.link.linked import (
     shown_in,
     with_your_yes,
 )
+from lamplighter.app.link.skill_reach import why_not_picked
 from lamplighter.core.result_share import share_level
 from lamplighter.core.session_files import MOST_SHOWN_CHARS, files_of
 from lamplighter.core.session_images import own_images
@@ -38,16 +39,21 @@ async def attached(
     images: Sequence[str] | None,
     files: Sequence[str] | None,
     links: Sequence[str] | None,
+    skill: str | None,
     reach: Reach,
     earlier: JsonObject | None = None,
 ) -> Attached | Refusal | Failure:
     """Give the images, files and linked things named, or why one is not here.
 
     `reach` is where the message's words go. A linked thing that is kept on
-    this Mac and would go further is refused as `goes_out` without your yes.
+    this Mac and would go further is refused as `goes_out` without your yes. So is
+    the skill you picked, until you let it out.
     `earlier` is the payload of the message this one is sent in place of,
     whose own may be named again.
     """
+    stays = await why_not_picked(context, skill, reach)
+    if stays is not None:
+        return stays
     payload = earlier or {}
     kept = await images_named(context, images, own_images(payload))
     if isinstance(kept, Refusal | Failure):

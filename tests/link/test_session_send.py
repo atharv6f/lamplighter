@@ -7,10 +7,13 @@ from typing import Any, cast
 
 import pytest
 
+from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.link import ActRunner
 from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
 from lamplighter.app.link.sessions import ACTS
+from lamplighter.app.link.skill_reach import PICKED_STAYS
 from lamplighter.app.link.wire_sessions import wire_sessions
+from lamplighter.app.skill_header import skill_file_text, with_kept_mark
 from lamplighter.core.event_types import CHAT_MODEL_SET, RUN_STARTED, SESSION_STARTED
 from lamplighter.ports import (
     RUN_END,
@@ -22,7 +25,9 @@ from lamplighter.ports import (
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import SessionSendParams
-from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, local_first, run
+from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, local_first, run, using
+from tests.link.version_kit import skill_in_use
+from tests.settings_text import with_local_first
 
 CHAT = "sess-chat"
 
@@ -345,6 +350,33 @@ def test_one_answering_model_on_this_mac_of_two_is_enough(bench: ChatBench) -> N
     bench.service.second_local_model = True
     bench.service.local_model_up = False
     assert _answer(_send(bench))["kept"] is False
+
+
+def test_a_skill_kept_here_is_picked_for_a_paid_model_only_once_it_is_let_out(
+    bench: ChatBench,
+) -> None:
+    bench.started(CHAT)
+    stores = bench.context.own.get(VersionStores)
+    file = skill_file_text("trips", "How to plan a trip.", "Pack light.\n")
+    skill_in_use(stores, "trips", with_kept_mark(file))
+    found = _refused(_send(bench, skill="trips"), "goes_out")
+    assert found.message.text == PICKED_STAYS and _waiting(bench) == []
+    for number, skill in enumerate((None, "gone"), start=2):
+        _answer(_send(bench, request_id=f"req-{number}", skill=skill))
+    skill_in_use(stores, "trips", file)
+    _answer(_send(bench, request_id="req-4", skill="trips"))
+
+
+def test_a_skill_kept_here_is_picked_freely_for_a_model_on_this_mac(
+    bench: ChatBench,
+) -> None:
+    bench.started(CHAT)
+    stores = bench.context.own.get(VersionStores)
+    own_dir = f'own_dir = "{stores.own_dir}"'
+    using(bench, with_local_first().replace('own_dir = "~/made-up-own"', own_dir))
+    file = skill_file_text("trips", "How to plan a trip.", "Pack light.\n")
+    skill_in_use(stores, "trips", with_kept_mark(file))
+    _answer(_send(bench, skill="trips"))
 
 
 def test_the_reader_wires_no_parts_for_a_message(tmp_path: Path) -> None:

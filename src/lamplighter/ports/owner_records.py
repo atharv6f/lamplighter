@@ -6826,6 +6826,10 @@ class Skill:
     # False when the owner turned it off. It is kept, and nothing uses it.
     on: bool
 
+    # True when a chat on a model on this Mac wrote it, and no other model may read it
+    # yet. Chats and jobs on other models use its last text from before, or none.
+    kept_here: bool
+
     # For a skill someone else wrote, the link or the file it was added from.
     came_from: MarkedText | None = None
 
@@ -14487,6 +14491,35 @@ class SkillSwitchReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SkillLetOutParams:
+    """Let every model read a skill that only models on this Mac could. Chats and
+    jobs on other models use its text from then on."""
+
+    # Which.
+    name: SkillName
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillLetOutReturns:
+    """Let every model read a skill that only models on this Mac could. Chats and
+    jobs on other models use its text from then on."""
+
+    # The skill as it now is.
+    skill: Skill
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SkillRemoveParams:
     """Remove a skill from use. It takes power away, so it is a press. It is kept for
     30 days, and `deleted.bring_back` puts it back in use."""
@@ -17318,6 +17351,20 @@ CALLS = {
             "bad_skill",
         ),
     ),
+    "skill.let_out": CallRow(
+        name="skill.let_out",
+        kind="act",
+        capability="skills",
+        params=SkillLetOutParams,
+        returns=SkillLetOutReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "bad_skill",
+        ),
+    ),
     "skill.remove": CallRow(
         name="skill.remove",
         kind="act",
@@ -17951,6 +17998,7 @@ CAPABILITIES = {
             "skill.save",
             "skill.go_back",
             "skill.switch",
+            "skill.let_out",
             "skill.remove",
         ),
         ("sessions",),

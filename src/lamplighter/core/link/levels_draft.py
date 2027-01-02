@@ -235,6 +235,7 @@ DRAFT_ACTS = (
     "skill.save",
     "skill.go_back",
     "skill.switch",
+    "skill.let_out",
     "skill.add",
     "skill.remove",
     "deleted.bring_back",

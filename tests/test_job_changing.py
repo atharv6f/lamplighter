@@ -193,7 +193,7 @@ def test_a_job_is_given_a_page_to_keep_and_has_it_taken_away(tmp_path: Path) -> 
 def test_a_failure_to_read_the_skills_is_given_as_it_is(tmp_path: Path) -> None:
     down = Failure(kind="unavailable", effect="none", message="x", source="test")
 
-    async def unread(name: str) -> Failure:
+    async def unread(name: str, kept_here: bool) -> Failure:
         return down
 
     parts = dataclasses.replace(JobsBench(tmp_path).parts(), skill_problem=unread)

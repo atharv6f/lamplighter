@@ -2,15 +2,16 @@
 
 from dataclasses import dataclass
 
+from lamplighter.app.skill_draft import is_kept
 from lamplighter.app.skill_header import SkillFile, read_skill_file
-from lamplighter.app.skill_history import read_skill_history
+from lamplighter.app.skill_history import SkillHistory, read_skill_history
 from lamplighter.core import Deleted, Thing
 from lamplighter.ports import ConfigStore, Failure, RolloutLedger, ThingName
 
 
 @dataclass(frozen=True)
 class SkillReader:
-    """Reads the skills in use, and those that once were. A skill is never kept here."""
+    """Reads the skills in use, and those that once were."""
 
     configs: ConfigStore
     rollout: RolloutLedger
@@ -28,7 +29,13 @@ class SkillReader:
             return None
         text = found.current
         if text is None:
-            return Deleted(name, kept_here=False)
+            return Deleted(name, kept_here=_was_kept(found))
         read = read_skill_file(text.text)
         outside = text.from_outside or (isinstance(read, SkillFile) and read.outside)
-        return Thing(name, name.id, False, outside, text.rev)
+        kept_here = isinstance(read, SkillFile) and read.kept_here
+        return Thing(name, name.id, kept_here, outside, text.rev)
+
+
+def _was_kept(history: SkillHistory) -> bool:
+    # Its last text says, as the newest of those it had once.
+    return bool(history.earlier) and is_kept(history.earlier[0].text)

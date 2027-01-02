@@ -238,13 +238,46 @@ def write_own_file(
             _make_own(own_dir)
         return _write_in(own_dir, name, old, new, ids)
     except OSError as error:
-        return Failure(
-            kind="unavailable",
-            effect="unknown",
-            message=f"{name} could not be written in your folder: {error.strerror}."
-            " The next lamplighter command tries again.",
-            source="folder",
-        )
+        return _not_written(name, error)
+
+
+def put_own_file(
+    own_dir: Path, name: str, new: str | None, ids: IdSource
+) -> Failure | None:
+    """Make one file of your folder hold `new`, whatever it held, or take it away.
+
+    It is only for a file that Lamplighter writes and you never do: another is
+    changed with `write_own_file`, which leaves your edits alone.
+    """
+    *folders, file = name.split("/")
+    try:
+        with ExitStack() as stack:
+            if not os.path.lexists(own_dir):
+                if new is None:
+                    return None
+                _make_own(own_dir)
+            chain = _walk(stack, own_dir, folders)
+            if isinstance(chain, str):
+                # The skill's own file is behind the same folder, and is left too.
+                return None
+            if new is not None:
+                _replace(_made(stack, chain, folders), file, new.encode(), ids)
+            elif len(chain) > len(folders) and _kind(chain[-1], file) is not None:
+                os.unlink(file, dir_fd=chain[-1])
+                flush(chain[-1])
+    except OSError as error:
+        return _not_written(name, error)
+    return None
+
+
+def _not_written(name: str, error: OSError) -> Failure:
+    return Failure(
+        kind="unavailable",
+        effect="unknown",
+        message=f"{name} could not be written in your folder: {error.strerror}."
+        " The next lamplighter command tries again.",
+        source="folder",
+    )
 
 
 def _write_in(

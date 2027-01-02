@@ -21,7 +21,7 @@ Any other failure of a store is a fault.
 
 import hashlib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from lamplighter.app.config_record import Draft, DraftReader, refused_config
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
@@ -37,6 +37,7 @@ from lamplighter.app.link.draft_act import DraftChange, draft_plan
 from lamplighter.app.outside_skill import websites_in
 from lamplighter.app.own_files import (
     REFERENCES,
+    SHARED_FILE,
     SKILL_FILE,
     left_out_skill,
 )
@@ -49,6 +50,7 @@ from lamplighter.app.skill_draft import (
 )
 from lamplighter.app.skill_header import (
     SkillFile,
+    let_out,
     other_header_lines,
     read_skill_file,
     skill_file_text,
@@ -88,6 +90,8 @@ from lamplighter.ports.owner_records import (
     SkillGetReturns,
     SkillGoBackParams,
     SkillGoBackReturns,
+    SkillLetOutParams,
+    SkillLetOutReturns,
     SkillListParams,
     SkillListReturns,
     SkillRemoveParams,
@@ -276,6 +280,61 @@ async def skill_switch(
     A skill that stands as asked already changes nothing.
     """
     del client
+    found = await _skill_as_held(context, params.name)
+    if not isinstance(found, _AsHeld):
+        return found
+    held = found.held
+    if held.on == params.on:
+        skill = skill_in_use(params.name, held)
+        return Unchanged(SkillSwitchReturns(skill=skill, at_pos=0))
+    skill = skill_in_use(params.name, replace(held, on=params.on))
+    return _marked_plan(
+        context,
+        found,
+        held.text if params.on else turned_off(held.text),
+        SkillSwitchReturns(skill=skill, at_pos=0),
+        f"Your skill {params.name} is turned {'on' if params.on else 'off'}.",
+    )
+
+
+async def skill_let_out(
+    context: LinkContext, params: SkillLetOutParams, client: str
+) -> Plan | Unchanged | Refusal | Failure:
+    """Plan taking out the mark of a skill that only a model on this Mac may read.
+
+    A skill that every model may read already changes nothing.
+    """
+    del client
+    found = await _skill_as_held(context, params.name)
+    if not isinstance(found, _AsHeld):
+        return found
+    held = found.held
+    text = let_out(held.text)
+    skill = skill_in_use(params.name, replace(held, text=text))
+    result = SkillLetOutReturns(skill=skill, at_pos=0)
+    if text == held.text:
+        return Unchanged(result)
+    return _marked_plan(
+        context,
+        found,
+        text if held.on else turned_off(text),
+        result,
+        f"Every model may read your skill {params.name}.",
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _AsHeld:
+    # A skill in use, with what a change of one of its marks is made from.
+    name: str
+    now: VersionNow
+    held: SkillText
+    in_use: str
+
+
+async def _skill_as_held(
+    context: LinkContext, name: str
+) -> _AsHeld | Refusal | Failure:
     stores = version_stores(context)
     now = await version_now(stores)
     if isinstance(now, Failure):
@@ -283,36 +342,42 @@ async def skill_switch(
     history = await read_skill_history(stores.configs, now.rows)
     if isinstance(history, Failure):
         return history
-    held = history.get(params.name, SkillHistory(None, ())).current
-    in_use = _in_use_text(now, params.name)
+    held = history.get(name, SkillHistory(None, ())).current
+    in_use = _in_use_text(now, name)
     if held is None or in_use is None:
-        return refusal("no_such", f"No skill named {params.name} is in use.")
-    if held.on == params.on:
-        skill = skill_in_use(params.name, held)
-        return Unchanged(SkillSwitchReturns(skill=skill, at_pos=0))
-    draft = loaded_draft(now)
+        return refusal("no_such", f"No skill named {name} is in use.")
+    return _AsHeld(name, now, held, in_use)
+
+
+def _marked_plan(
+    context: LinkContext,
+    found: _AsHeld,
+    new: str,
+    result: SkillSwitchReturns | SkillLetOutReturns,
+    said: str,
+) -> Plan | Refusal:
+    # The plan that puts the skill in use as `new`, its text with other marks.
+    draft = loaded_draft(found.now)
     if isinstance(draft, Refusal):
         return draft
-    new = held.text if params.on else turned_off(held.text)
-    old = _draft_text(draft, params.name)
+    old = _draft_text(draft, found.name)
     if old != new:
-        unseen = _unseen_copy(draft, params.name, in_use, old)
+        unseen = _unseen_copy(draft, found.name, found.in_use, old)
         if unseen is not None:
             return unseen
-    after = with_skill_text(draft.record, params.name, new)
+    after = with_skill_text(draft.record, found.name, new)
     refused = refused_config(after)
     if refused is not None:
         # One turned on again may no longer fit beside the skills added since.
         return refusal("bad_skill", refused.message)
-    skill = skill_in_use(params.name, replace(held, on=params.on))
-    said = "on" if params.on else "off"
+    stores = version_stores(context)
     change = DraftChange(
         after=after,
-        write=_write_skill(stores, params.name, old, new),
-        result=SkillSwitchReturns(skill=skill, at_pos=0),
-        lines=(_line(f"Your skill {params.name} is turned {said}."),),
+        write=_write_skill(stores, found.name, old, new),
+        result=result,
+        lines=(_line(said),),
     )
-    return draft_plan(context, now, draft, None, change)
+    return draft_plan(context, found.now, draft, None, change)
 
 
 async def skill_remove(
@@ -358,7 +423,7 @@ async def skill_remove(
     change = DraftChange(
         after=after,
         write=_remove_skill(stores, params.name, files),
-        result=Saved(skill_set_aside(context, params.name, active), result),
+        result=Saved(skill_set_aside(context, params.name, active, now.active), result),
         lines=(_line(f"Your skill {params.name} is removed from use."),),
     )
     return draft_plan(context, now, draft, None, change)
@@ -465,6 +530,7 @@ def _offered_skill(body: CandidateBody, state: SkillState, text: str) -> Skill:
         name=body.target,
         description=marked(header.description, _SOURCE[author]),
         on=header.on,
+        kept_here=header.kept_here,
         author=author,
         state=state,
         not_measured=body.unmeasured,
@@ -483,6 +549,7 @@ def skill_in_use(name: str, held: SkillText) -> Skill:
         description=marked(header.description, _SOURCE[author]),
         author=author,
         on=held.on,
+        kept_here=header.kept_here,
         came_from=_outside(header.came_from),
         written_by=_outside(header.written_by),
         state="in_use",
@@ -533,11 +600,12 @@ def _left_out(draft: Draft | str) -> list[Skill]:
                 description=marked("", "you"),
                 author="you",
                 on=True,
+                kept_here=False,
                 state="left_out",
                 not_measured=False,
                 read_outside=False,
                 problem=marked(reason, "harness"),
-                skill_rev=skill_rev(line),
+                skill_rev=hashlib.sha256(line.encode("utf-8")).hexdigest(),
             )
         )
     return found
@@ -705,7 +773,7 @@ def _other_files(
             name=path.removeprefix(f"{REFERENCES}/"), text=marked(text, _SOURCE[author])
         )
         for path, text in sorted(files.items())
-        if path != SKILL_FILE
+        if path not in (SKILL_FILE, SHARED_FILE)
     )
 
 
@@ -743,6 +811,7 @@ ACTS: Mapping[str, ActRow] = {
     "skill.save": ActRow(handler=skill_save),
     "skill.go_back": ActRow(handler=skill_go_back),
     "skill.switch": ActRow(handler=skill_switch),
+    "skill.let_out": ActRow(handler=skill_let_out),
     "skill.remove": ActRow(handler=skill_remove),
 }
 

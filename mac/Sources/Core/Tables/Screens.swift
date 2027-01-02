@@ -79,7 +79,7 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "Candidate", calls: ["candidate.get", "candidate.try", "candidate.promote", "candidate.withdraw"], steps: []),
     ScreenRow(name: "CandidateWait", calls: ["candidate.get", "candidate.withdraw"], steps: []),
     ScreenRow(name: "Skills", calls: ["skill.list", "candidate.list"], steps: []),
-    ScreenRow(name: "Skill", calls: ["skill.get", "skill.switch", "session.start"], steps: []),
+    ScreenRow(name: "Skill", calls: ["skill.get", "skill.switch", "skill.let_out", "session.start"], steps: []),
     ScreenRow(name: "SkillEdit", calls: ["skill.get", "skill.save", "skill.remove"], steps: []),
     ScreenRow(name: "SkillUse", calls: ["skill.get", "skill.go_back"], steps: []),
     ScreenRow(name: "SkillVersions", calls: ["skill.get", "skill.go_back"], steps: []),

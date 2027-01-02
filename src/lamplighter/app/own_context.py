@@ -21,6 +21,7 @@ from lamplighter.app.own_files import (
     FileHash,
     OwnFolder,
     ReadSkill,
+    open_view,
     read_own_folder,
     refused_line,
     tool_refused_line,
@@ -74,11 +75,26 @@ class OwnContext:
     tool_descriptions: tuple[tuple[str, str], ...]
 
     def loadable(self) -> tuple[LoadableSkill, ...]:
-        """Give the skills that are on as the load_skill tool serves them."""
-        return loadable(self.skills)
+        """Give the skills that are on as load_skill serves them to any model.
+
+        What is kept on this Mac is left out. Only a run that no other model
+        reads is given `loadable_here`.
+        """
+        return loadable(_open(self.skills))
 
     def index(self) -> tuple[SkillEntry, ...]:
-        """Give the skills that are on as the index in the front lists them."""
+        """Give the skills that are on as the index lists them for any model.
+
+        What is kept on this Mac is left out, as it is from `loadable`.
+        """
+        return _index(_open(self.skills))
+
+    def loadable_here(self) -> tuple[LoadableSkill, ...]:
+        """Give every skill that is on as load_skill serves a run kept on this Mac."""
+        return loadable(self.skills)
+
+    def index_here(self) -> tuple[SkillEntry, ...]:
+        """Give every skill that is on as the index of a run kept on this Mac."""
         return _index(self.skills)
 
 
@@ -155,7 +171,12 @@ def checked_own(
     kept: list[ReadSkill] = []
     refused = [*folder.refused, *unknown]
     for skill in candidates:
-        problem = _too_long(skill, tools.output_cap_chars, most_tokens, fixed)
+        views = [skill, *_open((skill,))]
+        problems = [
+            _too_long(view, tools.output_cap_chars, most_tokens, fixed)
+            for view in views
+        ]
+        problem = next((each for each in problems if each is not None), None)
         if problem is None:
             kept.append(skill)
         else:
@@ -200,6 +221,11 @@ def _known_descriptions(
 def _tool_of(path: str) -> str:
     # tools/<name>.md gives <name>.
     return path.removeprefix("tools/").removesuffix(".md")
+
+
+def _open(skills: Sequence[ReadSkill]) -> tuple[ReadSkill, ...]:
+    views = (open_view(skill) for skill in skills)
+    return tuple(view for view in views if view is not None)
 
 
 def loadable(skills: Sequence[ReadSkill]) -> tuple[LoadableSkill, ...]:
@@ -353,8 +379,8 @@ def _check_front(
                 f" {least} for its instructions, tools and memory. Pick a model"
                 " with a larger context window, or shorten your AGENTS.md or skills"
             )
-    if own.index():
-        index = tokens_at(fixed, len(skills_index(own.index()).encode("utf-8")))
+    if own.index_here():
+        index = tokens_at(fixed, len(skills_index(own.index_here()).encode("utf-8")))
         if index > context.max_skills_index_tokens:
             raise ValueError(
                 f"the skills index is about {index} tokens, over"

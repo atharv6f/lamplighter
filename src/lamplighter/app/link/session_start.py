@@ -67,7 +67,9 @@ async def session_start(
     reach = await reach_of_new(context, params.model, params.send_out)
     if isinstance(reach, Failure):
         return reach
-    added = await attached(context, params.images, params.files, params.links, reach)
+    added = await attached(
+        context, params.images, params.files, params.links, params.skill, reach
+    )
     if isinstance(added, Refusal | Failure):
         return added
     about = await opened(context, params.about, reach)
