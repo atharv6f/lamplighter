@@ -1781,7 +1781,8 @@ class _Service:
             {
                 lane: worker(lane, ready)
                 for lane, ready in zip(LANES, self._readies, strict=True)
-            }
+            },
+            lanes,
         )
         self._workers = workers
         self._comments = CommentDesk(
