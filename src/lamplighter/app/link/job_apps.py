@@ -69,7 +69,7 @@ async def job_use_account(
     # The job's id and not its name, whose words may be a model's.
     lines = [
         f"Let the job {params.job} use {whose(files.account)}, and run it now?",
-        *given_lines(params.server, tools, {}),
+        *given_lines(files.account, tools, {}),
     ]
     return Plan(
         Saved(
