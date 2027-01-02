@@ -84,7 +84,7 @@ async def _saved_run(session: str, stores: Stores, work: Path) -> None:
     ledger, blobs = stores.ledger, stores.blobs
     history = History(session)
     history.start().answered()
-    await _seeded(stores, session, history)
+    await seeded(stores, session, history)
     with contextlib.closing(open_work_folder(str(work))) as folder:
         copies = FolderCopies(folder, blobs)
         before = await copies.before()
@@ -112,7 +112,7 @@ async def _saved_run(session: str, stores: Stores, work: Path) -> None:
     assert await ledger.finish(begun.effect.effect_id, done) is None
 
 
-async def _seeded(stores: Stores, session: str, history: History) -> None:
+async def seeded(stores: Stores, session: str, history: History) -> None:
     """Save the history's events in the log, as the loop would have."""
     batch = [
         NewEvent(
@@ -173,7 +173,7 @@ def pending_connector_undo(config: Config, session: str) -> None:
 async def _saved_connector_run(session: str, stores: Stores) -> None:
     history = History(session)
     history.start().answered()
-    await _seeded(stores, session, history)
+    await seeded(stores, session, history)
     seq = len(history.events)
     action = Action(
         session_id=session,

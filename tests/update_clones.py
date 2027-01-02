@@ -1,9 +1,9 @@
 """Made-up clones for the tests of `service update`, over a real git.
 
 A made-up "upstream" repository takes the new version's commits, and the
-clones fetch them. launchctl, uv, make, security and codesign are written down only,
-so no test touches launchd, installs packages or builds an app: `make`
-leaves a made-up app that says which commit it was built from.
+clones fetch them. launchctl, uv and make are written down only, so no test
+touches launchd, installs packages or builds an app: `make` leaves a made-up
+app that says which commit it was built from.
 """
 
 import io
@@ -14,11 +14,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lamplighter.adapters import HELPER
 from lamplighter.app.app_build import APP
 from lamplighter.app.launchd import Ran, run_program
 from lamplighter.app.service_commands import MAIN_SETTINGS, Mac
 
+# What `run_program` runs. It raises for anything else.
+RUNNABLE = {"launchctl", "make", "git", "uv"}
 SETTINGS = """\
 [models.main]
 name = "made-up-model"
@@ -84,25 +85,24 @@ class Clones:
     check: Ran = Ran(0, "")
     checks: dict[Path, Ran] = field(default_factory=lambda: dict[Path, Ran]())
     make: Ran = Ran(0, "")
-    signed: Ran = Ran(0, "Signature=adhoc\n")
-    # What the Keychain lists as able to sign.
-    certificates: Ran = Ran(0, "     0 valid identities found\n")
-    # Whether a built app holds the small app for Reminders.
-    has_reminders: bool = False
+    signing: Ran = Ran(0, "")
+    # How a built app ends when it is started to see that it can be.
+    start: Ran = Ran(0, "")
 
     def run(self, line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
+        assert line[0] in RUNNABLE, f"run_program refuses {line[0]}"
         self.lines.append(list(line))
         match line[0], line[1]:
             case "git", _:
                 return run_program(line, folder, seconds)
+            case "uv", "run" if "scripts.pack.sign_like" in line:
+                return self.signing
             case "uv", "run":
                 return self.checks.get(folder or Path(), self.check)
+            case "make", "mac-app-starts":
+                return self.start
             case "make", _:
                 return self._made(line, folder or Path())
-            case "codesign", "-dvv":
-                return self.signed
-            case "security", _:
-                return self.certificates
             case _:
                 return Ran(0, "")
 
@@ -111,8 +111,6 @@ class Clones:
             given = dict(word.split("=", 1) for word in line[2:])
             keys = ("APP_REVISION", "APP_CHECKOUT", "APP_ID", "APP_NAME")
             write_app(folder / APP, *(given[key] for key in keys))
-            if self.has_reminders:
-                (folder / APP / HELPER).mkdir(parents=True)
         return self.make
 
     def mac(self) -> Mac:

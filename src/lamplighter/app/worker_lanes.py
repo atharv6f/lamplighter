@@ -11,6 +11,7 @@ from lamplighter.core import (
     LANES,
     Lane,
     ReadySessions,
+    SessionLanes,
     Worker,
 )
 from lamplighter.ports import Failure
@@ -23,10 +24,12 @@ class WorkerLanes:
     A coding session's turn can last an hour, and a job's many minutes, so
     each kind of work runs in a lane of its own and a chat is never kept
     waiting behind either. Each worker carries on one session of its lane at
-    a time, and all read the same stores.
+    a time, and all read the same stores. `sessions` says which session each
+    is carrying on, and is the one all of them claim a session from.
     """
 
     by_lane: Mapping[Lane, Worker]
+    sessions: SessionLanes
 
     @property
     def chat(self) -> Worker:
@@ -115,6 +118,21 @@ class WorkerLanes:
         for worker in self._in_order():
             held = partial(worker.between_turns, held)
         return await held()
+
+    async def between_turns_of[T](
+        self, session_id: str, work: Callable[[], Awaitable[T]]
+    ) -> T:
+        """Do `work` with no turn of this session going on, and none begun in it.
+
+        Every other session is carried on meanwhile. A chat's helpers run
+        inside the chat's own turn, so holding the chat holds them too.
+        """
+        try:
+            return await self.sessions.with_none_on(session_id, work)
+        finally:
+            # A worker that passed the session over looks again now, and not
+            # only after its longest wait.
+            self.wake()
 
 
 def working_sessions(readies: tuple[ReadySessions, ...]) -> tuple[str, ...]:
