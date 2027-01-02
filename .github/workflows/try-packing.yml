@@ -1,0 +1,28 @@
+# Only while the packing is being written: it goes before this branch joins.
+name: try packing
+on:
+  push:
+    branches: [claude/project-thread-30yj9k]
+permissions:
+  contents: read
+jobs:
+  pack:
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["cutoffs 6", "updates 20"]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked -q
+      - run: make mac-app
+      - run: bash scripts/pack/try.sh identity
+      - run: uv run python -m scripts.pack --version 0.9 --number 9 --sign "Lamplighter Try"
+      - run: cd mac/Try && swift build --product UpdateTry
+      - run: |
+          mkdir /tmp/packed-python && tar -xzf "$HOME"/Library/Caches/Lamplighter-pack/*.tar.gz -C /tmp/packed-python
+          PYTHONPATH=. bash scripts/pack/try.sh ${{ matrix.part }}
