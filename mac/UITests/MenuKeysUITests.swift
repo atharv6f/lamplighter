@@ -120,10 +120,10 @@ final class MenuKeysUITests: XCTestCase {
     @MainActor private func goDown(
         to model: XCUIElement, past other: XCUIElementQuery, in app: XCUIApplication
     ) {
-        // The button under the menu, or over it, names the other model too, so
-        // the row is the one closest.
+        // The button that opened the menu names the other model too. In the
+        // least window it is as close as the row, but not in line with it.
         let row = other.allElementsBoundByIndex
-            .min { abs($0.frame.minY - model.frame.minY) < abs($1.frame.minY - model.frame.minY) }
+            .first { abs($0.frame.minX - model.frame.minX) < 1 }
         let isFirst = row.map { model.frame.minY < $0.frame.minY } ?? true
         for _ in 0..<(isFirst ? 1 : 2) { app.typeKey(.downArrow, modifierFlags: []) }
     }
