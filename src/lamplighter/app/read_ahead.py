@@ -129,7 +129,7 @@ class ReadAhead:
     def _was_read(self, request: ModelRequest) -> bool:
         # Reading it again could push that chat's own words out of the server.
         last = self._last_call
-        return last is not None or (last.tools, last.system) == (
+        return last is not None and (last.tools, last.system) == (
             request.tools,
             request.system,
         )
