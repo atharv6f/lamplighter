@@ -1,6 +1,7 @@
 """The lane each session is carried on in, such as chats or background work."""
 
-from collections.abc import Sequence
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Literal
 
 from lamplighter.core.job_sessions import JobSessions
@@ -120,9 +121,11 @@ class SessionLanes:
       leaves the message, as one with no copy cannot run it, and the claim
       keeps the coding lane off the session until the turn is over. A
       child's lane is its root's: callers ask and claim with the root.
+    - Work that must not run beside a root's turn claims the root as a lane
+      does, in `with_none_on`, so no lane takes the root up until it is done.
     """
 
-    __slots__ = ("_carried", "_jobs", "_known", "_log")
+    __slots__ = ("_carried", "_jobs", "_known", "_log", "_released")
 
     def __init__(self, log: EventLog, jobs: JobSessions) -> None:
         """Read the sessions' runs from this log, with nothing carried."""
@@ -130,6 +133,8 @@ class SessionLanes:
         self._jobs = jobs
         self._known: dict[str, Lane] = {}
         self._carried: set[str] = set()
+        # Set, then replaced, at each release, for work that waits for one.
+        self._released = asyncio.Event()
 
     async def lane(self, root: str, rows: Sequence[InboxEntry]) -> Lane | Failure:
         """Give the lane of a root, with its own pending rows, oldest first."""
@@ -163,7 +168,24 @@ class SessionLanes:
     def release(self, root: str) -> None:
         """Note that no lane carries the root on now."""
         self._carried.discard(root)
+        self._released.set()
+        self._released = asyncio.Event()
 
     def is_carried(self, root: str) -> bool:
         """Say whether a lane carries the root on now."""
         return root in self._carried
+
+    async def with_none_on[T](self, root: str, work: Callable[[], Awaitable[T]]) -> T:
+        """Do `work` once no lane carries the root on, and with none taking it up.
+
+        Every other root is carried on meanwhile. A lane that passed the root
+        over looks at it again when it is next woken, which is the caller's part.
+        """
+        while self.is_carried(root):
+            await self._released.wait()
+        # Nothing is awaited since the look, so no lane took it in between.
+        self.claim(root)
+        try:
+            return await work()
+        finally:
+            self.release(root)

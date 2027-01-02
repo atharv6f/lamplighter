@@ -70,20 +70,24 @@ class Board:
 
 
 def read_board(
-    text: str, known: Sequence[str] = (), shapes: Sequence[str] = SHAPES
+    text: str,
+    known: Sequence[str] = (),
+    shapes: Sequence[str] = SHAPES,
+    unwritten: Collection[str] = (),
 ) -> Board | Unreadable:
     """Give the board a model wrote, or what is wrong with it.
 
     `known` are the keys of boxes that are on the board already, which the
     text may name in its arrows and may not give to a box of its own. `shapes`
-    are those a box may have.
+    are those a box may have. `unwritten` are the keys of boxes drawn by hand,
+    which may have no words.
     """
     value = _json_in(text)
     if value is None:
         return Unreadable(
             ('Write one JSON object: {"way": ..., "boxes": [...], "arrows": [...]}.',)
         )
-    reader = _Reader(shapes)
+    reader = _Reader(shapes, unwritten)
     way = value.get("way", "down")
     if way not in _WAYS:
         reader.problems.append('"way" must be "down" or "right".')
@@ -117,7 +121,7 @@ def read_added(
     """
     if len(pieces) > MOST_BOXES + MOST_ARROWS:
         return Unreadable((_most(MOST_BOXES, "boxes"), _most(MOST_ARROWS, "arrows")))
-    reader = _Reader(SHAPES)
+    reader = _Reader(SHAPES, without_words(there))
     new, arrows = reader.pieces(pieces)
     known = {box.key for box in there.boxes}
     keys = {*known, *(box.key for box in new)}
@@ -137,6 +141,11 @@ def read_added(
     board = Board("down", new, joined)
     problems = reader.problems or _clashes(board, known)
     return Unreadable(tuple(problems[:_MOST_PROBLEMS])) if problems else board
+
+
+def without_words(board: Board) -> frozenset[str]:
+    """Give the keys of the boxes that have no words, each drawn by hand so."""
+    return frozenset(box.key for box in board.boxes if not box.text)
 
 
 def too_full(board: Board) -> str | None:
@@ -283,8 +292,9 @@ class _Reader:
             tuple(arrow for arrow in arrows if arrow is not None),
         )
 
-    def __init__(self, shapes: Sequence[str]) -> None:
+    def __init__(self, shapes: Sequence[str], unwritten: Collection[str]) -> None:
         self._shapes = shapes
+        self._unwritten = unwritten
         self.problems: list[str] = []
 
     def listed(
@@ -312,7 +322,7 @@ class _Reader:
             self.problems.append(
                 'Each box needs an "id" such as "b1": letters and digits, at most 24.'
             )
-        elif not text or len(text) > LONGEST_TEXT:
+        elif text is None or not self._fits(text, key, shape):
             self.problems.append(
                 f'The box {key} needs a "text" of at most {LONGEST_TEXT} characters.'
             )
@@ -329,6 +339,11 @@ class _Reader:
         else:
             return Box(key, text, cast(Shape, shape), group)
         return None
+
+    def _fits(self, text: str, key: str, shape: object) -> bool:
+        # Text has no outline, so without words there is nothing to see of it.
+        may_be_empty = key in self._unwritten and shape != "text"
+        return bool(text or may_be_empty) and len(text) <= LONGEST_TEXT
 
     def arrow(self, value: Mapping[str, object]) -> Arrow | None:
         """Give one arrow, or None and say why."""

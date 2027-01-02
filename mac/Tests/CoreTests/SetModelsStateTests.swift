@@ -350,6 +350,21 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
             == RecordText("Made-Up 1"))
 }
 
+@MainActor @Test func noModelOfAServerAtAnAddressIsPutForward() throws {
+    let presses = SetModelsPresses(acts: nil, steps: nil, source: .main)
+    let models = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
+    let server = ModelProvider(
+        name: "at_made_up", label: "models.example", keyPage: nil, creditPage: nil,
+        models: ModelsMadeUp.priced(2), keyless: true)
+    presses.accountAdded("at_made_up")
+    let page = try listed(state(models, providers: [server], presses: presses))
+    #expect(page.newest == nil)
+    let account = try #require(page.accounts.first)
+    #expect(
+        SetModelsWords.removeCard(account.title, isKeyless: account.isKeyless)
+            == "Remove this server?")
+}
+
 @MainActor @Test func nothingCanBeChangedWhileTheServiceIsAway() throws {
     let page = try listed(
         state(

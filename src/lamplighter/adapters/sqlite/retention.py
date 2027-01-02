@@ -19,7 +19,13 @@ from lamplighter.adapters.sqlite.deleted_things import HEX_RUN, set_aside
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.event_log import last_seq
 from lamplighter.adapters.sqlite.saved_handle import handle_of
-from lamplighter.adapters.sqlite.tables import INBOX_OF, TABLES, UNROUTED_FOR, ids_of
+from lamplighter.adapters.sqlite.tables import (
+    CHECKS_OF,
+    INBOX_OF,
+    TABLES,
+    UNROUTED_FOR,
+    ids_of,
+)
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.ports import (
     RUN_END,
@@ -432,6 +438,14 @@ _OPEN_WORK = (
         "SELECT count(*) FROM occurrences WHERE session_id = :id"
         " AND state IN ('running', 'waiting')",
         "The session {} is a job run not yet settled.",
+    ),
+    # A check goes with its chat. What a look finds is kept only while its check is
+    # there, so a look that ended after the delete would lose it.
+    (
+        "looks",
+        f"SELECT count(*) FROM occurrences WHERE job_id IN {CHECKS_OF}"
+        " AND state IN ('running', 'waiting')",
+        "The session {} has a check that is looking.",
     ),
     # A message not yet routed names its session as its conversation, or
     # names a chat whose current session it is. Routed after the delete, it

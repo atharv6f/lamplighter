@@ -154,6 +154,9 @@ import Observation
     /// Whether the last act gave a use its model.
     public var isGiven: Bool { giving == .done }
 
+    /// Whether the last act ended without giving the model that was picked.
+    var isTurnedDown: Bool { giving.map { $0.isAtAnEnd && $0 != .done } ?? false }
+
     /// Whether a use, or the settings, still wait for the model that was
     /// picked, also while a card asks about it.
     public var isGiving: Bool { giving?.isAtAnEnd == false }

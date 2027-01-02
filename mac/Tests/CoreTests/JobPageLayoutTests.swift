@@ -81,6 +81,10 @@ private func sides(_ layout: JobLayout) -> [[String]] {
     #expect(both.naming(.comingUp, "What's next") == both)
     let again = named.naming(.comingUp, " ")
     #expect(again.names.isEmpty && jobsLineText(again.name(of: .comingUp)) == "Coming up")
+    // The field opens with the name there is, and left so it gives none.
+    #expect(named.nameToChange(of: .comingUp) == "What's next")
+    #expect(start.nameToChange(of: .comingUp) == "Coming up")
+    #expect(start.naming(.comingUp, "Coming up") == start)
     let long = start.naming(.comingUp, String(repeating: "a", count: 90))
     #expect(long.givenName(of: .comingUp)?.count == mostPartNameCharacters)
 }

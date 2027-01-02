@@ -14,15 +14,17 @@ from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.core.sheet import (
     CellForm,
     SheetColumn,
+    SheetFilter,
     SheetMark,
     SheetTable,
     day_number,
 )
 from lamplighter.core.sheet_book import sheet_book, table_csv
+from lamplighter.core.sheet_filter import showing
 from lamplighter.core.sheet_shown import cell_shown, number_format, shown, worked_shown
 from lamplighter.ports import CellError, CellValue, Formula, WorkedOut
 from tests.artifact_kit import PLAIN, part_id
-from tests.sheet_kit import MONEY, TODAY, WHERE, receipts, saved, worked_out
+from tests.sheet_kit import KIND, MONEY, TODAY, WHERE, receipts, saved, worked_out
 
 MADE_AT = "2026-01-12T09:00:00.000000Z"
 SHARE = SheetColumn(
@@ -34,7 +36,9 @@ SHARE = SheetColumn(
 
 
 def file_of(table: SheetTable) -> bytes:
-    book = sheet_book("Receipts", PLAIN, [(table, worked_out(table))], MADE_AT, TODAY)
+    values = worked_out(table)
+    seen = asyncio.run(showing(IronCalcCalculator(()), table, values, TODAY)).totals
+    book = sheet_book("Receipts", PLAIN, [(table, values, seen)], MADE_AT, TODAY)
     data = asyncio.run(XlsxWorkbooks().write(book))
     assert isinstance(data, bytes)
     return data
@@ -101,6 +105,36 @@ def test_the_values_in_the_file_are_what_its_formulas_give() -> None:
                 assert values[cell.coordinate].value == pytest.approx(answer)
                 checked += 1
     assert checked == 7 + 1 + 2
+
+
+@pytest.mark.parametrize(
+    ("total", "written", "value"),
+    [
+        ("=SUM([Amount])", "=SUBTOTAL(109,$D$5:$D$11)", 101.3),
+        ("=MAX([Amount])", "=SUBTOTAL(104,$D$5:$D$11)", 46.5),
+        (
+            "=ROUND(SUM([Amount])/COUNT([Date]),1)",
+            "=ROUND(SUBTOTAL(109,$D$5:$D$11)/SUBTOTAL(102,$A$5:$A$11),1)",
+            33.8,
+        ),
+        # Excel has nothing that works these out from the rows that show.
+        ("=MEDIAN([Amount])", "=MEDIAN($D$5:$D$11)", 23.8),
+        (
+            '=SUM([Amount])/SUMIF([What for],"Meals",[Amount])',
+            '=SUM($D$5:$D$11)/SUMIF($C$5:$C$11,"Meals",$D$5:$D$11)',
+            214.9 / 101.3,
+        ),
+    ],
+)
+def test_a_total_follows_the_filter_where_excel_can_work_that_out(
+    total: str, written: str, value: float
+) -> None:
+    meals = SheetFilter(KIND, ("Meals",))
+    data = file_of(replace(receipts(total=total), filters=(meals,)))
+    formulas = openpyxl.load_workbook(io.BytesIO(data))["Receipts"]
+    values = openpyxl.load_workbook(io.BytesIO(data), data_only=True)["Receipts"]
+    assert formulas["D12"].value == written
+    assert values["D12"].value == pytest.approx(value)
 
 
 def test_csv_is_plain_and_no_text_in_it_runs() -> None:

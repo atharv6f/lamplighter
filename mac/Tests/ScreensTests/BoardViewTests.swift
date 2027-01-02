@@ -89,6 +89,19 @@ private func shownBoard() throws -> ShownArtifact {
         }
     }
 
+    /// The box you made last.
+    var added: BoardSaid.NewBox? {
+        if case .added(let new)? = said.last { new } else { nil }
+    }
+
+    /// How large the board is shown.
+    var scale: Double {
+        get async throws {
+            try await number(
+                "return document.getElementById('view').transform.baseVal.consolidate().matrix.a")
+        }
+    }
+
     func forget() { heard.texts = [] }
 
     func ask(_ script: String) async throws -> String? {
@@ -105,6 +118,15 @@ private func shownBoard() throws -> ShownArtifact {
     func drawAgain(tools: BoardTools = BoardTools()) async throws {
         _ = try await page.call(
             "draw", of: BoardScript.name, with: try Self.drawn(try shownBoard(), tools))
+    }
+
+    /// Draws the board with a box in another place.
+    func drawAgain(moving key: String, to place: BoardRect) async throws {
+        let shown = try shownBoard()
+        let board = Board(shown).with(BoardDeed(places: [key: place]))
+        _ = try await page.call(
+            "draw", of: BoardScript.name,
+            with: BoardDrawing(board, style: BoardStyle(shown.look), tools: BoardTools()).page)
     }
 
     /// The middle of an element, from the top left of the page.
@@ -140,7 +162,10 @@ private func shownBoard() throws -> ShownArtifact {
 
     /// Takes an element by its middle and moves it, as the mouse does.
     func drag(_ selector: String, right: CGFloat, down: CGFloat) async throws {
-        let start = try await middle(selector)
+        try drag(from: try await middle(selector), right: right, down: down)
+    }
+
+    func drag(from start: NSPoint, right: CGFloat, down: CGFloat) throws {
         try mouse(.leftMouseDown, at: start)
         for share in [0.5, 1] {
             try mouse(
@@ -417,7 +442,7 @@ private let nowhere = NSPoint(x: 860, y: 20)
         let board = try await BoardPage()
         defer { board.window.close() }
         board.window.makeFirstResponder(board.view)
-        // An empty field makes no note.
+        // A note you put there stays without words too.
         for words in ["", "ok"] {
             try await press("[data-tool=note]", in: board.view)
             try board.press(at: NSPoint(x: 780, y: 500))
@@ -429,19 +454,14 @@ private let nowhere = NSPoint(x: 860, y: 20)
             }
             try board.key("\r", code: 36)
             #expect(try await comesTrue { !board.said.isEmpty })
-            guard case .added(let new)? = board.said.last else {
-                #expect(words.isEmpty && board.said == [.calledOff])
-                board.forget()
-                try await board.drawAgain()
-                continue
-            }
-            #expect(new.shape == .note)
-            #expect(new.text == "ok")
-            #expect(new.from == nil)
+            let new = try #require(board.added)
+            #expect(new.shape == .note && new.text == words && new.from == nil)
+            // A place keeps its edges, so its size can be off by a rounding.
+            #expect(abs(new.place.width - 130) < 0.01 && abs(new.place.height - 110) < 0.01)
+            board.forget()
+            try await board.drawAgain()
         }
-        try await board.drawAgain()
 
-        board.forget()
         try await press("[data-tool=pen]", in: board.view)
         try await board.drag(firstBox, right: 90, down: 70)
         #expect(try await comesTrue { !board.said.isEmpty })
@@ -450,6 +470,79 @@ private let nowhere = NSPoint(x: 860, y: 20)
             return
         }
         #expect(points.count >= 2)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aShapeIsAsLargeAsYouDrawIt() async throws {
+        let board = try await BoardPage()
+        defer { board.window.close() }
+        board.window.makeFirstResponder(board.view)
+        let scale = try await board.scale
+        // To the right and down, back to the left and up, and a press that slips a little.
+        let drawn = CGSize(width: 90 / scale, height: 60 / scale)
+        for (x, y, size) in [
+            (90.0, 60.0, drawn), (-90, -60, drawn), (6, 6, CGSize(width: 146, height: 60)),
+        ] {
+            board.forget()
+            try await press("[data-tool=shape]", in: board.view)
+            try board.drag(from: NSPoint(x: 700, y: 400), right: x, down: y)
+            #expect(try await comesTrue { try await board.field() == "" })
+            // Another app comes to the front.
+            _ = try await board.page.call("keyboardLeft", of: BoardScript.name)
+            #expect(try await comesTrue { board.added != nil })
+            let new = try #require(board.added)
+            #expect(abs(new.place.width - size.width) < 1)
+            #expect(abs(new.place.height - size.height) < 1)
+            try await board.drawAgain()
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aTextWithoutWordsIsNotKept() async throws {
+        let board = try await BoardPage()
+        defer { board.window.close() }
+        board.window.makeFirstResponder(board.view)
+        try await press("[data-tool=text]", in: board.view)
+        try board.press(at: NSPoint(x: 780, y: 500))
+        #expect(try await comesTrue { try await board.field() == "" })
+        try board.key("\r", code: 36)
+        #expect(try await comesTrue { board.said == [.calledOff] })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func macOSOffersNoWordsOverTheBoard() async throws {
+        let board = try await BoardPage()
+        defer { board.window.close() }
+        try await board.type(on: firstBox, whichSays: "Pack the kitchen")
+        let field = "document.querySelector('textarea')"
+        #expect(
+            try await board.ask(
+                "const f = \(field); return [f.spellcheck, f.getAttribute('autocorrect'), "
+                    + "f.getAttribute('writingsuggestions')].join()") == "false,off,false")
+        try board.key("\r", code: 36)
+        #expect(
+            try await comesTrue {
+                try await board.ask("return String(document.activeElement === \(field))")
+                    == "false"
+            })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func undoShowsWhatItPutOutOfSight() async throws {
+        let board = try await BoardPage()
+        defer { board.window.close() }
+        board.window.makeFirstResponder(board.view)
+        let far = BoardRect(left: 4000, top: 90, right: 4146, bottom: 150)
+        let isSeen =
+            "document.querySelector('[data-ref=\"box:b2\"]').getBoundingClientRect().right < 900"
+        for isUndone in [false, true] {
+            if isUndone {
+                board.forget()
+                try board.key("z", code: 6, with: .command)
+                #expect(try await comesTrue { board.said == [.undid] })
+                // The app draws the board once before it is as it was.
+                try await board.drawAgain()
+            }
+            try await board.drawAgain(moving: "b2", to: far)
+            #expect(try await board.ask("return String(\(isSeen))") == String(isUndone))
+            try await board.drawAgain()
+        }
     }
 
     @Test(.timeLimit(.minutes(1))) func anArrowGoesFromADotToTheBoxItIsLetGoOver() async throws {
@@ -474,6 +567,8 @@ private let nowhere = NSPoint(x: 860, y: 20)
         try await press(firstBox, in: board.view)
         let keys: [(String, UInt16, NSEvent.ModifierFlags, BoardSaid)] = [
             ("d", 2, .command, .copied([.box("b1")])),
+            ("c", 8, .command, .held([.box("b1")])),
+            ("v", 9, .command, .pasted),
             ("z", 6, .command, .undid),
             ("z", 6, [.command, .shift], .redid),
             ("\u{7f}", 51, [], .removed([.box("b1")])),

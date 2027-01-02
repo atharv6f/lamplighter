@@ -85,6 +85,26 @@ private func shown(
         #expect(one.regularFileContents == Data([1]))
     }
 
+    @Test func aFolderThatIsReplacedGoesToTheTrashWithAllThatIsInIt() throws {
+        let disk = FileManager.default
+        let place = disk.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? disk.removeItem(at: place) }
+        let folder = place.appending(path: "Studio visit")
+        let trash = place.appending(path: "Trash")
+        try disk.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: folder.appending(path: "old-note.txt"))
+        let files = FileToSave.Holds.files([FileToSave(name: "Plan.docx", data: Data([1]))])
+
+        #expect(throws: CocoaError.self) {
+            try write(files, to: folder) { _ in throw CocoaError(.fileWriteNoPermission) }
+        }
+        #expect(try disk.contentsOfDirectory(atPath: folder.path) == ["old-note.txt"])
+
+        try write(files, to: folder) { try disk.moveItem(at: $0, to: trash) }
+        #expect(try disk.contentsOfDirectory(atPath: folder.path) == ["Plan.docx"])
+        #expect(try disk.contentsOfDirectory(atPath: trash.path) == ["old-note.txt"])
+    }
+
     @MainActor
     @Test(arguments: [
         ("Costs.xlsx", "org.openxmlformats.spreadsheetml.sheet"), ("Plan.pdf", "com.adobe.pdf"),

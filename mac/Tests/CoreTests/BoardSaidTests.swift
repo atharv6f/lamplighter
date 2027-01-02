@@ -52,7 +52,7 @@ import Testing
         #"{"do":"place","at":{"box:b1":[1,2,146,5000]}}"#,
         #"{"do":"place","at":{"group:b1":[1,2,146,50]}}"#,
         #"{"do":"add","shape":"star","text":"Pack","place":[0,0,90,40]}"#,
-        #"{"do":"add","shape":"box","text":"","place":[0,0,90,40]}"#,
+        #"{"do":"add","shape":"text","text":"","place":[0,0,90,40]}"#,
         #"{"do":"color","refs":["box:b1"],"color":"url(x)"}"#, #"{"do":"join","from":"box:a"}"#,
         #"{"do":"draw","points":[[0,0]]}"#, #"{"do":"draw","points":[[0,0],[1]]}"#,
         #"{"do":"typed","refs":[],"was":"","text":""}"#,

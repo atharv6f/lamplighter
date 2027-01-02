@@ -20,7 +20,10 @@ enum BoardScript {
             for (const [key, value] of Object.entries(looks)) element.setAttribute(key, value)
             return element
         }
-        const tell = said => say(JSON.stringify(said))
+        const tell = said => {
+            isGoneBack = said.do === 'undo' || said.do === 'redo'
+            say(JSON.stringify(said))
+        }
 
         // What you look at: how far the board is moved and how large it is shown.
         let looks = null
@@ -28,6 +31,9 @@ enum BoardScript {
         let isAllShown = true
         // Whether the next drawing is to be shown whole, as after "Tidy up".
         let isShownWhole = false
+        // Whether the last thing you did was "Undo" or "Redo". Its drawing may come
+        // after another one, so this holds until you do something else.
+        let isGoneBack = false
         // The tool in the hand, the form that "Shape" draws, and what is picked.
         let inHand = 'pick', shape = 'box', picked = new Set()
         // What the mouse is doing: a function for each move, one for its end, and one
@@ -246,6 +252,8 @@ enum BoardScript {
         }
         // While the mouse is down no drawing takes the place of the one in the hand.
         const letIn = () => {
+            // Nor while you type on what the mouse just drew.
+            if (typed) return
             const text = waiting
             waiting = null
             if (text) put(text)
@@ -345,8 +353,29 @@ enum BoardScript {
                 const to = target(event)
                 take('pick')
                 if (to) return tell({do: 'join', from: ref, to: to.dataset.ref})
-                typeNew('box', now, ref)
+                typeNew('box', standard('box', now), ref)
             })
+        }
+        // A new thing in the size the mouse draws it, or in the standard one where it
+        // is only pressed. A press that slips a little is no drawing.
+        const outline = (press, form) => {
+            const start = pointAt(press)
+            const area = now => {
+                const width = between(40, Math.abs(now.x - start.x), 4000)
+                const height = between(28, Math.abs(now.y - start.y), 4000)
+                return {
+                    x: now.x < start.x ? start.x - width : start.x,
+                    y: now.y < start.y ? start.y - height : start.y, width, height,
+                }
+            }
+            const isDrawn = now => Math.abs(now.x - start.x) >= 40 || Math.abs(now.y - start.y) >= 28
+            const draw = place => {
+                take('pick')
+                typeNew(form, place)
+            }
+            hold(press, now => drawOver(...(isDrawn(now) ? [markAt(area(now), 'area')] : [])),
+                now => draw(isDrawn(now) ? area(now) : standard(form, start)),
+                () => draw(standard(form, start)))
         }
         const marquee = press => {
             const start = pointAt(press), before = press.shiftKey ? [...picked] : []
@@ -429,13 +458,17 @@ enum BoardScript {
                 left: px(at.left), top: px(at.top + at.height / 2 - height / 2),
             })
         }
-        // Opens a field on a thing. `made` is what a new box is once it has words.
+        // Opens a field on a thing. `made` is what a new box is without its words.
         const type = (element, made = null) => {
             const kind = kindOf(element), field = document.createElement('textarea')
             const was = element.dataset.words ?? ''
             field.value = was
             field.maxLength = longest[kind]
             field.rows = 1
+            // What macOS offers for a word would stay over the board after the field.
+            field.spellcheck = false
+            field.setAttribute('autocorrect', 'off')
+            field.setAttribute('writingsuggestions', 'false')
             field.setAttribute('aria-label', element.getAttribute('aria-label') ?? (was || tool('empty').dataset.words))
             element.classList.add('typed')
             Object.assign(field.style, {
@@ -458,30 +491,36 @@ enum BoardScript {
         const sizes = {
             box: [146, 60], oval: [150, 74], diamond: [160, 96], note: [130, 110], text: [220, 36],
         }
-        // A new box round a point, with a field for its words. It is made once it has
-        // some.
-        const typeNew = (form, middle, from = null) => {
+        // The place of a new box round a point.
+        const standard = (form, middle) => {
             const [width, height] = sizes[form]
-            const [x, y] = [middle.x - width / 2, middle.y - height / 2]
+            return {x: middle.x - width / 2, y: middle.y - height / 2, width, height}
+        }
+        // A new box with a field for its words. It is made once you are done there.
+        const typeNew = (form, place, from = null) => {
+            const {x, y, width, height} = place, middle = middleOf(place)
             const element = make('g', {
                 class: `box ${form}${form === 'note' ? ' c-sand' : ''}`, 'data-place': `${x} ${y} ${width} ${height}`,
             })
-            const outline = {
+            const shown = {
                 oval: () => make('ellipse', {cx: middle.x, cy: middle.y, rx: width / 2, ry: height / 2}),
                 diamond: () => make('path', {
                     d: `M${middle.x} ${y}L${x + width} ${middle.y}L${middle.x} ${y + height}L${x} ${middle.y}Z`,
                 }),
             }[form]?.() ?? make('rect', {x, y, width, height, rx: 10})
-            outline.classList.add('form')
+            shown.classList.add('form')
             // It lends the field its typeface.
-            element.append(outline, make('text', {}))
+            element.append(shown, make('text', {}))
             view().append(element)
             type(element, {do: 'add', shape: form, place: [x, y, width, height], ...(from ? {from} : {})})
+            // It stays also when the page closes before a word is typed.
+            if (form !== 'text') keepDraft()
         }
         const wordsIn = field => field.value.trim().replace(/\s+/g, ' ')
         const saidOf = ({field, ref, was, made}) => {
             const text = wordsIn(field)
-            if (made) return text ? {...made, text} : {}
+            // Of a text with no words there is nothing to see. Any other is drawn.
+            if (made) return text || made.shape !== 'text' ? {...made, text} : {}
             return text === was ? {} : {do: 'typed', refs: [ref], was, text}
         }
         const finish = isKept => {
@@ -490,6 +529,7 @@ enum BoardScript {
             typed = waiting = null
             // The app answers with a drawing, and until then the words stay.
             field.readOnly = true
+            field.blur()
             tell(said)
         }
         const keepDraft = () => {
@@ -508,7 +548,7 @@ enum BoardScript {
                 return begin()
             }
             for (const field of document.querySelectorAll('textarea')) field.remove()
-            const had = new Set(boxes().map(each => each.dataset.ref))
+            const had = new Map(boxes().map(each => [each.dataset.ref, each.dataset.place]))
             view().replaceWith(next)
             for (const name of ['undo', 'redo']) tool('foot').querySelector(`[data-do=${name}]`).disabled =
                 drawn.querySelector(`#foot [data-do=${name}]`).disabled
@@ -524,7 +564,13 @@ enum BoardScript {
                 return !had.has(ref) && !picked.has(ref)
                     && (at.right < seen.left || at.bottom < seen.top || at.left > seen.right || at.top > seen.bottom)
             })
-            if (isShownWhole || isHidden) showAll()
+            // "Undo" of "Tidy up" spreads a board over more than you look at.
+            const isCut = isGoneBack && boxes().some(each => {
+                const at = onScreen(placeOf(each)), {ref, place} = each.dataset
+                return had.get(ref) !== place
+                    && (at.left < seen.left || at.top < seen.top || at.right > seen.right || at.bottom > seen.bottom)
+            })
+            if (isShownWhole || isHidden || isCut) showAll()
             isShownWhole = false
         }
 
@@ -544,14 +590,9 @@ enum BoardScript {
             if (target.closest('[data-size]')) return resize(event, single)
             const element = under(target)
             if (inHand === 'arrow') return isBox(element) ? wire(event, element) : marquee(event)
-            if (inHand !== 'pick') {
-                const form = inHand === 'shape' ? shape : inHand
-                const middle = pointAt(event)
-                take('pick')
-                return typeNew(form, middle)
-            }
+            if (inHand !== 'pick') return outline(event, inHand === 'shape' ? shape : inHand)
             if (event.detail === 2) {
-                if (!element) return typeNew('box', pointAt(event))
+                if (!element) return typeNew('box', standard('box', pointAt(event)))
                 if (kindOf(element)) return type(element)
             }
             if (!element) return marquee(event)
@@ -651,6 +692,8 @@ enum BoardScript {
             const done = isCommand
                 ? {z: () => tell({do: event.shiftKey ? 'redo' : 'undo'}),
                     d: () => { if (picked.size) tell({do: 'copy', refs: [...picked]}) },
+                    c: () => { if (picked.size) tell({do: 'hold', refs: [...picked]}) },
+                    v: () => tell({do: 'paste'}),
                     a: () => pick(things().filter(each => roundable(each)).map(each => each.dataset.ref)),
                 }[key]
                 : {
@@ -672,10 +715,10 @@ enum BoardScript {
             typed.draft ??= setTimeout(keepDraft, 200)
         }, true)
         // The keyboard went to something else, such as another app. An empty field is
-        // then one you weren't done with, and it takes no box out.
+        // then one you weren't done with, and it takes no box out. A new box stays.
         const keyboardLeft = () => {
             isSpaceDown = false
-            if (typed) finish(wordsIn(typed.field) !== '')
+            if (typed) finish(typed.made !== null || wordsIn(typed.field) !== '')
         }
         addEventListener('blur', event => {
             if (event.target === typed?.field) keyboardLeft()

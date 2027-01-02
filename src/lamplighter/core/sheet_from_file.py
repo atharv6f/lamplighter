@@ -29,6 +29,7 @@ from lamplighter.core.sheet_formula import (
     plain_name,
     read_formula,
 )
+from lamplighter.core.sheet_functions import OF_WHAT_SHOWS
 from lamplighter.core.tab_shape import (
     MOST_NAME_CHARS,
     FoundTable,
@@ -45,6 +46,9 @@ from lamplighter.ports import (
     ReadTab,
     ReadWorkbook,
 )
+
+_PLAIN = {number - 100: name for name, number in OF_WHAT_SHOWS.items()}
+_SUBTOTAL = re.compile(r"\bSUBTOTAL\(\s*((?:10)?[1-9]|1?1[01])\s*,", re.IGNORECASE)
 
 # More rows with a formula under a table are rows of it, and no totals.
 _MOST_UNDER = 20
@@ -452,7 +456,8 @@ class _TableMaker:
         """Give a cell's formula in names, once the sheet would take it."""
         if cell.formula is None:
             return None
-        said = in_names(cell.formula, area, row)
+        formula = self._of_all_rows(cell.formula, area) if row is None else cell.formula
+        said = in_names(formula, area, row)
         if said is None:
             return None
         names = {name: name for name in self.found.names.values()}
@@ -472,6 +477,18 @@ class _TableMaker:
             if not self.links.can_use(said.tables):
                 return None
         return None if added & texts else said
+
+    def _of_all_rows(self, formula: str, area: Area) -> str:
+        """Write Excel's total of the rows that show as the plain one.
+
+        A sheet has no `SUBTOTAL`: its totals follow its filter by themselves.
+        """
+        rows = (self.found.rows[at].values() for at in area.rows)
+        # Excel leaves out the subtotals among the rows, and a plain sum would
+        # count them once more.
+        if any(_SUBTOTAL.search(cell.formula or "") for row in rows for cell in row):
+            return formula
+        return _SUBTOTAL.sub(lambda found: f"{_PLAIN[int(found[1]) % 100]}(", formula)
 
     # --- the numbers above and under the rows
 

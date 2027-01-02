@@ -453,7 +453,7 @@ private struct SetModelsAccounts: View {
                     card: SetModelsWords.signOutCard, confirm: SetModelsWords.signOut,
                     running: SetModelsWords.signingOut, done: SetSecretsWords.removed)
                 : SettingsStepWords(
-                    card: SetModelsWords.removeCard(account.title),
+                    card: SetModelsWords.removeCard(account.title, isKeyless: account.isKeyless),
                     confirm: SetModelsWords.remove, running: SetModelsWords.removing,
                     done: SetSecretsWords.removed),
             confirm: { await presses.removeAccount(account.name) },
