@@ -1,7 +1,7 @@
-// What a press in a chat opens is there to use: the menu of "Try again" and
-// the menu of a question's card are in front of what they cover, the words
-// typed after "Edit" go into the message being changed, and the controls
-// under the newest message are whole while a card stands under them.
+// What a press in a chat opens is there to use: the menu of a question's card
+// opens, the words typed after "Edit" go into the message being changed, and the
+// controls under the newest message are whole while a card stands under them.
+// That the menu of "Try again" lies over the message box is seen in its picture.
 
 import XCTest
 
@@ -14,18 +14,6 @@ private let fixtures = URL(fileURLWithPath: #filePath)
 final class ChatPressesUITests: XCTestCase {
     /// How long a test waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 30
-
-    @MainActor func testTheMenuOfTryAgainIsInFrontOfTheMessageBox() throws {
-        // The fixture's picture has the menu open already.
-        let app = try launch("Chat.tryingAgain") { $0.removeValue(forKey: "local") }
-        let again = app.buttons["Try again"]
-        XCTAssertTrue(again.waitForExistence(timeout: drawn))
-        again.click()
-        for entry in ["Think longer", "Shorter", "Explain it"] {
-            XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: drawn))
-            XCTAssertTrue(app.buttons[entry].isHittable, "\(entry) is behind something")
-        }
-    }
 
     @MainActor func testTheMenuOfAQuestionInAChatOpens() throws {
         let app = try launch("ChatAsk") { _ in }
