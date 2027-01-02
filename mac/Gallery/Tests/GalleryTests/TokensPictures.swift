@@ -1,5 +1,6 @@
 // Pictures of the design's tokens: every colour, every text style and its
-// semibold, every icon at two sizes, and the four shadows. A change to a
+// semibold, every icon at two sizes, the app's own icons with their light
+// on, the lamp, and the four shadows. A change to a
 // token shows here first, in one picture, before it shows in every screen.
 
 import Design
@@ -16,7 +17,8 @@ private let colours: [(String, Color)] = [
     ("night2", Palette.night2), ("nline", Palette.nline), ("ntext", Palette.ntext),
     ("ntext2", Palette.ntext2), ("white", Palette.white), ("failLine", Palette.failLine),
     ("workHalo", Palette.workHalo), ("nowHalo", Palette.nowHalo),
-    ("lampHalo", Palette.lampHalo), ("lampNeedsHalo", Palette.lampNeedsHalo),
+    ("markedWords", Palette.markedWords), ("light", Palette.light),
+    ("menuBarDot", Palette.menuBarDot),
 ]
 
 private let styles: [(String, TextStyle)] = [
@@ -104,6 +106,50 @@ private let shadows: [(String, Shadow)] = [
         }
     }
     expectPicture(of: view, named: "Icons", in: "blocks")
+}
+
+/// The app's own icons as they are on their open page, and large, where a
+/// fault in a drawing shows.
+@Test @MainActor func theAppsOwnIconsLit() {
+    let own: [Icon] = [
+        .newChat, .jobs, .artifacts, .memory, .skills, .connections, .settings, .search, .folder,
+        .needsYou, .document, .slides, .sheet, .webPage, .whiteboard,
+    ]
+    let view = whitePage {
+        fourAcross(own.count) { index in
+            HStack(spacing: 10) {
+                IconView(own[index], isLit: true)
+                IconView(own[index], size: .size24, isLit: true)
+                label("\(own[index])")
+            }
+            .foregroundStyle(Palette.ink)
+        }
+    }
+    expectPicture(of: view, named: "Icons, lit", in: "blocks")
+}
+
+/// The lamp in each state, at each size, and as the menu bar's picture on a
+/// light bar and a dark one.
+@Test @MainActor func theLamps() {
+    let view = whitePage {
+        ForEach(LampLook.allCases, id: \.self) { look in
+            HStack(spacing: 24) {
+                ForEach(LampSize.allCases, id: \.self) { LampMark(look, size: $0) }
+                menuBarLamp(look, ink: Palette.ink, bar: Palette.fill)
+                menuBarLamp(look, ink: Palette.white, bar: Palette.night)
+                label("\(look)")
+            }
+        }
+    }
+    expectPicture(of: view, named: "Lamps", in: "blocks")
+}
+
+@MainActor private func menuBarLamp(_ look: LampLook, ink: Color, bar: Color) -> some View {
+    Image(nsImage: MenuBarLamp.picture(of: look, scale: 2) ?? NSImage())
+        .renderingMode(.template)
+        .foregroundStyle(ink)
+        .frame(width: 40, height: 24)
+        .background(bar)
 }
 
 @Test @MainActor func theShadows() {

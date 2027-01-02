@@ -214,7 +214,7 @@ private struct SkillsPickedLine: View {
 
     var body: some View {
         if let skill = picking.pickedSkill {
-            LinkChipFace(icon: .book) {
+            LinkChipFace(icon: .skills) {
                 Phrase(SkillsWords.pickedFor, .linkChipDetail)
                 RecordTextView(RecordText(skill.rawValue), role: .linkChip)
                 IconButton(.close, SkillsWords.dropPick, size: .small) {

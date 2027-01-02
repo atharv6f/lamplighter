@@ -27,7 +27,7 @@ private let partDown: Json = .array([
     .object(["name": .string("made-up program"), "down_since": .string("2026-12-09T14:00:00Z")])
 ])
 
-@Test func eachStateWithoutTheServiceUpHasAnUnlitRing() {
+@Test func eachStateWithoutTheServiceUpHasALampThatIsOut() {
     let since = Time(Date(timeIntervalSince1970: 1_796_825_760))  // 14:16 in London, in December
     let rows: [(WatcherState, AppWords)] = [
         (.notSetUp(.neverRan), "Not set up yet"),
@@ -44,7 +44,7 @@ private let partDown: Json = .array([
     ]
     for (state, line) in rows {
         let lit = lamp(state, facts(MadeUp.status("serving")))
-        #expect(lit == Lamp(light: .ring, line: line), "\(state)")
+        #expect(lit == Lamp(light: .out, line: line), "\(state)")
     }
 }
 
@@ -71,7 +71,7 @@ private let partDown: Json = .array([
     let status = MadeUp.status(with: ["state": .string("serving"), "keep_here": .bool(true)])
     #expect(
         lamp(.serving, facts(status, onlyThisMac: true))
-            == Lamp(light: .held, line: "Running. Kept on this Mac"))
+            == Lamp(light: .lit, line: "Running. Kept on this Mac"))
 }
 
 @Test func everythingPausedComesBeforeWorkKeptOnThisMac() {
@@ -80,7 +80,7 @@ private let partDown: Json = .array([
         "paused_since": .string("2026-12-09T14:00:00Z"),
     ])
     #expect(
-        lamp(.serving, facts(status)) == Lamp(light: .held, line: "Paused"))
+        lamp(.serving, facts(status)) == Lamp(light: .paused, line: "Paused"))
 }
 
 @Test func aPartDownComesFirst() {
@@ -119,7 +119,7 @@ private let partDown: Json = .array([
     }
 }
 
-@Test func inTheMenuBarARingOrALampAlreadyNeedingTheOwnerStays() {
+@Test func inTheMenuBarALampThatIsOutOrAlreadyNeedsTheOwnerStays() {
     for state in [WatcherState.connecting, .starting, .safeMode, .notSetUp(.neverRan)] {
         #expect(menuBarLamp(state, facts(), needsYou: 3) == lamp(state, facts()), "\(state)")
     }

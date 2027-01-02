@@ -26,22 +26,14 @@ public enum DotKind: Sendable, CaseIterable {
     case now
     /// The light ring on the dark ground.
     case nightLight
-    /// The lamp while Lamplighter runs well.
-    case lamp
-    /// The lamp while the service itself needs the owner.
-    case lampNeeds
-    /// The lamp while all work is kept on this Mac: lit, with a closed ring.
-    case lampHold
 }
 
-/// A dot's size, in points. The canvas draws its dots at these six.
+/// A dot's size, in points. The canvas draws its dots at these.
 public enum DotSize: CGFloat, Sendable, CaseIterable {
     case size6 = 6
     case size7 = 7
     case size8 = 8
     case size9 = 9
-    case size10 = 10
-    case size12 = 12
 }
 
 /// One of the canvas's marks. Beside words that say the same, it is hidden
@@ -78,13 +70,13 @@ public struct Dot: View {
     /// draws it.
     @ViewBuilder private var mark: some View {
         switch kind {
-        case .pass, .lamp, .lampHold: Circle().fill(Palette.teal)
+        case .pass: Circle().fill(Palette.teal)
         case .light: Circle().strokeBorder(Palette.teal, lineWidth: 2)
         case .fail: RoundedRectangle(cornerRadius: Radius.mark).fill(Palette.fail)
         case .unknown: Circle().strokeBorder(Palette.ink3, lineWidth: 2)
         // With the Mac's Differentiate Without Color on, what needs the owner
         // is a diamond, so it differs from a pass by shape as well.
-        case .needs, .lampNeeds:
+        case .needs:
             if withoutColour {
                 RoundedRectangle(cornerRadius: Radius.mark).fill(Palette.amber)
                     .rotationEffect(.degrees(45)).scaleEffect(0.8)
@@ -102,14 +94,6 @@ public struct Dot: View {
         switch kind {
         case .work: Circle().fill(Palette.workHalo).padding(-3)
         case .now: Circle().fill(Palette.nowHalo).padding(-4)
-        case .lamp: Circle().fill(Palette.lampHalo).padding(-4)
-        case .lampNeeds: Circle().fill(Palette.lampNeedsHalo).padding(-4)
-        case .lampHold:
-            // A gap of the page's white, then a closed teal ring.
-            ZStack {
-                Circle().fill(Palette.teal).padding(-4)
-                Circle().fill(Palette.bg).padding(-2)
-            }
         default: EmptyView()
         }
     }

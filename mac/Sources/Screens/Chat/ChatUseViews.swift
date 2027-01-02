@@ -123,7 +123,7 @@ struct ChatCreatedPart: View {
         return Button {
             context.navigation.openChatPanel(page)
         } label: {
-            DetailRow(icon: .page) {
+            DetailRow(icon: .artifacts) {
                 MarkedTextView(
                     inRow: made.title, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
             }

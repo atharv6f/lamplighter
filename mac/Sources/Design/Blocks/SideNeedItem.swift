@@ -31,8 +31,8 @@ public struct SideNeedItem<Name: View, Need: View>: View {
     public var body: some View {
         Button(action: action) {
             HStack(alignment: .top, spacing: Space.blocks) {
-                IconView(icon, size: .size16)
-                    .foregroundStyle(isHere ? Palette.ink : Palette.ink3)
+                IconView(icon, size: .size16, isLit: isHere)
+                    .foregroundStyle(Palette.ink)
                     .frame(height: TextStyle.body.lineHeight)
                 VStack(alignment: .leading, spacing: 0) {
                     name.lineLimit(1)

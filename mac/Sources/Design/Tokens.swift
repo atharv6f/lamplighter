@@ -84,10 +84,13 @@ public enum Palette {
     public static let workHalo = rgb(0x3F6672, opacity: 0.14)
     /// The halo round the dot of what is happening now in a chat or a job.
     public static let nowHalo = rgb(0x3F6672, opacity: 0.14)
-    /// The halo round the lamp while Lamplighter runs well.
-    public static let lampHalo = rgb(0x3F6672, opacity: 0.13)
-    /// The halo round the lamp while the service itself needs the owner.
-    public static let lampNeedsHalo = rgb(0xC08A35, opacity: 0.20)
+    /// The ground of words marked in the message box.
+    public static let markedWords = rgb(0x3F6672, opacity: 0.13)
+    /// The light: the lamp's glass, and the lit part of an open page's icon.
+    public static let light = rgb(0xF0A64B)
+    /// The dot on the menu bar's lamp while something needs the owner. It has
+    /// to be seen on a light menu bar and on a dark one.
+    public static let menuBarDot = rgb(0xE8931F)
 
     /// Over the window while a sheet waits for an answer.
     public static let scrim = rgb(0x2B2D2E, opacity: 0.18)

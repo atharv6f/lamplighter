@@ -92,7 +92,7 @@ struct HomeView: View {
     @ViewBuilder private func ownCentre(_ home: HomeState) -> some View {
         Greeting(
             start.setsUpAJob ? JobsWords.whatToLookAfter : HomeWords.heading,
-            lamp: context.lamp.light.dot
+            lamp: context.lamp.light.look
         ) {
             PartsHost(kind: .homeAttention, plugged: parts, context: context)
             // The shell came home because the chat it showed was deleted.

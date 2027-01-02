@@ -48,7 +48,7 @@ struct ArtifactLinksButton: View {
                 ForEach(Array(group.entries.enumerated()), id: \.offset) { _, entry in
                     MenuEntry(
                         label: Text(RecordTextView.drawn(entry.title)), detail: entry.detail,
-                        icon: icon(of: entry)
+                        icon: entry.type.map { Icon.of($0) } ?? .talk
                     ) {
                         isOpen = false
                         context.navigation.open(entry.page)
@@ -70,14 +70,6 @@ struct ArtifactLinksButton: View {
         MenuEntry(words, icon: .plus) {
             isOpen = false
             context.use(inNewChat: artifact, writing: draft)
-        }
-    }
-
-    private func icon(of entry: ArtifactLinkEntry) -> Icon {
-        switch entry.type {
-        case nil: .talk
-        case .sheet?: .table
-        default: .page
         }
     }
 }

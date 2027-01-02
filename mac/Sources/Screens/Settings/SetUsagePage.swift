@@ -399,7 +399,7 @@ extension UsageKept {
     var icon: Icon {
         switch key.kind {
         case .chat, .comments, .deletedChats: .talk
-        case .job, .jobs, .deletedJobs: .clock
+        case .job, .jobs, .deletedJobs: .jobs
         case .folder, .noFolder: .folder
         case .model: .model
         default: .other

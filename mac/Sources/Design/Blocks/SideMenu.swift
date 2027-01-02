@@ -137,7 +137,7 @@ extension View {
 public struct SideBrand: View {
     let name: AppWords
     let line: AppWords
-    let lamp: DotKind
+    let lamp: LampLook
     let isHere: Bool
     let action: () -> Void
 
@@ -145,7 +145,7 @@ public struct SideBrand: View {
     /// only VoiceOver and the pointer's help say, the lamp, whether the status
     /// page is open, and what pressing it does.
     public init(
-        _ name: AppWords, line: AppWords, lamp: DotKind, isHere: Bool,
+        _ name: AppWords, line: AppWords, lamp: LampLook, isHere: Bool,
         action: @escaping () -> Void
     ) {
         self.name = name
@@ -160,7 +160,7 @@ public struct SideBrand: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: Space.blocks) {
-                Dot(lamp, size: .size10).frame(width: 16)
+                LampMark(lamp, size: .name).frame(width: 16)
                 Text(verbatim: name.text).textStyle(.brand).foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -236,8 +236,7 @@ public struct SideItem<Label: View>: View {
         Button(action: action) {
             HStack(spacing: Space.blocks) {
                 if let icon {
-                    IconView(icon, size: .size16).foregroundStyle(
-                        isHere ? Palette.ink : Palette.ink3)
+                    IconView(icon, size: .size16, isLit: isHere).foregroundStyle(Palette.ink)
                 }
                 label
                     .lineLimit(1)

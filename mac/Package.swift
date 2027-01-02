@@ -71,11 +71,13 @@ var targets: [Target] = [
         ),
         // The typeface files and their licences are copied as one folder,
         // so each licence stays beside its typeface. GitHub's mark lies in a
-        // folder with its licence the same way.
+        // folder with its licence the same way. The icons are the app's own.
         .target(
             name: "Design",
             dependencies: ["Words"],
-            resources: [.copy("Resources/Fonts"), .copy("Resources/Logos")],
+            resources: [
+                .copy("Resources/Fonts"), .copy("Resources/Icons"), .copy("Resources/Logos"),
+            ],
             swiftSettings: strict
         ),
         // highlight.js 11.11.1, its common languages, from its own release

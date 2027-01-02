@@ -272,7 +272,7 @@ private struct PanelPause: View {
     }
 }
 
-/// The foot: the lamp as a plain dot, the state's word and what runs next,
+/// The foot: the lamp, the state's word and what runs next,
 /// and "Open".
 private struct PanelFootView: View {
     let foot: PanelFoot
@@ -280,7 +280,7 @@ private struct PanelFootView: View {
 
     var body: some View {
         HStack(spacing: Space.related) {
-            Dot(foot.light.dot, size: .size7).accessibilityHidden(true)
+            LampMark(foot.light.look, size: .foot)
             HStack(spacing: 0) {
                 Phrase(foot.word, .panelDetail)
                 if let next = foot.next {

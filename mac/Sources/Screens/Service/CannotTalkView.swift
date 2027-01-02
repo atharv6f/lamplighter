@@ -19,7 +19,7 @@ struct CannotTalkView: View {
 
     var body: some View {
         HomeCentre {
-            Greeting(CannotTalkWords.title, lamp: lamp.light.dot) {
+            Greeting(CannotTalkWords.title, lamp: lamp.light.look) {
                 if case .versionNotSpoken(let message) = why {
                     MarkedTextView(message, role: .lead, outsideLabel: ShellWords.fromOutside)
                 }
