@@ -423,7 +423,7 @@
   },
   "work_going_on": {
    "kind": "unavailable",
-   "doc": "This needs both workers idle, and a run is working. The service waited a few seconds and then refused, so that the owner's next act, a stop above all, is not held up behind this one. Nothing changed. `message` names the chats that are working. The owner stops the run or tries again; a client can tell the moment from the stream, when no session is `working`. The service gives no `retry_after_ms`, because it does not know when a turn ends.",
+   "doc": "This must not run beside a turn, and one is going on: of any chat or job, or, for deleting a chat, of that chat. The service waited a few seconds and then refused, so that the owner's next act, a stop above all, is not held up behind this one. Nothing changed. `message` names the chats that are working. The owner stops the run or tries again; a client can tell the moment from the stream, when no session is `working`. The service gives no `retry_after_ms`, because it does not know when a turn ends.",
    "any_call": true
   },
   "service_fault": {

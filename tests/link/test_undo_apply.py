@@ -6,8 +6,6 @@ from typing import cast
 
 from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.app.link.undo_apply import CANNOT_PUT_BACK, CHANGED, NOT_HELD
-from lamplighter.app.worker_lanes import WorkerLanes
-from lamplighter.core import Worker
 from lamplighter.core.event_types import EFFECTS_UNDONE
 from lamplighter.core.link import marked
 from lamplighter.ports import Failure, PutBack, owner_wire
@@ -15,7 +13,7 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.fake_clock import FakeClock
-from tests.link.test_quiet_lanes import Lane
+from tests.link.test_quiet_lanes import Lane, lanes_of
 from tests.link.undo_link_kit import NEW, OLD, UndoLink, undo_link
 from tests.test_undo_made_up import connector_change
 from tests.undo_kit import FailingPutBack, undoing
@@ -145,7 +143,7 @@ def test_a_turn_going_on_too_long_refuses_it_with_nothing_saved(
     link, _ = _wrote(tmp_path)
     plan = link.shown()
     chat, code = Lane(), Lane()
-    lanes = WorkerLanes({"chat": cast(Worker, chat), "code": cast(Worker, code)})
+    lanes = lanes_of(chat=chat, code=code)
     link.with_lanes(
         QuietLanes(workers=lambda: lanes, working=lambda: (), clock=FakeClock())
     )

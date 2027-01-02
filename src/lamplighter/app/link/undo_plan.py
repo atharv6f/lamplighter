@@ -3,7 +3,7 @@
 from functools import partial
 
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.app.link.quiet_lanes import EveryTurn, QuietLanes
 from lamplighter.app.link.undo_lines import plan_record
 from lamplighter.app.link.undo_parts import UndoParts
 from lamplighter.core import UndoDeps, UndoPlan, UndoScope, plan_hash, undo_planned
@@ -16,6 +16,13 @@ NO_SESSION = "No session has that id."
 NO_RUN = "That session has no run with that id."
 NO_RUN_NUMBER = "That session has no run with that number."
 RUN_TWICE = "Name the run by its id or by its number, not both."
+# Waiting for the chat's own turns is not enough. Every chat and job works in the
+# one work folder. An undo checks each file it puts back against the one there
+# now, and a command of another chat copies the whole folder for its own undo,
+# which would then take this undo's files for the command's.
+NO_TURN_BESIDE = EveryTurn(
+    "Undo waits until no chat or job is working, since they share one work folder."
+)
 
 
 async def undo_plan(
@@ -48,6 +55,7 @@ async def undo_plan(
     return await lanes.held(
         context,
         partial(_planned, context, parts, deps, params.session, scope),
+        NO_TURN_BESIDE,
         params.session,
     )
 
