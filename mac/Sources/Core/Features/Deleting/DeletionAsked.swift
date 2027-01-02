@@ -21,14 +21,13 @@ import Observation
     }
 
     /// The deletion to ask about now. None while the window shows another
-    /// source, such as the trial copy, or once what it is about was deleted elsewhere.
-    public func shown(acts: ActRunner?, in store: Store) -> (any Deletion)? {
-        guard let asked, asked.acts === acts else { return nil }
-        if case .chat(let chat) = asked.deletion.thing, store.sessions[chat] == nil {
-            return nil
-        }
-        if let picked = asked.deletion as? PickedDelete, picked.isPointless { return nil }
-        return asked.deletion
+    /// source, such as the trial copy, or once what it is about was deleted elsewhere,
+    /// and then never again: brought back, it is not what the owner asked about.
+    public func shown(acts: ActRunner?) -> (any Deletion)? {
+        guard let asked else { return nil }
+        // Also while another source is shown, as the chat may be back before this one is.
+        if asked.deletion.isPointless { asked.isOver = true }
+        return asked.isOver || asked.acts !== acts ? nil : asked.deletion
     }
 
     /// The owner took the question back. Once the yes is on its way that is
@@ -102,9 +101,17 @@ import Observation
         }
     }
 
-    private struct Asked {
+    // A class, so the view that learns in its body that the question is over can note
+    // it there. Noting it changes nothing that the view draws.
+    private final class Asked {
         let deletion: any Deletion
         let acts: ActRunner
+        var isOver = false
+
+        init(deletion: any Deletion, acts: ActRunner) {
+            self.deletion = deletion
+            self.acts = acts
+        }
     }
 
     private enum Seeded {

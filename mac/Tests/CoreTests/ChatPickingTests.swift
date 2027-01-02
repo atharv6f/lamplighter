@@ -240,12 +240,46 @@ func chatsThatAreNotFinishedStayAndTheQuestionSaysHowMany()
         #expect(params(sent)["session"] == .string(id.rawValue))
         // The service's changes say so before its answer does.
         held.sessions[id] = nil
-        #expect(window.shown(acts: rig.runner, in: held) != nil)
+        #expect(window.shown(acts: rig.runner) != nil)
         await farEnd.write(resultLine(callNumber(sent), deleted))
     }
     await pressed
     #expect(deletion.state == .done)
-    #expect(window.shown(acts: rig.runner, in: held) != nil)
+    #expect(window.shown(acts: rig.runner) != nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theLastOnesDeletedElsewhereMeanwhileLeaveItDone() async throws {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let chats = ids.map { chat($0) }
+    let held = store(chats)
+    let deletion = try #require(PickedDelete(of: chats, in: held, acts: rig.runner))
+    async let pressed: Void = deletion.delete()
+    let sent = await sentCall(farEnd)
+    held.sessions = [:]
+    await farEnd.write(resultLine(callNumber(sent), deleted))
+    await pressed
+    #expect(deletion.state == .done)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func anAnswerThatCameLateEndsItOnceTheRestWereDeletedElsewhere() async throws {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let chats = ids.map { chat($0) }
+    let held = store(chats)
+    let deletion = try #require(PickedDelete(of: chats, in: held, acts: rig.runner))
+    async let pressed: Void = deletion.delete()
+    _ = await sentCall(farEnd)
+    rig.sendSwitch.mayBeSent = false
+    await farEnd.close()
+    await pressed
+    for id in ids[1...] { held.sessions[id] = nil }
+    let back = await rig.linkBack()
+    await back.write(resultLine(callNumber(await sentCall(back)), deleted))
+    await rig.until { deletion.control.state == .done }
+    #expect(deletion.state == .done)
 }
 
 @MainActor @Test func theQuestionGoesOnceEveryChatWasDeletedElsewhere() throws {
@@ -256,7 +290,10 @@ func chatsThatAreNotFinishedStayAndTheQuestionSaysHowMany()
     let window = DeletionAsked.of(Navigation(), local: [:])
     window.ask(deletion, acts: rig.runner)
     held.sessions = [:]
-    #expect(window.shown(acts: rig.runner, in: held) == nil)
+    #expect(window.shown(acts: rig.runner) == nil)
+    // Nor is it asked again once one of them was brought back.
+    held.sessions[ids[0]] = chats[0]
+    #expect(window.shown(acts: rig.runner) == nil)
 }
 
 @MainActor @Test func oneChatPickedIsNamedAndNoneAsksNothing() throws {
@@ -281,7 +318,7 @@ func chatsThatAreNotFinishedStayAndTheQuestionSaysHowMany()
     await farEnd.write(resultLine(callNumber(await sentCall(farEnd)), deleted))
     let second = await sentCall(farEnd)
     window.cancel()
-    #expect(window.shown(acts: rig.runner, in: held) != nil)
+    #expect(window.shown(acts: rig.runner) != nil)
     await farEnd.write(resultLine(callNumber(second), deleted))
     await farEnd.write(resultLine(callNumber(await sentCall(farEnd)), deleted))
     await pressed

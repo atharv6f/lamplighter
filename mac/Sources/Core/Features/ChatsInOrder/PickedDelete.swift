@@ -63,10 +63,10 @@ import Words
     /// The act of the chat it is at.
     public var control: ActControl<SessionDeleteParams, SessionDeleteReturns> { left[0].control }
 
-    /// How far all of them are: done once the last is. When the answer for one
-    /// came late, the deletion had stopped, and the rest wait for a new yes.
+    /// How far all of them are: done once none waits any more. When the answer for
+    /// one came late, the deletion had stopped, and the rest wait for a new yes.
     public var state: ActState {
-        guard left.count > 1, control.state == .done else { return control.state }
+        guard control.state == .done, left.contains(where: waits) else { return control.state }
         return going == nil ? .ready : .sending
     }
 
@@ -74,7 +74,7 @@ import Words
     public var notYet: AppWords? { notSaved?.notYet }
 
     /// Whether every chat went some other way, so nothing is left to ask.
-    var isPointless: Bool {
+    public var isPointless: Bool {
         going == nil && control.state != .done && left.allSatisfy(\.isGone)
     }
 
@@ -91,9 +91,12 @@ import Words
 
     /// The next chat that waits, which is then the one it is at. One deleted
     /// elsewhere meanwhile is passed over: asked for, it would only be refused.
+    /// With none waiting it stays at the last one that went, whose answer says
+    /// that they are all done.
     private func next() -> ChatDelete? {
-        while left.count > 1, !waits(left[0]) { left.removeFirst() }
-        return waits(left[0]) ? left[0] : nil
+        guard let place = left.firstIndex(where: waits) else { return nil }
+        left.removeFirst(place)
+        return left[0]
     }
 
     private func waits(_ chat: ChatDelete) -> Bool {

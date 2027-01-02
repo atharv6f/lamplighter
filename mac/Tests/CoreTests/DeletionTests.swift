@@ -198,15 +198,15 @@ func aPageThatCouldNotGoWithItsJobIsSaidBeforeTheQuestionCloses() async {
     let rig = ActRig()
     let store = Store()
     let window = DeletionAsked.of(Navigation(), local: [:])
-    #expect(window.shown(acts: rig.runner, in: store) == nil)
+    #expect(window.shown(acts: rig.runner) == nil)
     window.ask(deletion(ofFolder: larkspur, acts: rig.runner), acts: rig.runner)
     window.ask(deletion(ofJob: watch, acts: rig.runner), acts: rig.runner)
-    #expect(window.shown(acts: rig.runner, in: store)?.thing == .job(watch))
+    #expect(window.shown(acts: rig.runner)?.thing == .job(watch))
     // The trial copy has jobs of its own, also under the same name.
-    #expect(window.shown(acts: ActRig().runner, in: store) == nil)
-    #expect(window.shown(acts: nil, in: store) == nil)
+    #expect(window.shown(acts: ActRig().runner) == nil)
+    #expect(window.shown(acts: nil) == nil)
     window.cancel()
-    #expect(window.shown(acts: rig.runner, in: store) == nil)
+    #expect(window.shown(acts: rig.runner) == nil)
 }
 
 /// The question a window asks about the job, on the job's own page.
@@ -231,11 +231,11 @@ func aPageThatCouldNotGoWithItsJobIsSaidBeforeTheQuestionCloses() async {
     let line = await sentCall(farEnd)
     window.cancel()
     window.came(to: state(of: job), navigation: navigation)
-    #expect(window.shown(acts: rig.runner, in: Store())?.thing == .job(watch))
+    #expect(window.shown(acts: rig.runner)?.thing == .job(watch))
     await farEnd.write(resultLine(callNumber(line), JobRemoveReturns(atPos: 43)))
     await pressed.value
     window.came(to: state(of: job), navigation: navigation)
-    #expect(window.shown(acts: rig.runner, in: Store()) == nil)
+    #expect(window.shown(acts: rig.runner) == nil)
     #expect(navigation.trail == [.jobs])
 }
 
@@ -250,31 +250,95 @@ func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
     await pressed.value
     #expect(state(of: job) == .notConfirmed)
     window.came(to: state(of: job), navigation: navigation)
-    #expect(window.shown(acts: rig.runner, in: Store())?.thing == .job(watch))
+    #expect(window.shown(acts: rig.runner)?.thing == .job(watch))
     // "See what was saved" shows the page behind the question. Nobody knows
     // that the job is gone, so its page stays.
     window.came(to: .ended(.forgotten), navigation: navigation)
-    #expect(window.shown(acts: rig.runner, in: Store()) == nil)
+    #expect(window.shown(acts: rig.runner) == nil)
     #expect(navigation.current == .job(watch))
 
     window.ask(job, acts: rig.runner)
     window.cancel()
-    #expect(window.shown(acts: rig.runner, in: Store()) == nil)
+    #expect(window.shown(acts: rig.runner) == nil)
 }
 
 @MainActor @Test func aChatDeletedElsewhereIsAskedAboutNoMore() {
     let rig = ActRig()
-    let store = Store()
-    let chat = MadeUp.session(invoices.rawValue)
-    store.applyRead(SessionListReturns(sessions: [chat], atPos: 42))
-    let window = DeletionAsked.of(Navigation(), local: [:])
-    window.ask(ChatDelete(of: chat, in: store, acts: rig.runner), acts: rig.runner)
-    #expect(window.shown(acts: rig.runner, in: store)?.thing == .chat(invoices))
+    let (window, store, _) = askedAboutAChat(rig)
+    #expect(window.shown(acts: rig.runner)?.thing == .chat(invoices))
+    tell(store, gone, at: 43)
+    #expect(window.shown(acts: rig.runner) == nil)
+    // Brought back, it is a new question whether it goes.
+    tell(store, .session(SessionChange(session: MadeUp.session(invoices.rawValue))), at: 44)
+    #expect(window.shown(acts: rig.runner) == nil)
+}
+
+/// What the stream tells of the chat: that it was deleted, or that it is there again.
+@MainActor private func tell(_ store: Store, _ change: Change, at pos: Int) {
     _ = store.applyChanges(
         WatchChangesParams(
-            pos: 43, at: Time(Date(timeIntervalSince1970: 1_796_854_504)),
-            changes: [.sessionDeleted(SessionDeleted(session: invoices))]))
-    #expect(window.shown(acts: rig.runner, in: store) == nil)
+            pos: pos, at: Time(Date(timeIntervalSince1970: 1_796_854_504)), changes: [change]))
+}
+
+private let gone = Change.sessionDeleted(SessionDeleted(session: invoices))
+
+/// The question about a chat, on a store that holds it.
+@MainActor private func askedAboutAChat(
+    _ rig: ActRig
+) -> (window: DeletionAsked, store: Store, chat: ChatDelete) {
+    let store = Store()
+    let shown = MadeUp.session(invoices.rawValue)
+    store.applyRead(SessionListReturns(sessions: [shown], atPos: 42))
+    let window = DeletionAsked.of(Navigation(), local: [:])
+    let chat = ChatDelete(of: shown, in: store, acts: rig.runner)
+    window.ask(chat, acts: rig.runner)
+    return (window, store, chat)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aChatBroughtBackIsNotAskedAboutAgain() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let (window, store, chat) = askedAboutAChat(rig)
+    let pressed = Task { await chat.delete() }
+    let line = await sentCall(farEnd)
+    // The stream says that the chat is gone before the answer comes. The question
+    // stays to hear the answer, which closes it.
+    tell(store, gone, at: 43)
+    #expect(window.shown(acts: rig.runner) != nil)
+    await farEnd.write(resultLine(callNumber(line), SessionDeleteReturns(events: 3, atPos: 43)))
+    await pressed.value
+    #expect(window.shown(acts: rig.runner) != nil)
+    window.came(to: chat.state, navigation: Navigation())
+    #expect(window.shown(acts: rig.runner) == nil)
+    tell(store, .session(SessionChange(session: MadeUp.session(invoices.rawValue))), at: 44)
+    #expect(store.sessions[invoices] != nil)
+    #expect(window.shown(acts: rig.runner) == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aChatThatWentWithNoAnswerIsNotAskedAboutOnceItIsBack() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let (window, store, chat) = askedAboutAChat(rig)
+    let pressed = Task { await chat.delete() }
+    _ = await sentCall(farEnd)
+    tell(store, gone, at: 43)
+    await farEnd.close()
+    await pressed.value
+    #expect(chat.state == .notConfirmed)
+    #expect(window.shown(acts: rig.runner) == nil)
+    tell(store, .session(SessionChange(session: MadeUp.session(invoices.rawValue))), at: 44)
+    #expect(window.shown(acts: rig.runner) == nil)
+}
+
+@MainActor @Test func aChatGoneWhileTheTrialCopyWasShownIsNotAskedAboutOnceItIsBack() {
+    let rig = ActRig()
+    let (window, store, _) = askedAboutAChat(rig)
+    tell(store, gone, at: 43)
+    #expect(window.shown(acts: nil) == nil)
+    tell(store, .session(SessionChange(session: MadeUp.session(invoices.rawValue))), at: 44)
+    #expect(window.shown(acts: rig.runner) == nil)
 }
 
 @MainActor @Test func aPicturesFixtureAsksOnceItsChatIsThere() {
@@ -283,15 +347,15 @@ func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
     let window = DeletionAsked.of(
         Navigation(), local: ["deleting.chat": .string("ses_made_up_1")])
     window.askSeeded(acts: rig.runner, in: store)
-    #expect(window.shown(acts: rig.runner, in: store) == nil)
+    #expect(window.shown(acts: rig.runner) == nil)
     store.applyRead(
         SessionListReturns(sessions: [MadeUp.session(invoices.rawValue)], atPos: 42))
     window.askSeeded(acts: rig.runner, in: store)
-    #expect(window.shown(acts: rig.runner, in: store)?.thing == .chat(invoices))
+    #expect(window.shown(acts: rig.runner)?.thing == .chat(invoices))
     // Once closed it stays closed.
     window.cancel()
     window.askSeeded(acts: rig.runner, in: store)
-    #expect(window.shown(acts: rig.runner, in: store) == nil)
+    #expect(window.shown(acts: rig.runner) == nil)
 }
 
 @MainActor @Test func aPicturesFixtureAsksAboutSeveralOnceAllAreThere() {
@@ -306,8 +370,8 @@ func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
     let both = ["ses_made_up_1", "ses_made_up_2"].map { MadeUp.session($0) }
     store.applyRead(SessionListReturns(sessions: [both[0]], atPos: 42))
     window.askSeeded(acts: rig.runner, in: store)
-    #expect(window.shown(acts: rig.runner, in: store) == nil)
+    #expect(window.shown(acts: rig.runner) == nil)
     store.applyRead(SessionListReturns(sessions: both, atPos: 43))
     window.askSeeded(acts: rig.runner, in: store)
-    #expect(window.shown(acts: rig.runner, in: store)?.thing == .chats(2, .all, staying: 0))
+    #expect(window.shown(acts: rig.runner)?.thing == .chats(2, .all, staying: 0))
 }

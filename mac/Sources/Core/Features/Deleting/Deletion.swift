@@ -77,6 +77,9 @@ public enum DeletableName: Sendable, Equatable {
     /// What was to go too and is still there, once the rest is deleted. Nil when
     /// nothing is.
     var leftBehind: AppWords? { get }
+    /// Whether all of it went some other way, so nothing is left to ask. False while
+    /// this deletion is on its way or done, as its own answer closes the question.
+    var isPointless: Bool { get }
     /// The owner said yes. Returns once the act has its answer, or none.
     func delete() async
 }
@@ -92,6 +95,9 @@ extension Deletion {
 
     /// Nil: one act deletes it all or nothing.
     public var leftBehind: AppWords? { nil }
+
+    /// False: the service says so once the owner presses.
+    public var isPointless: Bool { false }
 }
 
 /// A deletion whose act needs nothing but what it deletes.

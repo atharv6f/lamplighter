@@ -38,6 +38,15 @@ import Words
     /// Whether the chat is no longer there, as when it was deleted elsewhere.
     var isGone: Bool { store.sessions[session] == nil }
 
+    /// Whether the chat went with no answer to this deletion to wait for. The stream
+    /// often says that the chat is gone before the answer comes.
+    public var isPointless: Bool {
+        switch control.state {
+        case .sending, .confirming, .proving, .held, .done: false
+        case .ready, .notConfirmed, .refused, .ended: isGone
+        }
+    }
+
     /// The owner said yes. The press is all the service asks for. The place
     /// sent is the one the owner was asked at, and the newest only once the
     /// service has said that the chat changed, so the owner is told of a

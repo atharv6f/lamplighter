@@ -100,7 +100,7 @@ import Words
     /// The deletion the window asks about now.
     var deletionAsked: (any Deletion)? {
         if let acts { deletions.askSeeded(acts: acts, in: source.store) }
-        return deletions.shown(acts: acts, in: source.store)
+        return deletions.shown(acts: acts)
     }
 
     /// The question for this deletion, whose own type its act's lines need.
@@ -173,8 +173,11 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             if deletion.leftBehind != nil { closes } else { answers }
         }
         .ignoresSafeArea()
-        // However it was done: at once, or after "Try again".
-        .onChange(of: deletion.state) { _, state in context.deleteCame(to: state) }
+        // However it was done: at once, after "Try again", or while the window showed
+        // the trial copy, where no question was there to hear it.
+        .onChange(of: deletion.state, initial: true) { _, state in
+            context.deleteCame(to: state)
+        }
     }
 
     private var closes: some View {
