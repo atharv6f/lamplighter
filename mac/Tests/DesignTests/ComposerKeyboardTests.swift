@@ -1,6 +1,7 @@
 // The composer takes the keyboard as its page opens, on the pages that ask for
 // it: after the words already in it, once it is on, and never from a field the
-// owner is typing in. What opens over the page has the keyboard until it goes.
+// owner is typing in. What opens over the page has the keyboard until it goes,
+// and so has the box an earlier message is changed in.
 
 import AppKit
 import SwiftUI
@@ -16,6 +17,8 @@ import Testing
     var showsMenu = false
     var showsQuestion = false
     var namesAFolder = false
+    var changesAMessage = false
+    var change = ""
 }
 
 /// Another text of the page: a field, or a reply, which can only be read. It
@@ -47,6 +50,18 @@ private struct Page: View {
                 // Off, so that it takes no keys itself: it could take them from
                 // the field of another test's window, as `OtherText` says.
                 .disabled(true)
+            }
+            if state.changesAMessage {
+                MessageBox("Your message", text: $state.change, onReturn: {}) {
+                    EmptyView()
+                } note: {
+                    EmptyView()
+                } choice: {
+                    EmptyView()
+                } buttons: {
+                    EmptyView()
+                }
+                .takesTheKeyboardWhileOpen()
             }
             OtherText(isEditable: true).frame(height: 20)
             OtherText(isEditable: false).frame(height: 20)
@@ -295,4 +310,46 @@ private struct Page: View {
     try await theMenuOpens(over: state, in: window)
     try await theMenuCloses(over: state, in: window)
     #expect(try await !composerTakesTheKeyboard(in: window))
+}
+
+/// Waits for the owner to be typing in the box a message is changed in, or in
+/// the composer, and gives that field.
+@MainActor private func field(
+    _ isTheBox: Bool, hasTheKeyboardIn window: NSWindow
+) async throws -> PlainTextView? {
+    func typedIn() -> PlainTextView? {
+        let field = window.firstResponder as? PlainTextView
+        return field?.opensBesideTheComposer == isTheBox ? field : nil
+    }
+    _ = try await comes(window) { typedIn() != nil }
+    return typedIn()
+}
+
+@MainActor @Test func theOwnerTypesInAMessageAsSoonAsTheyChangeIt() async throws {
+    let state = PageState()
+    let window = open(Page(state: state).composerTakesTheKeyboard())
+    defer { window.orderOut(nil) }
+    #expect(try await field(false, hasTheKeyboardIn: window) != nil)
+    state.changesAMessage = true
+    let box = try #require(try await field(true, hasTheKeyboardIn: window))
+    box.insertText("Made-up words", replacementRange: box.selectedRange())
+    #expect(state.change == "Made-up words")
+    #expect(state.text == "")
+    // Sent or put away, it gives the keyboard back.
+    state.changesAMessage = false
+    #expect(try await field(false, hasTheKeyboardIn: window) != nil)
+}
+
+@MainActor @Test func aMessageBeingChangedTakesTheKeyboardOnlyAsItOpens() async throws {
+    let state = PageState()
+    let window = open(Page(state: state).composerTakesTheKeyboard())
+    defer { window.orderOut(nil) }
+    let composer = try #require(try await field(false, hasTheKeyboardIn: window))
+    state.changesAMessage = true
+    let box = try #require(try await field(true, hasTheKeyboardIn: window))
+    // The owner clicks into the composer, and the page asks for the box again.
+    window.makeFirstResponder(composer)
+    box.awaitKeyboard()
+    for _ in 0..<20 { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(window.firstResponder === composer)
 }

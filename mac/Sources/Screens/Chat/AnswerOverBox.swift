@@ -89,9 +89,13 @@ struct AnswerOverBox: View {
     private func talk(_ state: ChatState) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.blocks) {
-                ForEach(state.newestExchange) { row in
-                    ChatRowView(row: row, session: chat.session, chat: chat, context: context)
-                        .onScreenWhenSent(row, in: sentOnScreen)
+                let rows = Array(state.newestExchange)
+                ForEach(Array(zip(rows, [nil] + rows)), id: \.0.id) { row, above in
+                    ChatRowView(
+                        row: row, above: above, session: chat.session, chat: chat,
+                        context: context
+                    )
+                    .onScreenWhenSent(row, in: sentOnScreen)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -131,6 +131,7 @@ public struct PlacePage<
                     .padding(.horizontal, Space.parts)
                     .padding(.bottom, Space.cards)
                     .overlay(alignment: .top) { FadeOverTheFoot() }
+                    .drawsOpenMenuOfAFoot()
             }
             panel
         }
@@ -349,6 +350,9 @@ public struct ChatPage<
             talkColumn
             composerColumn
         }
+        // Around all three, since the talk cuts off what it draws at the
+        // message box's edge: there a menu lay behind the box.
+        .drawsOpenMenu()
         .frame(maxWidth: columnWidth)
     }
 
@@ -385,7 +389,6 @@ public struct ChatPage<
         ScrollView {
             VStack(alignment: .leading, spacing: Space.cards) { talk }
                 .id(WholeTalk())
-                .drawsOpenMenu()
                 .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.top, Space.cards)
