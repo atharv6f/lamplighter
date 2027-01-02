@@ -98,7 +98,7 @@ async def code_start(
         head=None,
         mode="code",
         pull=None,
-        private=reach.kept,
+        kept_here=reach.kept,
         head_is_own=True,
         job=None,
     )
@@ -174,7 +174,7 @@ async def code_carry_on(
         return refusal("copy_held", HELD)
     ask = WorkspaceAsk(params.workspace, request)
     row = _first_row(context, params.request_id, reach.kept, params.text, ask)
-    beside = Beside(sent_out=info is not None and info.private and not reach.kept)
+    beside = Beside(sent_out=info is not None and info.kept_here and not reach.kept)
 
     def answer(session: records.Session, kept: bool) -> records.CodeCarryOnReturns:
         del kept
@@ -189,7 +189,7 @@ async def code_carry_on(
 def _first_row(
     context: LinkContext,
     request_id: str,
-    private: bool,
+    kept_here: bool,
     text: str,
     ask: WorkspaceAsk,
     skill: str | None = None,
@@ -198,7 +198,7 @@ def _first_row(
     # `session.start`'s, with the ask for its copy.
     session_id = session_id_for(MAC_CHANNEL, request_id)
     now, how = utc_text(context.clock.now()), how_to_start(context, None, None)
-    row = mac_message(request_id, session_id, private, text, skill, now, how)
+    row = mac_message(request_id, session_id, kept_here, text, skill, now, how)
     return replace(row, workspace=ask)
 
 
@@ -249,8 +249,8 @@ def _request_of(info: WorkspaceInfo | None, reach: Reach) -> WorkspaceRequest | 
         return refusal("no_such", DISCARDED)
     if info.request is None:
         return refusal("copy_problem", UNFINISHED)
-    if info.private and not reach.kept and not reach.send_out:
+    if info.kept_here and not reach.kept and not reach.send_out:
         return refusal("goes_out", GOES_OUT)
-    if reach.kept and not info.private:
+    if reach.kept and not info.kept_here:
         return refusal("copy_problem", FROM_ANOTHER_MODEL)
     return info.request

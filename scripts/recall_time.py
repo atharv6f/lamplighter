@@ -101,7 +101,7 @@ def _made_up(count: int, rng: random.Random) -> list[MemoryItem]:
                 source="you",
                 via="command",
                 tainted=False,
-                private=False,
+                kept_here=False,
                 session_id=None,
                 reply_seq=None,
                 call_index=None,

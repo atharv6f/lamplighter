@@ -59,10 +59,10 @@ class RedactingMemoryStore:
         return await self._inner.items()
 
     async def recall(
-        self, query: str, k: int, private: bool
+        self, query: str, k: int, kept_here: bool
     ) -> tuple[MemoryItem, ...] | Failure:
         """Give what `inner` gives."""
-        return await self._inner.recall(query, k, private)
+        return await self._inner.recall(query, k, kept_here)
 
     def _holds_secret(self, item: MemoryItem) -> bool:
         words = [item.text] if item.quote is None else [item.text, item.quote]

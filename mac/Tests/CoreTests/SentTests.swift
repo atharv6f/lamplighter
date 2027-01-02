@@ -66,7 +66,7 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
                         "label": .string("added_event"), "about": words("Call with Halden"),
                         "yes": .string("not_asked"), "can_undo": .bool(true),
                         "job": .object([
-                            "job": .string("job-search"), "private": .bool(false),
+                            "job": .string("job-search"), "kept_here": .bool(false),
                             "rehearsal": .bool(false),
                         ]),
                     ]),

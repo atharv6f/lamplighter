@@ -72,7 +72,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     session = fold.session
     config, code_revision = payload.get("config_id"), payload.get("code_revision")
     trigger, attempt = payload.get("trigger"), payload.get("attempt")
-    check, private = payload.get("check"), payload.get("private")
+    check, kept_here = payload.get("check"), payload.get("kept_here")
     name = check.get("name") if isinstance(check, dict) else None
     if session is None or event.run_id is None or not isinstance(name, str):
         return None
@@ -80,7 +80,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if trigger not in records.RUN_TRIGGER_VALUES or not _whole(attempt):
         return None
-    if not isinstance(private, bool) or not isinstance(attempt, int):
+    if not isinstance(kept_here, bool) or not isinstance(attempt, int):
         return None
     run = records.Run(
         id=event.run_id,
@@ -91,7 +91,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         started_at=event.at,
         check=name,
         differs=False,
-        private=private,
+        kept_here=kept_here,
         mode=session_mode(fold),
         answers="normal",
         config=config,
@@ -103,7 +103,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         job=session.job,
     )
     first_run = session.run is None
-    session = replace(session, run=run.id, private=session.private or private)
+    session = replace(session, run=run.id, kept_here=session.kept_here or kept_here)
     if first_run:
         session = _with_copy(session, payload.get("workspace"))
     started = replace(
@@ -115,7 +115,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         steps={},
         said=(),
         older_undoable=_with_older(fold),
-        once_private=fold.once_private or private,
+        once_kept=fold.once_kept or kept_here,
         # What you go on from, you have read.
         found_runs=fold.found_runs if trigger == FOUND else (),
     )

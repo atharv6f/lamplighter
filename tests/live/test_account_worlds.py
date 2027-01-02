@@ -117,7 +117,7 @@ async def one_chat(folder: Path, model: str, asked: Asked) -> dict[str, object]:
         chat.tooling, tools=tools, connectors=Connectors(sets=connected.sets())
     )
     revision = code_revision(REPO_ROOT)
-    chat.spec = run_spec(chat.config, chat.tooling, revision, private=False)
+    chat.spec = run_spec(chat.config, chat.tooling, revision, kept_here=False)
     started = time.monotonic()
     try:
         ended = await chat.say(models, "m0", asked.text)

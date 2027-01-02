@@ -65,7 +65,7 @@ def may_hold_rows(page: ArtifactHead, sheet: ArtifactAt | None) -> bool:
         sheet is not None
         and "sheet" in types_in(sheet, None)
         and sheet.head.deleted_at is None
-        and (page.private or not sheet.head.private)
+        and (page.kept_here or not sheet.head.kept_here)
     )
 
 

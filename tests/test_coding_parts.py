@@ -246,9 +246,9 @@ class AskingInbox:
         if inbound.kind != "message":
             return await self._inner.accept(inbound)
         asked = WorkspaceAsk(ONE, self._request, self._review)
-        kept = inbound.private or self._request.private
+        kept = inbound.kept_here or self._request.kept_here
         return await self._inner.accept(
-            dataclasses.replace(inbound, workspace=asked, private=kept)
+            dataclasses.replace(inbound, workspace=asked, kept_here=kept)
         )
 
     async def pending(self) -> tuple[InboxEntry, ...] | Failure:
@@ -627,7 +627,7 @@ def runs_started(folder: Path) -> list[Event]:
 def test_a_copy_kept_here_has_the_tools_every_copy_has(
     short_tmp: Path, tmp_path: Path
 ) -> None:
-    request = dataclasses.replace(code_request(), private=True)
+    request = dataclasses.replace(code_request(), kept_here=True)
     coded = coding_served(short_tmp, tmp_path / "copies", request)
     made = wired_as_main(coded.served)
 

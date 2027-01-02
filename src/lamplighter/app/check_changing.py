@@ -280,7 +280,7 @@ class CheckChanges:
     ) -> ScheduledJob | str:
         if before.watch is None:
             raise ValueError("only a check is changed here")
-        connected = self._parts.account_tools(before.private)
+        connected = self._parts.account_tools(before.kept_here)
         by_clock = tuple(s for s in before.starts if not isinstance(s, OnEmail))
         was = WatchPlan(before.name, before.watch, by_clock, before.until, connected)
         plan = plan_asked(arguments, was, connected)
@@ -292,7 +292,7 @@ class CheckChanges:
         return checked_job(base, plan, now)
 
     def _words(self, job: ScheduledJob, now: datetime) -> WatchWords:
-        connected = self._parts.account_tools(job.private)
+        connected = self._parts.account_tools(job.kept_here)
         today = now.astimezone(ZoneInfo(job.zone)).date()
         return watch_words(job, connected, today)
 

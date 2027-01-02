@@ -152,7 +152,9 @@ def test_a_message_shows_what_it_links_and_is_named_by_it_with_no_words() -> Non
 def test_a_reply_under_a_job_does_not_say_again_which_job(
     job: str, shown: records.OpenThing | None
 ) -> None:
-    outside = Outside(job=records.JobName(job="notes", private=False, rehearsal=False))
+    outside = Outside(
+        job=records.JobName(job="notes", kept_here=False, rehearsal=False)
+    )
     log = Log()
     began = fold(new_fold(SESSION, outside), log.started("jobs")).fold
     folded = fold(began, _said(log, about=to_plain(AboutThing("job", job))))
@@ -386,7 +388,7 @@ def test_a_waiting_message_that_an_app_is_connected_is_not_yours(
 
 
 def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None:
-    row = _row(private=True)
+    row = _row(kept_here=True)
     # Shown in your default mode while it waits, and saved in it when routed.
     waiting = waiting_message(row, new_fold(SESSION, Outside()), "ask")
     log = Log()
@@ -397,7 +399,7 @@ def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None
         event_id=inbound_event_id(row.channel, row.native_id),
     )
     state = fold(new_fold(SESSION, Outside()), started).fold
-    state = fold(state, log.run(private=True)).fold
+    state = fold(state, log.run(kept_here=True)).fold
     folded = fold(state, said)
     session = _session(folded)
     # A waiting session has no event, so no newest place, until it begins.

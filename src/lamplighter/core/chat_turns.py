@@ -150,7 +150,7 @@ def _turn(number: int, run: Sequence[Event], outside: bool) -> ChatTurn:
 
 def _said(payload: JsonObject) -> str:
     # What came with the words is named, never repeated. A linked thing is
-    # given by its link alone: its name may be a private chat's, which this
+    # given by its link alone: its name may be a kept chat's, which this
     # chat's own reader may not be told.
     text = with_picked(payload, str(payload.get("text")))
     lines = [brief_alone(text) if payload.get("job_id") is not None else text]

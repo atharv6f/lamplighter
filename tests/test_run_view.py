@@ -376,19 +376,19 @@ def test_a_choice_whose_position_is_not_a_whole_number_is_refused() -> None:
     assert made.kind == "fatal"
 
 
-def test_a_run_is_private_as_it_was_started_whatever_a_run_before_it_was() -> None:
-    history = History().start(private=True)
-    assert view(history).private
+def test_a_run_is_kept_as_it_was_started_whatever_a_run_before_it_was() -> None:
+    history = History().start(kept_here=True)
+    assert view(history).kept_here
     history.answered()
-    assert not view(history).private
-    history.start(native_id="m2", run_id="run-2", private=False)
-    assert not view(history).private
+    assert not view(history).kept_here
+    history.start(native_id="m2", run_id="run-2", kept_here=False)
+    assert not view(history).kept_here
 
 
 def test_a_run_kept_on_this_mac_says_so_and_only_while_it_is_open() -> None:
     history = History().start(on_this_mac=True)
     assert view(history).on_this_mac
-    assert not view(history).private
+    assert not view(history).kept_here
     history.answered()
     assert not view(history).on_this_mac
     history.start(native_id="m2", run_id="run-2")
@@ -662,8 +662,8 @@ def test_the_marks_of_the_session_s_copy_are_kept_across_its_runs() -> None:
     history.add("workspace_marked", {"workspace_id": "w1", "mark": "tainted"})
     history.answered()
     history.start(native_id="m2", run_id="run-2")
-    history.add("workspace_marked", {"workspace_id": "w1", "mark": "private"})
-    assert view(history).workspace_marks == {"tainted", "private"}
+    history.add("workspace_marked", {"workspace_id": "w1", "mark": "kept_here"})
+    assert view(history).workspace_marks == {"tainted", "kept_here"}
 
 
 def test_a_mark_this_code_does_not_know_is_a_broken_log() -> None:

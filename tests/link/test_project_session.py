@@ -52,7 +52,7 @@ from tests.store_samples import PHOTO
 
 PARENT = "p" * 64
 NOTHING_OUTSIDE = Outside()
-DIGEST = owner_records.JobName(job="digest", private=False, rehearsal=False)
+DIGEST = owner_records.JobName(job="digest", kept_here=False, rehearsal=False)
 
 
 def _session(folded: Folded) -> owner_records.Session:
@@ -84,7 +84,7 @@ def test_the_start_makes_the_session_and_sends_it() -> None:
         "phone",
         "phone",
     )
-    assert (session.mode, session.private, session.read_outside) == (
+    assert (session.mode, session.kept_here, session.read_outside) == (
         "auto",
         False,
         False,
@@ -219,25 +219,25 @@ def test_a_new_sessions_first_mode_makes_no_mark() -> None:
 
 def test_the_old_switch_turned_on_keeps_the_chat_here_and_leaves_no_mark() -> None:
     log = Log()
-    on = fold(_start(log).fold, log.private(True))
-    assert _session(on).private is True and _markers(on) == []
+    on = fold(_start(log).fold, log.kept_here(True))
+    assert _session(on).kept_here is True and _markers(on) == []
     assert on.changes == (SessionChange(session=_session(on)),)
     # Turning it off was no yes to send the chat anywhere.
-    off = fold(on.fold, log.private(False))
+    off = fold(on.fold, log.kept_here(False))
     assert off.placed and off.changes == ()
     assert off.fold.session == on.fold.session
 
 
 def test_your_yes_to_send_the_chat_out_ends_it() -> None:
     log = Log()
-    on = fold(_start(log).fold, log.private(True))
+    on = fold(_start(log).fold, log.kept_here(True))
     out = fold(on.fold, log.sent_out())
-    assert _session(out).private is False and _markers(out) == []
+    assert _session(out).kept_here is False and _markers(out) == []
     assert out.changes == (SessionChange(session=_session(out)),)
 
 
 def test_the_old_switch_before_the_session_began_cannot_be_placed() -> None:
-    folded = fold(new_fold(SESSION, Outside()), Log().private(True))
+    folded = fold(new_fold(SESSION, Outside()), Log().kept_here(True))
     assert not folded.placed
 
 
@@ -446,14 +446,14 @@ def _side(*modes: tuple[str, str | None]) -> SessionFold:
 
 
 def test_a_waiting_session_is_built_from_its_row() -> None:
-    session = waiting_session(_row(private=True), _side(), "ask")
+    session = waiting_session(_row(kept_here=True), _side(), "ask")
     assert session.id == SESSION
     assert (session.session_kind, session.began_on, session.reply_place) == (
         "chat",
         "phone",
         "phone",
     )
-    assert (session.private, session.mode) == (True, "ask")
+    assert (session.kept_here, session.mode) == (True, "ask")
     assert (session.started_at, session.last_at) == (at(6), at(6))
     assert session.first_words == first_words("Find the made-up invoice", False, (), ())
     assert (session.run, session.question, session.parent) == (None, None, None)
@@ -546,7 +546,7 @@ def test_a_job_s_session_is_told_its_job_and_its_place_from_outside() -> None:
     )
     found = outside_of([started, brief], "telegram")
     assert found == Outside(
-        job=JobName(job="morning-news", private=False, rehearsal=False),
+        job=JobName(job="morning-news", kept_here=False, rehearsal=False),
         place="phone",
     )
 

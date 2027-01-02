@@ -25,7 +25,7 @@ private func hit(
 ) -> SearchHit {
     SearchHit(
         what: what, id: id, name: name.map(line), line: inItsName ? nil : line("made-up words"),
-        at: Time(text: at)!, private: false, session: session.map(SessionId.init(rawValue:)),
+        at: Time(text: at)!, keptHere: false, session: session.map(SessionId.init(rawValue:)),
         item: item.map(ItemId.init(rawValue:)), replaced: replaced, artifactType: type)
 }
 

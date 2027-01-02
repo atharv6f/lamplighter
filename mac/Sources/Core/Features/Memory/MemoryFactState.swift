@@ -93,7 +93,7 @@ private func factPage(
     zone: DrawingZone
 ) -> MemoryFactPage {
     let fact = answer.fact
-    let onlyOnThisMac = fact.private && hasPaidModel
+    let onlyOnThisMac = fact.keptHere && hasPaidModel
     let unconfirmed = MemoryDays.days(from: fact.confirmedAt.date, to: now, in: zone)
     let looksAgain = fact.status == .active && unconfirmed >= memoryLookAgainDays
     return MemoryFactPage(

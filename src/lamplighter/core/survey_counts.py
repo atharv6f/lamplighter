@@ -74,7 +74,7 @@ def survey_days(
 ) -> tuple[SurveyDay, ...]:
     """Count each day's results, windows, runs and trials' results, by UTC day.
 
-    Every tainting result of yours counts, a private session's too: the
+    Every tainting result of yours counts, a kept session's too: the
     survey measures what the screen reads, and the drops are counted by
     the dataset's own steps.
     """

@@ -114,11 +114,11 @@ type RunReason = Literal["done", "limit", "cancelled", "failed"]
 type MessageKind = Literal["reply", "notice"]
 
 type Answer = Literal["yes", "no"]
-type WorkspaceMark = Literal["tainted", "private"]
+type WorkspaceMark = Literal["tainted", "kept_here"]
 
 _REASONS: tuple[RunReason, ...] = ("done", "limit", "cancelled", "failed")
 _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
-_MARKS: tuple[WorkspaceMark, ...] = ("tainted", "private")
+_MARKS: tuple[WorkspaceMark, ...] = ("tainted", "kept_here")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
 _CODE_REASONS = ("cannot_undo", "outside_text", "standing_change", "others_see")
@@ -413,8 +413,8 @@ class RunView:
     run has used is summed over its saved events, so a resumed run keeps
     counting from where it was.
 
-    `private` says the open run was started as private. It keeps to that to
-    its end: whether the session is private changes only between runs.
+    `kept_here` says the open run was kept here when it started. It keeps to that to
+    its end: whether the session is kept here changes only between runs.
     `images` and `files` are the session's, in the order of their numbers. They, the
     `sent_out`, `session_size` and `your_words` leave out what a message you changed
     replaced, as the model's requests do; every other field counts it.
@@ -464,7 +464,7 @@ class RunView:
 
     `your_words` are the seq and the text of each of your messages in the
     session, oldest first. `memory_indexes` says for which runs the
-    session has saved a memory index: private ones, others, or both.
+    session has saved a memory index: kept ones, others, or both.
     `skills` is what the session was told of the skills there are.
     `memory_count` is how many facts the open run has proposed for memory.
     `stamp` is when the open run's first message was sent and seen, for
@@ -480,8 +480,8 @@ class RunView:
     from 1, as the footer and `undo` name it. `portable_config_id` is the
     stored config the open run started on, as its `run_started` saved it.
     `on_this_mac` says the open run was asked to use only the model on
-    this Mac, so it is routed as a private run is, though its session is
-    not private.
+    this Mac, so it is routed as a kept run is, though its session is
+    not kept here.
 
     `wake_checks` are the ids of the job's messages whose wake test has
     been run, so a test whose answer is saved is never run again.
@@ -537,7 +537,7 @@ class RunView:
     server_questions: Mapping[str, AskedQuestion] = dataclasses.field(
         default_factory=dict[str, AskedQuestion]
     )
-    private: bool = False
+    kept_here: bool = False
     images: tuple[ImagePart, ...] = ()
     files: tuple[AttachedFile, ...] = ()
     sent_out: Mapping[tuple[str, str], JsonObject] = dataclasses.field(
@@ -814,7 +814,7 @@ def _run_view(
         session_job=base.session_job,
         wake_checks=base.wake_checks,
         server_questions=base.server_questions,
-        private=first.payload.get("private") is True,
+        kept_here=first.payload.get("kept_here") is True,
         images=base.images,
         files=base.files,
         sent_out=base.sent_out,

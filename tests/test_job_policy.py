@@ -94,7 +94,7 @@ def test_what_others_see_or_nothing_puts_back_still_asks() -> None:
 
 
 def test_what_outlasts_the_run_still_asks_and_a_protected_path_is_refused() -> None:
-    marks = {"private": False, "outside": False}
+    marks = {"kept_here": False, "outside": False}
     change = action("change_job", "reversible_write", args=marks)
     standing = dataclasses.replace(IN_JOB, standing=True)
     assert found(change, standing) == ("ask", STANDING_CHANGE)

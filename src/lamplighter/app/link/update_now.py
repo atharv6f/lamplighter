@@ -133,8 +133,8 @@ async def artifact_update_now(
         return look_ups
     if sheet is None or not look_ups:
         return refusal("no_such", _NOTHING_TO_LOOK_UP)
-    private = sheet.head.private
-    reads = await context.own.get(UpdateParts).reads(private)
+    kept_here = sheet.head.kept_here
+    reads = await context.own.get(UpdateParts).reads(kept_here)
     if isinstance(reads, Failure):
         return reads
     if reads is None:
@@ -142,7 +142,7 @@ async def artifact_update_now(
     at = utc_text(context.clock.now())
     answers: list[Answered] = []
     for each in look_ups:
-        answer = await look_up_again(reads, each, private)
+        answer = await look_up_again(reads, each, kept_here)
         if isinstance(answer, NoAnswer):
             return refusal("look_up_failed", answer.why)
         answers.append(answer)
@@ -246,7 +246,7 @@ async def _save(
             change_id=request_id,
             edits=edits,
             by=ByLamplighter(),
-            asker="private_run" if sheet.head.private else "you",
+            asker="kept_run" if sheet.head.kept_here else "you",
             # What an account gave, somebody else may have written.
             outside=True,
             line=replies.version_line(sheet, form, edited_parts(edits)),

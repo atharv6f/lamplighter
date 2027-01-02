@@ -42,12 +42,12 @@ def desk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Desk:
     return made(tmp_path)
 
 
-async def _chat_made_plan(desk: Desk, private: bool) -> None:
+async def _chat_made_plan(desk: Desk, kept_here: bool) -> None:
     """Have the chat make the document that the comments are on."""
     plan = dataclasses.replace(
         new(text(9, "Bring bread."), artifact_id=PLAN),
         by=ByRun(SESSION, "run-1"),
-        asker="private_run" if private else "run",
+        asker="kept_run" if kept_here else "run",
     )
     assert not isinstance(await desk.world.store.make(plan), Failure)
 
@@ -109,11 +109,11 @@ def test_a_chat_elsewhere_gets_nothing_a_helper_here_wrote_in_its_document(
     desk: Desk,
 ) -> None:
     async def scenario() -> None:
-        await _chat_made_plan(desk, private=False)
+        await _chat_made_plan(desk, kept_here=False)
         assert await _knows(desk)
-        comment = await _commented(desk, 1, on_this_mac(SPEC, private=False))
+        comment = await _commented(desk, 1, on_this_mac(SPEC, kept_here=False))
         started = [e for e in await desk.helper(comment) if e.type == RUN_STARTED]
-        assert [e.payload["private"] for e in started] == [True]
+        assert [e.payload["kept_here"] for e in started] == [True]
         assert not await _knows(desk)
         assert "louder now" not in repr(await _next_message(desk))
 
@@ -124,8 +124,8 @@ def test_an_answer_that_changed_nothing_is_kept_from_a_chat_elsewhere_too(
     desk: Desk,
 ) -> None:
     async def scenario() -> None:
-        await _chat_made_plan(desk, private=False)
-        desk.spec = on_this_mac(SPEC, private=False)
+        await _chat_made_plan(desk, kept_here=False)
+        desk.spec = on_this_mac(SPEC, kept_here=False)
         await desk.add(1, "Which bread?", PART, chat=SESSION)
         await desk.until_answered()
         # Nothing in the document is the helper's, so the chat still knows it.
@@ -139,8 +139,8 @@ def test_your_yes_for_the_chat_sends_what_its_helpers_wrote_before_it(
     desk: Desk,
 ) -> None:
     async def scenario() -> None:
-        await _chat_made_plan(desk, private=False)
-        await _commented(desk, 1, on_this_mac(SPEC, private=False))
+        await _chat_made_plan(desk, kept_here=False)
+        await _commented(desk, 1, on_this_mac(SPEC, kept_here=False))
         await _send_out(desk)
         assert await _knows(desk)
         assert "louder now" in repr(await _next_message(desk))
@@ -150,7 +150,7 @@ def test_your_yes_for_the_chat_sends_what_its_helpers_wrote_before_it(
 
 def test_a_comment_from_a_chat_you_sent_out_is_answered_elsewhere(desk: Desk) -> None:
     async def scenario() -> None:
-        await _chat_made_plan(desk, private=True)
+        await _chat_made_plan(desk, kept_here=True)
         await _send_out(desk)
         comment = await _commented(desk, 1, SPEC)
         assert "louder now" in repr((await desk.comment(comment)).lines[-1])

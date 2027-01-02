@@ -42,7 +42,7 @@ class RoutedAsRead(InMemoryInbox):
         assert not isinstance(waiting, Failure)
         for entry in waiting:
             asked: JsonObject = {
-                "private": entry.inbound.private,
+                "kept_here": entry.inbound.kept_here,
                 "asked": to_plain(entry.inbound.workspace),
             }
             started = NewEvent(
@@ -53,12 +53,12 @@ class RoutedAsRead(InMemoryInbox):
         return await super().pending()
 
 
-def kind_of_a_first_line(private: bool) -> SessionKind | Failure:
+def kind_of_a_first_line(kept_here: bool) -> SessionKind | Failure:
     """Read the kind of a session whose first line is routed during the read."""
     log = InMemoryEventLog({}, MAX_RECORD_BYTES)
     inbox = RoutedAsRead(log)
     line = dataclasses.replace(
-        inbound("line-1", "Add a discount.", CODER), workspace=ASK, private=private
+        inbound("line-1", "Add a discount.", CODER), workspace=ASK, kept_here=kept_here
     )
 
     async def read() -> SessionKind | Failure:
@@ -71,8 +71,8 @@ def kind_of_a_first_line(private: bool) -> SessionKind | Failure:
 def test_a_first_line_routed_during_the_read_is_found_in_the_events() -> None:
     # The lines are read before the events, so a run that starts between
     # the two reads is in the events.
-    assert kind_of_a_first_line(False) == SessionKind(coding=True, private=False)
-    assert kind_of_a_first_line(True) == SessionKind(coding=True, private=True)
+    assert kind_of_a_first_line(False) == SessionKind(coding=True, kept_here=False)
+    assert kind_of_a_first_line(True) == SessionKind(coding=True, kept_here=True)
 
 
 def test_a_chat_you_sent_out_is_not_kept_here() -> None:
@@ -81,7 +81,7 @@ def test_a_chat_you_sent_out_is_not_kept_here() -> None:
 
     async def read() -> SessionKind | Failure:
         ran = NewEvent(
-            type=RUN_STARTED, v=1, payload={"private": True}, at=AT, run_id="r-1"
+            type=RUN_STARTED, v=1, payload={"kept_here": True}, at=AT, run_id="r-1"
         )
         assert await log.append("sess-chat", [ran], 0) == 1
         payload: JsonObject = {"session": "sess-chat", "client": "Made-up"}
@@ -89,4 +89,4 @@ def test_a_chat_you_sent_out_is_not_kept_here() -> None:
         assert await log.append(side_log_id("sess-chat"), [sent], 0) == 1
         return await session_kind(log, inbox, "sess-chat")
 
-    assert asyncio.run(read()) == SessionKind(coding=False, private=False)
+    assert asyncio.run(read()) == SessionKind(coding=False, kept_here=False)

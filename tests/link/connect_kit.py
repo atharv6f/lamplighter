@@ -233,7 +233,7 @@ def connect_bench(
         named = of_session.get(session_id)
         if named is None:
             return Outside()
-        return Outside(job=records.JobName(job=named, private=False, rehearsal=False))
+        return Outside(job=records.JobName(job=named, kept_here=False, rehearsal=False))
 
     own = OwnParts(
         [

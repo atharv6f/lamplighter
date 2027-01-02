@@ -28,7 +28,7 @@ enum ChecksMadeUp {
         var made: [String: Json] = ["watch": .object(watch), "from_chat": .string(chat.rawValue)]
         if let says {
             made["standing"] = .object([
-                "headline": jobsMarked(says), "next": .array([]), "private": .bool(false),
+                "headline": jobsMarked(says), "next": .array([]), "kept_here": .bool(false),
                 "due_at": .string("2026-12-09T14:05:00Z"), "session": .string("ses_look"),
             ])
         }

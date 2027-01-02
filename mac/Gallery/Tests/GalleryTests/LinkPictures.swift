@@ -17,7 +17,7 @@ private func choice(
 ) -> LinkChoice {
     LinkChoice(
         thingKind: kind, id: title, link: title, title: title,
-        at: Time(text: "2026-12-09T09:00:00Z")!, private: isKept)
+        at: Time(text: "2026-12-09T09:00:00Z")!, keptHere: isKept)
 }
 
 private let paid = PaidModel(model: RecordText("Claude Opus 5.6"), account: .words("Anthropic"))

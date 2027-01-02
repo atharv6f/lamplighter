@@ -21,7 +21,7 @@ def occurrence_record(
     job = job_of(row)
     return records.Occurrence(
         key=row.key,
-        job=records.JobName(job=row.job_id, private=job.private, rehearsal=False),
+        job=records.JobName(job=row.job_id, kept_here=job.kept_here, rehearsal=False),
         due_at=row.due_at,
         state=row.state,
         reason=row.reason,

@@ -26,7 +26,7 @@ def copy_of(
         tip=info.branch_tip,
         created_at=info.created_at,
         read_outside=info.tainted,
-        private=info.private,
+        kept_here=info.kept_here,
         job=info.job,
         held_by=held_by,
         sessions=tuple(sessions),

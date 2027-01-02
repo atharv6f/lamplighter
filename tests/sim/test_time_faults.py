@@ -104,7 +104,7 @@ def _with_a_job() -> Stretch:
         every_minutes=60,
         daily_at=None,
         catch_up_hours=0,
-        private=False,
+        kept_here=False,
         check=None,
         brief="[job-1] A made-up chore, number 1.",
     )

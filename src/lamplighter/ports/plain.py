@@ -45,12 +45,16 @@ def from_stored[T](record_type: type[T], data: JsonValue) -> T:
     """Rebuild a record from data that was saved, maybe by older or newer code.
 
     A field the record does not have is ignored, because newer code may have
-    added it. A field the record has and the data lacks takes the record's
-    default, because older code did not know it. Raises ValueError when a
-    field with no default is missing or a value has the wrong type.
+    added it. A field saved under its first name is read as that field. One
+    the record has and the data lacks takes the record's default, because
+    older code did not know it. Raises ValueError when a field with no
+    default is missing or a value has the wrong type.
     """
     return cast(T, _read(record_type, data, _stored_record))
 
+
+# What older code called a field, by its name now.
+_FIRST_NAMES = {"kept_here": "private"}
 
 type _RecordReader = Callable[[Any, Any], Any]
 
@@ -173,8 +177,10 @@ def _stored_record(record_type: Any, data: Any) -> Any:
     hints = _field_types(record_type)
     values: dict[str, Any] = {}
     for f in dataclasses.fields(record_type):
-        if f.name in plain:
-            values[f.name] = _read(hints[f.name], plain[f.name], _stored_record)
+        first = _FIRST_NAMES.get(f.name)
+        saved_as = f.name if f.name in plain or first is None else first
+        if saved_as in plain:
+            values[f.name] = _read(hints[f.name], plain[saved_as], _stored_record)
         elif not _has_default(f):
             raise ValueError(f"{record_type.__name__} is missing the field {f.name}")
     return record_type(**values)

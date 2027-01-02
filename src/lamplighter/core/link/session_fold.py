@@ -110,8 +110,8 @@ class SessionFold:
 
     `in_a_row` counts the questions it asked you one after another.
 
-    `once_private` says that a run of it was private, whatever Private is
-    set to now.
+    `once_kept` says that a run of it was kept here, whatever its
+    newest run is.
     """
 
     session_id: records.SessionId
@@ -148,7 +148,7 @@ class SessionFold:
     choice: records.ChoiceItem | None = None
     after_choice: tuple[records.ItemId, ...] = ()
     wanted: tuple[AppWanted, ...] = ()
-    once_private: bool = False
+    once_kept: bool = False
     job_run: records.Run | None = None
     job_asked_at: str | None = None
     own_run: records.Run | None = None

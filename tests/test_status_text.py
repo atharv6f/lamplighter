@@ -187,8 +187,8 @@ def test_the_question_waiting_is_named_by_its_tool_and_closing_time() -> None:
     assert asking_of(SESSION, History().start().events) is None
 
 
-NOTES = JobName("notes", private=False)
-DIARY = JobName("diary", private=True)
+NOTES = JobName("notes", kept_here=False)
+DIARY = JobName("diary", kept_here=True)
 
 
 def test_a_job_s_session_is_named_by_its_job() -> None:
@@ -255,9 +255,9 @@ def with_job_id(history: History, job_id: str) -> list[Event]:
 def test_a_session_s_job_is_read_from_its_first_message() -> None:
     assert job_name_of(History().start().events) is None
     assert job_name_of(with_job_id(History().start(), "notes")) == NOTES
-    private = with_job_id(History().start(private=True), "diary")
-    assert job_name_of(private) == DIARY
-    assert working_of(SESSION, private) == Working(SESSION, 0, private[1].at, DIARY)
+    kept_here = with_job_id(History().start(kept_here=True), "diary")
+    assert job_name_of(kept_here) == DIARY
+    assert working_of(SESSION, kept_here) == Working(SESSION, 0, kept_here[1].at, DIARY)
 
 
 def test_a_rehearsal_is_named_as_one_and_not_as_its_job() -> None:
@@ -269,7 +269,7 @@ def test_a_rehearsal_is_named_as_one_and_not_as_its_job() -> None:
         payload=user_message_payload(shadow_inbound(row, "b" * 64)),
     )
     found = job_name_of(history.events)
-    assert found == JobName("morning-notes", private=False, rehearsal=True)
+    assert found == JobName("morning-notes", kept_here=False, rehearsal=True)
     facts = dataclasses.replace(
         FACTS,
         working=(Working("0123456789abcdef", 2, "2026-11-26T07:30:00.000Z", found),),

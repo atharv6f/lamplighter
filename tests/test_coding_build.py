@@ -136,7 +136,7 @@ def handle_in(folder: Path) -> WorkspaceHandle:
         mode="code",
         pull=None,
         tainted=False,
-        private=False,
+        kept_here=False,
         head_is_own=True,
         frozen=(),
     )

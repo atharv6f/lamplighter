@@ -160,7 +160,7 @@ def test_all_that_waits_for_one_sign_in_is_one_entry_since_the_first(
     own = OwnParts([bench.parts, parts])
     bench.link = replace(bench.link, context=replace(bench.link.context, own=own))
     [entry] = _ending(bench)
-    job = JobName(job="morning-mail", private=False, rehearsal=False)
+    job = JobName(job="morning-mail", kept_here=False, rehearsal=False)
     assert entry.holds_up == (
         HeldUp(job=job, since=due.due_at),
         HeldUp(session="sess-1", since=first),

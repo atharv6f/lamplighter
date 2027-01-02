@@ -64,8 +64,8 @@ from lamplighter.core.session_answering import answering_as, how_run_answers
 from lamplighter.core.session_lanes import CHAT_LANE, HANDED_LANE, Lane, SessionLanes
 from lamplighter.core.session_model import model_of_turn
 from lamplighter.core.session_privacy import (
-    open_run_is_private,
-    private_now,
+    kept_now,
+    open_run_is_kept,
     sent_out_at,
 )
 from lamplighter.core.session_roots import SessionRoots
@@ -111,10 +111,10 @@ class WorkerParts:
     """What the worker runs sessions with.
 
     `deps` holds the stores, the clock and the configs out of use, which
-    the worker reads between turns. `run_parts(events, job, private)` gives
+    the worker reads between turns. `run_parts(events, job, kept_here)` gives
     the spec and the parts of a session's turn, from its log, the
-    occurrence whose job's run it is or None, and whether it is private.
-    `handed_parts(events, private)` gives those of a call the app hands over.
+    occurrence whose job's run it is or None, and whether it is kept here.
+    `handed_parts(events, kept_here)` gives those of a call the app hands over.
     `rehearsal_parts(events, row)` gives those of a shadow session's turn,
     which rehearses the occurrence of `row`, or None when it is not to
     start. `rehearsal_row(key)` gives the row of a rehearsal you asked
@@ -201,7 +201,7 @@ class Worker:
       child's row that is left when its root's turn is over answers nothing,
       and is used up.
     - A run your message starts in a job's session is a chat's, with a
-      chat's accounts and limits, and it is private when the job is. One
+      chat's accounts and limits, and it is kept here when the job is. One
       you send while the job works joins the job's run. The job's own brief
       and its repairs always run on the job's.
     - A shadow session is carried on after every other, and never before
@@ -584,7 +584,7 @@ class Worker:
 
     def _wakes(self, root: str, row: InboxEntry) -> bool:
         inbound = row.inbound
-        if inbound.private and not row.taken_back and root in self._open_elsewhere:
+        if inbound.kept_here and not row.taken_back and root in self._open_elsewhere:
             # A message you changed ends that run, which never reads its words.
             return ends_the_open_run(inbound)
         child = self._child_asking.get(root)
@@ -667,7 +667,7 @@ class Worker:
         if isinstance(job, Failure):
             return job
         # A message you took back is used up by the turn before anything
-        # else, so it never makes the session private, asks for a copy, or
+        # else, so it never makes the session kept, asks for a copy, or
         # names the channel the turn is shown on.
         waiting = entries
         entries = [entry for entry in entries if not entry.taken_back]
@@ -714,18 +714,18 @@ class Worker:
         rows: Sequence[Inbound],
     ) -> TurnParts | Failure:
         log = self._parts.deps.log
-        open_one = open_run_is_private(events)
-        private = (
-            await private_now(session_id, events, log) if open_one is None else open_one
+        open_one = open_run_is_kept(events)
+        kept_here = (
+            await kept_now(session_id, events, log) if open_one is None else open_one
         )
-        if isinstance(private, Failure):
-            return private
+        if isinstance(kept_here, Failure):
+            return kept_here
         if open_one is None:
-            private = private or any(row.private for row in rows)
+            kept_here = kept_here or any(row.kept_here for row in rows)
         if self._parts.lane == HANDED_LANE:
             # It asks no model, so neither the chat's model nor where a run
             # starts matters to it.
-            return await self._parts.handed_parts(events, private)
+            return await self._parts.handed_parts(events, kept_here)
         yours = job is not None and is_your_run(events, [row.inbound for row in own])
         if isinstance(yours, Failure):
             return yours
@@ -742,32 +742,32 @@ class Worker:
 
         how = how_run_answers(events, rows)
 
-        async def parts_when(private: bool) -> TurnParts | Failure:
+        async def parts_when(kept_here: bool) -> TurnParts | Failure:
             if job is None or not yours:
-                turn = await self._parts.run_parts(events, job, private)
+                turn = await self._parts.run_parts(events, job, kept_here)
             else:
-                turn = await self._your_run_after(events, job, private)
+                turn = await self._your_run_after(events, job, kept_here)
             if isinstance(turn, Failure):
                 return turn
             spec = follow_up_spec(turn.spec) if asks else turn.spec
             return replace(turn, spec=answering_as(spec, name, how))
 
         return await kept_if_it_starts_here(
-            parts_when, private, is_open=open_one is not None
+            parts_when, kept_here, is_open=open_one is not None
         )
 
     async def _your_run_after(
-        self, events: Sequence[Event], job: OccurrenceRow, private: bool
+        self, events: Sequence[Event], job: OccurrenceRow, kept_here: bool
     ) -> TurnParts | Failure:
         # Your message in a job's session starts a chat's run, with a chat's
         # accounts and limits: the job's are for a run nobody watches. What a
         # job kept here holds stays here, until you send this chat out.
-        if job_of(job).private and not private:
+        if job_of(job).kept_here and not kept_here:
             sent = await sent_out_at(job_session_id(job.key), self._parts.deps.log)
             if isinstance(sent, Failure):
                 return sent
-            private = sent is None
-        turn = await self._parts.run_parts(events, None, private)
+            kept_here = sent is None
+        turn = await self._parts.run_parts(events, None, kept_here)
         if isinstance(turn, Failure):
             return turn
         return replace(turn, spec=replace(turn.spec, leaves_job_briefs=True))
@@ -863,7 +863,7 @@ class Worker:
             # Its run is over, or none was left to run, as when a wake test
             # found nothing new: its due time places nothing any more.
             self._due.pop(session_id, None)
-        elif not spec.private:
+        elif not spec.kept_here:
             self._open_elsewhere.add(session_id)
         return await self._after(session_id, turned)
 
@@ -886,7 +886,7 @@ class Worker:
             return briefs
         if job is not None:
             # You may have sent the job out since, but its brief went in as kept.
-            job = row_kept_here(job, any(brief.private for brief in briefs))
+            job = row_kept_here(job, any(brief.kept_here for brief in briefs))
         turn = None if job is None else await parts.rehearsal_parts(events, job)
         if isinstance(turn, Failure):
             return turn

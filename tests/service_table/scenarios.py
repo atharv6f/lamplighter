@@ -9,7 +9,7 @@ job's repair after its check failed, and one that meets the day's cap, a
 coding job in its own copy, judged by its tests, a
 job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a job that new
-email starts, a check whose look finds something in new email, a private job
+email starts, a check whose look finds something in new email, a kept job
 refused and its notice kept on the Mac, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
 its own limit, a notice with a copy for the phone, while serving and
@@ -449,17 +449,17 @@ JOB_ON_TIME = ServiceScenario(
     reaches=frozenset({"jobs.record_tick", "jobs.move", "log.append:check_verdict"}),
 )
 
-# A private job stays on the Mac, and runs only on a model of this Mac:
+# A kept job stays on the Mac, and runs only on a model of this Mac:
 # the table's model set has no health check for one, so none answers and
 # the job is refused.
-PRIVATE_JOB = ONE_JOB + 'private = true\nchannel = "terminal"\n'
+KEPT_JOB = ONE_JOB + 'kept_here = true\nchannel = "terminal"\n'
 
-PRIVATE_JOB_REFUSED = ServiceScenario(
+KEPT_JOB_REFUSED = ServiceScenario(
     name="a private job with no local model, refused, its notice kept on the Mac",
     action_class=None,
     said=(BARRIER,),
     choose=_job_or_hi,
-    jobs=PRIVATE_JOB,
+    jobs=KEPT_JOB,
 )
 
 # Twice, and you write once after both times, so the run is quiet only
@@ -1073,7 +1073,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     WOKEN_BY_A_PAGE,
     STARTED_BY_MAIL,
     CHECK_FINDS,
-    PRIVATE_JOB_REFUSED,
+    KEPT_JOB_REFUSED,
     UNDONE_AT_THE_TERMINAL,
     TYPED_YES,
     SPENT_FOR_THE_DAY,

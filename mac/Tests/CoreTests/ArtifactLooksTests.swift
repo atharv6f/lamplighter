@@ -44,7 +44,7 @@ import Testing
     @Test func aMessageNamesTheArtifactButNotWithWordsFromOutsideOrPrivateOnes() {
         #expect(LookWords.start(for: artifact(outside: false)) == "Give “Moving day” this look: ")
         #expect(LookWords.start(for: artifact(outside: true)) == "Give a-1 this look: ")
-        #expect(LookWords.start(for: artifact(private: true)) == "Give a-1 this look: ")
+        #expect(LookWords.start(for: artifact(keptHere: true)) == "Give a-1 this look: ")
     }
 
     @Test func aPageHasItsStyleWhereTheNextLookIsPut() throws {
@@ -56,9 +56,9 @@ import Testing
         #expect(LookScript.source.contains("'style[data-look]'"))
     }
 
-    private func artifact(outside: Bool = false, private hidden: Bool = false) -> Artifact {
+    private func artifact(outside: Bool = false, keptHere hidden: Bool = false) -> Artifact {
         Artifact(
             id: ArtifactId(rawValue: "a-1"), type: .whiteboard, title: "Moving day",
-            private: hidden, outside: outside, version: 1)
+            keptHere: hidden, outside: outside, version: 1)
     }
 }

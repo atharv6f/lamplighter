@@ -162,7 +162,7 @@ async def start_run(
     batch = opening
     if view.session_job is not None:
         messages = [_about_the_job(row, view.session_job) for row in messages]
-    told = await comments_to_tell(session_id, messages, spec.private, deps)
+    told = await comments_to_tell(session_id, messages, spec.kept_here, deps)
     if isinstance(told, Failure):
         return told
     snapshot = await _snapshot(view, spec, deps, run_id, at)
@@ -180,7 +180,7 @@ async def start_run(
     )
     # A message that replaces an earlier one is told what that one was, too.
     before = view.event_ids.get(first.replaces or "", view.last_seq + 1)
-    news = news_for(view.skills, spec.skills, spec.private, before)
+    news = news_for(view.skills, spec.skills, spec.kept_here, before)
     batch.extend(
         NewEvent(
             type=USER_MESSAGE,
@@ -240,7 +240,7 @@ def _run_started(messages: Sequence[InboxEntry], spec: RunSpec) -> JsonObject:
         "attempt": 0 if first.repair is None else first.repair.attempt,
         "check": {"name": check.name, "hash": check.hash},
         "wall": spec.wall,
-        "private": spec.private,
+        "kept_here": spec.kept_here,
         **_run_workspace(first, spec),
     }
     if spec.preloaded_sets and trigger != HANDED:
@@ -322,13 +322,13 @@ async def _snapshot(
     # A session gets one index, at its first run, and keeps it to its end,
     # so the front is the same at every step of the session. It gets
     # another only when it is kept on this Mac, or sent out.
-    if spec.memory is None or spec.private in view.memory_indexes:
+    if spec.memory is None or spec.kept_here in view.memory_indexes:
         return None
     stored = await deps.memory.items()
     payload = snapshot_payload(
         stored,
         spec.memory,
-        spec.private,
+        spec.kept_here,
         spec.context.estimate_bytes_per_token,
         spec.skills,
     )
@@ -348,7 +348,7 @@ async def take_messages(
 
     Nothing is added when one of them was taken back meanwhile.
     """
-    told = await comments_to_tell(session_id, messages, view.private, deps)
+    told = await comments_to_tell(session_id, messages, view.kept_here, deps)
     if isinstance(told, Failure):
         return told
     at = utc_text(deps.clock.now())

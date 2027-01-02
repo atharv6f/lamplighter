@@ -17,7 +17,7 @@ CHAT = "sess-kept"
 
 async def save_kept(stores: ServiceStores) -> None:
     """Save a chat that a model on this Mac answered."""
-    history = History(CHAT).start(f"My {SECRET} is in the tin.", private=True)
+    history = History(CHAT).start(f"My {SECRET} is in the tin.", kept_here=True)
     history.chose()
     history.answered("Noted.")
     await save_history(stores, history)

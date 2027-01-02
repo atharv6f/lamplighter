@@ -39,7 +39,7 @@ from tests.sheet_kit import NO_EXCEL
 from tests.test_run_rules import DONE
 
 ONE, TWO = ids(1, 2)
-PRIVATE = replace(SPEC, private=True)
+PRIVATE = replace(SPEC, kept_here=True)
 
 
 class Chat:
@@ -61,7 +61,7 @@ class Chat:
         )
 
     async def comment(
-        self, number: int, words: str = "Shorter", *, private: bool = False
+        self, number: int, words: str = "Shorter", *, kept_here: bool = False
     ) -> str:
         comment_id = f"c-{number:012x}"
         saved = await self.world.comments.add(
@@ -75,7 +75,7 @@ class Chat:
                 written_in_chat=True,
                 text=words,
                 by=YOU,
-                asker="private_run" if private else "you",
+                asker="kept_run" if kept_here else "you",
                 outside=False,
             )
         )
@@ -181,9 +181,9 @@ def test_a_message_you_change_loses_no_answer(chat: Chat) -> None:
     run(scenario)
 
 
-def test_a_private_artifact_is_told_of_in_a_private_run_only(chat: Chat) -> None:
+def test_a_kept_artifact_is_told_of_in_a_kept_run_only(chat: Chat) -> None:
     async def scenario() -> None:
-        comment_id = await chat.comment(1, private=True)
+        comment_id = await chat.comment(1, kept_here=True)
         await chat.line(comment_id, 1, "done", "Done.")
         await chat.say(inbound("m1", "One."))
         await chat.say(inbound("m2", "Two."), PRIVATE)

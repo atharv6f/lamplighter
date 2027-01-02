@@ -14,7 +14,7 @@ private func copy(_ id: String, repos: String, forReview: Bool) throws -> Copy {
             #"""
             {"id": "\#(id)", "repos": [\#(repos)], "state": "ready",
              "for_review": \#(forReview), "base": null, "tip": null, "created_at": null,
-             "read_outside": false, "private": false, "job": null, "held_by": null,
+             "read_outside": false, "kept_here": false, "job": null, "held_by": null,
              "sessions": []}
             """#.utf8))
 }

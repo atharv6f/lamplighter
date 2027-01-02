@@ -107,8 +107,8 @@ class ArtifactComments(Protocol):
       same line added again by the same writer gives None, also when others
       came after it. A line that goes
       with a change to the artifact is saved with it, by `ArtifactStore`.
-    - Private and outside text mark the artifact as a save of it does.
-    - To `run`, a comment on a private artifact is one that was never made.
+    - Kept and outside text mark the artifact as a save of it does.
+    - To `run`, a comment on a kept artifact is one that was never made.
     - A comment on a deleted artifact takes no line: `conflict` with
       `detail["check"]` `deleted`.
     - `on` gives an artifact's comments, oldest first. No read asks who

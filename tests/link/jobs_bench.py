@@ -45,7 +45,7 @@ from tests.watch_kit import NoFindings
 LIMIT = 200_000
 NOTES = job("notes", every_minutes=60)
 PAGE_WATCH = dataclasses.replace(
-    job("page-watch", every_minutes=30), private=True, channel="terminal"
+    job("page-watch", every_minutes=30), kept_here=True, channel="terminal"
 )
 
 

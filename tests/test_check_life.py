@@ -209,7 +209,7 @@ def test_where_it_stands_says_when_its_end_has_come(life: CheckLife) -> None:
 def test_a_look_that_starts_on_this_mac_keeps_its_check_here(life: CheckLife) -> None:
     life.here = True
     life.mail_came("m1")
-    assert job_of(life.rows[0]).private
+    assert job_of(life.rows[0]).kept_here
     saved = run(life.jobs.all())
     assert not isinstance(saved, Failure)
-    assert [each.job.private for each in saved] == [True]
+    assert [each.job.kept_here for each in saved] == [True]

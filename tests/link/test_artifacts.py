@@ -126,7 +126,7 @@ def test_an_artifact_comes_with_its_look_and_its_parts_in_order(world: World) ->
         id=ARTIFACT,
         type="document",
         title="Picnic plan",
-        private=False,
+        kept_here=False,
         outside=False,
         version=1,
     )
@@ -315,15 +315,15 @@ def test_a_folder_lists_what_was_made_in_its_chats_newest_first(world: World) ->
 
 def test_a_folder_shows_you_what_is_private(world: World) -> None:
     folder_with(world, GARDEN, "sess-a")
-    private = dataclasses.replace(
+    kept_here = dataclasses.replace(
         new(text(1, "Bring a rug.")),
         by=ByRun("sess-a", "run-1"),
-        asker="private_run",
+        asker="kept_run",
     )
-    assert not isinstance(run(world.store.make(private)), Failure)
+    assert not isinstance(run(world.store.make(kept_here)), Failure)
     found = listed(world)
     assert isinstance(found, ArtifactListReturns)
-    assert [each.artifact.private for each in found.artifacts] == [True]
+    assert [each.artifact.kept_here for each in found.artifacts] == [True]
 
 
 def test_an_artifact_that_only_uses_a_chat_is_not_in_its_folder(world: World) -> None:

@@ -113,10 +113,10 @@ def test_a_message_with_words_kept_here_taken_back_keeps_nothing_here() -> None:
     made = Service(loop)
 
     async def scenario() -> None:
-        private = dataclasses.replace(
-            chat("n1", "sess-a", "terminal", AT_1), private=True
+        kept_here = dataclasses.replace(
+            chat("n1", "sess-a", "terminal", AT_1), kept_here=True
         )
-        await made.say(private, chat("n2", "sess-a", "terminal", AT_2))
+        await made.say(kept_here, chat("n2", "sess-a", "terminal", AT_2))
         await made.work_until(lambda: len(made.screen.sent) == 1)
 
     asyncio.run(scenario())

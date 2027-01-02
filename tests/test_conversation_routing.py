@@ -498,7 +498,7 @@ def test_a_message_is_kept_here_when_its_run_would_start_here(
         intake_of(setting, Told(), []), starts_here=starts_here
     )
     assert run(take_from_chat(chat("m:5550123:5", "Hello."), intake)) is None
-    assert [row.inbound.private for row in run(setting.inbox.pending())] == [True]
+    assert [row.inbound.kept_here for row in run(setting.inbox.pending())] == [True]
     assert asked == [None]
 
 
@@ -547,7 +547,7 @@ def test_code_starts_a_new_current_session_whose_first_message_asks_for_a_copy(
             head=None,
             mode="code",
             pull=None,
-            private=False,
+            kept_here=False,
             head_is_own=True,
             job=None,
         ),
@@ -558,15 +558,15 @@ def test_code_starts_a_new_current_session_whose_first_message_asks_for_a_copy(
     assert len(run(setting.inbox.pending())) == 1
 
 
-def test_a_private_code_asks_for_a_private_copy(setting: Setting) -> None:
+def test_a_kept_code_asks_for_a_kept_copy(setting: Setting) -> None:
     asked = dataclasses.replace(
-        coding("m:5550123:5", "/code shop Add a discount."), private=True
+        coding("m:5550123:5", "/code shop Add a discount."), kept_here=True
     )
     take_all(setting, [asked])
     (row,) = run(setting.inbox.pending())
-    assert row.inbound.private
+    assert row.inbound.kept_here
     assert row.inbound.workspace is not None
-    assert row.inbound.workspace.request.private
+    assert row.inbound.workspace.request.kept_here
 
 
 @pytest.mark.parametrize("text", ["/code", "/code shop", "/code  shop  "])
@@ -609,13 +609,13 @@ def test_review_starts_a_new_current_session_whose_first_message_asks_for_it(
     assert len(run(setting.inbox.pending())) == 1
 
 
-def test_a_private_review_stays_private(setting: Setting) -> None:
+def test_a_kept_review_stays_kept(setting: Setting) -> None:
     asked = dataclasses.replace(
-        reviewing("m:5550123:5", "/review shop 7"), private=True
+        reviewing("m:5550123:5", "/review shop 7"), kept_here=True
     )
     take_all(setting, [asked])
     (row,) = run(setting.inbox.pending())
-    assert row.inbound.private
+    assert row.inbound.kept_here
 
 
 @pytest.mark.parametrize(

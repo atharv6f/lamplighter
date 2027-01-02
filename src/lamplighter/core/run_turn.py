@@ -46,10 +46,10 @@ from lamplighter.core.files_here import FilesReader, WithFilesHere
 from lamplighter.core.given_addresses import SEARCH_THE_WEB, texts_that_give
 from lamplighter.core.handed_call import HANDED
 from lamplighter.core.harness_texts import (
-    kept_here_no_model_notice,
+    all_work_here_no_model_notice,
+    kept_no_model_notice,
     no_key_notice,
     no_model_notice,
-    private_no_model_notice,
 )
 from lamplighter.core.heard import (
     heard_in,
@@ -128,7 +128,7 @@ from lamplighter.core.right_of_way import (
     is_paused,
     may_call_here,
 )
-from lamplighter.core.route_step import is_private, profiles, route_step
+from lamplighter.core.route_step import is_kept, profiles, route_step
 from lamplighter.core.routing import (
     finish_routing,
     start_run,
@@ -317,7 +317,7 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
     listed = _listed(spec, deps)
     events: list[Event] = []
     while True:
-        read = await _read_pass(session_id, events, spec.private, deps)
+        read = await _read_pass(session_id, events, spec.kept_here, deps)
         if isinstance(read, Failure):
             return read
         view, rows, now, read_limits = read
@@ -431,7 +431,7 @@ def _needs_no_model(row: InboxEntry, is_open: bool) -> bool:
     # took back is used up with no model reading it, and one that replaces an
     # earlier message first ends the open run, as a stop does.
     ends_it = is_open and ends_the_open_run(row.inbound)
-    return row.taken_back or ends_it or not row.inbound.private
+    return row.taken_back or ends_it or not row.inbound.kept_here
 
 
 # What a pass reads once: the caps reached, the configs out of use, the
@@ -630,12 +630,12 @@ def _calls_here(view: RunView, spec: RunSpec) -> bool:
 
 
 def _no_model_end(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) -> EndRun:
-    # A private session says so first: it stays private whatever the switch.
-    if is_private(view, spec):
-        notice = private_no_model_notice(len(answer.ladder))
+    # A kept session says so first: it stays so whatever the switch.
+    if is_kept(view, spec):
+        notice = kept_no_model_notice(len(answer.ladder))
         return EndRun("failed", "no_model", "notice", notice)
     if deps.keep_here():
-        notice = kept_here_no_model_notice(len(answer.ladder))
+        notice = all_work_here_no_model_notice(len(answer.ladder))
         return EndRun("failed", "no_model", "notice", notice)
     # Only a hosted model ever has no client, and only for want of its key.
     keyless = [name for name in answer.ladder if name not in deps.models]
@@ -755,7 +755,7 @@ async def _tool_move(
         return await settle_effect(session_id, view, move.call, deps)
     if deps.files_here is not None and spec.workspace is None:
         writer = _writer(session_id, view, spec)
-        reader = FilesReader(writer, spec.private, _typed(view, events, spec))
+        reader = FilesReader(writer, spec.kept_here, _typed(view, events, spec))
         tools = WithFilesHere(deps.tools, deps.files_here, reader)
         deps = replace(deps, tools=tools)
     # Read at the decision, so a mode you changed while the run worked is
@@ -791,7 +791,7 @@ def _writer(session_id: str, view: RunView, spec: RunSpec) -> str:
     # Each run of a job has a session of its own and goes on with what the runs
     # before it wrote. On another model that takes your yes to send the job out.
     job = None if view.stamp is None else view.stamp.job_id
-    if job is None or not (spec.private or spec.own_job_sent_out):
+    if job is None or not (spec.kept_here or spec.own_job_sent_out):
         return session_id
     return f"job {job}"
 

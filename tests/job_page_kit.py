@@ -36,9 +36,9 @@ class JobPage(JobLife):
         folder: Path,
         keeps: str | None = ARTIFACT,
         tools: Callable[[JumpingClock], ToolProvider] | None = None,
-        private: bool = False,
+        kept_here: bool = False,
     ) -> None:
-        job = dataclasses.replace(VENUE, keeps=keeps, private=private)
+        job = dataclasses.replace(VENUE, keeps=keeps, kept_here=kept_here)
         super().__init__(job, tools)
         self.world: World = open_world(folder)
         make_sheet(self.world.store, by=RUN)

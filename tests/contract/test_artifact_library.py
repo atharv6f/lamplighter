@@ -72,9 +72,9 @@ def make(world: World, artifact_id: str, title: str, *said: str) -> None:
 
 
 def find(
-    world: World, typed: str, limit: int = 10, private: bool = True
+    world: World, typed: str, limit: int = 10, kept_here: bool = True
 ) -> tuple[FoundArtifact, ...]:
-    found = run(world.library.find(typed, limit, private))
+    found = run(world.library.find(typed, limit, kept_here))
     assert isinstance(found, tuple), found
     return found
 
@@ -83,15 +83,15 @@ def found_ids(world: World, typed: str, limit: int = 10) -> list[str]:
     return [each.head.artifact_id for each in find(world, typed, limit)]
 
 
-def every(world: World, private: bool) -> tuple[ArtifactHead, ...]:
-    heads = run(world.library.all(private))
+def every(world: World, kept_here: bool) -> tuple[ArtifactHead, ...]:
+    heads = run(world.library.all(kept_here))
     assert isinstance(heads, tuple), heads
     return heads
 
 
-def make_private(world: World, artifact_id: str) -> None:
+def make_kept(world: World, artifact_id: str) -> None:
     mark = replace(change(change_id="private"), artifact_id=artifact_id)
-    done(run(world.store.save(replace(mark, asker="private_run", by=RUN))))
+    done(run(world.store.save(replace(mark, asker="kept_run", by=RUN))))
 
 
 def test_an_id_that_was_never_made_gives_nothing(world: World) -> None:
@@ -181,7 +181,7 @@ def test_a_version_that_put_another_back_says_which(world: World) -> None:
 
 def test_a_later_mark_does_not_add_a_version_or_change_its_maker(world: World) -> None:
     world.make(text(1, "Bread"))
-    make_private(world, ARTIFACT)
+    make_kept(world, ARTIFACT)
     versions = run(world.library.versions(ARTIFACT))
     assert isinstance(versions, tuple)
     assert [(v.version, v.by) for v in versions] == [(1, YOU)]
@@ -198,28 +198,28 @@ def test_the_list_gives_the_newest_change_first(world: World) -> None:
     assert [h.artifact_id for h in every(world, True)] == [ARTIFACT, OTHER]
 
 
-def test_private_ones_are_as_if_never_made_to_who_may_not_know(world: World) -> None:
+def test_kept_ones_are_as_if_never_made_to_who_may_not_know(world: World) -> None:
     make(world, ARTIFACT, "Lemon cake", "Lemon")
     make(world, OTHER, "Lemon tart", "Lemon")
     make(world, THIRD, "Drinks", "Lemonade with lemon")
-    make_private(world, OTHER)
-    make_private(world, THIRD)
+    make_kept(world, OTHER)
+    make_kept(world, THIRD)
     assert [h.artifact_id for h in every(world, False)] == [ARTIFACT]
     # The limit counts only what may be known, in titles and in parts.
-    found = find(world, "lemon", limit=1, private=False)
+    found = find(world, "lemon", limit=1, kept_here=False)
     assert [each.head.artifact_id for each in found] == [ARTIFACT]
-    assert find(world, "drinks", private=False) == ()
-    assert find(world, "lemonade", private=False) == ()
-    assert len(find(world, "lemon", private=True)) == 3
+    assert find(world, "drinks", kept_here=False) == ()
+    assert find(world, "lemonade", kept_here=False) == ()
+    assert len(find(world, "lemon", kept_here=True)) == 3
 
 
 def test_the_ones_with_a_setting_have_it_now(world: World) -> None:
-    def named(private: bool = True, value: str = "a-b") -> list[str]:
-        found = run(world.library.with_setting("rows_in", value, private))
+    def named(kept_here: bool = True, value: str = "a-b") -> list[str]:
+        found = run(world.library.with_setting("rows_in", value, kept_here))
         assert isinstance(found, tuple), found
         return [head.artifact_id for head in found]
 
-    for artifact_id, asker in ((OTHER, "you"), (THIRD, "private_run")):
+    for artifact_id, asker in ((OTHER, "you"), (THIRD, "kept_run")):
         world.clock.wall += timedelta(seconds=1)
         # Two parts with it are one artifact.
         parts = [
@@ -228,7 +228,7 @@ def test_the_ones_with_a_setting_have_it_now(world: World) -> None:
         ]
         made = replace(new(*parts, artifact_id=artifact_id), asker=asker)
         done(run(world.store.make(made)))
-    assert named() == [THIRD, OTHER] and named(private=False) == [OTHER]
+    assert named() == [THIRD, OTHER] and named(kept_here=False) == [OTHER]
     assert named(value="a-") == [] == named(value="a-c")
     first, second = ids(1101, 1102)
     let_go = change(TakeOutPart(first, 1), TakeOutPart(second, 1))
@@ -309,12 +309,12 @@ def test_words_together_come_before_words_apart(world: World) -> None:
     assert found_ids(world, "river plates", 1) == [OTHER]
 
 
-def test_words_apart_in_a_private_or_deleted_artifact_are_not_given(
+def test_words_apart_in_a_kept_or_deleted_artifact_are_not_given(
     world: World,
 ) -> None:
     make(world, ARTIFACT, "Trip", "river", "plates")
-    make_private(world, ARTIFACT)
-    assert find(world, "river plates", private=False) == ()
+    make_kept(world, ARTIFACT)
+    assert find(world, "river plates", kept_here=False) == ()
     assert found_ids(world, "river plates") == [ARTIFACT]
     run(world.store.delete(ARTIFACT, YOU, "you"))
     assert found_ids(world, "river plates") == []
@@ -448,11 +448,7 @@ def test_the_deleted_ones_are_given_until_each_is_emptied(world: World) -> None:
     make(world, ARTIFACT, "Picnic plan")
     make(world, OTHER, "Gift ideas")
     done(
-        run(
-            world.store.make(
-                replace(new(artifact_id=THIRD), asker="private_run", by=RUN)
-            )
-        )
+        run(world.store.make(replace(new(artifact_id=THIRD), asker="kept_run", by=RUN)))
     )
     assert run(world.library.deleted()) == ()
     for each in (THIRD, ARTIFACT, OTHER):

@@ -195,7 +195,7 @@ class KeptThings:
         if isinstance(on, Failure):
             return on
         for comment in on:
-            failed = await self.comments.save(comment, head.private, by, at)
+            failed = await self.comments.save(comment, head.kept_here, by, at)
             if failed is not None:
                 return failed
         kept = await self.store.kept()
@@ -226,7 +226,7 @@ class KeptThings:
         for send in sends:
             if send.session_id is None:
                 continue
-            failed = await self.sends.save(send.session_id, head.private, at)
+            failed = await self.sends.save(send.session_id, head.kept_here, at)
             if failed is not None:
                 return failed
             kept = await self.store.get(ThingName("chat", send.session_id))
@@ -263,14 +263,14 @@ def _sessions_of(thing: DeletedThing) -> tuple[str, ...]:
 
 def _deleted_fact(item: MemoryItem) -> DeletedThing:
     name = ThingName("fact", item.id)
-    return DeletedThing(name, item.text, item.private, item.changed_at)
+    return DeletedThing(name, item.text, item.kept_here, item.changed_at)
 
 
 def _deleted_artifact(head: ArtifactHead) -> DeletedThing:
     if head.deleted_at is None:
         raise ValueError(f"the artifact {head.artifact_id} is not deleted")
     name = ThingName("artifact", head.artifact_id)
-    return DeletedThing(name, head.title, head.private, head.deleted_at)
+    return DeletedThing(name, head.title, head.kept_here, head.deleted_at)
 
 
 @dataclass(frozen=True)

@@ -233,7 +233,7 @@ class PageForm:
         sheet = await self.library.get(sheet_id)
         if isinstance(sheet, Failure):
             return sheet
-        # A private sheet is told of in the words for one that is not there.
+        # A kept sheet is told of in the words for one that is not there.
         if sheet is None or not may_hold_rows(at.head, sheet):
             return [_NO_SHEET.format(id=sheet_id)]
         # The answer to a page that holds nothing from outside is taken as clean.

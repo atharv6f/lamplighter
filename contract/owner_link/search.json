@@ -41,7 +41,7 @@
      "When the words were saved. For a job found by its own words, when it was set up."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
      "Whether the chat, the job, the fact or the artifact is kept on this Mac."
     ],

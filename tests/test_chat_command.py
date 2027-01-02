@@ -352,7 +352,7 @@ def test_a_run_saves_the_portable_id_and_the_code_revision_it_was_given(
     assert not isinstance(events, Failure)
     config = config_in(tmp_path)
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
-    portable = run_spec(config, tooling, REVISION, private=False).portable_config_id
+    portable = run_spec(config, tooling, REVISION, kept_here=False).portable_config_id
     (started,) = [e.payload for e in events if e.type == "run_started"]
     assert started["code_revision"] == REVISION
     assert started["portable_config_id"] == portable
@@ -369,8 +369,8 @@ def test_the_run_spec_gives_one_portable_id_for_one_settings_file_on_two_folders
             config.tools, work_dir="/made-up/moved", scratch_dir="/made-up/other"
         ),
     )
-    here = run_spec(config, tooling, REVISION, private=False)
-    there = run_spec(moved, tooling, "x", private=False)
+    here = run_spec(config, tooling, REVISION, kept_here=False)
+    there = run_spec(moved, tooling, "x", kept_here=False)
     assert here.portable_config_id == there.portable_config_id
     assert here.config_id != there.config_id
     assert (here.code_revision, there.code_revision) == (REVISION, "x")
@@ -383,7 +383,7 @@ def test_the_run_spec_of_a_stored_config_gives_the_id_it_is_stored_under(
     # description of a tool the code no longer has; its runs still name it.
     config = dataclasses.replace(config_in(tmp_path), stored_as="ab" * 32)
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
-    spec = run_spec(config, tooling, REVISION, private=False)
+    spec = run_spec(config, tooling, REVISION, kept_here=False)
     assert spec.portable_config_id == "ab" * 32
 
 
@@ -729,7 +729,7 @@ CODING_ASK = WorkspaceAsk("w" + "1" * 16, code_request())
 
 async def a_coding_run(saved: Saved) -> None:
     # A coding session whose first run asked for a copy, and ended.
-    asked: JsonObject = {"private": False, "asked": to_plain(CODING_ASK)}
+    asked: JsonObject = {"kept_here": False, "asked": to_plain(CODING_ASK)}
     started = NewEvent(type="run_started", v=1, payload=asked, at=AT, run_id="r-1")
     assert await saved.log.append(CODER, [started], 0) == 1
 
@@ -920,7 +920,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
 ) -> None:
     config = config_in(tmp_path)
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
-    spec = run_spec(config, tooling, REVISION, private=False)
+    spec = run_spec(config, tooling, REVISION, kept_here=False)
     assert spec.wall == {"adapter": "fake"}
     assert config.browser is not None
     # The repo's settings label each model and say where the local one's
@@ -942,7 +942,9 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         dataclasses.replace(entry, shown_as="Mine") for entry in config.models
     )
     named = dataclasses.replace(config, models=renamed)
-    assert run_spec(named, tooling, REVISION, private=False).config_id == spec.config_id
+    assert (
+        run_spec(named, tooling, REVISION, kept_here=False).config_id == spec.config_id
+    )
     assert spec.config_id == config_id(
         as_run_uses,
         config.routes,
@@ -969,19 +971,21 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     moved = dataclasses.replace(
         config, tools=dataclasses.replace(config.tools, work_dir="/made-up/moved")
     )
-    assert run_spec(moved, tooling, REVISION, private=False).config_id != spec.config_id
-    private = run_spec(config, tooling, REVISION, private=True)
-    assert private.config_id != spec.config_id
-    assert private.portable_config_id == spec.portable_config_id
+    assert (
+        run_spec(moved, tooling, REVISION, kept_here=False).config_id != spec.config_id
+    )
+    kept_here = run_spec(config, tooling, REVISION, kept_here=True)
+    assert kept_here.config_id != spec.config_id
+    assert kept_here.portable_config_id == spec.portable_config_id
     off = dataclasses.replace(
         config, memory=dataclasses.replace(config.memory, enabled=False)
     )
-    without_memory = run_spec(off, tooling, REVISION, private=False)
+    without_memory = run_spec(off, tooling, REVISION, kept_here=False)
     assert without_memory.memory is None
     assert without_memory.config_id != spec.config_id
     assert without_memory.portable_config_id != spec.portable_config_id
     no_browser = dataclasses.replace(config, browser=None)
-    without_browser = run_spec(no_browser, tooling, REVISION, private=False)
+    without_browser = run_spec(no_browser, tooling, REVISION, kept_here=False)
     assert without_browser.config_id != spec.config_id
 
 
@@ -990,11 +994,11 @@ def test_a_run_is_offered_each_kind_of_helper_unless_no_sub_run_may_start(
 ) -> None:
     config = config_in(tmp_path)
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
-    spec = run_spec(config, tooling, REVISION, private=False)
+    spec = run_spec(config, tooling, REVISION, kept_here=False)
     assert spec.sub_runs == ("explore", "research_web", "read_pages")
     assert spec.sub_run_output_cap == config.tools.output_cap_chars
     none = dataclasses.replace(config, sub_runs=SubRunSettings(offered=False))
-    without = run_spec(none, tooling, REVISION, private=False)
+    without = run_spec(none, tooling, REVISION, kept_here=False)
     assert without.sub_runs == ()
     assert without.config_id != spec.config_id
     assert without.portable_config_id != spec.portable_config_id
@@ -1005,10 +1009,10 @@ def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
 ) -> None:
     config = config_in(tmp_path)
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
-    spec = run_spec(config, tooling, REVISION, private=False)
+    spec = run_spec(config, tooling, REVISION, kept_here=False)
     assert spec.models == tuple(entry.named() for entry in config.models)
     assert spec.routes == config.routes
-    assert not spec.private
+    assert not spec.kept_here
     [scripted] = [model for model in spec.models if model.profile.adapter == "scripted"]
     assert (scripted.name, scripted.profile.model) == ("frontier", "made-up-1")
 
@@ -1664,6 +1668,6 @@ def test_the_chat_keeps_all_work_on_this_mac_when_your_settings_say_so(
     routes = [
         event.payload for event in every_event(store) if event.type == "route_decided"
     ]
-    assert [(route["route_id"], route["private"]) for route in routes] == [
+    assert [(route["route_id"], route["kept_here"]) for route in routes] == [
         ("private", True)
     ]

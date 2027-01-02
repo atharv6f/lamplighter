@@ -279,7 +279,7 @@ def test_a_link_to_a_deleted_comment_says_so(bench: Bench) -> None:
     name = ThingName("comment", SHORTER)
     assert isinstance(run(reader(name)), Thing)
     delete(bench)
-    assert run(reader(name)) == Deleted(name, private=False)
+    assert run(reader(name)) == Deleted(name, kept_here=False)
 
 
 def test_a_long_comment_is_listed_by_its_first_words(bench: Bench) -> None:

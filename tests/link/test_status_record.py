@@ -86,7 +86,7 @@ def test_the_state_is_safe_mode_then_reading_then_serving() -> None:
 
 
 def test_every_fact_is_carried_with_its_times_in_utc() -> None:
-    notes = JobName("morning-notes", private=True, rehearsal=False)
+    notes = JobName("morning-notes", kept_here=True, rehearsal=False)
     facts = dataclasses.replace(
         FACTS,
         working=(Working("sess-a", 3, "2026-11-26T21:30:00.000Z", notes),),
@@ -106,7 +106,7 @@ def test_every_fact_is_carried_with_its_times_in_utc() -> None:
     )
     record = status_record(facts, reading=False, results_waiting=5, keep_here=True)
     assert record.paused_since == "2026-11-26T21:10:00.000Z"
-    named = records.JobName(job="morning-notes", private=True, rehearsal=False)
+    named = records.JobName(job="morning-notes", kept_here=True, rehearsal=False)
     assert record.working == (
         records.Working(
             session="sess-a", step=3, since="2026-11-26T21:30:00.000Z", job=named
@@ -131,7 +131,7 @@ def test_every_fact_is_carried_with_its_times_in_utc() -> None:
         records.Program(name="Phoenix"),
         records.Program(name="Local model", down_since="2026-11-26T20:40:05.678Z"),
     )
-    # A private job is named: the link never leaves this Mac.
+    # A kept job is named: the link never leaves this Mac.
     assert record.next_jobs == (
         records.NextJob(job=named, at="2026-11-27T07:40:05.678Z"),
     )

@@ -37,14 +37,14 @@ _MOST_CHARS = 500
 
 
 async def comments_to_tell(
-    session_id: str, rows: Sequence[InboxEntry], private: bool, deps: Deps
+    session_id: str, rows: Sequence[InboxEntry], kept_here: bool, deps: Deps
 ) -> Mapping[int, tuple[AnsweredComment, ...]] | Failure:
     """Give the comments to tell of, under the inbox id of the message that does.
 
     It is the first message you typed among `rows`, and nothing is given
     when there is none, or no answer the chat has not been told of. An
     answer that went with a message you have since changed is told again.
-    `private` says whether the message's run is kept on this Mac. Another one
+    `kept_here` says whether the message's run is kept on this Mac. Another one
     is told only of the artifacts it may know of.
     """
     carrier = next((r for r in rows if r.inbound.channel in CHAT_CHANNELS), None)
@@ -65,7 +65,7 @@ async def comments_to_tell(
         for comment, line in ended
         if line is not None and line.number > told.get(comment.comment_id, 0)
     ]
-    reader = ArtifactReader(session_id, private, sent_out_things(live_path(events)))
+    reader = ArtifactReader(session_id, kept_here, sent_out_things(live_path(events)))
     found = await _worded(fresh, reader, deps.artifacts, deps.log)
     if isinstance(found, Failure):
         return found

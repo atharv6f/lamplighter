@@ -1084,12 +1084,12 @@ def no_key_notice(models: int) -> str:
     return f"There's no API key for {whose}. Add one in Settings, under Models."
 
 
-def private_no_model_notice(models: int) -> str:
+def kept_no_model_notice(models: int) -> str:
     """Tell you that no model on this Mac answers a run that is kept here."""
     return f"{_silent(models, ' on this Mac')} No other model was asked."
 
 
-def kept_here_no_model_notice(models: int) -> str:
+def all_work_here_no_model_notice(models: int) -> str:
     """Tell you that none is answering while you keep all work on this Mac."""
     return (
         f"{_silent(models, ' on this Mac')} All work is kept on this Mac, so no"

@@ -164,7 +164,7 @@ def run_config_id(settings: Path) -> str:
     """Give the config id an ordinary run of these settings saves."""
     config = load_config(settings)
     tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(1_000))
-    return run_spec(config, tooling, "", private=False).config_id
+    return run_spec(config, tooling, "", kept_here=False).config_id
 
 
 def test_a_label_and_where_the_weights_come_from_keep_a_runs_config_id(
@@ -202,7 +202,7 @@ def test_a_stored_config_runs_with_the_facts_after_your_own_texts(
     assert "about_lamplighter" not in json.dumps(record)
     config = config_from_record(record, read_place(settings))
     tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(1_000))
-    texts = run_spec(config, tooling, "", private=False).system_texts
+    texts = run_spec(config, tooling, "", kept_here=False).system_texts
     assert texts[0] == config.run.system
     assert texts[2].startswith("<standing_instructions>")
     assert texts[3].startswith("<available_skills>")

@@ -588,7 +588,7 @@ private struct ChatComposerView<Plugged: View>: View {
     private var note: AttachmentsNote? {
         let session = context.source.store.sessions[chat.session]
         return context.attachmentsNote(
-            chat.attachments, model: session?.model, isKept: session?.private == true)
+            chat.attachments, model: session?.model, isKept: session?.keptHere == true)
     }
 
     private var menu: AnswerMenu? {

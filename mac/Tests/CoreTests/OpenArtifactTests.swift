@@ -16,7 +16,7 @@ private let look = ArtifactLook(
 
 private func artifact(_ type: ArtifactType = .page, version: Int = 1) -> Artifact {
     Artifact(
-        id: id, type: type, title: "Picnic plan", private: false, outside: false,
+        id: id, type: type, title: "Picnic plan", keptHere: false, outside: false,
         version: version)
 }
 

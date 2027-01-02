@@ -197,7 +197,7 @@ async def _may_know(asking: Asking, server: str) -> bool | Failure:
     found = await any_thing(asking, "account", server)
     if not isinstance(found, Thing):
         return found if isinstance(found, Failure) else False
-    return asking.knows_kept or not found.private
+    return asking.knows_kept or not found.kept_here
 
 
 def _said(tools: Sequence[ConnectorTool]) -> str:

@@ -36,6 +36,6 @@ def model_problem(
         return f"its model {job.model} is not in your settings"
     if not profile.tool_calls:
         return f"its model {job.model} cannot call tools"
-    if job.private and not profile.stays_on_mac:
+    if job.kept_here and not profile.stays_on_mac:
         return f"it is kept on this Mac, and its model {job.model} is elsewhere"
     return None

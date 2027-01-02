@@ -30,7 +30,7 @@ def handed_spec(chat: RunSpec, by_hand: Sequence[GrantedSet]) -> RunSpec:
     `by_hand` that no chat has, and nothing that is for a model: no memory, no
     helpers and no tools of the core's own.
     """
-    sets = (*chat.connector_sets, *sets_for(by_hand, chat.private))
+    sets = (*chat.connector_sets, *sets_for(by_hand, chat.kept_here))
     return dataclasses.replace(
         chat,
         kind="handed",

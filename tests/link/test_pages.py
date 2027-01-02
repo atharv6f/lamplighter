@@ -226,10 +226,10 @@ def test_a_page_that_names_no_sheet_has_no_rows(empty: World) -> None:
     assert reason(asked(empty)) == "no_such"
 
 
-def test_an_open_page_gets_and_changes_no_private_rows(empty: World) -> None:
+def test_an_open_page_gets_and_changes_no_kept_rows(empty: World) -> None:
     make_page(empty.store, empty.library)
     never = asked(empty)
-    make_sheet(empty.store, asker="private_run")
+    make_sheet(empty.store, asker="kept_run")
     assert asked(empty) == never
     assert save(empty, "add", cells={"Exercise": "Row"}) == never
     assert empty.now(SHEET_ID).version == 1
@@ -369,18 +369,18 @@ def test_a_save_that_is_no_row_or_no_object_is_a_bad_request(world: World) -> No
     assert reason(save(world, "add")) == "bad_request"
 
 
-def test_a_private_page_s_words_make_the_sheet_private(empty: World) -> None:
+def test_a_kept_page_s_words_make_the_sheet_kept(empty: World) -> None:
     make_sheet(empty.store)
-    make_page(empty.store, empty.library, asker="private_run", outside=True)
+    make_page(empty.store, empty.library, asker="kept_run", outside=True)
     save(empty, "add", cells={"Exercise": "Row"})
     head = empty.now(SHEET_ID).head
-    assert head.private and head.outside
+    assert head.kept_here and head.outside
 
 
 def test_an_open_page_leaves_the_sheet_s_marks_as_they_are(world: World) -> None:
     save(world, "add", cells={"Exercise": "Row"})
     head = world.now(SHEET_ID).head
-    assert not head.private and not head.outside
+    assert not head.kept_here and not head.outside
 
 
 # --- how it broke
@@ -445,7 +445,7 @@ def test_a_number_of_many_rows_gives_the_first_and_says_how_many(empty: World) -
 
 
 def test_nothing_is_behind_a_number_of_another_sheet(empty: World) -> None:
-    make_sheet(empty.store, asker="private_run")
+    make_sheet(empty.store, asker="kept_run")
     make_page(empty.store, empty.library)
     assert reason(behind(empty, "Training")) == "no_such"
 
@@ -519,8 +519,8 @@ def test_a_title_is_words_and_no_part_of_the_file(empty: World) -> None:
     assert isinstance(file, bytes) and b"</title><script>" not in file
 
 
-def test_a_web_page_of_an_open_page_holds_no_private_rows(empty: World) -> None:
-    make_sheet(empty.store, asker="private_run")
+def test_a_web_page_of_an_open_page_holds_no_kept_rows(empty: World) -> None:
+    make_sheet(empty.store, asker="kept_run")
     make_page(empty.store, empty.library, LOG)
     assert "Squat" not in web_page(empty)
 

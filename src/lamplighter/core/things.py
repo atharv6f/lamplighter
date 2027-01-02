@@ -13,7 +13,7 @@ from lamplighter.ports import (
 )
 
 # All a run is told when a thing can't be read. The reader's own words may
-# name a private thing, or say that one is there.
+# name a kept thing, or say that one is there.
 UNREADABLE = Failure(
     kind="unavailable",
     effect="none",
@@ -26,7 +26,7 @@ UNREADABLE = Failure(
 class Thing:
     """A saved thing as it is now, without its text.
 
-    `private` says that only you and a private run may know of it.
+    `kept_here` says that only you and a kept run may know of it.
     `outside` says that some of its words came from outside this Mac, so
     what is made from them is marked too. `version` moves with what the
     thing says: a chat's own events, a fact's status, a job's or a skill's
@@ -37,7 +37,7 @@ class Thing:
 
     name: ThingName
     title: str
-    private: bool
+    kept_here: bool
     outside: bool
     version: str | None
 
@@ -46,11 +46,11 @@ class Thing:
 class Deleted:
     """A thing that was there once.
 
-    `private` is true also when nothing left says whether it was private.
+    `kept_here` is true also when nothing left says whether it was kept here.
     """
 
     name: ThingName
-    private: bool
+    kept_here: bool
 
 
 # Reads one kind. It gives None for a name that was never there, a part or a
@@ -74,12 +74,12 @@ class Things:
     ) -> Thing | Deleted | None | Failure:
         """Give the thing, that it was deleted, or None when there is none.
 
-        A private thing gives None to a run that isn't private, as an id
+        A kept thing gives None to a run that isn't kept, as an id
         that was never there does.
         """
         found = await self._readers[name.kind](name)
         if isinstance(found, Failure):
             return found if asker == "you" else UNREADABLE
-        if found is None or not may_know(asker, found.private):
+        if found is None or not may_know(asker, found.kept_here):
             return None
         return found

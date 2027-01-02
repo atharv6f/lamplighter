@@ -86,9 +86,9 @@ def test_a_repair_after_a_paid_model_that_is_down_takes_its_backup() -> None:
     assert answer == Choice("default", "local", 1, "check_failed")
 
 
-def test_a_private_repair_never_moves_to_a_model_the_veto_struck() -> None:
-    private = LastChoice("private", 0)
-    answer = choose_repair((PRIVATE, DEFAULT), MODELS, call(True), private, UP)
+def test_a_kept_repair_never_moves_to_a_model_the_veto_struck() -> None:
+    kept_here = LastChoice("private", 0)
+    answer = choose_repair((PRIVATE, DEFAULT), MODELS, call(True), kept_here, UP)
     assert answer == Choice("private", "local", 0, "check_failed")
 
 
@@ -106,13 +106,13 @@ def test_the_laws_hold_for_a_repair_s_first_choice() -> None:
     for _ in range(3_000):
         models = random_models(rng)
         routes = random_table(rng)
-        private = rng.random() < 0.5
-        route = route_for(routes, private)
-        ladder = allowed(route, models, private)
+        kept_here = rng.random() < 0.5
+        route = route_for(routes, kept_here)
+        ladder = allowed(route, models, kept_here)
         where = rng.randrange(len(route.models))
         repaired = LastChoice(rng.choice((route.id, "other")), where)
         health = {n: rng.random() < 0.8 for n in NAMES}
-        asked = call(private, rng.choice((None, 1_000, 60_000, 500_000)))
+        asked = call(kept_here, rng.choice((None, 1_000, 60_000, 500_000)))
         answer = choose_repair(routes, models, asked, repaired, health)
         same_route = repaired.route_id == route.id
         takes = [entry for entry in ladder if entry[0] >= where]
@@ -125,8 +125,8 @@ def test_the_laws_hold_for_a_repair_s_first_choice() -> None:
                 assert not any(health[n] for _, n in ladder)
             continue
         assert fits(models, answer.model, asked, health) or not same_route
-        # A private call never names a model that leaves this Mac.
-        assert not private or models[answer.model].stays_on_mac
+        # A kept call never names a model that leaves this Mac.
+        assert not kept_here or models[answer.model].stays_on_mac
         assert (answer.position, answer.model) in ladder
         assert health[answer.model]
         if repaired.route_id == route.id:

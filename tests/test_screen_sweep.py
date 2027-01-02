@@ -1,4 +1,4 @@
-"""The screen's sweep: datasets holding a session deleted or made private go."""
+"""The screen's sweep: datasets holding a session deleted or kept here go."""
 
 import asyncio
 import json
@@ -19,10 +19,10 @@ DOOMED = "2" * 64
 STORE = "/made-up/store"
 
 
-def session(name: str, private: bool = False) -> History:
+def session(name: str, kept_here: bool = False) -> History:
     history = History(name)
     history.start(
-        "A made-up question.", f"m-{name}", run_id=f"run-{name}", private=private
+        "A made-up question.", f"m-{name}", run_id=f"run-{name}", kept_here=kept_here
     )
     return history
 
@@ -115,7 +115,7 @@ def test_a_session_that_is_kept_here_now_deletes_its_dataset(tmp_path: Path) -> 
     trained = adapter(tmp_path, "a" * 64, DOOMED)
     kitchen = session("kitchen")
     kitchen.end()
-    kitchen.start("One kept here.", "m-2", run_id="run-2", private=True)
+    kitchen.start("One kept here.", "m-2", run_id="run-2", kept_here=True)
     assert swept(store(kitchen), tmp_path) is None
     assert list((tmp_path / "datasets").iterdir()) == []
     assert (

@@ -41,7 +41,7 @@
           "since": "2026-12-09T14:15:00Z",
           "job": {
             "job": "inbox-digest",
-            "private": false,
+            "kept_here": false,
             "rehearsal": false
           }
         }
@@ -75,7 +75,7 @@
         "name": "Invoices for 2026",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -90,7 +90,7 @@
         "name": "Larkspur release",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -107,7 +107,7 @@
         "name": "Fix the failing date test",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -123,7 +123,7 @@
         "name": "Dinner on Friday",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -139,7 +139,7 @@
         "name": "Tax papers",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": true,
+        "kept_here": true,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -155,7 +155,7 @@
         "name": "Evening notes",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -170,7 +170,7 @@
         "name": "Review of pull request 42",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -186,7 +186,7 @@
         "name": "GitHub notifications",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -201,7 +201,7 @@
         "name": "Landlord mail",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -217,7 +217,7 @@
         "name": "Meeting summaries",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -232,7 +232,7 @@
         "name": "Lisbon trip",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
         "thinking": "normal",
         "answers": "normal",
         "read_outside": false,
@@ -405,7 +405,7 @@
         "asked_on": "mac",
         "job": {
           "job": "flat-rota",
-          "private": false,
+          "kept_here": false,
           "rehearsal": false
         }
       }
@@ -451,7 +451,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -483,7 +483,7 @@
                 "next": [],
                 "due_at": "2026-12-02T09:00:00Z",
                 "session": "ses_rota_2",
-                "private": false
+                "kept_here": false
               }
             },
             {
@@ -497,7 +497,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -530,7 +530,7 @@
                 "next": [],
                 "due_at": "2026-12-07T09:00:00Z",
                 "session": "ses_bills_7",
-                "private": false
+                "kept_here": false
               }
             },
             {
@@ -544,7 +544,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -578,7 +578,7 @@
                 "next": [],
                 "due_at": "2026-12-08T14:15:00Z",
                 "session": "ses_inbox_8",
-                "private": false
+                "kept_here": false
               }
             },
             {
@@ -592,7 +592,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -631,7 +631,7 @@
                 "next": [],
                 "due_at": "2026-12-09T09:00:00Z",
                 "session": "ses_release_9",
-                "private": false
+                "kept_here": false
               }
             },
             {
@@ -645,7 +645,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -686,7 +686,7 @@
                 "next": [],
                 "due_at": "2026-12-09T07:30:00Z",
                 "session": "ses_notes_7",
-                "private": false
+                "kept_here": false
               }
             },
             {
@@ -700,7 +700,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": true,
+              "kept_here": true,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -734,7 +734,7 @@
                 "next": [],
                 "due_at": "2026-12-09T02:00:00Z",
                 "session": "ses_tidy_2",
-                "private": false
+                "kept_here": false
               }
             },
             {
@@ -748,7 +748,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -778,7 +778,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,
@@ -813,7 +813,7 @@
                 "next": [],
                 "due_at": "2026-12-04T10:00:00Z",
                 "session": "ses_concert_4",
-                "private": false
+                "kept_here": false
               }
             }
           ],
@@ -832,7 +832,7 @@
               "key": "release-watch@2026-12-09T09:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T09:00:00Z",
@@ -846,7 +846,7 @@
               "key": "bills-reminder@2026-12-09T09:00:00Z",
               "job": {
                 "job": "bills-reminder",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T09:00:00Z",
@@ -860,7 +860,7 @@
               "key": "morning-mail@2026-12-09T08:00:00Z",
               "job": {
                 "job": "morning-mail",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T08:00:00Z",
@@ -875,7 +875,7 @@
               "key": "morning-notes@2026-12-09T07:30:00Z",
               "job": {
                 "job": "morning-notes",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T07:30:00Z",
@@ -889,7 +889,7 @@
               "key": "tidy-downloads@2026-12-09T02:00:00Z",
               "job": {
                 "job": "tidy-downloads",
-                "private": true,
+                "kept_here": true,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T02:00:00Z",
@@ -903,7 +903,7 @@
               "key": "inbox-digest@2026-12-08T14:15:00Z",
               "job": {
                 "job": "inbox-digest",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-08T14:15:00Z",
@@ -918,7 +918,7 @@
               "key": "concert-tickets@2026-12-04T10:00:00Z",
               "job": {
                 "job": "concert-tickets",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-04T10:00:00Z",
@@ -933,7 +933,7 @@
               "key": "flat-rota@2026-12-02T09:00:00Z",
               "job": {
                 "job": "flat-rota",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-02T09:00:00Z",
@@ -954,7 +954,7 @@
               "state": "ended",
               "started_at": "2026-12-09T09:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -976,7 +976,7 @@
               },
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -997,7 +997,7 @@
               "state": "ended",
               "started_at": "2026-12-09T09:03:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -1029,7 +1029,7 @@
               },
               "job": {
                 "job": "bills-reminder",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               }
             },
@@ -1041,7 +1041,7 @@
               "state": "ended",
               "started_at": "2026-12-09T07:30:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -1063,7 +1063,7 @@
               },
               "job": {
                 "job": "morning-notes",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -1084,7 +1084,7 @@
               "state": "ended",
               "started_at": "2026-12-09T06:14:00Z",
               "differs": false,
-              "private": true,
+              "kept_here": true,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -1106,7 +1106,7 @@
               },
               "job": {
                 "job": "tidy-downloads",
-                "private": true,
+                "kept_here": true,
                 "rehearsal": false
               },
               "job_ending": {
@@ -1127,7 +1127,7 @@
               "state": "ended",
               "started_at": "2026-12-09T08:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -1149,7 +1149,7 @@
               },
               "job": {
                 "job": "morning-mail",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -1170,7 +1170,7 @@
               "state": "ended",
               "started_at": "2026-12-08T14:15:00Z",
               "differs": false,
-              "private": true,
+              "kept_here": true,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -1192,7 +1192,7 @@
               },
               "job": {
                 "job": "inbox-digest",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -1214,7 +1214,7 @@
               "state": "ended",
               "started_at": "2026-12-04T10:00:00Z",
               "differs": false,
-              "private": true,
+              "kept_here": true,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -1236,7 +1236,7 @@
               },
               "job": {
                 "job": "concert-tickets",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -1258,7 +1258,7 @@
               "state": "ended",
               "started_at": "2026-12-02T09:00:00Z",
               "differs": false,
-              "private": true,
+              "kept_here": true,
               "mode": "auto",
               "config": "cfg-made-up",
               "answers": "normal",
@@ -1280,7 +1280,7 @@
               },
               "job": {
                 "job": "flat-rota",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {

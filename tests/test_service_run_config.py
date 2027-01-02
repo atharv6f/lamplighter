@@ -345,16 +345,16 @@ def test_a_polite_stop_ends_the_commands_of_every_config_built(
 
 
 # Every five minutes, so one is due within minutes of the clock's start.
-PRIVATE_JOB = (
+KEPT_JOB = (
     'zone = "UTC"\n[[jobs]]\nid = "diary"\nevery_minutes = 5\n'
     'brief = "Read my made-up diary."\nprivate = true\nchannel = "terminal"\n'
 )
 
 
-def private_job_run(
+def kept_job_run(
     made: Served, variant: str, health: Mapping[str, Health]
 ) -> OccurrenceRow:
-    """Run the service until its private job was let in or refused.
+    """Run the service until its kept job was let in or refused.
 
     `variant` is made the active config, and `health` holds its models'.
     """
@@ -373,7 +373,7 @@ def private_job_run(
     )
 
     async def scene() -> int:
-        write_jobs(made.folder, PRIVATE_JOB)
+        write_jobs(made.folder, KEPT_JOB)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         # Past the job's due time, and a while more for its run.
         for _ in range(400):
@@ -387,12 +387,12 @@ def private_job_run(
     return row
 
 
-def test_a_private_job_may_start_when_the_active_configs_local_model_answers(
+def test_a_kept_job_may_start_when_the_active_configs_local_model_answers(
     short_tmp: Path,
 ) -> None:
     made = served(short_tmp)
     variant = stored_variant(made)
-    row = private_job_run(made, variant, {"local": Health(True)})
+    row = kept_job_run(made, variant, {"local": Health(True)})
     # The job was let in and its run started on the active config. A job
     # refused at its start has no run. The kit's model does not stay on
     # this Mac, so the run itself then ends with no model to call.
@@ -400,13 +400,13 @@ def test_a_private_job_may_start_when_the_active_configs_local_model_answers(
     assert started_on_events(events) == [variant]
 
 
-def test_a_private_job_is_refused_when_only_a_model_it_may_not_call_is_up(
+def test_a_kept_job_is_refused_when_only_a_model_it_may_not_call_is_up(
     short_tmp: Path,
 ) -> None:
     made = served(short_tmp)
     main = made.config.routes[-1].models[0]
     health = {"local": Health(False), main: Health(True)}
-    row = private_job_run(made, stored_variant(made), health)
+    row = kept_job_run(made, stored_variant(made), health)
     assert (row.state, row.reason) == ("refused", "local_model_down")
     # It was refused before its start, not by a run that found no model.
     assert row.session_id is None or not session_events(made.folder, row.session_id)

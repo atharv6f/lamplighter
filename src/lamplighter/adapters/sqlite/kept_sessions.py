@@ -3,7 +3,7 @@
 from lamplighter.core.event_types import CHAT_SENT_OUT, PRIVACY_CHANGED
 from lamplighter.ports import RUN_STARTED
 
-# What the condition of `private_now` reads: your last yes to send each chat to
+# What the condition of `kept_now` reads: your last yes to send each chat to
 # a model that isn't on this Mac, and the last time the old switch for private
 # chats was turned on in it. Both are in a chat's side log, whose id can't be
 # worked out in SQL, so they are found by the session they name.
@@ -19,7 +19,14 @@ WITH sent_out AS MATERIALIZED (
 """
 
 
-def private_now(session: str) -> str:
+# A run saved before the field had this name says `private`, and its event is
+# never rewritten, so both names are read.
+_BEGAN_KEPT = """coalesce(
+        json_extract(r.payload, '$.kept_here'), json_extract(r.payload, '$.private')
+      ) = 1"""
+
+
+def kept_now(session: str) -> str:
     """Give the condition for a session that is kept now, by the core's own rule.
 
     A run of it was kept since your last yes to send it out, or the switch was
@@ -33,15 +40,15 @@ def private_now(session: str) -> str:
   ) OR EXISTS (
     SELECT 1 FROM events AS r
     WHERE r.session_id = {session} AND r.type = '{RUN_STARTED}'
-      AND json_extract(r.payload, '$.private') = 1 AND r.pos > {sent}
+      AND {_BEGAN_KEPT} AND r.pos > {sent}
   )
 )"""
 
 
-def ever_private(session: str) -> str:
+def ever_kept(session: str) -> str:
     """Give the condition for a session with any run that was kept."""
     return f"""EXISTS (
   SELECT 1 FROM events AS r
   WHERE r.session_id = {session} AND r.type = '{RUN_STARTED}'
-    AND json_extract(r.payload, '$.private') = 1
+    AND {_BEGAN_KEPT}
 )"""

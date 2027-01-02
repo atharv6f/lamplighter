@@ -12,7 +12,7 @@ extension ModelSources {
     /// one is, until the owner sends it to another.
     func used(by session: Session) -> ModelSources {
         let used = used(own: session.model)
-        guard session.private, used.startsElsewhere else { return used }
+        guard session.keptHere, used.startsElsewhere else { return used }
         return used.with(main: models.private)
     }
 

@@ -163,7 +163,7 @@ def _same_fact(
     seen: dict[tuple[bool, str], MemoryItem] = {}
     pairs: list[tuple[MemoryItem, MemoryItem]] = []
     for item in sorted(in_use_items(items, True), key=lambda each: each.id):
-        key = (item.private, normal(item.text))
+        key = (item.kept_here, normal(item.text))
         if key in seen:
             pairs.append((seen[key], item))
         else:

@@ -58,10 +58,10 @@ UP = {"local": True, "frontier": True}
 
 
 def call(
-    private: bool = False, size: int | None = None, images: bool = False
+    kept_here: bool = False, size: int | None = None, images: bool = False
 ) -> ModelCall:
     return ModelCall(
-        private=private,
+        kept_here=kept_here,
         size=size,
         max_output=16_000,
         max_prompt_tokens=1_000_000,
@@ -117,7 +117,7 @@ WORKED = [
     ),
     ((BACKWARDS, DEFAULT), call(True), state(), Choice("private", "local", 1, "start")),
     # The local model sees no image, so a session with one starts above it,
-    # but not when that one is down or the session is private.
+    # but not when that one is down or the session is kept here.
     (
         (DEFAULT,),
         call(images=True),
@@ -283,15 +283,15 @@ def test_the_laws_hold_over_random_tables_and_runs() -> None:
     for _ in range(3_000):
         models = random_models(rng)
         routes = random_table(rng)
-        private = rng.random() < 0.5
-        ladder = allowed(route_for(routes, private), models, private)
+        kept_here = rng.random() < 0.5
+        ladder = allowed(route_for(routes, kept_here), models, kept_here)
         position: int | None = None
         moves = 0
         for _ in range(rng.randint(1, 30)):
             signal = rng.choice((None, *SIGNALS)) if position is not None else None
             health = {n: rng.random() < 0.8 for n in NAMES}
             asked = ModelCall(
-                private,
+                kept_here,
                 rng.choice((None, 1_000, 20_000, 60_000, 500_000)),
                 16_000,
                 rng.choice((100_000, 1_000_000)),
@@ -309,13 +309,13 @@ def test_the_laws_hold_over_random_tables_and_runs() -> None:
                 break
             if isinstance(answer, Keep):
                 continue
-            # 2. A private call never names a model that leaves this Mac.
-            if private:
+            # 2. A kept call never names a model that leaves this Mac.
+            if kept_here:
                 assert models[answer.model].stays_on_mac
             # 3. A later choice is higher, so it names another model.
             if position is not None:
                 assert answer.position > position
-                assert answer.model != route_for(routes, private).models[position]
+                assert answer.model != route_for(routes, kept_here).models[position]
                 moves += 1
             # 5. A route of the settings, and a model that is up.
             assert answer.route_id in {r.id for r in routes}

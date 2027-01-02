@@ -85,7 +85,7 @@ from lamplighter.core.reply_shape import (
     tool_calls,
 )
 from lamplighter.core.route_signals import ending_signal
-from lamplighter.core.route_step import is_private, next_call_is_free, profiles
+from lamplighter.core.route_step import is_kept, next_call_is_free, profiles
 from lamplighter.core.run_spec import RunSpec, WakePages
 from lamplighter.core.run_view import (
     Answer,
@@ -966,8 +966,10 @@ def _ending_move(
     if ending.reason == "done" and view.verdict is None and not asks:
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
-        private = is_private(view, spec) or keep_here
-        may = not stop_pending and _may_send_back(view, spec, private, caps, out_of_use)
+        kept_here = is_kept(view, spec) or keep_here
+        may = not stop_pending and _may_send_back(
+            view, spec, kept_here, caps, out_of_use
+        )
         return RunCheck(ending, stop_pending, may)
     if stop_pending:
         # A stop asks for no more work, so no repair follows: the reply is
@@ -983,7 +985,7 @@ def _ending_move(
 def _may_send_back(
     view: RunView,
     spec: RunSpec,
-    private: bool,
+    kept_here: bool,
     caps: CapsReached,
     out_of_use: frozenset[str],
 ) -> bool:
@@ -994,7 +996,7 @@ def _may_send_back(
     return (
         not view.sent_back
         and view.trigger != HANDED
-        and (_spent_end(spec, caps) is None or next_call_is_free(view, spec, private))
+        and (_spent_end(spec, caps) is None or next_call_is_free(view, spec, kept_here))
         and _config_end(view, spec, out_of_use) is None
         and first_limit_reached(view, spec) is None
     )
@@ -1331,11 +1333,11 @@ def _before_the_call(
     messages = tuple(row for row in rows if row.inbound.kind == "message")
     if messages:
         return TakeMessages(messages)
-    private = is_private(view, spec) or keep_here
-    # A private run asks no paid model in any case, so it is told what any
-    # private run is when no model on this Mac is up.
-    spent = None if private else _spent_end(spec, caps)
-    if spent is not None and not next_call_is_free(view, spec, private):
+    kept_here = is_kept(view, spec) or keep_here
+    # A kept run asks no paid model in any case, so it is told what any
+    # kept run is when no model on this Mac is up.
+    spent = None if kept_here else _spent_end(spec, caps)
+    if spent is not None and not next_call_is_free(view, spec, kept_here):
         return spent
     if spec.kind == "shadow":
         return CallModel(spent=spent)
@@ -1387,8 +1389,8 @@ def _or_escalate(
         or first_limit_reached(view, spec) is not None
     ):
         return ending
-    private = is_private(view, spec)
-    if not has_model_above(spec.routes, profiles(spec), private, view.route.position):
+    kept_here = is_kept(view, spec)
+    if not has_model_above(spec.routes, profiles(spec), kept_here, view.route.position):
         return ending
     # A rehearsal the budget kept from moving up ends on the budget, so the
     # shadow report does not hold the candidate to an end it did not reach.

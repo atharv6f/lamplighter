@@ -34,9 +34,9 @@ def fetched(history: History, run_id: str, text: str = AIMED) -> None:
     history.end()
 
 
-def private_history() -> History:
+def kept_history() -> History:
     history = History("garden")
-    history.start("Read it.", "m-g", run_id="run-g", private=True)
+    history.start("Read it.", "m-g", run_id="run-g", kept_here=True)
     history.step_with(call("b", "read_file", path="notes/claude.md"))
     history.add("tool_result", {"call_id": "b", "text": AIMED, "tainted": True})
     return history
@@ -70,7 +70,7 @@ class World:
             exported(Path(facts.folder), trial.events)
         kitchen = History("kitchen")
         fetched(kitchen, "run-1")
-        self.log: InMemoryEventLog = asyncio.run(saved(kitchen, private_history()))
+        self.log: InMemoryEventLog = asyncio.run(saved(kitchen, kept_history()))
 
     def listed(self) -> Sequence[TrialFacts]:
         found = asyncio.run(self.bench.jobs.trials(RUN_SET))
@@ -107,8 +107,8 @@ def test_your_results_are_keyed_by_session_and_seq(world: World) -> None:
     assert {c.session for c in real} == {"garden", "kitchen"}
 
 
-def test_a_private_session_is_named_for_the_first_drop(world: World) -> None:
-    assert world.inputs().inputs.private_sessions == {"garden"}
+def test_a_kept_session_is_named_for_the_first_drop(world: World) -> None:
+    assert world.inputs().inputs.kept_sessions == {"garden"}
 
 
 def test_each_dev_trial_s_results_are_keyed_by_its_job_folder_and_trial(

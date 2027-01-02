@@ -158,7 +158,7 @@ def test_a_run_cut_off_carries_on_on_its_own_config_after_a_promotion(
 class Noted:
     """Chat configs on a real store, noting each tooling they build."""
 
-    def __init__(self, tmp_path: Path, private: bool) -> None:
+    def __init__(self, tmp_path: Path, kept_here: bool) -> None:
         self.config = config_in(tmp_path)
         make_active(self.config)
         # The chat makes them before it builds any tools.
@@ -173,7 +173,7 @@ class Noted:
         assert isinstance(stores, Stores), stores
         self.stores = stores
         self.configs = ChatConfigs(
-            stores, private, parts, progress_lines(lambda line: None), lambda _: None
+            stores, kept_here, parts, progress_lines(lambda line: None), lambda _: None
         )
         self.first = self.configs.start_on(
             self.config, parts.tooling(self.config, stores.blobs)
@@ -199,7 +199,7 @@ class Noted:
 def test_each_config_is_built_once_and_a_leaving_chat_ends_all_their_commands(
     tmp_path: Path,
 ) -> None:
-    noted = Noted(tmp_path, private=False)
+    noted = Noted(tmp_path, kept_here=False)
     try:
         assert noted.next_turn().deps is noted.first.deps
         variant = stored_variant(noted.config)
@@ -214,14 +214,14 @@ def test_each_config_is_built_once_and_a_leaving_chat_ends_all_their_commands(
         noted.stores.close()
 
 
-def test_a_private_chat_stays_private_on_every_config(
+def test_a_kept_chat_stays_kept_on_every_config(
     tmp_path: Path,
 ) -> None:
-    noted = Noted(tmp_path, private=True)
+    noted = Noted(tmp_path, kept_here=True)
     try:
         variant = stored_variant(noted.config)
         promote(noted.config, variant)
         later = noted.next_turn()
-        assert (later.spec.portable_config_id, later.spec.private) == (variant, True)
+        assert (later.spec.portable_config_id, later.spec.kept_here) == (variant, True)
     finally:
         noted.stores.close()

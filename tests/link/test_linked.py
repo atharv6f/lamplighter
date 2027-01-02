@@ -115,11 +115,11 @@ def test_a_linked_artifact_is_saved_with_its_version(bench: ChatBench) -> None:
 def test_an_artifact_kept_here_is_linked_elsewhere_only_by_your_yes(
     bench: ChatBench,
 ) -> None:
-    link = f"lamplighter://artifact/{artifact_made(bench, 'Boat trip', private=True)}"
+    link = f"lamplighter://artifact/{artifact_made(bench, 'Boat trip', kept_here=True)}"
     _refused(bench, _send(bench, link), "goes_out", GOES_OUT)
     row = _row(bench, _send(bench, link, send_out=True))
     # The yes is for the version there is now.
-    assert row.links[0].sent_out == "1" and not row.private
+    assert row.links[0].sent_out == "1" and not row.kept_here
 
 
 @pytest.mark.parametrize("outside", [False, True])
@@ -133,11 +133,11 @@ def test_a_linked_job_is_saved_with_its_name(bench: ChatBench, outside: bool) ->
 def test_a_job_kept_here_is_linked_elsewhere_only_by_your_yes(
     bench: ChatBench,
 ) -> None:
-    prices = replace(job("prices"), private=True)
+    prices = replace(job("prices"), kept_here=True)
     set_up(bench, prices, "2026-11-26T07:00:00.000Z")
     _refused(bench, _send(bench, JOB_LINK), "goes_out", GOES_OUT)
     row = _row(bench, _start(bench, JOB_LINK, send_out=True))
-    assert row.links[0].sent_out is not None and not row.private
+    assert row.links[0].sent_out is not None and not row.kept_here
 
 
 def test_each_thing_is_linked_once_whichever_part_of_it_the_link_names(
@@ -213,7 +213,7 @@ def test_a_chat_is_not_linked_in_itself(bench: ChatBench) -> None:
 def test_a_chat_kept_here_is_linked_elsewhere_only_by_your_yes(
     bench: ChatBench,
 ) -> None:
-    answered(bench, "sess-p", "A secret.", "Kept.", private=True)
+    answered(bench, "sess-p", "A secret.", "Kept.", kept_here=True)
     # One run is enough, whatever its last run was.
     answered(bench, "sess-p", "Go on.", "Yes.")
     link = "lamplighter://chat/sess-p"
@@ -228,9 +228,9 @@ def test_a_chat_kept_here_is_linked_elsewhere_only_by_your_yes(
 def test_a_turn_that_comes_as_you_press_send_is_not_in_what_you_sent(
     bench: ChatBench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    answered(bench, "sess-p", "A secret.", "Kept.", private=True)
+    answered(bench, "sess-p", "A secret.", "Kept.", kept_here=True)
     seen = str(bench.events("sess-p")[-1].seq)
-    answered(bench, "sess-p", "More.", "A later secret.", private=True)
+    answered(bench, "sess-p", "More.", "A later secret.", kept_here=True)
     look = Things.look
 
     # The second turn was saved after the chat was looked at.
@@ -250,8 +250,8 @@ def test_a_turn_that_comes_as_you_press_send_is_not_in_what_you_sent(
 
 
 def test_a_fact_kept_here_does_the_same(tmp_path: Path) -> None:
-    private = by_command(FACT_ID, WORDS, private=True)
-    bench = link_bench(chat_bench(tmp_path), private)
+    kept_here = by_command(FACT_ID, WORDS, kept_here=True)
+    bench = link_bench(chat_bench(tmp_path), kept_here)
     answered(bench, HERE, "Hello.", "Hi.")
     _refused(bench, _send(bench, FACT_LINK), "goes_out", GOES_OUT)
     (link,) = _row(bench, _start(bench, FACT_LINK, send_out=True)).links
@@ -261,8 +261,8 @@ def test_a_fact_kept_here_does_the_same(tmp_path: Path) -> None:
 def test_a_chat_on_this_mac_s_model_links_what_is_kept_here_unasked(
     bench: ChatBench,
 ) -> None:
-    answered(bench, HERE, "Now here.", "Yes.", private=True)
-    answered(bench, TRIP, "Here too.", "Yes.", private=True)
+    answered(bench, HERE, "Now here.", "Yes.", kept_here=True)
+    answered(bench, TRIP, "Here too.", "Yes.", kept_here=True)
     (link,) = _row(bench, _send(bench, LINK)).links
     assert (link.id, link.sent_out) == (TRIP, None)
 
@@ -306,7 +306,7 @@ def test_nothing_is_told_of_a_linked_chat_kept_here_since(
     bench: ChatBench,
 ) -> None:
     _linked(bench, _trip_at(bench, 1))
-    answered(bench, TRIP, "A secret.", "Kept.", private=True)
+    answered(bench, TRIP, "A secret.", "Kept.", kept_here=True)
     assert _row(bench, _send(bench)).newer == ()
 
 
@@ -353,7 +353,7 @@ def test_a_changed_message_that_links_a_chat_no_more_is_told_nothing_of_it(
 def test_a_changed_message_needs_your_yes_for_a_link_too(
     bench: ChatBench,
 ) -> None:
-    answered(bench, "sess-p", "A secret.", "Kept.", private=True)
+    answered(bench, "sess-p", "A secret.", "Kept.", kept_here=True)
     answered(bench, HERE, "Tea?", "Green.", native_id="m-tea")
     replaces = inbound_event_id("terminal", "m-tea")
     found = _send(bench, "lamplighter://chat/sess-p", replaces=replaces)

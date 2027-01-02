@@ -51,7 +51,7 @@ times = ["07:30", "18:00"]
 days = ["mon", "tue", "wed", "thu", "fri"]
 brief = "Sum up my made-up notes."
 channel = "mac"
-private = true
+kept_here = true
 permission_mode = "read_only"
 telling = "news_or_problem"
 skill = "weekly-report"
@@ -145,7 +145,7 @@ def test_the_jobs_come_in_the_order_they_were_set_up_with_every_default_filled_i
     notes = found.jobs[0]
     assert notes.times == ("07:30", "18:00")
     assert notes.days == ("mon", "tue", "wed", "thu", "fri")
-    assert (notes.zone, notes.reply_place, notes.private) == (
+    assert (notes.zone, notes.reply_place, notes.kept_here) == (
         "Europe/Lisbon",
         "mac",
         True,

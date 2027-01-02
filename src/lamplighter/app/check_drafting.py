@@ -54,17 +54,17 @@ class Drafted:
 
 
 def drafter_ladder(
-    config: Config, private: bool, dollars_spent: bool
+    config: Config, kept_here: bool, dollars_spent: bool
 ) -> tuple[str, ...]:
     """Give the models that may draft a job's check, in the order they are tried.
 
-    They are the route a run of the job takes, where `private` says that the
+    They are the route a run of the job takes, where `kept_here` says that the
     run would be kept on this Mac. Every model off this Mac is struck then,
     and once the day's `dollars_spent` are at the cap: one here costs nothing.
     """
-    route = route_for(config.routes, private)
+    route = route_for(config.routes, kept_here)
     profiles = {entry.name: entry.profile for entry in config.models}
-    only_here = private or dollars_spent
+    only_here = kept_here or dollars_spent
     return tuple(name for _, name in allowed(route, profiles, only_here))
 
 

@@ -59,5 +59,5 @@ async def _due_rows(context: LinkContext) -> Sequence[OccurrenceRow] | Failure:
 
 def _job_held_up(row: OccurrenceRow) -> HeldUp:
     job = job_of(row)
-    name = JobName(job=row.job_id, private=job.private, rehearsal=False)
+    name = JobName(job=row.job_id, kept_here=job.kept_here, rehearsal=False)
     return HeldUp(job=name, since=row.due_at)

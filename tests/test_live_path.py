@@ -78,14 +78,14 @@ def test_a_change_before_an_earlier_change_takes_that_one_out_too() -> None:
 def test_a_memory_index_outlives_the_run_that_saved_it() -> None:
     history = History()
     history.add("session_started", {})
-    history.add("memory_snapshot", {"text": "One fact.", "private": False})
+    history.add("memory_snapshot", {"text": "One fact.", "kept_here": False})
     history.start("Tea?", "m1").answered()
     # Private was turned on for the next run only.
-    history.add("memory_snapshot", {"text": "A private fact.", "private": True})
-    history.start("Milk?", "m2", "run-2", private=True).answered()
+    history.add("memory_snapshot", {"text": "A private fact.", "kept_here": True})
+    history.start("Milk?", "m2", "run-2", kept_here=True).answered()
     change(history, "Coffee?", "m3", of="m1")
     kept = [e for e in live_path(history.events) if e.type == "memory_snapshot"]
-    assert [event.payload["private"] for event in kept] == [False, True]
+    assert [event.payload["kept_here"] for event in kept] == [False, True]
 
 
 @pytest.mark.parametrize("of", ["never sent", "m2", "m9"])

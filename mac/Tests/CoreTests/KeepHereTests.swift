@@ -38,7 +38,7 @@ private func wants(_ text: String) -> String {
 private let heldChatAndJob = """
     [{"session": "made-up-chat", "wants": \(wants("Wants to read made-up.example.org")),
       "since": "2026-12-09T14:12:00Z"},
-     {"job": {"job": "release-watch", "private": false, "rehearsal": false},
+     {"job": {"job": "release-watch", "kept_here": false, "rehearsal": false},
       "wants": \(wants("Its first look reads three web pages.")),
       "since": "2026-12-09T15:00:00Z", "lapses_at": "2026-12-10T02:00:00Z"}]
     """

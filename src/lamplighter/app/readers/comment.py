@@ -15,7 +15,7 @@ from lamplighter.ports import (
 
 @dataclass(frozen=True)
 class CommentReader:
-    """Reads the comments. One is as private as the artifact it is on."""
+    """Reads the comments. One is kept here when its artifact is."""
 
     comments: ArtifactComments
     library: ArtifactLibrary
@@ -32,6 +32,6 @@ class CommentReader:
         if head is None or isinstance(head, Failure):
             return head
         if head.deleted_at is not None:
-            return Deleted(name, head.private)
+            return Deleted(name, head.kept_here)
         first, last = comment.lines[0], comment.lines[-1]
-        return Thing(name, first.text, head.private, head.outside, str(last.number))
+        return Thing(name, first.text, head.kept_here, head.outside, str(last.number))

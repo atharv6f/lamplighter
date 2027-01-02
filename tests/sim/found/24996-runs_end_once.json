@@ -28,7 +28,7 @@
     "daily_at": null,
     "every_minutes": 15,
     "job_id": "job-1",
-    "private": false
+    "kept_here": false
    },
    {
     "brief": "[job-2] A made-up chore, number 2.",
@@ -37,7 +37,7 @@
     "daily_at": "08:21",
     "every_minutes": null,
     "job_id": "job-2",
-    "private": false
+    "kept_here": false
    }
   ],
   "messages": [

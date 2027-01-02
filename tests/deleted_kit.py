@@ -5,11 +5,11 @@ from tests.sqlite.helpers import AT
 
 
 def deleted_chat(
-    session_id: str, at: str = AT, title: str = "Paint colors", private: bool = False
+    session_id: str, at: str = AT, title: str = "Paint colors", kept_here: bool = False
 ) -> DeletedThing:
     """A chat as its delete saves it."""
     kept: JsonObject = {"folder": None}
-    return DeletedThing(ThingName("chat", session_id), title, private, at, kept=kept)
+    return DeletedThing(ThingName("chat", session_id), title, kept_here, at, kept=kept)
 
 
 def deleted_folder(

@@ -313,9 +313,9 @@ def test_a_command_and_an_approval_answer_are_accepted(inbox: Inbox) -> None:
     assert [e.inbound for e in pending(inbox)] == [command, answer]
 
 
-def test_a_forwarded_private_reply_keeps_its_three_marks(inbox: Inbox) -> None:
+def test_a_forwarded_kept_reply_keeps_its_three_marks(inbox: Inbox) -> None:
     marked = dataclasses.replace(
-        inbound(), outside=True, reply_to="m:1:7", private=True
+        inbound(), outside=True, reply_to="m:1:7", kept_here=True
     )
     first = accepted(run(inbox.accept(marked)))
     assert pending(inbox) == (InboxEntry(inbox_id=first.inbox_id, inbound=marked),)
@@ -330,7 +330,7 @@ def test_a_coding_sessions_first_row_keeps_the_copy_it_asks_for(
         head=None,
         mode="code",
         pull=None,
-        private=True,
+        kept_here=True,
         head_is_own=True,
         job="nightly-shop",
     )

@@ -76,7 +76,7 @@ async def _save_kept(stores: ServiceStores) -> None:
         NewEvent(kind, READ_VERSION[kind], payload, AT)
         for kind, payload in (
             (SESSION_STARTED, place),
-            (RUN_STARTED, {"private": True, "trigger": "message"}),
+            (RUN_STARTED, {"kept_here": True, "trigger": "message"}),
             (USER_MESSAGE, said),
             (REPLY_READY, reply),
         )
@@ -86,7 +86,7 @@ async def _save_kept(stores: ServiceStores) -> None:
     begun = (began, run, told, answered)
     saved = await stores.stores.log.append(CHAT, begun, 0)
     assert not isinstance(saved, Failure), saved
-    kept = dataclasses.replace(job(JOB), name=f"Bake the {SECRET}", private=True)
+    kept = dataclasses.replace(job(JOB), name=f"Bake the {SECRET}", kept_here=True)
     assert await stores.saved_jobs.put(JobPut(kept, None, YOU), AT) is None
 
 

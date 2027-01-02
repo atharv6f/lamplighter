@@ -15,7 +15,7 @@ private let look = ArtifactLook(
 
 private func shown(_ type: ArtifactType) -> ShownArtifact {
     let artifact = Artifact(
-        id: ArtifactId(rawValue: "a-00000000000a"), type: type, title: "Food/Fuel", private: false,
+        id: ArtifactId(rawValue: "a-00000000000a"), type: type, title: "Food/Fuel", keptHere: false,
         outside: false, version: 5)
     return ShownArtifact(artifact: artifact, version: 4, look: look, parts: [])
 }

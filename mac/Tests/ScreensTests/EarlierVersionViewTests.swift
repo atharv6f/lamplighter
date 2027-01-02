@@ -19,7 +19,7 @@ private func document(_ words: String, version: Int) -> Json {
     return .object([
         "artifact": .object([
             "id": .string("a-00000000000a"), "type": .string("document"),
-            "title": .string("Boat trip"), "private": .bool(false), "outside": .bool(false),
+            "title": .string("Boat trip"), "kept_here": .bool(false), "outside": .bool(false),
             "version": .int(2),
         ]),
         "version": .int(version),

@@ -62,10 +62,10 @@ def saved(history: History) -> InMemoryEventLog:
     return log
 
 
-def chat(*turns: tuple[str, str], private: bool = False) -> History:
+def chat(*turns: tuple[str, str], kept_here: bool = False) -> History:
     history = History()
     for number, (said, reply) in enumerate(turns, start=1):
-        history.start(said, f"m{number}", f"run-{number}", private=private)
+        history.start(said, f"m{number}", f"run-{number}", kept_here=kept_here)
         history.answered(reply)
     return history
 
@@ -178,15 +178,15 @@ def test_only_turns_from_before_any_outside_text_are_clean() -> None:
     assert not read(history).clean
 
 
-def test_a_private_chat_reads_as_none_to_an_ordinary_run() -> None:
-    private = chat(("Tea?", "Green."), private=True)
-    assert read(private, "run").text == NO_SUCH_CHAT
-    assert "Green." in read(private, "private_run").text
+def test_a_kept_chat_reads_as_none_to_an_ordinary_run() -> None:
+    kept_here = chat(("Tea?", "Green."), kept_here=True)
+    assert read(kept_here, "run").text == NO_SUCH_CHAT
+    assert "Green." in read(kept_here, "kept_run").text
 
 
-def test_what_was_private_once_stays_private() -> None:
-    history = chat(("Tea?", "Green."), private=True)
-    history.start("Milk?", "m2", "run-2", private=False).answered()
+def test_what_was_kept_once_stays_kept() -> None:
+    history = chat(("Tea?", "Green."), kept_here=True)
+    history.start("Milk?", "m2", "run-2", kept_here=False).answered()
     assert read(history).text == NO_SUCH_CHAT
 
 

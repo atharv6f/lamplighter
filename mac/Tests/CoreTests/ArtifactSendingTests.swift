@@ -56,7 +56,7 @@ private func copy(
                 $0,
                 ArtifactGetReturns(
                     artifact: Artifact(
-                        id: id, type: .document, title: "Trip", private: false, outside: false,
+                        id: id, type: .document, title: "Trip", keptHere: false, outside: false,
                         version: 1),
                     version: 1, look: sheetLook,
                     tabs: [

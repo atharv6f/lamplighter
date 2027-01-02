@@ -138,7 +138,7 @@ def _follow_up_row(row: OccurrenceRow, view: RunView, asks: tuple[int, ...]) -> 
         text=harness_texts.follow_up(row.job_id),
         sent_at=row.due_at,
         received_at=row.claimed_at,
-        private=job_of(row).private,
+        kept_here=job_of(row).kept_here,
         on_this_mac=row.on_this_mac,
         follow_up=FollowUp(asks),
     )

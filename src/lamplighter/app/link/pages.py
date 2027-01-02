@@ -227,9 +227,9 @@ async def _saved(
             change_id=params.request_id,
             edits=edited.edits,
             by=ByYou(client),
-            # What is typed beside a private page may say something private,
+            # What is typed beside a kept page may say something private,
             # and what a page with words from outside saves may hold some.
-            asker="private_run" if rows.page.private else "you",
+            asker="kept_run" if rows.page.kept_here else "you",
             outside=rows.page.outside,
             line=replies.version_line(edited.at, form, changed),
         )

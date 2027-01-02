@@ -79,7 +79,7 @@ async def _yours(job: ScheduledJob, stores: LookStores) -> list[Event] | Failure
     made_at = next((saved.made_at for saved in every if saved.job.id == job.id), None)
     if made_at is None or job.from_chat is None:
         return []
-    reader = PastReader(run_asker(job.private))
+    reader = PastReader(run_asker(job.kept_here))
     events = await readable_events(job.from_chat, reader, stores.log)
     if events is None or isinstance(events, Failure):
         return [] if events is None else events

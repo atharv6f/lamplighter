@@ -44,7 +44,7 @@ class PageFault:
 
     `line` is the line of the page's text it comes from, from 1 on, or None
     when nobody knows. What an error says is left out: it can hold words of a
-    row, and those may be private or from outside when the page is not.
+    row, and those may be kept here or from outside when the page is not.
     """
 
     kind: PageFaultKind

@@ -65,7 +65,7 @@ NEEDS = '{"next": "x", "needs": "which invoice", "over_when": ""}'
 BEGUN = NewEvent(
     RUN_STARTED,
     READ_VERSION[RUN_STARTED],
-    {**RUN_START, "private": False},
+    {**RUN_START, "kept_here": False},
     utc_text(FRIDAY),
     run_id="next",
 )
@@ -156,7 +156,7 @@ class Desk:
         self._runs += 1
         name, at = f"r-{self._runs}", utc_text(self.bench.clock.wall)
         self.bench.save(
-            session, RUN_STARTED, {**RUN_START, "private": False}, run_id=name
+            session, RUN_STARTED, {**RUN_START, "kept_here": False}, run_id=name
         )
         inbound = Inbound(
             channel="mac",

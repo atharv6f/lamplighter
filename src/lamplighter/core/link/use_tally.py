@@ -76,7 +76,7 @@ class ChatFacts:
 
     title: str
     folder: str | None
-    private: bool
+    kept_here: bool
     outside: bool
 
 
@@ -86,7 +86,7 @@ class _Session:
     parent: str | None = None
     parent_run: str | None = None
     job: str | None = None
-    once_private: bool = False
+    once_kept: bool = False
     runs: dict[str, RunUse] = field(default_factory=dict[str, RunUse])
 
 
@@ -156,7 +156,7 @@ class UseTally:
         return ChatFacts(
             title=title_of(session),
             folder=session.folder,
-            private=session.private or found.once_private,
+            kept_here=session.kept_here or found.once_kept,
             outside=theirs,
         )
 
@@ -235,8 +235,8 @@ class UseTally:
             return
         if event.type == USER_MESSAGE:
             _first_message(session, event)
-        elif event.type == RUN_STARTED and event.payload.get("private") is True:
-            session.once_private = True
+        elif event.type == RUN_STARTED and event.payload.get("kept_here") is True:
+            session.once_kept = True
         take_in(session.runs, event)
 
 

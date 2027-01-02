@@ -12,7 +12,7 @@ private let local = ModelsMadeUp.local
 private let other = ModelsMadeUp.other
 
 private func form(_ model: String? = nil, isKept: Bool, isNew: Bool = false) -> JobsFormValues {
-    var fields: [String: Json] = ["private": .bool(isKept)]
+    var fields: [String: Json] = ["kept_here": .bool(isKept)]
     if let model { fields["model"] = .string(model) }
     let job = JobsMadeUp.job("tea-notes", fields)
     var values = JobsFormValues(job) ?? JobsFormValues()
@@ -109,7 +109,7 @@ func aDraftedJobSaysWhomItIsSentToAlsoBeforeTheModelsAreRead() async {
     let sent = JobsMadeUp.draft(
         "draft_1", job: "tea-notes", checkDrafted: false, replaces: "made-up-hash", sendsOut: true)
     let kept = JobsMadeUp.draft(
-        "draft_2", job: "tea-notes", checkDrafted: false, jobFields: ["private": .bool(true)])
+        "draft_2", job: "tea-notes", checkDrafted: false, jobFields: ["kept_here": .bool(true)])
     for draft in [sent, kept] {
         let reopened = flow()
         reopened.reopen(draft)
@@ -119,7 +119,7 @@ func aDraftedJobSaysWhomItIsSentToAlsoBeforeTheModelsAreRead() async {
         #expect(proposed.values.isKept)
     }
     let edited = flow()
-    edited.startEditing(JobsMadeUp.job("tea-notes", ["private": .bool(true)]))
+    edited.startEditing(JobsMadeUp.job("tea-notes", ["kept_here": .bool(true)]))
     #expect(edited.values.isKept && !edited.holdsAnUnsentChange)
 }
 
@@ -133,7 +133,7 @@ func aDraftedJobSaysWhomItIsSentToAlsoBeforeTheModelsAreRead() async {
 func thePressThatSendsAFormSendsItsYesAndANewCheckIsNone() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()
-    let job = JobsMadeUp.job("tea-notes", ["private": .bool(true), "model": .string("paid")])
+    let job = JobsMadeUp.job("tea-notes", ["kept_here": .bool(true), "model": .string("paid")])
     let refused = madeUpRefusal("goes_out", kind: .denied)
     let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
     flow.startEditing(job)
@@ -163,7 +163,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor @Test(.timeLimit(.minutes(1)))
 func aJobsPageSaysWhomAPaidModelSendsWhatTheJobKept() async throws {
     let read = await loader(main: "paid")
-    let kept = JobsMadeUp.job("tea-notes", ["private": .bool(true)])
+    let kept = JobsMadeUp.job("tea-notes", ["kept_here": .bool(true)])
     let models = try #require(read.jobModels(of: kept))
     #expect(names(models) == ["none", "paid", "other"])
     let sent = models.choices.map { read.sentTo(kept, given: $0) != nil }

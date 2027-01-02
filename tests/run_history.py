@@ -94,7 +94,7 @@ SPEC = RunSpec(
     code_revision=REVISION,
     models=(NamedModel(MODEL_NAME, PROFILE, PRICES),),
     routes=(Route("default", "always", (MODEL_NAME,)),),
-    private=False,
+    kept_here=False,
     system_texts=("You are a made-up helper.",),
     skills=(),
     context=CONTEXT,
@@ -158,9 +158,9 @@ def changed(native_id: str, text: str, of: str, session: str = SESSION) -> Inbou
     return dataclasses.replace(inbound(native_id, text, session), replaces=replaces)
 
 
-def open_run(call: ToolCallPart, private: bool) -> list[NewEvent]:
+def open_run(call: ToolCallPart, kept_here: bool) -> list[NewEvent]:
     """Give the events of a run cut off as its model asked for a call."""
-    history = History().start(private=private)
+    history = History().start(kept_here=kept_here)
     history.chose()
     history.step_with(call)
     # A log gives every event its id but a message's, which comes with it.
@@ -257,7 +257,7 @@ class History:
         native_id: str = "m1",
         run_id: str = "run-1",
         config_id: str = CONFIG,
-        private: bool = False,
+        kept_here: bool = False,
         portable_config_id: str = PORTABLE,
         trigger: str = "message",
         attempt: int = 0,
@@ -273,7 +273,7 @@ class History:
             "portable_config_id": portable_config_id,
             "trigger": trigger,
             "attempt": attempt,
-            "private": private,
+            "kept_here": kept_here,
             "check": CLAIMS_CHECK,
         }
         if on_this_mac:
@@ -323,7 +323,7 @@ class History:
                 "model": model,
                 "position": position,
                 "reason": reason,
-                "private": False,
+                "kept_here": False,
                 "size": None,
                 "health": {},
             },

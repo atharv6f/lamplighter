@@ -87,7 +87,7 @@ def test_a_run_start_makes_the_run_and_names_it_in_the_session() -> None:
         "claims",
         "ask",
     )
-    assert (run.config, run.code_revision, run.private) == (
+    assert (run.config, run.code_revision, run.kept_here) == (
         "c" * 64,
         "made-up-revision",
         False,
@@ -123,26 +123,26 @@ def test_a_call_told_to_think_in_a_way_there_is_not_is_not_placed() -> None:
 
 def test_a_run_kept_here_keeps_the_session_here_until_you_send_it_out() -> None:
     log = Log()
-    kept = _fold_all([log.started(), log.run(private=True), _end(log)])
-    assert _session(kept).private
+    kept = _fold_all([log.started(), log.run(kept_here=True), _end(log)])
+    assert _session(kept).kept_here
     ended: JsonValue = {"reason": "done", "detail": "", "second_look": []}
     later = _fold_all(
         [log.run("run-2"), log.in_run(RUN_END, ended, run_id="run-2")], kept.fold
     )
-    assert _session(later).private and not _run(later).private
+    assert _session(later).kept_here and not _run(later).kept_here
     sent = _fold_all([log.sent_out(), log.run("run-3")], later.fold)
-    assert not _session(sent).private
+    assert not _session(sent).kept_here
     ended_too = log.in_run(RUN_END, ended, run_id="run-3")
-    again = _fold_all([ended_too, log.run("run-4", private=True)], sent.fold)
-    assert _session(again).private
+    again = _fold_all([ended_too, log.run("run-4", kept_here=True)], sent.fold)
+    assert _session(again).kept_here
 
 
 def test_the_old_switch_on_keeps_a_session_and_off_sends_nothing_out() -> None:
     log = Log()
-    on = _fold_all([log.started(), log.run(), _end(log), log.private(True)])
-    assert _session(on).private and not _run(on).private
-    off = _fold_all([log.private(False)], on.fold)
-    assert _session(off).private
+    on = _fold_all([log.started(), log.run(), _end(log), log.kept_here(True)])
+    assert _session(on).kept_here and not _run(on).kept_here
+    off = _fold_all([log.kept_here(False)], on.fold)
+    assert _session(off).kept_here
 
 
 @pytest.mark.parametrize(("mode", "kind"), [("code", "coding"), ("review", "review")])
@@ -177,7 +177,7 @@ def test_a_jobs_copy_leaves_it_a_job() -> None:
         {"attempt": "0"},
         {"check": "claims"},
         {"check": {"hash": "h"}},
-        {"private": None},
+        {"kept_here": None},
     ],
 )
 def test_a_start_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> None:
@@ -278,7 +278,7 @@ def test_a_move_up_shows_in_the_totals() -> None:
         "model": "made-up-paid-model",
         "position": 1,
         "reason": "bad_reply",
-        "private": False,
+        "kept_here": False,
         "size": None,
         "health": {},
     }
@@ -723,7 +723,7 @@ def test_the_end_counts_what_came_after_the_last_reply_and_the_skills() -> None:
 
 def test_a_jobs_run_names_its_job_and_an_attempt_is_no_bool() -> None:
     log = Log()
-    job = JobName(job="digest", private=False, rehearsal=False)
+    job = JobName(job="digest", kept_here=False, rehearsal=False)
     state = fold(new_fold(SESSION, Outside(job=job)), log.started("jobs")).fold
     assert _run(fold(state, log.run())).job == job
     flag = log.run()

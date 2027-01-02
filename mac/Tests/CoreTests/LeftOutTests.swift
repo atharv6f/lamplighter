@@ -116,7 +116,7 @@ func theBoxOfAFactsPageSaysWhenThatFactIsSentToAPaidModel(isKept: Bool) async th
         resultLine(
             callNumber(await sentCall(farEnd)),
             MemoryGetReturns(
-                fact: memoryFact("m-tea", isPrivate: isKept), chatDeleted: false, usedIn: [],
+                fact: memoryFact("m-tea", isKept: isKept), chatDeleted: false, usedIn: [],
                 atPos: 3)))
     await fact
     #expect(

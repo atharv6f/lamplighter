@@ -61,7 +61,7 @@ def test_a_finding_is_read_back_whole(world: World) -> None:
         otherwise="It ends on Friday",
         by="2027-01-01T17:00:00.000Z",
         question=FindingQuestion("What should I tell Rosa?", ("Yes", "I need time")),
-        private=True,
+        kept_here=True,
     )
     world.save(whole)
     assert world.waiting() == (SavedFinding(whole),)

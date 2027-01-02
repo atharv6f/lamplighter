@@ -41,7 +41,7 @@ private func shown(
 ) -> ShownArtifact {
     ShownArtifact(
         artifact: Artifact(
-            id: page, type: .page, title: "Log", private: false, outside: false, version: version),
+            id: page, type: .page, title: "Log", keptHere: false, outside: false, version: version),
         version: version,
         look: ArtifactLook(
             name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",

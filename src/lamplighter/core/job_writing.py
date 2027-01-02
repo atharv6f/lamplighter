@@ -43,7 +43,7 @@ class JobWriting:
         """
         if self.job.keeps is not None:
             return False
-        found = await kept_artifact(library, artifact_id, self.job.private)
+        found = await kept_artifact(library, artifact_id, self.job.kept_here)
         if isinstance(found, str | Failure):
             return found if isinstance(found, Failure) else False
         at = utc_text(self.clock.now())

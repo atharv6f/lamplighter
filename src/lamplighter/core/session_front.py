@@ -35,8 +35,8 @@ def session_front(front: Front, events: Sequence[Event]) -> Front:
     # A summary took the messages below its cut out of the chat, and the news of
     # skills with them. The chat is read again then anyway, so the list may change.
     cut = reductions_in_force(events).cut
-    private = index.payload.get("private") is True
-    skills = skills_known(skills_told(events), private, cut)
+    kept_here = index.payload.get("kept_here") is True
+    skills = skills_known(skills_told(events), kept_here, cut)
     if skills is not None:
         texts = with_skills(texts, skills)
     text = _index_of(events)

@@ -142,7 +142,7 @@ def session(**changed: object) -> records.Session:
         session_kind="chat",
         began_on="mac",
         reply_place="mac",
-        private=False,
+        kept_here=False,
         parent=None,
         state="idle",
         run=RUN,

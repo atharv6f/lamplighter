@@ -207,7 +207,7 @@ def test_a_tainted_run_marks_its_copy_before_its_model_call(tmp_path: Path) -> N
     marked = one(events, "workspace_marked").payload
     assert marked == {"workspace_id": ONE, "mark": "tainted"}
     assert listed(workspace).tainted
-    assert not listed(workspace).private
+    assert not listed(workspace).kept_here
 
 
 def test_a_mark_that_fails_stops_the_turn_and_is_put_at_the_next(

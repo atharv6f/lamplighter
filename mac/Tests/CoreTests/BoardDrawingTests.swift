@@ -34,7 +34,7 @@ func shownBoard(_ parts: String = parts, version: Int = 1) throws -> ShownArtifa
     ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .whiteboard, title: "An order",
-            private: false, outside: false, version: version), version: version, look: boardLook,
+            keptHere: false, outside: false, version: version), version: version, look: boardLook,
         parts: try JSONDecoder().decode([ArtifactPart].self, from: Data(parts.utf8)))
 }
 

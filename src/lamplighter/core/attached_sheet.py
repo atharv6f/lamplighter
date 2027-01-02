@@ -111,7 +111,7 @@ async def attached_sheet(
     artifacts = deps.artifacts
     if artifacts is None or not spec.artifact_types:
         return refusal_of(_NO_SHEETS_HERE)
-    reader = ArtifactReader(session_id, spec.private or view.private, view.sent_out)
+    reader = ArtifactReader(session_id, spec.kept_here or view.kept_here, view.sent_out)
     sheet_id = str((call.call.arguments or {})[SHEET])
     head = await head_for(artifacts, sheet_id, reader, deps.log)
     if isinstance(head, ToolResult | Failure):

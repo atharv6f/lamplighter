@@ -166,7 +166,7 @@ def artifact_shown(head: ArtifactHead) -> Artifact:
         id=head.artifact_id,
         type=head.type,
         title=head.title,
-        private=head.private,
+        kept_here=head.kept_here,
         outside=head.outside,
         version=head.version,
     )
@@ -239,7 +239,7 @@ async def _as_they_are(
             return head
         if head is None or head.deleted_at is not None:
             continue
-        if may_know("you", head.private):
+        if may_know("you", head.kept_here):
             found.append(
                 FolderArtifact(
                     artifact=artifact_shown(head),

@@ -14,10 +14,10 @@ its new words, so a change of one capital letter counts. Last, your command
 is accepted, a tainted call is held, a quote found in your words is
 accepted as yours, and anything else is held as inferred.
 
-A private item is kept on this Mac and reaches only the sessions kept here. So
-an item never takes the place of one that reaches further: a private twin is no
-duplicate of a shared candidate, and a private item never retires a shared
-one. Each would leave the other sessions without the fact. A private
+A kept item is kept on this Mac and reaches only the sessions kept here. So
+an item never takes the place of one that reaches further: a kept twin is no
+duplicate of a shared candidate, and a kept item never retires a shared
+one. Each would leave the other sessions without the fact. A kept
 correction of a shared item is saved beside it: the sessions kept here go by
 the correction, and the others by the item, until you let the correction out.
 """
@@ -51,8 +51,8 @@ _ID_DIGITS = 12
 class Candidate:
     """A fact proposed for memory, with all the gate needs to decide it.
 
-    `type` is the model's word, checked by the gate. `private` is the new
-    item's flag, and `sees_private` whether private items are visible to the
+    `type` is the model's word, checked by the gate. `kept_here` is the new
+    item's flag, and `sees_kept` whether kept items are visible to the
     caller: the session's flag for `remember`, true for a command.
     `your_words` are the seq and text of each of your messages in the
     session, and only those before `reply_seq` count. `run_count` is how
@@ -69,8 +69,8 @@ class Candidate:
     reply_seq: int | None
     call_index: int | None
     tainted: bool
-    private: bool
-    sees_private: bool
+    kept_here: bool
+    sees_kept: bool
     your_words: tuple[tuple[int, str], ...]
     run_count: int
     max_per_run: int
@@ -114,7 +114,7 @@ def gate(
     own_id = item_id(candidate)
     saved = next((item for item in stored if item.id == own_id), None)
     if saved is not None:
-        return _as_saved(saved, stored, candidate.sees_private)
+        return _as_saved(saved, stored, candidate.sees_kept)
     text = candidate.text.strip()
     quote = folded(candidate.quote or "") or _text_you_wrote(candidate, text)
     refused = _refused(candidate, text, quote, looks_secret)
@@ -122,7 +122,7 @@ def gate(
         return refused
     changed = _change_saved_already(candidate, text, stored)
     if changed is not None:
-        return _as_saved(changed, stored, candidate.sees_private)
+        return _as_saved(changed, stored, candidate.sees_kept)
     said = _change_said_already(candidate, text, stored)
     if said is not None:
         return _duplicate(candidate, said)
@@ -135,7 +135,7 @@ def gate(
     item = _item(candidate, own_id, text, quote, verdict)
     if verdict.outcome == "quarantined":
         return Decision("quarantined", verdict.reason, item)
-    retired = retirements(item, (*stored, item), candidate.sees_private)
+    retired = retirements(item, (*stored, item), candidate.sees_kept)
     return Decision("accepted", verdict.reason, item, retired)
 
 
@@ -159,20 +159,22 @@ def item_id(candidate: Candidate) -> str:
 
 
 def twins(
-    text: str, items: Sequence[MemoryItem], private: bool, own_id: str
+    text: str, items: Sequence[MemoryItem], kept_here: bool, own_id: str
 ) -> tuple[MemoryItem, ...]:
     """Give the visible items, other than `own_id`, with the same normal text."""
     wanted = normal(text)
     found = [
         item
         for item in items
-        if item.id != own_id and visible(item, private) and normal(item.text) == wanted
+        if item.id != own_id
+        and visible(item, kept_here)
+        and normal(item.text) == wanted
     ]
     return tuple(sorted(found, key=lambda item: item.id))
 
 
 def retirements(
-    item: MemoryItem, items: Sequence[MemoryItem], private: bool
+    item: MemoryItem, items: Sequence[MemoryItem], kept_here: bool
 ) -> tuple[str, ...]:
     """Give the ids an untainted active item retires, in order and each once.
 
@@ -190,28 +192,30 @@ def retirements(
     if (
         named is not None
         and named.status == "active"
-        and reaches_as_far(item.private, named.private)
+        and reaches_as_far(item.kept_here, named.kept_here)
     ):
         found.append(named.id)
-    found_twins = twins(item.text, items, private, item.id)
-    same = [twin for twin in found_twins if reaches_as_far(item.private, twin.private)]
+    found_twins = twins(item.text, items, kept_here, item.id)
+    same = [
+        twin for twin in found_twins if reaches_as_far(item.kept_here, twin.kept_here)
+    ]
     found += [twin.id for twin in same if twin.status == "quarantined"]
     found += [
         twin.id
         for twin in same
         if twin.status == "active"
-        and (twin.tainted or not in_use(twin, items, private))
+        and (twin.tainted or not in_use(twin, items, kept_here))
     ]
     return tuple(dict.fromkeys(found))
 
 
-def reaches_as_far(private: bool, other_private: bool) -> bool:
-    """Say whether an item of `private` reaches all that one of `other_private` does.
+def reaches_as_far(kept_here: bool, other_kept: bool) -> bool:
+    """Say whether an item of `kept_here` reaches all that one of `other_kept` does.
 
-    A shared item reaches every session, and a private one only private
+    A shared item reaches every session, and a kept one only kept
     sessions.
     """
-    return other_private or not private
+    return other_kept or not kept_here
 
 
 def _no_source(candidate: Candidate) -> bool:
@@ -219,12 +223,12 @@ def _no_source(candidate: Candidate) -> bool:
 
 
 def _as_saved(
-    saved: MemoryItem, stored: Sequence[MemoryItem], sees_private: bool
+    saved: MemoryItem, stored: Sequence[MemoryItem], sees_kept: bool
 ) -> Decision:
     # The retirements are worked out again from the items as they are now,
     # so those a kill left undone are finished and none is written twice.
     if saved.status == "active":
-        retired = retirements(saved, stored, sees_private)
+        retired = retirements(saved, stored, sees_kept)
         return Decision("accepted", "already_saved", saved, retired)
     if saved.status == "quarantined":
         return Decision("quarantined", "already_saved", saved)
@@ -261,7 +265,7 @@ def _text_you_wrote(candidate: Candidate, text: str) -> str | None:
 def _names_one_in_use(candidate: Candidate, stored: Sequence[MemoryItem]) -> bool:
     return any(
         item.id == candidate.replaces
-        and in_use(item, stored, candidate.sees_private or _is_own(item, candidate))
+        and in_use(item, stored, candidate.sees_kept or _is_own(item, candidate))
         for item in stored
     )
 
@@ -344,14 +348,14 @@ def _twin_decision(
 ) -> Decision | None:
     # Only a twin that reaches every session the candidate would reach
     # makes it a duplicate.
-    found = twins(text, stored, candidate.sees_private, own_id)
+    found = twins(text, stored, candidate.sees_kept, own_id)
     reworded = candidate.replaces if candidate.proposed_by == "you" else None
     same = [
         twin
         for twin in found
-        if twin.id != reworded and reaches_as_far(twin.private, candidate.private)
+        if twin.id != reworded and reaches_as_far(twin.kept_here, candidate.kept_here)
     ]
-    used = [twin for twin in same if in_use(twin, stored, candidate.sees_private)]
+    used = [twin for twin in same if in_use(twin, stored, candidate.sees_kept)]
     accepted = verdict.outcome == "accepted"
     clean = [twin for twin in used if not twin.tainted]
     if clean:
@@ -391,7 +395,7 @@ def _item(
         source=verdict.source,
         via="remember" if from_call else "command",
         tainted=candidate.tainted,
-        private=candidate.private,
+        kept_here=candidate.kept_here,
         session_id=candidate.session_id if from_call else None,
         reply_seq=candidate.reply_seq if from_call else None,
         call_index=candidate.call_index if from_call else None,

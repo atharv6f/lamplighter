@@ -195,7 +195,7 @@ CHOSEN = {
     "model": MODEL_NAME,
     "position": 0,
     "reason": "start",
-    "private": False,
+    "kept_here": False,
     "size": None,
     "health": {MODEL_NAME: "not_asked"},
 }
@@ -206,7 +206,7 @@ EXPECTED: list[tuple[object, ...]] = [
     (2, "run_started",
      {"config_id": CONFIG, "portable_config_id": PORTABLE,
       "code_revision": REVISION, "trigger": "message", "wall": WALL,
-      "private": False, "check": CLAIMS_CHECK, "attempt": 0},
+      "kept_here": False, "check": CLAIMS_CHECK, "attempt": 0},
      RUN, None, MESSAGE_ID, None, FIRST_AT),
     (3, "user_message", SAID, RUN, None, None, None, FIRST_AT),
     (4, "route_decided", CHOSEN, RUN, None, None, None, FIRST_AT),

@@ -136,7 +136,7 @@ async def _has_client(asker: Asker, entry: ModelEntry) -> bool:
 
 
 async def _held(
-    asker: Asker, entry: ModelEntry, here: bool, private: bool
+    asker: Asker, entry: ModelEntry, here: bool, kept_here: bool
 ) -> Refusal | Failure | None:
     # What keeps the call from being made now: the step of a run kept here goes
     # only to this Mac, a model on this Mac must be up, a paid one must
@@ -145,7 +145,7 @@ async def _held(
         if entry.name in asker.models_down():
             return refusal("local_model_down", DOWN.format(name=entry.name))
         return None
-    if private or asker.keep_here():
+    if kept_here or asker.keep_here():
         return refusal("goes_out", STAYS)
     reached = await asker.caps()
     if isinstance(reached, Failure):
