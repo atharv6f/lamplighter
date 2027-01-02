@@ -24,6 +24,8 @@ _LEFT_OUT_OF_PYTHON = (
     "ensurepip",
     "idlelib",
     "pydoc_data",
+    # Homebrew's Python adds a folder outside the app with it at every start.
+    "sitecustomize.py",
     "site-packages",
     "test",
     "tkinter",

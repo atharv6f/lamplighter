@@ -61,6 +61,7 @@ def test_the_folder_has_the_code_and_none_of_the_parts_nobody_runs(
         put(python / name)
     put(python / "lib-dynload" / "_tkinter.cpython-313-darwin.so")
     put(python / "config-3.13-darwin" / "Makefile")
+    put(python / "sitecustomize.py", "adds folders of its own to every start")
     packages = tmp_path / "packages"
     for name in ("one/a.py", "one/tests/a.py", "bin/tool", "one/__pycache__/a.pyc"):
         put(packages / name)
