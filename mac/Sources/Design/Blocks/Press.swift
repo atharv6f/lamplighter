@@ -67,7 +67,7 @@ private struct PressAnswer<Label: View>: View {
     let look: PressLook
     let held: Bool
     let label: Label
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
     @State private var hovering = false
 
     init(look: PressLook, held: Bool, @ViewBuilder label: () -> Label) {
