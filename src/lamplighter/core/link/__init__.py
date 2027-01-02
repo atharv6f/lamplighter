@@ -59,7 +59,7 @@ from lamplighter.core.link.job_drafts import (
     job_draft_record,
     save_lines,
 )
-from lamplighter.core.link.job_records import job_record, jobs_mark
+from lamplighter.core.link.job_records import job_record, jobs_mark, layout_of
 from lamplighter.core.link.job_use import (
     JOB_TRIGGERS,
     RunUse,
@@ -137,6 +137,7 @@ __all__ = [
     "job_runs_mark",
     "occurrence_record",
     "job_record",
+    "layout_of",
     "changed_names",
     "job_differences",
     "job_draft_record",

@@ -14,6 +14,11 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any, cast
 
+from lamplighter.ports.job_layout import (
+    layout_fields,
+    layout_from_fields,
+    layout_problem,
+)
 from lamplighter.ports.job_starts import (
     MOST_STARTS,
     WEEKDAYS,
@@ -115,6 +120,8 @@ def job_fields(job: ScheduledJob) -> JsonObject:
         fields["telling"] = job.telling
     if job.sends:
         fields["sends"] = [_send_fields(line) for line in job.sends]
+    if job.layout is not None:
+        fields["layout"] = layout_fields(job.layout)
     if job.until is not None:
         fields["until"] = _not_none(date=job.until.date, words=job.until.words)
     fields.update(
@@ -253,6 +260,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
     values = cast(Mapping[str, Any], fields)
     urls = values.get("wake_on_change")
     until = values.get("until")
+    layout = values.get("layout")
     watch = values.get("watch")
     return ScheduledJob(
         id=values["id"],
@@ -291,6 +299,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         without=tuple(sorted(values.get("without", ()))),
         kept_on=values.get("kept_on"),
         sends=tuple(SendLine(**one) for one in values.get("sends", ())),
+        layout=None if layout is None else layout_from_fields(layout),
         watch=None if watch is None else cast(Watch, watch_from_fields(watch)),
     )
 
@@ -682,6 +691,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
             f"kept_on must be words of 1 to {MOST_UNTIL_CHARS} characters on a line",
         ),
     ),
+    ("layout", layout_problem),
     ("watch", _check_watch),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)

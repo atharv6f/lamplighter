@@ -32,10 +32,15 @@ class JobPut:
 
 @dataclass(frozen=True, slots=True)
 class JobRemoval:
-    """A job to take away, by its id, and who decided it."""
+    """A job to take away, by its id, and who decided it.
+
+    `page` is the id of the page or sheet that goes with it, or None. It is kept
+    with the deleted job, so bringing that back brings the page back too.
+    """
 
     job_id: str
     by: ChangedBy
+    page: str | None = None
 
 
 class JobStore(Protocol):

@@ -59,6 +59,18 @@
     "email": "New email."
    }
   },
+  "JobPart": {
+   "doc": "One part of a job's page.",
+   "values": {
+    "headline": "Where the job stands, in a line.",
+    "needs_you": "What waits for the owner, while something does.",
+    "page": "The page or sheet it keeps up to date.",
+    "result": "Its newest result.",
+    "done_lately": "What it did lately.",
+    "coming_up": "What comes next.",
+    "what_it_may_do": "What it may use, and where it may send."
+    }
+   },
   "WatchKind": {
    "doc": "What a check looks at.",
    "values": {
@@ -384,6 +396,51 @@
     ]
    ]
   },
+  "JobPartName": {
+   "doc": "What the owner calls a part of a job's page.",
+   "fields": [
+    [
+     "part",
+     "JobPart",
+     "The part. Only `done_lately` and `coming_up` can have a name of the owner's."
+    ],
+    [
+     "name",
+     "string",
+     "Its name, on one line."
+    ]
+   ]
+  },
+  "JobLayout": {
+   "doc": "Where each part of a job's page stands. Every part is in one place. Nothing here changes what the job does.",
+   "fields": [
+    [
+     "top",
+     "[JobPart]",
+     "Over the whole width, from the top down."
+    ],
+    [
+     "left",
+     "[JobPart]",
+     "The wider column, from the top down."
+    ],
+    [
+     "right",
+     "[JobPart]",
+     "The narrower column, from the top down."
+    ],
+    [
+     "off",
+     "[JobPart]",
+     "Taken off the page. `headline` and `needs_you` never are."
+    ],
+    [
+     "names",
+     "[JobPartName]",
+     "The parts the owner renamed."
+    ]
+   ]
+  },
   "WatchPiece": {
    "doc": "A few words of the sentence a check is shown as.",
    "fields": [
@@ -661,6 +718,11 @@
      "keeps",
      "ArtifactId?",
      "The page or sheet its runs keep up to date, which is its own page. The owner may have deleted it since."
+    ],
+    [
+     "layout",
+     "JobLayout?",
+     "How the owner laid out its page. Null while it is as the app lays it out."
     ],
     [
      "next_due",
@@ -1673,6 +1735,66 @@
     "bad_job"
    ]
   },
+  "job.arrange": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Lay out a job's page: where each part stands, and what it is called.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "job_hash",
+     "Hash",
+     "The job as the owner saw it."
+    ],
+    [
+     "layout",
+     "JobLayout?",
+     "The whole layout. Null for the one a new job has."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "why": "It changes what a page looks like, and nothing the job does.",
+   "reasons": [
+    "bad_job",
+    "changed_since_shown",
+    "no_such"
+   ]
+  },
+  "job.untell": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Take back one thing the owner told a job after its brief. `job.put_back` tells it again.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "job_hash",
+     "Hash",
+     "The job as the owner saw it."
+    ],
+    [
+     "line",
+     "int",
+     "The line of `told`, from 1. Line 0 is the brief, which a job can't be without."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "why": "The owner said each line, and reads the one they take back. The job can use and send to no more than before.",
+   "reasons": [
+    "bad_job",
+    "changed_since_shown",
+    "no_such"
+   ]
+  },
   "job.resume": {
    "kind": "act",
    "needs": "jobs",
@@ -1724,12 +1846,26 @@
      "job",
      "JobId",
      "Which."
+    ],
+    [
+     "with_page",
+     "bool?",
+     "Delete the page or sheet it keeps up to date too. That can be brought back for 30 days as well, and comes back with the job."
     ]
    ],
    "confirm": "press",
    "safe_mode": "works",
    "reasons": [
-    "job_running"
+    "job_running",
+    "run_open",
+    "bad_job"
+   ],
+   "result": [
+    [
+     "page_stays",
+     "bool?",
+     "True when the page was to go too and couldn't. It is as it was, and the job is deleted."
+    ]
    ]
   },
   "job.draft": {

@@ -83,6 +83,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .audit: return .audit
         case .jobs: return .jobs
         case .job: return .job(JobId(rawValue: try field["job"]))
+        case .jobHow: return .jobHow(JobId(rawValue: try field["job"]))
         case .jobEdit: return .jobEdit(JobId(rawValue: try field["job"]))
         case .jobCheck: return .jobCheck(JobId(rawValue: try field["job"]))
         case .jobRehearse: return .jobRehearse(JobId(rawValue: try field["job"]))

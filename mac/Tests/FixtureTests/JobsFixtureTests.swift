@@ -410,3 +410,57 @@ private func line(_ line: JobsLine) -> String {
     else { return false }
     return true
 }
+
+@MainActor @Test func theMovedPartsPictureDrawsThemWhereTheOwnerPutThem() throws {
+    let job = JobId(rawValue: "release-watch")
+    let frame = try screenFixture("Job.arranged").pictureFrame()
+    guard case .loaded(let answer) = frame.source.loader.state(Calls.jobGet, JobGetParams(job: job))
+    else {
+        Issue.record("The picture has no job")
+        return
+    }
+    let layout = jobPageLayout(answer.job.layout, waitsForYou: false)
+    #expect(layout[.left].first == .comingUp)
+    #expect(layout[.right] == [.doneLately])
+    #expect(line(layout.name(of: .comingUp)) == "Watch for these")
+    #expect(layout.off == [.whatItMayDo])
+}
+
+@MainActor @Test func theHowItWorksPictureSaysWhatTheJobWasToldSince() throws {
+    let fixture = try screenFixture("JobHow")
+    let job = JobId(rawValue: "training-log")
+    #expect(fixture.route.route == .jobHow(job))
+    let frame = fixture.pictureFrame()
+    let loader = frame.source.loader
+    guard case .loaded(let answer) = loader.state(Calls.jobGet, JobGetParams(job: job)),
+        case .loaded(let accounts) = loader.state(Calls.connectorList, ConnectorListParams())
+    else {
+        Issue.record("The picture has no job, or no accounts")
+        return
+    }
+    let how = jobHow(
+        answer.job, accounts: accounts.connectors, models: loader.ownersModels, zone: frame.zone)
+    #expect(how.does.text.hasPrefix("Read my gym emails"))
+    #expect(
+        how.toldSince.map(\.text.text) == [
+            "Count a class I cancel as a rest day.", "Leave out swimming until March.",
+        ])
+    #expect(how.reads.first?.opens == .connector(server: "gmail"))
+    #expect(how.sends.isEmpty)
+}
+
+@MainActor @Test func theOfferPicturePutsTheButtonUnderTheAnswer() throws {
+    let frame = try screenFixture("Job.offer").pictureFrame()
+    guard
+        case .loaded(let chat) = frame.source.loader.chatSoFar(
+            SessionId(rawValue: "ses_made_up_new"))
+    else {
+        Issue.record("The picture has no chat")
+        return
+    }
+    let offers = chat.items.compactMap { item -> PageLink? in
+        if case .step(let step) = item { step.pages?.first } else { nil }
+    }
+    #expect(offers.map(\.act) == [.say])
+    #expect(offers.map(\.title.text) == ["Always leave out the news page"])
+}

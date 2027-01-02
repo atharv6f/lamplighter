@@ -159,6 +159,19 @@ class AboutThing:
 
 
 @dataclass(frozen=True, slots=True)
+class AskedAbout:
+    """A cell you wrote that a job's run asked you about, and what it had found.
+
+    `found` is the value in words.
+    """
+
+    artifact: str
+    row: str
+    column: str
+    found: str
+
+
+@dataclass(frozen=True, slots=True)
 class CameBefore:
     """What a run of a job is told of the job's past, put together by code.
 
@@ -166,13 +179,16 @@ class CameBefore:
     text from outside. `said` is what you wrote in the chats of those runs, in
     your own words. `outside` says that a run whose words are in `told` had
     read text from outside. `asks_in` is the session of the run whose question
-    to you is still open, which is in `told`.
+    to you is still open, which is in `told`. `asked_about` are the cells of yours
+    that earlier runs asked about, which no run asks about again. No model is told
+    of them.
     """
 
     told: str = ""
     said: str = ""
     outside: bool = False
     asks_in: str | None = None
+    asked_about: tuple[AskedAbout, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

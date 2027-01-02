@@ -407,16 +407,40 @@ private func answers() -> [HeldAnswer] {
         #expect(await ask(page, reason) == ActWords.notRunning.text)
     }
 
+    /// Writes down what the page hears of a press, for a failure to say.
+    private static let watch = """
+        const began = performance.now()
+        window.happened = []
+        const note = words =>
+            window.happened.push(Math.round(performance.now() - began) + ' ' + words)
+        for (const kind of ['mousedown', 'mouseup', 'click', 'focusin', 'focusout', 'resize']) {
+            addEventListener(kind, event => {
+                const at = event.target.closest?.('td, th, h1, main')
+                note(kind + ' ' + (event.target.localName ?? 'window') + ' in '
+                    + (at?.dataset.new ? 'the empty row' : at?.localName ?? 'nothing'))
+            }, true)
+        }
+        new MutationObserver(all => {
+            for (const each of all) {
+                note('changed ' + each.target.localName + ', ' + each.removedNodes.length
+                    + ' out, ' + each.addedNodes.length + ' in')
+            }
+        }).observe(document.querySelector('main'), { childList: true, subtree: true })
+        """
+
     @Test(.timeLimit(.minutes(2))) func onePressInTheEmptyRowIsEnoughToTypeInIt() async throws {
         let window = try windowShown()
         defer { window.close() }
         let page = try await drawn(in: window)
+        _ = await ask(page, Self.watch)
         try await press("td[data-words]", in: page)
-        #expect(
-            try await comesTrue {
-                await ask(page, "return String(document.activeElement.closest('tr.new') !== null)")
-                    == "true"
-            })
+        let isTyping = try await comesTrue {
+            await ask(page, "return String(document.activeElement.closest('tr.new') !== null)")
+                == "true"
+        }
+        let happened = await ask(page, "return window.happened.join(' | ')") ?? "no answer"
+        let keyboard = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nobody"
+        #expect(isTyping, "\(happened) | keyboard: \(keyboard) | page: \(page.frame)")
         _ = await ask(page, "document.querySelector('td input').value = 'Tram'")
         // The made-up service takes no act, and what was typed stays.
         try await press("h1", in: page)

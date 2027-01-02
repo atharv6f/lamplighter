@@ -12,16 +12,18 @@ the words alone keeps the check, and a new time, limit or account waits for
 no drafter, unless the form asks for a new check or for none.
 """
 
-import dataclasses
 import re
 from collections.abc import Set
+from dataclasses import replace
 
 from lamplighter.core.job_change import sends_that_stay
+from lamplighter.core.job_told import with_brief
 from lamplighter.ports import (
     JsonValue,
     OnEmail,
     ScheduledJob,
     Start,
+    ToldLine,
     job_fields,
     job_from_fields,
     starts_asked,
@@ -92,7 +94,7 @@ def form_job(
         or not _keeps_its_check(form, before, made)
     ):
         return made
-    return dataclasses.replace(made, check=before.check)
+    return replace(made, check=before.check)
 
 
 def _keeps_its_check(form: JobForm, before: ScheduledJob, after: ScheduledJob) -> bool:
@@ -123,9 +125,12 @@ def _is_shown(starts: tuple[Start, ...]) -> bool:
 
 def _words(form: JobForm, before: ScheduledJob | None) -> dict[str, JsonValue]:
     found = _given(name=form.name)
+    if before is None:
+        return {**found, "told": [{"text": form.brief}]}
     # The same words back keep the lines they are, and where each came from.
-    if before is None or form.brief.strip() != told_text(before):
-        found["told"] = [{"text": form.brief}]
+    if form.brief.strip() != told_text(before):
+        told = with_brief(before.told, ToldLine(form.brief))
+        found["told"] = job_fields(replace(before, told=told))["told"]
     return found
 
 

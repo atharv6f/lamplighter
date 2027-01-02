@@ -106,12 +106,25 @@ private func onlyReads(_ tool: String) -> Bool {
 
 /// The accounts it uses, in the order of its tools, and what every job can read.
 private func jobReads(_ job: Job, among accounts: [Connector]) -> JobsLine {
+    let names = jobServers(job).map {
+        JobsLine([.record(RecordText(jobAccountName($0, among: accounts)))])
+    }
+    return jobsList(names + [JobsLine("files on this Mac"), JobsLine("the web")])
+}
+
+/// The accounts a job uses, each once, in the order of its tools.
+func jobServers(_ job: Job) -> [String] {
     var servers: [String] = []
     for server in job.connectorTools.compactMap(serverOfTool) where !servers.contains(server) {
         servers.append(server)
     }
-    let names = servers.map {
-        JobsLine([.record(RecordText(jobAccountName($0, among: accounts)))])
+    return servers
+}
+
+/// Whether the job has nothing to send with, other than its reply to the owner.
+func jobOnlyWritesToYou(_ job: Job) -> Bool {
+    switch jobReach(job) {
+    case .readsOnly, .writesToYou: true
+    case .usesAccounts, .codes: false
     }
-    return jobsList(names + [JobsLine("files on this Mac"), JobsLine("the web")])
 }

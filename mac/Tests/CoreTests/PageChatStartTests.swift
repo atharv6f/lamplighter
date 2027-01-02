@@ -222,6 +222,31 @@ func whatIsSentWhileAnAnswerIsOpenGoesToItsChat() async {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
+func aMessageAboutAResultGoesIntoItsChatAndLeavesWhatWaitsThereUnsent() async {
+    let rig = BoxRig()
+    let farEnd = await rig.connect()
+    let night = SessionId(rawValue: "made-up-night")
+    let itsPage = OpenChat(session: night, source: rig.source, acts: rig.runner)
+    itsPage.draft = "Half a thought"
+    let navigation = Navigation(top: .job(JobId(rawValue: "tea-notes")))
+    let start = PageChatStart(
+        on: .job(JobId(rawValue: "tea-notes")), acts: rig.runner, navigation: navigation,
+        answersHere: { OpenChat(session: $0, source: rig.source, acts: rig.runner) })
+    start.draft = "Leave out recruiters"
+    async let sent: Void = start.send(sendOut: false, to: night)
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("session.send"))
+    #expect(params(line)["session"] == .string("made-up-night"))
+    #expect(params(line)["text"] == .string("Leave out recruiters"))
+    let saved = SessionSendReturns(message: ItemId(rawValue: "m1"), kept: false, atPos: 4)
+    await farEnd.write(resultLine(callNumber(line), saved))
+    await sent
+    #expect(start.answer?.session == night && start.draft.isEmpty)
+    #expect(navigation.trail == [.job(JobId(rawValue: "tea-notes"))])
+    #expect(itsPage.draft == "Half a thought")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
 func aClosedAnswerLeavesTheBoxAsItBeganAndTheNextMessageStartsAnotherChat() async {
     let rig = BoxRig()
     let farEnd = await rig.connect()

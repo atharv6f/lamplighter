@@ -10,6 +10,7 @@ import Words
 /// The rows and the buttons.
 struct OwnPagesView: View {
     let pages: OwnPagesRow
+    let chat: OpenChat
     let context: ScreenContext
 
     var body: some View {
@@ -40,10 +41,14 @@ struct OwnPagesView: View {
         switch link.press {
         case .open(let route)? where context.opens(route):
             return { context.navigation.open(route) }
-        case .askToDelete(let chat)?
+        case .askToDelete(let named)?
         where context.canDelete(by: Calls.sessionDelete)
-            && context.source.store.sessions[chat] != nil:
-            return { context.askToDelete(chat: chat) }
+            && context.source.store.sessions[named] != nil:
+            return { context.askToDelete(chat: named) }
+        case .say(let words)? where chat.sends != nil:
+            // When nothing was saved the button is there again, with the reason over
+            // the box.
+            return { Task { _ = await chat.say(words) } }
         default: return nil
         }
     }
@@ -79,7 +84,7 @@ private struct OwnPageRowView: View {
     }
 }
 
-/// A button that opens a page, or asks whether to delete a chat.
+/// A button that opens a page, asks whether to delete a chat, or sends its own words.
 private struct OwnPageButton: View {
     let link: OwnPageLink
     let press: () -> Void

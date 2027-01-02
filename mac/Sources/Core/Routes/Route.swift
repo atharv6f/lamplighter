@@ -42,6 +42,8 @@ public enum Route: Sendable, Hashable {
     /// A job, at the result of one of its times, or else at the newest one it
     /// has when the page draws.
     case job(JobId, result: OccurrenceKey? = nil)
+    /// How a job works: what it was told, reads and sends.
+    case jobHow(JobId)
     case jobEdit(JobId)
     case jobCheck(JobId)
     case jobRehearse(JobId)
@@ -148,7 +150,7 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
         artifactAlone, artifacts
     case folder, leaveSafeMode
     case questionHistory, audit
-    case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
+    case jobs, job, jobHow, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, addAccount, copyChanges
     case sentAndChanged, sentOne
     case skills, skill, addSkill, newSkill, candidate, improvement, configs, experiments
@@ -219,6 +221,7 @@ extension Route {
         case .audit: .audit
         case .jobs: .jobs
         case .job: .job
+        case .jobHow: .jobHow
         case .jobEdit: .jobEdit
         case .jobCheck: .jobCheck
         case .jobRehearse: .jobRehearse

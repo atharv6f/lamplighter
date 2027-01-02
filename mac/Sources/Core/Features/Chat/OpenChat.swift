@@ -225,6 +225,17 @@ import Words
         takeBack()
     }
 
+    /// The owner sent words from the box of another page, or pressed a button that
+    /// says them. What waits unsent in the chat's own composer stays there. It gives
+    /// the words back when the service saved nothing.
+    public func say(_ words: String) async -> String? {
+        guard let sends else { return words }
+        await sends.send(words)
+        guard let back = sends.givenBack else { return nil }
+        sends.tookGivenBack()
+        return back.text
+    }
+
     /// Starts the owner's next message with `start`, before what they typed
     /// already. It goes to the chat, not to a part they had pressed.
     public func begin(_ start: String) {

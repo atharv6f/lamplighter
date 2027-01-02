@@ -696,6 +696,26 @@ JOB_START_KIND_VALUES: tuple[JobStartKind, ...] = (
     "email",
 )
 
+# One part of a job's page.
+type JobPart = Literal[
+    "headline",
+    "needs_you",
+    "page",
+    "result",
+    "done_lately",
+    "coming_up",
+    "what_it_may_do",
+]
+JOB_PART_VALUES: tuple[JobPart, ...] = (
+    "headline",
+    "needs_you",
+    "page",
+    "result",
+    "done_lately",
+    "coming_up",
+    "what_it_may_do",
+)
+
 # What a check looks at.
 type WatchKind = Literal["email", "web"]
 WATCH_KIND_VALUES: tuple[WatchKind, ...] = (
@@ -1254,8 +1274,11 @@ OWN_PAGE_VALUES: tuple[OwnPage, ...] = (
 )
 
 # What a press on a button under a step does, when it does more than open a page.
-type PageAct = Literal["delete"]
-PAGE_ACT_VALUES: tuple[PageAct, ...] = ("delete",)
+type PageAct = Literal["delete", "say"]
+PAGE_ACT_VALUES: tuple[PageAct, ...] = (
+    "delete",
+    "say",
+)
 
 # What a search found.
 type FoundKind = Literal["chat", "artifact", "fact", "job", "skill"]
@@ -3525,6 +3548,38 @@ class JobStanding:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobPartName:
+    """What the owner calls a part of a job's page."""
+
+    # The part. Only `done_lately` and `coming_up` can have a name of the owner's.
+    part: JobPart
+
+    # Its name, on one line.
+    name: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobLayout:
+    """Where each part of a job's page stands. Every part is in one place. Nothing
+    here changes what the job does."""
+
+    # Over the whole width, from the top down.
+    top: tuple[JobPart, ...]
+
+    # The wider column, from the top down.
+    left: tuple[JobPart, ...]
+
+    # The narrower column, from the top down.
+    right: tuple[JobPart, ...]
+
+    # Taken off the page. `headline` and `needs_you` never are.
+    off: tuple[JobPart, ...]
+
+    # The parts the owner renamed.
+    names: tuple[JobPartName, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class WatchPiece:
     """A few words of the sentence a check is shown as."""
 
@@ -3712,6 +3767,9 @@ class Job:
     # The page or sheet its runs keep up to date, which is its own page. The owner may
     # have deleted it since.
     keeps: ArtifactId | None = None
+
+    # How the owner laid out its page. Null while it is as the app lays it out.
+    layout: JobLayout | None = None
 
     # When it is next due. New email comes at no known time, so a job that only email
     # starts has none, and so has one that is paused or over.
@@ -10926,6 +10984,68 @@ class JobPutBackReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobArrangeParams:
+    """Lay out a job's page: where each part stands, and what it is called."""
+
+    # Which.
+    job: JobId
+
+    # The job as the owner saw it.
+    job_hash: Hash
+
+    # The whole layout. Null for the one a new job has.
+    layout: JobLayout | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobArrangeReturns:
+    """Lay out a job's page: where each part stands, and what it is called."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUntellParams:
+    """Take back one thing the owner told a job after its brief. `job.put_back` tells
+    it again."""
+
+    # Which.
+    job: JobId
+
+    # The job as the owner saw it.
+    job_hash: Hash
+
+    # The line of `told`, from 1. Line 0 is the brief, which a job can't be without.
+    line: int
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUntellReturns:
+    """Take back one thing the owner told a job after its brief. `job.put_back` tells
+    it again."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeParams:
     """Turn a job that is paused or has ended back on."""
 
@@ -10986,6 +11106,10 @@ class JobRemoveParams:
     # Which.
     job: JobId
 
+    # Delete the page or sheet it keeps up to date too. That can be brought back for 30
+    # days as well, and comes back with the job.
+    with_page: bool | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -10998,6 +11122,10 @@ class JobRemoveParams:
 class JobRemoveReturns:
     """Delete a job. It can be brought back for 30 days, with `deleted.bring_back`.
     Its past runs stay in the record, and its id is never used again."""
+
+    # True when the page was to go too and couldn't. It is as it was, and the job is
+    # deleted.
+    page_stays: bool | None = None
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -15951,6 +16079,34 @@ CALLS = {
             "bad_job",
         ),
     ),
+    "job.arrange": CallRow(
+        name="job.arrange",
+        kind="act",
+        capability="jobs",
+        params=JobArrangeParams,
+        returns=JobArrangeReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "bad_job",
+            "changed_since_shown",
+            "no_such",
+        ),
+    ),
+    "job.untell": CallRow(
+        name="job.untell",
+        kind="act",
+        capability="jobs",
+        params=JobUntellParams,
+        returns=JobUntellReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "bad_job",
+            "changed_since_shown",
+            "no_such",
+        ),
+    ),
     "job.resume": CallRow(
         name="job.resume",
         kind="act",
@@ -15985,7 +16141,11 @@ CALLS = {
         returns=JobRemoveReturns,
         confirm="press",
         safe_mode="works",
-        reasons=("job_running",),
+        reasons=(
+            "job_running",
+            "run_open",
+            "bad_job",
+        ),
     ),
     "job.draft": CallRow(
         name="job.draft",
@@ -17530,6 +17690,8 @@ CAPABILITIES = {
             "job.keep_on",
             "job.use_model",
             "job.put_back",
+            "job.arrange",
+            "job.untell",
             "job.resume",
             "job.watch_again",
         ),
