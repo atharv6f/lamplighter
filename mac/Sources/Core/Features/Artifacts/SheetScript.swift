@@ -335,6 +335,32 @@ public enum SheetScript {
         // Until when keys are let go. Whoever types without looking types on
         // after a cell was refused, and those keys were for the next one.
         let deafUntil = 0
+        // Whether the keyboard is in another part of the app, such as the chat, and
+        // where in the sheet one was then. An element that gets the focus takes the
+        // keyboard with it, and what one types in the chat would go in a cell.
+        let isAway = false, left = null
+        const here = () => isAway ? left : document.activeElement
+        const goIn = element => {
+            if (isAway) left = element ?? left
+            else element?.focus({ preventScroll: element.closest('.card') !== null })
+        }
+        const leave = () => {
+            if (!isAway) left = document.activeElement
+            isAway = true
+        }
+        // Back in the sheet one goes on where the sheet has come to meanwhile, unless
+        // the page has the focus somewhere else by now.
+        const comeBack = () => {
+            if (!isAway) return
+            isAway = false
+            const now = document.activeElement
+            // No scrolling: a press that brought one back would land elsewhere.
+            if (left?.isConnected && (now.contains(left) || left.contains(now)))
+                left.focus({ preventScroll: true })
+        }
+        addEventListener('focus', event => { if (event.target === window) comeBack() })
+        for (const kind of ['mousedown', 'keydown'])
+            addEventListener(kind, event => { if (event.isTrusted) comeBack() }, true)
         // What opens the card with the colors, for a row or a mark.
         const opener = part => document.querySelector(`[data-colors="${CSS.escape(part)}"]`)
         // What opens the card of a column's name.
@@ -358,7 +384,7 @@ public enum SheetScript {
         }
         const close = () => {
             // Who chose with the keys goes on where the card was opened.
-            if (card?.contains(document.activeElement)) pressed?.focus()
+            if (card?.contains(here())) goIn(pressed)
             card?.remove()
             pressed?.setAttribute('aria-expanded', 'false')
             card = pressed = refusal = null
@@ -400,9 +426,9 @@ public enum SheetScript {
             const { cell, before } = field
             field = null
             // The owner who went elsewhere stays there.
-            const isIn = cell.contains(document.activeElement)
+            const isIn = cell.contains(here())
             cell.replaceChildren(...before)
-            if (isIn) cell.focus()
+            if (isIn) goIn(cell)
         }
         const save = () => {
             if (!field || field.sent) return
@@ -455,10 +481,14 @@ public enum SheetScript {
             // The text stays under the field, so no column changes its width.
             const under = made('span', cell.textContent, 'under')
             cell.replaceChildren(under, input)
-            input.focus()
+            goIn(input)
             if (typed !== undefined && kind !== 'choice') input.value = typed
             else input.select?.()
-            input.addEventListener('blur', () => save())
+            input.addEventListener('blur', () => {
+                // Only when the whole page lost the keyboard is the field still in it.
+                if (document.activeElement === input) leave()
+                save()
+            })
         }
         const beside = (cell, key) => {
             const row = cell.parentElement, at = cell.cellIndex
@@ -479,7 +509,7 @@ public enum SheetScript {
             return cells[cells.indexOf(cell) + (back ? -1 : 1)]
         }
         const goTo = next => {
-            if (next.classList.contains('tick')) next.focus()
+            if (next.classList.contains('tick')) goIn(next)
             else edit(next)
         }
         const turn = tick => {
@@ -501,18 +531,18 @@ public enum SheetScript {
             save()
             if (!field) return
             field.back = back
-            field.cell.focus()
+            goIn(field.cell)
         }
         // What a key does in the field, or in a cell that is only chosen. It is
         // also how the keys typed ahead are typed.
         const typeKey = (key, back) => {
-            const tick = document.activeElement?.closest('.tick')
+            const tick = here()?.closest('.tick')
             if (!field && tick) {
                 const next = ['Tab', 'Enter'].includes(key) && onward(tick, back)
                 if (next) goTo(next)
                 if (key === ' ') turn(tick)
             } else if (!field) {
-                const cell = document.activeElement?.closest('td[data-edit]')
+                const cell = here()?.closest('td[data-edit]')
                 if (cell && key !== 'Tab') edit(cell, key === 'Enter' ? undefined : key)
             } else if (field.sent) ahead.push([key, back])
             else if (key === 'Enter') sendOn()
@@ -535,14 +565,16 @@ public enum SheetScript {
             if (!cell) return
             const row = !cell.dataset.new ? null : [...cell.closest('tbody').rows]
                 .findLast(row => row.dataset.part && !there.has(row.dataset.part))
-            if (cell.dataset.new && !row) return cell.focus()
+            if (cell.dataset.new && !row) return goIn(cell)
             const typed = row ? row.cells[cell.cellIndex] : cell
             const other = pressedCell && parted(pressedCell)
-            if (other) return (row && other.dataset.new ? row.cells[other.cellIndex] : other).focus()
+            if (other) return goIn(row && other.dataset.new ? row.cells[other.cellIndex] : other)
             const next = back === undefined ? null : onward(typed, back)
             if (next) goTo(next)
-            else (row ? beside(typed, 'ArrowRight') ?? typed : typed).focus()
+            else goIn(row ? beside(typed, 'ArrowRight') ?? typed : typed)
             for (const [key, back] of keys) typeKey(key, back)
+            // Nobody is there to go on in the field that these keys opened.
+            if (isAway) save()
         }
 
         // What a field holds, to open it with again once the page is drawn anew.
@@ -754,7 +786,7 @@ public enum SheetScript {
             if (!cell || event.metaKey || event.ctrlKey || event.altKey) return
             if (event.key.startsWith('Arrow')) {
                 const next = beside(cell, event.key)
-                if (next) { event.preventDefault(); next.focus() }
+                if (next) { event.preventDefault(); goIn(next) }
             } else if (event.key === 'Enter' || event.key.length === 1) {
                 event.preventDefault()
                 typeKey(event.key)
@@ -770,7 +802,7 @@ public enum SheetScript {
         addEventListener('DOMContentLoaded', reach)
 
         return {
-            keyboardLeft: () => save(),
+            keyboardLeft: () => { leave(); save() },
             // The card of a number, unless another was pressed meanwhile.
             behind: text => {
                 const given = JSON.parse(text)
@@ -813,7 +845,7 @@ public enum SheetScript {
                 inside.push(swatches, ...given.does.map(({ words, says }) =>
                     choose(made('button', words, 'does'), () => says)))
                 place(inside, pressed)
-                card.querySelector('select, button').focus({ preventScroll: true })
+                goIn(card.querySelector('select, button'))
             },
             // The card to choose from which rows show, and in what order.
             view: text => {
@@ -823,8 +855,7 @@ public enum SheetScript {
                 // The one that is there is only brought up to date: where one was
                 // in it, and what one looked for, stays.
                 const old = card?.dataset.of === given.part ? card : null
-                const at = old?.contains(document.activeElement)
-                    && document.activeElement.dataset.at
+                const at = old?.contains(here()) && here().dataset.at
                 const scrolled = old?.querySelector('.choices')?.scrollTop ?? 0
                 const looked = old?.querySelector('.find')?.value ?? ''
                 const inside = [made('h2', given.title), ...given.does.map(({ words, sort, now }) => {
@@ -864,8 +895,8 @@ public enum SheetScript {
                 }
                 if (list) list.scrollTop = scrolled
                 const back = at && card.querySelector(`[data-at="${CSS.escape(at)}"]`)
-                if (back) back.focus({ preventScroll: true })
-                else if (!old) card.querySelector('button').focus({ preventScroll: true })
+                if (back) goIn(back)
+                else if (!old) goIn(card.querySelector('button'))
             },
             // Why something didn't work, under it. What was typed stays.
             refused: text => {
@@ -884,7 +915,7 @@ public enum SheetScript {
                 if (field?.cell === about) {
                     field.sent = false
                     field.input.disabled = false
-                    field.input.focus()
+                    goIn(field.input)
                     if (field.back !== undefined) deafUntil = performance.now() + DEAF_MS
                 } else if (about.classList.contains('tick')) {
                     const on = about.getAttribute('aria-checked') === 'true'
@@ -895,7 +926,7 @@ public enum SheetScript {
             // The sheet as it is now. What is being typed goes on.
             fill: text => {
                 const sent = field?.sent ? field : null
-                const at = document.activeElement?.closest('td[data-edit]')
+                const at = here()?.closest('td[data-edit]')
                 const pressedCell = sent && at && at !== sent.cell ? nameOf(at) : null
                 const typing = field && !field.sent ? heldBy(field) : null
                 if (sent) lately = heldBy(sent)
@@ -904,11 +935,10 @@ public enum SheetScript {
                 const view = pressed?.dataset.view
                 // The card of a column's name stays while its rows change under it.
                 const open = view && card?.dataset.of === view ? card : null
-                const inOpen = open?.contains(document.activeElement)
-                    && document.activeElement.dataset.at
+                const inOpen = open?.contains(here()) && here().dataset.at
                 const lists = open?.querySelector('.choices')?.scrollTop ?? 0
-                const kept = document.activeElement?.dataset.colors
-                const tick = document.activeElement?.closest('.tick')?.dataset.part
+                const kept = here()?.dataset.colors
+                const tick = here()?.closest('.tick')?.dataset.part
                 field = null
                 close()
                 document.querySelector('main').innerHTML = text
@@ -921,15 +951,15 @@ public enum SheetScript {
                         document.querySelector('main').append(open)
                         card = open
                         if (lists) open.querySelector('.choices').scrollTop = lists
-                        if (inOpen) open.querySelector(`[data-at="${CSS.escape(inOpen)}"]`)?.focus()
+                        if (inOpen) goIn(open.querySelector(`[data-at="${CSS.escape(inOpen)}"]`))
                     }
                     askView(viewer(view))
                 }
                 if (typing && parted(typing.part)) {
                     reopen(typing)
                 } else if (sent) goOn(nameOf(sent.cell), sent, pressedCell)
-                else if (tick) parted(tick)?.focus()
-                else if (kept) opener(kept)?.focus()
+                else if (tick) goIn(parted(tick))
+                else if (kept) goIn(opener(kept))
                 reach()
                 if (why) sayWhy(why)
             },
