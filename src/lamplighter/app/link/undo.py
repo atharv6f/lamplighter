@@ -5,12 +5,10 @@ from collections.abc import Mapping
 from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.context import ReadHandler
 from lamplighter.app.link.undo_apply import undo_apply
-from lamplighter.app.link.undo_plan import undo_plan
+from lamplighter.app.link.undo_plan import NO_TURN_BESIDE, undo_plan
 
 READS: Mapping[str, ReadHandler] = {"undo.plan": undo_plan}
 
 ACTS: Mapping[str, ActRow] = {
-    # The undo checks each path it puts back against the one there now, so
-    # no turn may write while it works.
-    "undo.apply": ActRow(handler=undo_apply, quiet_lanes=True),
+    "undo.apply": ActRow(handler=undo_apply, waits_for=NO_TURN_BESIDE),
 }

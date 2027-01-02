@@ -179,7 +179,8 @@ class ServiceScenario:
     the phone, and answer only then. With `deletes_chat` you
     delete your chat in the app once it is idle, and later messages start
     a new one; `said_before_delete`, if given, you send from the phone just
-    before the first delete is sent. With `empties_deleted` you then empty
+    before the first delete is sent. With `deletes_beside_a_job` you wait with
+    the delete until a job works. With `empties_deleted` you then empty
     what you deleted, in the app.
     With `resumes` you take the oldest kept message back in the app once
     safe mode keeps them all, then leave safe mode; with `takes_back_at`
@@ -235,6 +236,7 @@ class ServiceScenario:
     deletes_chat: bool = False
     empties_deleted: bool = False
     said_before_delete: str | None = None
+    deletes_beside_a_job: bool = False
     resumes: bool = False
     takes_back_at: int | None = None
     changes_phone: bool = False
@@ -965,6 +967,37 @@ DELETED = ServiceScenario(
     reaches=frozenset({"acts.save"}),
 )
 
+# The job reads big texts for two minutes, far longer than a delete waits for a
+# turn, and its first read shows that it works.
+JOB_READS = 2
+JOB_MODEL_S = 40.0
+
+
+def _long_job_or_hi(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+    check_request(request)
+    if not any(said.endswith(f"\n{BRIEF}") for said in your_texts(request)):
+        return text("Hello.")
+    done = _reads_done(request)
+    if done == JOB_READS:
+        return text("Read them.")
+    n = done + 1
+    return calls(ToolCallPart(id=f"read-{n}", name="big", arguments={"size": 900 + n}))
+
+
+# A chat deleted in the app while a job works, which goes on as if nothing was.
+DELETED_BESIDE_A_JOB = ServiceScenario(
+    name="a chat deleted in the app while a job works",
+    action_class=None,
+    said=(Said("Hi."),),
+    choose=_long_job_or_hi,
+    rules=(Rule("allow_big", "allow", tool="big"),),
+    model_seconds=JOB_MODEL_S,
+    jobs=ONE_JOB,
+    deletes_chat=True,
+    deletes_beside_a_job=True,
+    reaches=frozenset({"acts.save"}),
+)
+
 # A chat deleted in the app, then emptied there, so its trace goes too.
 EMPTIED = ServiceScenario(
     name="a chat deleted in the app, then emptied",
@@ -1092,6 +1125,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     PERMISSION_SET,
     MOVED,
     DELETED,
+    DELETED_BESIDE_A_JOB,
     EMPTIED,
     RESUMED,
     *RACED,

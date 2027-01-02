@@ -242,7 +242,8 @@ class ActStore(Protocol):
       aside, a session's side log included, so no reader finds the thing.
       A session is checked first, and each refusal is a `conflict` naming its
       check in `detail["check"]`: `open_run`, `effects`, `occurrences`,
-      `waiting_message` or `unsent`.
+      `looks`, `waiting_message` or `unsent`. `looks` is a check in the chat that
+      is looking now.
     - `restore` puts each row back as it was, and the thing is no longer
       deleted. A conversation that has moved on to another session stays
       there. `empty` removes the kept rows for good, and what is left says

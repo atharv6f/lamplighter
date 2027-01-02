@@ -224,7 +224,8 @@ class Service:
             worker.wake.wake()
 
     def worker_lanes(self) -> WorkerLanes:
-        return WorkerLanes(dict(zip(self.lanes, self.workers, strict=True)))
+        by_lane = dict(zip(self.lanes, self.workers, strict=True))
+        return WorkerLanes(by_lane, self.session_lanes)
 
     async def run_parts(
         self, events: Sequence[Event], job: OccurrenceRow | None, kept_here: bool
