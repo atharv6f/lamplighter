@@ -92,7 +92,7 @@ private func paths(_ read: ReadState<RunChangeReturns>, target: MarkedText) -> C
 /// Whether two names are one path, one perhaps from a folder further up:
 /// the ledger names a target from the work folder's parent, the change its
 /// path inside the work folder.
-private func samePath(_ one: String, _ other: String) -> Bool {
+func samePath(_ one: String, _ other: String) -> Bool {
     one == other || one.hasSuffix("/" + other) || other.hasSuffix("/" + one)
 }
 
@@ -103,7 +103,7 @@ private func pathChange(_ change: PathChange, named: Bool) -> ChatPathChange {
 }
 
 /// What happened to a path, by what it was and what it became.
-private func pathWhat(_ change: PathChange) -> AppWords {
+func pathWhat(_ change: PathChange) -> AppWords {
     switch (change.before, change.after) {
     case (nil, let after?): return ChatWords.newPath(kind: after.pathKind)
     case (_?, nil): return ChatWords.removed
