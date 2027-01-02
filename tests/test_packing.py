@@ -285,13 +285,13 @@ def test_everything_compiled_is_signed_from_the_inside_out(
     mac_files.sign(app, DEVELOPER)
     *signed, checked = lines
     assert [str(Path(line[-1]).relative_to(app)) for line in signed] == [
+        "Contents/Helpers/lamplighter-python",
+        "Contents/Helpers/lamplighter",
         "Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc",
         "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate",
         "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app",
         "Contents/Frameworks/Sparkle.framework",
         "Contents/Frameworks/_json.so",
-        "Contents/Helpers/lamplighter-python",
-        "Contents/Helpers/lamplighter",
         "Contents/Helpers/Pages.app",
         ".",
     ]
