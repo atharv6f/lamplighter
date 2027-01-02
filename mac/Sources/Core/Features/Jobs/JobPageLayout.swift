@@ -36,16 +36,26 @@ private let partsWithAName: Set<JobPart> = [.doneLately, .comingUp]
 
 /// The page as it stands now: as the owner laid it out, or else as every job's
 /// page starts. There, what needs the owner takes the first place, with the
-/// result beside it.
-public func jobPageLayout(_ saved: JobLayout?, waitsForYou: Bool) -> JobLayout {
+/// result beside it. `shown` are the parts that say something now, or nil while
+/// that is still being read.
+public func jobPageLayout(
+    _ saved: JobLayout?, waitsForYou: Bool, shown: Set<JobPart>?
+) -> JobLayout {
     if let saved { return saved }
-    return waitsForYou
+    let start =
+        waitsForYou
         ? JobLayout(
             top: [.headline], left: [.needsYou, .doneLately, .whatItMayDo],
             right: [.page, .result, .comingUp], off: [], names: [])
         : JobLayout(
             top: [.headline], left: [.needsYou, .page, .result],
             right: [.doneLately, .comingUp, .whatItMayDo], off: [], names: [])
+    // A job that hasn't run yet has nothing for the left column, which would stand
+    // empty beside the other.
+    guard let shown, shown.isDisjoint(with: start.left),
+        let first = start.right.first(where: shown.contains)
+    else { return start }
+    return start.moving(first, to: JobPartPlace(.left, before: nil))
 }
 
 extension JobLayout {
@@ -61,6 +71,11 @@ extension JobLayout {
     /// What the owner calls the part. Nil while it has its first name.
     public func givenName(of part: JobPart) -> String? {
         names.first { $0.part == part }?.name
+    }
+
+    /// What the field of the part's name opens with.
+    public func nameToChange(of part: JobPart) -> String {
+        givenName(of: part) ?? JobPartWords.first(part).text
     }
 
     /// The part's name, as the page says it.
@@ -102,7 +117,10 @@ extension JobLayout {
     public func naming(_ part: JobPart, _ name: String) -> JobLayout {
         let others = names.filter { $0.part != part }
         let typed = String(name.trimmedOfSpaces.prefix(mostPartNameCharacters))
-        let named = typed.isEmpty ? others : others + [JobPartName(part: part, name: typed)]
+        // The field opens with the name the part has, so its first one can come
+        // back unchanged. Saved as the owner's, it would be a name they never gave.
+        let isItsFirst = typed.isEmpty || typed == JobPartWords.first(part).text
+        let named = isItsFirst ? others : others + [JobPartName(part: part, name: typed)]
         // In the service's order, so the same names again are the same layout.
         return JobLayout(
             top: top, left: left, right: right, off: off,

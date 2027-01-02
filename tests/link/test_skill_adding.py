@@ -33,7 +33,15 @@ from lamplighter.ports.owner_records import (
     SkillLookLinkParams,
     SkillLookLinkReturns,
 )
-from tests.link.version_kit import VersionLink, asked, refused, rows_of, version_link
+from tests.link.version_kit import (
+    VersionLink,
+    asked,
+    refused,
+    rows_of,
+    version_link,
+    version_stores,
+)
+from tests.settings_text import GOOD
 from tests.skill_sources import MADE_UP_SKILL, SHAPE_TEXT, SKILL_TEXT, zipped
 
 LINK = "https://github.com/made-up/skills"
@@ -320,6 +328,25 @@ def piece(
         base64=base64.b64encode(data[offset:end]).decode(),
     )
     return asyncio.run(look_file(link.context, params))
+
+
+def test_a_file_s_skill_is_added_when_the_folders_above_yours_are_missing(
+    tmp_path: Path,
+) -> None:
+    own = tmp_path / "home" / ".config" / "own"
+    text = GOOD.replace("~/made-up-own", str(own))
+    source = FoundSkills(FakeSkillSource({}))
+    link = version_link(tmp_path, stores=version_stores(tmp_path, text), more=[source])
+    link.draft_put_in_use()
+    data = zipped({"a/SKILL.md": SKILL_TEXT, "a/references/shape.md": SHAPE_TEXT})
+    last = piece(link, data, 0, len(data))
+    assert isinstance(last, SkillLookFileReturns) and last.skill, last
+    assert not own.parent.exists()
+
+    link.act("skill.add", found=last.skill.found)
+
+    assert got(link).skill.state == "in_use"
+    assert (own / "skills" / "meeting-notes" / "references" / "shape.md").exists()
 
 
 def test_a_file_in_pieces_is_read_with_the_last(tmp_path: Path) -> None:

@@ -4,6 +4,7 @@ import dataclasses
 from pathlib import Path
 
 from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.app.link.undo_lines import undo_line
 from lamplighter.app.link.undo_plan import (
     NO_FOLDER,
     NO_RUN,
@@ -15,6 +16,7 @@ from lamplighter.app.link.undo_plan import (
 )
 from lamplighter.core import UndoScope, plan_hash
 from lamplighter.core.link import marked
+from lamplighter.core.undo_plan import UndoItem
 from lamplighter.ports import Failure, Reminder, remove_reminder
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
@@ -170,6 +172,11 @@ def test_a_reminder_is_taken_out_again_as_if_it_was_never_set(tmp_path: Path) ->
     assert line.reminder == records.ReminderSet(
         title=marked("Call the dentist", "model"), day="2026-12-28", time="12:30"
     )
+
+
+def test_a_skill_is_named_by_the_name_you_know_it_by() -> None:
+    made = ("propose_skill", "skill:short-letters", None, "will_undo", None)
+    assert undo_line(UndoItem(1, "key", *made)).target.text == "short-letters"
 
 
 def test_a_line_that_is_not_made_up_for_carries_no_call(tmp_path: Path) -> None:

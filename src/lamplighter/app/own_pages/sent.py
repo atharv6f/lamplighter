@@ -140,7 +140,9 @@ def _count_line(asking: Asking, each: OutwardSum) -> str:
 def _row(asking: Asking, each: OutwardSum) -> PageLink:
     account = called(asking, each.to)
     done = "changes" if each.changes else "reads"
-    return PageLink("connections", account, each.to, f"{each.count} {done}")
+    return PageLink(
+        "connections", account, each.to, f"{each.count} {done}", note_outside=False
+    )
 
 
 def _change_line(asking: Asking, change: SentChange) -> str:

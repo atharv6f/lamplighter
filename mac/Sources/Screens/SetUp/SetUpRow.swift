@@ -11,7 +11,7 @@ struct SetUpRow: View {
     let icon: Icon
     let words: AppWords
     let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
+    @LooksEnabled private var isEnabled
 
     init(_ icon: Icon, _ words: AppWords, action: @escaping () -> Void) {
         self.icon = icon

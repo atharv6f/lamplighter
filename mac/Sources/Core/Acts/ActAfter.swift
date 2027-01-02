@@ -16,15 +16,19 @@ public struct ActAfter: Sendable, Equatable {
     public let fault: Bool
     /// The presses offered, in the order they are drawn.
     public let offers: [ActOffer]
+    /// Whether no model is chosen yet, so a screen that can open the models
+    /// offers it. What the owner typed is still in its box.
+    public let needsModel: Bool
 
     init(
         lead: AppWords? = nil, message: MarkedText? = nil, fault: Bool = false,
-        offers: [ActOffer] = []
+        offers: [ActOffer] = [], needsModel: Bool = false
     ) {
         self.lead = lead
         self.message = message
         self.fault = fault
         self.offers = offers
+        self.needsModel = needsModel
     }
 }
 
@@ -39,6 +43,9 @@ public enum ActOffer: Sendable, Hashable {
     /// Open the chat that is at work, where its Stop is.
     case openWorkingChat
 }
+
+/// The reason the service gives for a message before a first model is chosen.
+private let noModel = "no_model"
 
 /// The app's words for an act past its press.
 public enum ActWords {
@@ -69,6 +76,9 @@ public enum ActWords {
     public static let linkDropped: AppWords = "The link dropped. Nothing was sent."
     /// The record changed while the Mac's check asked for a proof.
     public static let recordChanged: AppWords = "It changed while you confirmed. Nothing was sent."
+
+    /// Opens the settings' models, after a message no model could answer.
+    public static let chooseModel: AppWords = "Choose a model"
 
     /// The words of a press offered.
     public static func offer(_ offer: ActOffer) -> AppWords {
@@ -107,7 +117,8 @@ func refusedAfter(_ refusal: ActRefusal) -> ActAfter {
     let fault = refusal.isFault
     switch refusal.shows {
     case .message, .changedSinceShown, .readAgainAndMessage, .startAgain, .doneThenFailed:
-        return ActAfter(message: message, fault: fault)
+        return ActAfter(
+            message: message, fault: fault, needsModel: refusal.refusal?.reason == noModel)
     case .messageAndTryAgain:
         return ActAfter(message: message, fault: fault, offers: [.pressAgain])
     case .workGoingOn:

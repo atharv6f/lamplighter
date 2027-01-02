@@ -16,7 +16,7 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
     public let id: EffectId
     /// The kind of work it was, for its icon.
     public let kind: StepKind
-    /// "Changed", "Ran" before a command, or "Set a reminder".
+    /// "Changed", "New file", "Ran" before a command, or "Set a reminder".
     /// Nil where the service's sentence says it all.
     public let did: AppWords?
     /// What it touched, the command, what a reminder says, or what is so after
@@ -42,7 +42,7 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
         } else if let command = line.command {
             (did, target) = (ChatWords.ranOne, command)
         } else {
-            (did, target) = (ChatWords.changedOne, line.target)
+            (did, target) = (whatHappened(line), line.target)
         }
     }
 }
@@ -112,6 +112,13 @@ extension UndoLine {
     /// What names the action: what is so after a change to one of Lamplighter's
     /// own pages, a command as it was run, and what it touched otherwise.
     var named: MarkedText { ownChange?.line ?? command ?? target }
+}
+
+/// What happened to the file a line names, in the words of "See before and after".
+/// A file's line has that file's path alone. The two aren't matched by name, since
+/// the model may have spelled a folder in another case than the Mac does.
+private func whatHappened(_ line: UndoLine) -> AppWords {
+    line.paths.count == 1 ? pathWhat(line.paths[0]) : ChatWords.changed
 }
 
 /// Whether a line says all there is to say of the action: it has a plain way

@@ -7,6 +7,7 @@ from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.event_types import TOOL_INTENT
 from lamplighter.core.link import marked, own_change_record
+from lamplighter.core.thing_touched import plain_target
 from lamplighter.ports import Effect, Event, Failure, Undoer, page_change_of
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -90,7 +91,7 @@ def _row(effect: Effect, paths: int) -> records.ActionRow:
         step=f"{action.session_id}/{action.reply_seq}/{action.call_index}",
         tool=action.tool,
         action_class=action.action_class,
-        target=marked(action.target, "model"),
+        target=marked(plain_target(action.tool, action.target), "model"),
         command=marked(command, "model") if isinstance(command, str) else None,
         state=effect.state,
         outward=action.outward,

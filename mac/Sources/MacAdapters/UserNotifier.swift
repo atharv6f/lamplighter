@@ -55,8 +55,9 @@ public final class UserNotifier: Notifier {
                 .requestAuthorization(options: [.alert, .sound])
             return allowed ? .allowed : .refused
         } catch {
-            // The centre could not ask, so the owner cannot allow it here.
-            return .notPossible
+            // macOS asks once. A question left unanswered ends here too the next
+            // time, and then only System Settings can allow it.
+            return .refused
         }
     }
 

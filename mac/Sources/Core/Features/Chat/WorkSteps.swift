@@ -45,7 +45,7 @@ public struct StepGroup: Sendable, Equatable, Identifiable {
     public let line: StepLine
     /// The kind of work, for its icon.
     public let kind: StepKind
-    /// Whether its steps plainly happened. They all went the same way.
+    /// Whether its steps plainly happened: all of them did, or none.
     let happened: Bool
     /// Its steps, oldest first. There is always one.
     public let steps: [WorkStep]
@@ -168,10 +168,12 @@ func workRow(
 }
 
 /// The steps as lines: those beside each other of one label that ended the
-/// same way share a line. One at work, or one the owner was asked about,
-/// keeps a line of its own, and one with words before it starts a new line, so
-/// the words stand before the step they led to. What the model thought between
-/// steps that share a line is left out: it would part them again.
+/// same way share a line. One that was undone had happened, so it stays on the
+/// line of the others, and undoing it changes no count. One at work, or one the
+/// owner was asked about, keeps a line of its own, and one with words before it
+/// starts a new line, so the words stand before the step they led to. What the
+/// model thought between steps that share a line is left out: it would part
+/// them again.
 private func grouped(
     _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double],
     chats: [String: MarkedText], inTheTalk: Set<ItemId>
@@ -180,7 +182,8 @@ private func grouped(
         inTheTalk.contains(step.id) ? nil : step.said.map(asChatText)
     }
     func share(_ one: StepItem, _ other: StepItem) -> Bool {
-        one.label == other.label && one.tool == other.tool && one.state == other.state
+        one.label == other.label && one.tool == other.tool
+            && (one.state == other.state || didHappen(one.state) && didHappen(other.state))
             && one.state != .running && endings[one.id] == nil && endings[other.id] == nil
     }
     var runs: [[StepItem]] = []
@@ -305,18 +308,27 @@ func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
 }
 
 /// The line of several calls of one label that ended the same way: "Read 12
-/// files", or "14 edits blocked".
+/// files", or "14 edits blocked". When some were undone since, how many.
 private func severalLine(_ calls: [StepItem]) -> StepLine {
     let first = calls[0]
     if let how = howItWent(first.state) {
         return StepLine(
             lead: .words(StepWords.several(calls.count, labels: [first.label]) + " " + how))
     }
-    let undone: AppWords? = first.state == .undone ? "undone" : nil
+    let undone = calls.filter { $0.state == .undone }.count
     let lead = StepWords.done(label: first.label, tool: first.tool, calls: calls.count)
     // A tool named by its own name has no count in it.
     let known = StepWords.verb(label: first.label) != nil
-    return StepLine(lead: lead, aside: undone ?? (known ? nil : "\(countWords(calls.count)) times"))
+    let times: AppWords? = known ? nil : "\(countWords(calls.count)) times"
+    let asides = [times, undoneWords(undone, of: calls.count)].compactMap(\.self)
+    return StepLine(
+        lead: lead, aside: asides.isEmpty ? nil : AppWords.joined(asides, separator: ", "))
+}
+
+/// How many of a line's calls were undone, or nil when none was.
+private func undoneWords(_ count: Int, of all: Int) -> AppWords? {
+    guard count > 0 else { return nil }
+    return count == all ? "undone" : countWords(count) + " undone"
 }
 
 /// Whether a step in this state plainly happened.

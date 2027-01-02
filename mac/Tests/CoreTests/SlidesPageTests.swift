@@ -92,6 +92,24 @@ private func slides(in page: String?) -> String? {
             + "<p data-part=\"p-3\">From another slide</p></section>")
 }
 
+/// The words of a slide that was added are marked until you type others.
+@Test func onlyWordsThatCameWithANewSlideAreMarked() {
+    let hint = "<p class=\"to-type\">Type here</p>"
+    #expect(SlidesWords.newSlide.contains(hint))
+    for (html, isMarked) in [
+        (hint, true), ("<h2 class=\"to-type\">New slide</h2>", true),
+        // It was only moved.
+        ("<p class=\"to-type\" style=\"translate:40px 0\">Type here</p>", true),
+        ("<p class=\"to-type\">Type here, please</p>", false), ("<p>Type here</p>", false),
+        ("<p><b class=\"to-type\">Now</b>Type here</p>", false),
+    ] {
+        let page = SlidesPage.text(
+            [slide("p-1", "<section></section>"), box("p-2", in: "p-1", at: "b1", html)], look: look
+        )
+        #expect(slides(in: page)?.contains("\"p-2\" data-untouched") == isMarked, "\(html)")
+    }
+}
+
 @Test func onlyASlideThatIsThereIsHeard() throws {
     let turned = try #require(SlidesTurned(#"{"slide":2,"of":6}"#))
     #expect(turned.slide == 2)

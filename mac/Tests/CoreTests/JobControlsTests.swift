@@ -104,6 +104,14 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(!controls.isStarting(jobTimes([occurrence, before])))
 }
 
+@MainActor @Test func aRunAskedForWhileAllIsPausedIsSaidToWait() {
+    let paused = MadeUp.status(
+        with: ["state": .string("serving"), "paused_since": .string("2026-12-09T14:10:00Z")])
+    #expect(JobControls.startingWords(paused) == "It runs once you resume all.")
+    #expect(JobControls.startingWords(MadeUp.status()) == "Starting now")
+    #expect(JobControls.startingWords(nil) == "Starting now")
+}
+
 @MainActor @Test func aJobNobodyAskedToRunIsNotStarting() {
     let controls = JobControls(job: job, acts: ActRig(capabilities: ["link", "jobs"]).runner)
     #expect(!controls.isStarting(.loading))

@@ -1,12 +1,10 @@
 // The button in an artifact's head that saves a copy of it as a file, sends one
 // out, or has the chat make another kind of artifact from it.
 
-import AppKit
 import Core
 import Design
 import LinkRecords
 import SwiftUI
-import UniformTypeIdentifiers
 import Words
 
 /// The button and its menu. It isn't there for an artifact with nothing to offer.
@@ -34,9 +32,6 @@ struct SendOrSaveMenu: View {
     @State private var couldNotMake = false
     /// The kind being made. One is made at a time.
     @State private var making = false
-    @State private var made: FileToSave?
-    /// What the save panel says over the file made.
-    @State private var note: AppWords?
     @State private var anchor = ShareAnchor()
 
     /// `opened` is for a picture that shows the menu.
@@ -68,13 +63,6 @@ struct SendOrSaveMenu: View {
             .overlay(alignment: .topTrailing) {
                 if open { menu.fixedSize().offset(y: 40) }
             }
-            .fileExporter(
-                isPresented: Binding(get: { made != nil }, set: { if !$0 { made = nil } }),
-                document: made.map(MadeFile.init), contentType: kind, defaultFilename: made?.name
-            ) { ended in
-                if case .failure(let error) = ended { NSAlert(error: error).runModal() }
-            }
-            .fileDialogMessage(note.map { Text(verbatim: $0.text) })
         }
     }
 
@@ -132,17 +120,10 @@ struct SendOrSaveMenu: View {
         }
     }
 
-    private var kind: UTType {
-        if case .files? = made?.holds { return .folder }
-        let ending = (made?.name as NSString?)?.pathExtension ?? ""
-        return UTType(filenameExtension: ending) ?? .data
-    }
-
     private func save(_ kind: ArtifactFileKind) async {
         guard let file = await file(kind) else { return }
         open = false
-        note = kind.note
-        made = file
+        saveWhereTheOwnerSays(file, note: kind.note)
     }
 
     /// Opens the Mac's share menu, with the file that reads the same everywhere.
@@ -183,39 +164,5 @@ private struct RecordHeading: View {
             .padding(.top, Space.related)
             .padding(.horizontal, Space.blocks)
             .padding(.bottom, Space.inControl)
-    }
-}
-
-/// The file or the folder as the Mac's own save panel writes it, where the
-/// owner says.
-struct MadeFile: FileDocument {
-    static let readableContentTypes: [UTType] = [.data, .folder]
-    let holds: FileToSave.Holds
-
-    init(_ file: FileToSave) {
-        holds = file.holds
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        holds = .data(configuration.file.regularFileContents ?? Data())
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        Self.wrapper(of: holds)
-    }
-
-    static func wrapper(of holds: FileToSave.Holds) -> FileWrapper {
-        switch holds {
-        case .data(let data): return FileWrapper(regularFileWithContents: data)
-        case .files(let files):
-            let folder = FileWrapper(directoryWithFileWrappers: [:])
-            for file in files {
-                // Two names that are the same to the Mac's disk both stay.
-                let wrapper = wrapper(of: file.holds)
-                wrapper.preferredFilename = file.name
-                folder.addFileWrapper(wrapper)
-            }
-            return folder
-        }
     }
 }

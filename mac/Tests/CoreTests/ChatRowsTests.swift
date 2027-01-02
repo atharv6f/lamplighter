@@ -662,6 +662,42 @@ private func madeUpTitle(_ text: String) -> MarkedText {
     #expect(runLineOf(rows)?.changed == nil)
 }
 
+@MainActor
+@Test(
+    arguments: [
+        // The service gives these the class of a read.
+        (["changed_artifact"], ["failed"], "1 of 1 change didn't happen"),
+        (["made_document"], ["failed"], "1 of 1 change didn't happen"),
+        (
+            ["changed_document", "changed_artifact"], ["done", "failed"],
+            "1 of 2 changes didn't happen"
+        ),
+        (["remembered_fact"], ["failed"], "1 of 1 change didn't happen"),
+        // The try that came through makes good the one before it.
+        (["made_document", "made_document"], ["failed", "done"], nil),
+        (
+            ["changed_artifact", "remembered_fact", "changed_document"],
+            ["failed", "failed", "done"], "1 of 2 changes didn't happen"
+        ),
+        (["changed_document"], ["done"], nil),
+        (["read_artifact"], ["failed"], nil), (["asked_how_to_make"], ["failed"], nil),
+    ] as [([String], [String], String?)])
+func aFailedChangeToAnArtifactOrAFactIsSaidUnderTheAnswer(
+    _ labels: [String], _ states: [String], _ said: String?
+) throws {
+    let unchanged = endedDone.replacingOccurrences(of: #""changes": 9"#, with: #""changes": 0"#)
+    let steps = zip(labels, states).enumerated().map { place, step in
+        stepJSON("t\(place)", step: place + 1, label: step.0, state: step.1)
+    }
+    let line = runLineOf(
+        shownRows(
+            try chatStore(
+                session: sessionJSON(), items: steps + [replyJSON("y1")],
+                runs: [runJSON(fields: unchanged)])))
+    #expect(line != nil)
+    #expect(line?.failed?.text == said)
+}
+
 /// The chat `s1` as its page shows it, in this state and with these fields.
 @MainActor private func shownChat(state: String = "idle", _ fields: String = "") throws -> ChatState
 {

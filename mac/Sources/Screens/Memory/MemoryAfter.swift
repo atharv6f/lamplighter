@@ -28,7 +28,10 @@ struct MemoryAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vie
                         if let confirm { await confirm() } else { await control.pressConfirming() }
                     }
                 },
-                cancel: { control.cancel() })
+                cancel: { control.cancel() }
+            )
+            // It opens under what was pressed, often at the page's end.
+            .comesClearOfTheFoot()
         }
         if let control,
             let after = actAfter(

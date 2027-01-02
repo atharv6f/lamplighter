@@ -14,7 +14,7 @@ extension View {
     /// over its control, as far as its foot needs. A menu that can be wider than
     /// a narrow page reads `roomForMenu` and draws itself narrower, and one with
     /// a list in it reads `heightForMenu` and scrolls the list sooner.
-    /// Only a `PlacePage`, a `HomeCentre`, a chat's talk and an artifact beside
+    /// Only a `PlacePage`, a `HomeCentre`, a chat's page and an artifact beside
     /// it draw it.
     public func menuOverPage(
         isOpen: Bool, edge: HorizontalAlignment = .trailing, @ViewBuilder menu: () -> some View
@@ -25,7 +25,9 @@ extension View {
         }
     }
 
-    /// Draws the menu that a control in this view has open.
+    /// Draws the menu that a control in this view has open. Inside a scroll
+    /// view the menu keeps to what shows of it, and elsewhere to this view.
+    /// What lies around this view doesn't draw the menu again.
     public func drawsOpenMenu() -> some View {
         overlayPreferenceValue(OpenMenuKey.self) { open in
             if let open {
@@ -55,6 +57,7 @@ extension View {
                 }
             }
         }
+        .transformPreference(OpenMenuKey.self) { $0 = nil }
     }
 }
 

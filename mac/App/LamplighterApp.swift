@@ -30,11 +30,17 @@ enum Start {
 /// The owner's app.
 struct LamplighterApp: App {
     @NSApplicationDelegateAdaptor private var dockAndMenuBar: DockAndMenuBar
-    @State private var app = Self.makeApp()
+    @State private var app: OwnersApp
     /// The owner's text size from the View menu, kept between runs.
     @KeptTextScale private var textScale
 
+    /// Worked out once: a later size is the window's own to keep.
+    private let firstSize: CGSize
+
     init() {
+        let app = Self.makeApp()
+        _app = State(initialValue: app)
+        firstSize = app.isSettingUp ? setUpWindowSize : firstWindowSize
         putBackNoKeptWindows()
     }
 
@@ -49,8 +55,9 @@ struct LamplighterApp: App {
                 navigation: { app.frame.navigation }, needsYouFirst: { app.frame.needsYouFirst },
                 bringForward: { app.bringWindowForward() }, textScale: $textScale)
         }
-        // At first, the canvas's size; the screen makes it smaller if need be.
-        .defaultSize(width: 1440, height: 900)
+        // At first, the canvas's size, or the set-up's on a Mac that needs it;
+        // the screen makes it smaller if need be.
+        .defaultSize(firstSize)
         // What the window held is not saved between runs, so no chat is
         // written to disk to restore it. Its size and place are kept above.
         .restorationBehavior(.disabled)

@@ -17,6 +17,7 @@ from lamplighter.app.link import ACTS, JobsParts, OwnParts
 from lamplighter.app.link.about_open import GOES_OUT
 from lamplighter.app.link.configs import VersionStores
 from lamplighter.app.link.wire_memory import MemoryParts
+from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.readers import FactReader, JobReader
 from lamplighter.core.user_message import shown_text, user_message_payload
 from lamplighter.ports import (
@@ -43,7 +44,14 @@ WORDS = "The made-up shop closes at six."
 
 
 def _with(bench: ChatBench, *parts: object) -> None:
-    own = OwnParts([bench.parts, bench.context.own.get(VersionStores), *parts])
+    own = OwnParts(
+        [
+            bench.parts,
+            bench.context.own.get(VersionStores),
+            bench.context.own.get(ModelsParts),
+            *parts,
+        ]
+    )
     bench.context = replace(bench.context, own=own)
 
 

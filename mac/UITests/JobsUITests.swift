@@ -93,6 +93,7 @@ final class JobsUITests: XCTestCase {
         let field = app.textFields["Name of this part"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         // The field has the keys by itself, with the name as it was.
+        XCTAssertEqual(field.value as? String, "Watch for these")
         app.typeKey("a", modifierFlags: .command)
         app.typeText("Dates to watch\r")
         XCTAssertTrue(app.showing("Dates to watch").waitForExistence(timeout: drawn))
@@ -107,6 +108,8 @@ final class JobsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Rename"].waitForNonExistence(timeout: drawn))
         handle.press(forDuration: 0.3, thenDragTo: app.showing("Done lately"))
         XCTAssertTrue(app.showing("Watch for these moved").waitForExistence(timeout: drawn))
+        // The end of the drag is no press of the handle.
+        XCTAssertFalse(app.buttons["Rename"].exists)
     }
 
     @MainActor func testHowAJobWorksPassesTheAudit() throws {

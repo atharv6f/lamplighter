@@ -72,6 +72,33 @@ final class TextSizeUITests: XCTestCase {
         choose("Actual Size", in: app)
     }
 
+    @MainActor func testTheAppsNameStaysOnOneLineInTheLeastWindow() {
+        let app = XCUIApplication()
+        let fixture = fixtures.appendingPathComponent("screens/Artifacts.json")
+        app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        let name = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lamplighter. '"))
+            .firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: drawn))
+        choose("Actual Size", in: app)
+        let actual = name.frame.height
+        for _ in 0..<4 { choose("Bigger", in: app) }
+        waitUntil("the name grows") { name.frame.height > actual }
+        // The window stops at the least size its page can have. It is dragged
+        // by its left corner, as the right one can lie outside a small screen.
+        app.menuBars.menuBarItems["Window Size"].click()
+        app.menuBars.menuItems["1000 × 640: the least size"].click()
+        let window = app.windows.firstMatch
+        let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1))
+        corner.press(
+            forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: 900, dy: -500)))
+        keepPicture(of: app, named: "least_window_bigger_text")
+        XCTAssertLessThan(window.frame.width, 1_000, "The window was made no smaller")
+        // A second line would make it more than half as tall again.
+        XCTAssertLessThan(name.frame.height, actual * 1.5 + 1)
+        choose("Actual Size", in: app)
+    }
+
     /// Checks that a text made bigger while open takes the room it takes
     /// when the page opens at that size. A text given the room of its old
     /// size wraps its words out of it, over what lies below.

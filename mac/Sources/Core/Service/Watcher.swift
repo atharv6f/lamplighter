@@ -43,6 +43,17 @@ extension WatcherState {
         case .notSetUp, .notRunning, .serving, .safeMode, .notKnown, .cannotTalk: false
         }
     }
+
+    /// Whether the watcher found Lamplighter set up here. On its first try it
+    /// does not know yet.
+    var isSetUp: Bool {
+        switch self {
+        case .connecting, .notSetUp: false
+        case .starting, .notRunning, .reconnecting, .catchingUp, .reading, .serving, .safeMode,
+            .notKnown, .cannotTalk:
+            true
+        }
+    }
 }
 
 /// Why the state is "Not set up".
@@ -126,6 +137,8 @@ private enum Phase: Equatable {
     private var unansweredHellos = 0
     /// When `service_state` was last asked, on the clock's count.
     private var lastStateAsk: Double?
+    /// When the set-up installed the service, on the clock's count.
+    private var installedAt: Double?
     /// Whether the Mac went to sleep since the link was last made new.
     private var slept = false
     private var wakeUp: CheckedContinuation<Void, Never>?
@@ -203,6 +216,9 @@ private enum Phase: Equatable {
     /// connects.
     public func setUpDone() {
         guard case .notSetUp = phase else { return }
+        installedAt = clock.elapsed()
+        // What launchd said before the install no longer holds.
+        lastStateAsk = nil
         tryAgain()
     }
 
@@ -346,7 +362,12 @@ private enum Phase: Equatable {
 
     private func phase(from result: ServiceStateResult) -> Phase {
         if result.running { return .starting }
-        guard let lastAlive = result.lastAlive else { return .notSetUp(.neverRan) }
+        guard let lastAlive = result.lastAlive else {
+            // Just installed, it may not run yet.
+            let isStarting =
+                installedAt.map { clock.elapsed() - $0 < Limits.firstStartSeconds } ?? false
+            return isStarting ? .starting : .notSetUp(.neverRan)
+        }
         return .notRunning(since: lastAlive)
     }
 

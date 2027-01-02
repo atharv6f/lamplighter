@@ -12,6 +12,7 @@ public struct SideNeedItem<Name: View, Need: View>: View {
     let action: () -> Void
     let name: Name
     let need: Need
+    @Environment(\.rowShowsDots) private var showsDots
 
     /// The row: the icon of what waits, whether its page is open, what
     /// pressing it does, its name, and what it needs.
@@ -35,7 +36,13 @@ public struct SideNeedItem<Name: View, Need: View>: View {
                     .foregroundStyle(isHere ? Palette.ink : Palette.ink3)
                     .frame(height: TextStyle.body.lineHeight)
                 VStack(alignment: .leading, spacing: 0) {
-                    name.lineLimit(1)
+                    // The dots of the row's menu stand on the name's line. What
+                    // it needs keeps its width: a line more would move the rows
+                    // below while the pointer is on this one.
+                    HStack(spacing: 0) {
+                        name.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        if showsDots { Color.clear.frame(width: rowDots, height: 1) }
+                    }
                     need.lineLimit(2)
                 }
                 .truncationMode(.tail)

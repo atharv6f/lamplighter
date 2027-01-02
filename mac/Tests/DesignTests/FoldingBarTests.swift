@@ -13,9 +13,9 @@ import Testing
     var last: CGRect = .zero
 }
 
-@MainActor private func bar(_ places: Places) -> some View {
+@MainActor private func bar(_ places: Places, leastTitle: CGFloat = 40) -> some View {
     FoldingBar {
-        Color.clear.frame(minWidth: 40, idealWidth: 300, maxWidth: .infinity)
+        Color.clear.frame(minWidth: leastTitle, idealWidth: 300, maxWidth: .infinity)
             .frame(height: 20)
             .onGeometryChange(for: CGRect.self) {
                 $0.frame(in: .named("bar"))
@@ -38,9 +38,9 @@ import Testing
     .coordinateSpace(.named("bar"))
 }
 
-@MainActor private func places(in width: CGFloat) -> Places {
+@MainActor private func places(in width: CGFloat, leastTitle: CGFloat = 40) -> Places {
     let places = Places()
-    let host = NSHostingView(rootView: bar(places).frame(width: width))
+    let host = NSHostingView(rootView: bar(places, leastTitle: leastTitle).frame(width: width))
     host.frame = CGRect(x: 0, y: 0, width: width, height: 200)
     host.layoutSubtreeIfNeeded()
     return places
@@ -61,6 +61,13 @@ import Testing
     #expect(places.buttons.maxX == 420)
     #expect(places.buttons.minX >= 0)
     #expect(places.buttons.minY >= places.last.maxY)
+}
+
+/// What stands by the title and can't shrink leaves it its letters.
+@MainActor @Test func theButtonsGiveWayToATitleWithAButtonOfItsOwn() {
+    let places = places(in: 600, leastTitle: 150)
+    #expect(places.buttons.minY >= places.last.maxY)
+    #expect(places.title.width > 500)
 }
 
 @MainActor @Test func aBarIsNoNarrowerThanItsButtons() {

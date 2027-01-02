@@ -28,6 +28,7 @@ struct ModelPickRows: View {
     var tallest = ModelPickRows.tallest
     let pick: (ModelPick) -> Void
     @FocusState private var searching: Bool
+    @Environment(\.textScale) private var scale
     /// The row the keys moved to, by its place in the list.
     @State private var moved: Int?
 
@@ -52,15 +53,11 @@ struct ModelPickRows: View {
         } else {
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        // A group is told by its first model, so a pick in it
-                        // does not make it a new one, which would scroll away.
-                        ForEach(list.groups, id: \.rows.first?.pick) { group in models(of: group) }
-                    }
-                    // The stack is an element of its own to VoiceOver; named, it
-                    // is the list that holds the models.
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(Text(verbatim: ModelPickWords.models.text))
+                    LazyVStack(alignment: .leading, spacing: 0) { groups }
+                        // The stack is an element of its own to VoiceOver; named, it
+                        // is the list that holds the models.
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(Text(verbatim: ModelPickWords.models.text))
                 }
                 .frame(height: min(rowsHeight, tallest))
                 .onAppear { scroll.scrollTo(toBeSeen) }
@@ -87,11 +84,17 @@ struct ModelPickRows: View {
         highlighted.map { rows[$0].pick } ?? rows.first(where: \.isChosen)?.pick
     }
 
+    private var groups: some View {
+        // A group is told by its first model, so a pick in it does not make it a
+        // new one, which would scroll away.
+        ForEach(list.groups, id: \.rows.first?.pick) { group in models(of: group) }
+    }
+
     @ViewBuilder private func models(of group: ModelPickGroup) -> some View {
         if let title = group.title {
             AccountTitleView(title, role: .label)
                 .padding(.horizontal, Space.blocks)
-                .frame(height: Self.titleHeight, alignment: .bottomLeading)
+                .frame(height: Self.height(atScale: scale), alignment: .bottomLeading)
         }
         ForEach(group.rows, id: \.pick) { model in
             if list.isLong {
@@ -143,7 +146,7 @@ struct ModelPickRows: View {
                 .frame(width: Self.tick)
         }
         .padding(.horizontal, Space.blocks)
-        .frame(height: Self.height(of: model))
+        .frame(height: Self.height(of: model, atScale: scale))
         .contentShape(RoundedRectangle(cornerRadius: Radius.small))
     }
 
@@ -151,17 +154,24 @@ struct ModelPickRows: View {
     /// what it holds. A scroll view has no height of its own.
     private var rowsHeight: CGFloat {
         list.groups.reduce(0) { height, group in
-            height + (group.title == nil ? 0 : Self.titleHeight)
-                + group.rows.reduce(0) { $0 + Self.height(of: $1) }
+            height + (group.title == nil ? 0 : Self.height(atScale: scale))
+                + group.rows.reduce(0) { $0 + Self.height(of: $1, atScale: scale) }
         }
     }
 
-    /// A row's height, with room for what is said under the name.
-    private static func height(of model: ModelPickRow) -> CGFloat {
-        32 + (model.place == nil ? 0 : 16) + (model.weak == nil ? 0 : 16)
+    /// A row's height, with room for what is said under the name. The room
+    /// grows with the text, or the rows would run into each other.
+    static func height(of model: ModelPickRow, atScale scale: CGFloat) -> CGFloat {
+        let detail = TextRole.itemDetail.lineHeight * scale
+        return height(atScale: scale)
+            + (model.place == nil ? 0 : detail) + (model.weak == nil ? 0 : detail)
     }
 
-    private static let titleHeight: CGFloat = 32
+    /// The height of a group's title, and of a row with a name alone.
+    private static func height(atScale scale: CGFloat) -> CGFloat {
+        TextRole.pairValue.lineHeight * scale + 14
+    }
+
     static let tallest: CGFloat = 416
     private static let tick: CGFloat = 14
 }

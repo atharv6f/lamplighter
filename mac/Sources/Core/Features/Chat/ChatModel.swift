@@ -87,6 +87,10 @@ extension Source {
         await added()
     }
 
+    /// Whether the picked model could not be written into the settings. The page
+    /// says why under the box, where an open menu would cover it.
+    var isTurnedDown: Bool { isWaiting && adding.isTurnedDown }
+
     /// The settings name the picked model now, perhaps after the service's
     /// card asked about it. The chat is given it once.
     public func added() async {
@@ -146,7 +150,8 @@ public struct PickToConfirm: Sendable, Equatable {
         }
     }
 
-    /// The owner picked a model from the menu, which stays open. For a chat on
+    /// The owner picked a model from the menu, which stays open unless the model
+    /// can't be used. For a chat on
     /// this Mac, a card asks first about a paid one, and the menu makes room
     /// for it.
     public func pick(_ pick: ModelPick, standard: String?) async {
@@ -158,6 +163,7 @@ public struct PickToConfirm: Sendable, Equatable {
             return
         }
         await own.pick(pick, standard: standard)
+        if own.isTurnedDown { isMenuOpen = false }
     }
 
     /// Opens the card for a pick that sends the chat out. Nothing is asked of

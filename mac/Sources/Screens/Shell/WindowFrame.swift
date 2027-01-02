@@ -44,8 +44,11 @@ extension View {
     window.setFrameAutosaveName(name)
 }
 
+/// The size the set-up's window opens with.
+public let setUpWindowSize = StreetWindow.size
+
 /// The canvas's size. AppKit makes it smaller on a screen that is.
-private let firstWindowSize = CGSize(width: 1440, height: 900)
+public let firstWindowSize = CGSize(width: 1440, height: 900)
 
 /// A view with no look of its own that finds the window it is put in.
 private struct WindowFrameKeeper: NSViewRepresentable {

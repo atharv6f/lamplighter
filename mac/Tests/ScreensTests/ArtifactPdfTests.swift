@@ -76,12 +76,42 @@ private func shown(
         let files = ["Plan.docx", "Costs.xlsx"].map {
             FileToSave(name: $0, data: Data($0.utf8))
         }
-        let wrapper = MadeFile.wrapper(of: .files(files))
+        let wrapper = fileWrapper(of: .files(files))
         #expect(wrapper.isDirectory)
         let held = try #require(wrapper.fileWrappers)
         #expect(held.keys.sorted() == ["Costs.xlsx", "Plan.docx"])
         #expect(held["Plan.docx"]?.regularFileContents == Data("Plan.docx".utf8))
-        let one = MadeFile.wrapper(of: .data(Data([1])))
+        let one = fileWrapper(of: .data(Data([1])))
         #expect(one.regularFileContents == Data([1]))
+    }
+
+    @Test func aFolderThatIsReplacedGoesToTheTrashWithAllThatIsInIt() throws {
+        let disk = FileManager.default
+        let place = disk.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? disk.removeItem(at: place) }
+        let folder = place.appending(path: "Studio visit")
+        let trash = place.appending(path: "Trash")
+        try disk.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: folder.appending(path: "old-note.txt"))
+        let files = FileToSave.Holds.files([FileToSave(name: "Plan.docx", data: Data([1]))])
+
+        #expect(throws: CocoaError.self) {
+            try write(files, to: folder) { _ in throw CocoaError(.fileWriteNoPermission) }
+        }
+        #expect(try disk.contentsOfDirectory(atPath: folder.path) == ["old-note.txt"])
+
+        try write(files, to: folder) { try disk.moveItem(at: $0, to: trash) }
+        #expect(try disk.contentsOfDirectory(atPath: folder.path) == ["Plan.docx"])
+        #expect(try disk.contentsOfDirectory(atPath: trash.path) == ["old-note.txt"])
+    }
+
+    @MainActor
+    @Test(arguments: [
+        ("Costs.xlsx", "org.openxmlformats.spreadsheetml.sheet"), ("Plan.pdf", "com.adobe.pdf"),
+        ("Costs.csv", "public.comma-separated-values-text"),
+    ])
+    func theSavePanelKeepsToTheKindOfTheFile(name: String, kind: String) {
+        let panel = savePanel(for: FileToSave(name: name, data: Data()), note: nil)
+        #expect(panel.allowedContentTypes.map(\.identifier) == [kind])
     }
 }

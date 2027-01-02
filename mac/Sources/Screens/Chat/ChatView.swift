@@ -367,11 +367,13 @@ extension ChatView {
         fading: Set<String>
     ) -> some View {
         ForEach(rows, id: \.0.id) { row, above in
-            ChatRowView(row: row, session: session, chat: chat, context: context)
-                .padding(.top, row.tie(to: above).closer)
-                .onScreenWhenSent(row, in: sentOnScreen)
-                .environment(\.foundWord, row.id == found ? word : nil)
-                .opacity(fading.contains(row.id) ? 0.8 : 1)
+            ChatRowView(
+                row: row, above: above, session: session, chat: chat, context: context
+            )
+            .padding(.top, row.tie(to: above).closer)
+            .onScreenWhenSent(row, in: sentOnScreen)
+            .environment(\.foundWord, row.id == found ? word : nil)
+            .opacity(fading.contains(row.id) ? 0.8 : 1)
         }
     }
 
@@ -535,7 +537,7 @@ struct ChatAbove: View {
         if let refused = chat.sends?.refused {
             // A refused send offers no press of its own: the text is back in
             // the box, and Return sends it again.
-            ActAfterLines(refused.after, drawing: []) { _ in }
+            ActAfterLines(refused.after, drawing: [], openModels: context.openModels) { _ in }
             if refused.offersTheCap, context.opens(.settings(.usageLimits)) {
                 Button(ChatWords.changeLimit.text) {
                     context.navigation.open(.settings(.usageLimits))

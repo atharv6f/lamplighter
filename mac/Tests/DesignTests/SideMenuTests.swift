@@ -95,3 +95,22 @@ import Testing
 @MainActor @Test(.timeLimit(.minutes(1))) func withNoOpenChatTheChatsStayAtTheirTop() async throws {
     #expect(try await scrolled(showing: nil) == 0)
 }
+
+/// How narrow the settings' menu can be at a text size. The main menu has the
+/// same frame.
+@MainActor private func leastWidth(atTextScale scale: CGFloat) -> CGFloat {
+    let menu = SettingsMenu {
+        EmptyView()
+    } pages: {
+        EmptyView()
+    }
+    let host = NSHostingController(rootView: menu.environment(\.textScale, scale))
+    return host.sizeThatFits(in: CGSize(width: 0, height: 400)).width
+}
+
+@MainActor @Test func theMenuGivesWayLessWithBiggerText() {
+    #expect(leastWidth(atTextScale: 0.9) == 240)
+    #expect(leastWidth(atTextScale: 1) == 240)
+    #expect(leastWidth(atTextScale: 1.1) > 240)
+    #expect(leastWidth(atTextScale: 1.5) == 280)
+}

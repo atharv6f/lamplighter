@@ -28,8 +28,8 @@ UNDONE = "Undo finished: {undone} put back, {left} left as they are."
 LEFT_ITEM = "  effect {effect_id}: {why}"
 # The terminal can't check that it is you, as Touch ID does for the app.
 TAKES_A_TOUCH = (
-    "This would let Lamplighter do more than now, so it takes your touch."
-    " Undo it in the Lamplighter app. Nothing was undone."
+    "This would let Lamplighter do more than now, so it requires"
+    " authentication. Undo it in the Lamplighter app. Nothing was undone."
 )
 # The refusals that say only that a turn went on past the service's wait.
 _WAIT_AGAIN = "work_going_on"

@@ -27,6 +27,7 @@ from lamplighter.core.link.project_use import use_counted
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
 from lamplighter.core.progress_text import steps_in
+from lamplighter.core.thing_touched import plain_target
 from lamplighter.ports import Event, LeftOut, ToolCallPart, from_stored
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
@@ -235,7 +236,7 @@ def tool_intent(fold: SessionFold, event: Event) -> Folded | None:
         rule=rule,
         action_class=action_class,
         outward=outward,
-        target=step_target(payload.get("target")),
+        target=step_target(call_name, payload.get("target")),
         helper=_helper(payload.get("sub_run")),
     )
     changed = fold.changed
@@ -445,7 +446,7 @@ def _refused_step(
         decision="skipped" if decision is None else decision,
         rule=rule if isinstance(rule, str) else "",
         rule_reason=marked(reason if isinstance(reason, str) else "", "harness"),
-        target=step_target(payload.get("target")),
+        target=step_target(tool, payload.get("target")),
     )
 
 
@@ -491,16 +492,17 @@ def _by_its_app(tool: str) -> str:
     return full_name(server_of(tool).rstrip("0123456789"), tool_of(tool))
 
 
-def step_target(target: JsonValue) -> records.MarkedText | None:
+def step_target(tool: str, target: JsonValue) -> records.MarkedText | None:
     """Give what a call touches as a step shows it, or None when it names nothing.
 
     The model chose what a call touches, so its target is the model's. A
     command, and a tool that names nothing in particular, give `.`: the
-    work folder, which tells you nothing, so no target is shown.
+    work folder, which tells you nothing, so no target is shown. A job or a
+    skill is named as you know it, without its kind before the name.
     """
     if not isinstance(target, str) or target == _NAMES_NOTHING:
         return None
-    return marked(target, "model")
+    return marked(plain_target(tool, target), "model")
 
 
 def _call_at(fold: SessionFold, step_id: str) -> ToolCallPart:

@@ -184,7 +184,8 @@ class PageLink:
     one. `title` names it, and `note` says one thing more, such as what a waiting
     question asks. `act` is what a press does there in place of only opening it:
     `delete` asks to delete the chat `id` as its own page does, and `say` sends the
-    title as your message in the chat the button is in.
+    title as your message in the chat the button is in. `note_outside` says that
+    the note may hold words from outside, as it is taken to unless it is known not to.
     """
 
     page: str
@@ -192,6 +193,7 @@ class PageLink:
     id: str | None = None
     note: str | None = None
     act: Literal["delete", "say"] | None = None
+    note_outside: bool = True
 
 
 @dataclass(frozen=True, slots=True)

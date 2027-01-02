@@ -14,6 +14,8 @@ import Words
 /// One row of a chat.
 struct ChatRowView: View {
     let row: ChatRow
+    /// The row it stands under, if any.
+    let above: ChatRow?
     let session: SessionId
     let chat: OpenChat
     let context: ScreenContext
@@ -21,6 +23,18 @@ struct ChatRowView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
+        // The controls under a message have room of their own around them, so
+        // the next row starts closer to them. The room is taken here and not
+        // under the controls: with no next row, their lower edge was cut off.
+        drawn.padding(.top, standsUnderControls ? -Space.blocks : 0)
+    }
+
+    private var standsUnderControls: Bool {
+        guard case .message(let message)? = above else { return false }
+        return message.moment == .saved && chat.edit?.message.rawValue != message.id
+    }
+
+    @ViewBuilder private var drawn: some View {
         switch row {
         case .message(let message):
             if let edit = chat.edit, edit.message.rawValue == message.id {
@@ -95,9 +109,6 @@ private struct MessageRowView: View {
                 MessageTools(message: message, chat: chat)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            // The controls have room of their own around them, so the answer
-            // starts closer to them than to another message.
-            .padding(.bottom, -Space.blocks)
         } else {
             words
         }

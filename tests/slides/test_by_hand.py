@@ -201,6 +201,12 @@ def test_the_slide_that_a_button_adds_is_one_the_service_takes() -> None:
     assert FORM.label(now, part_id(50)) == "2. New slide"
     # One slide was added, and its own texts aren't changes beside it.
     assert version_line(now, FORM, edited_parts(new)) == "2. New slide"
+    # The app knows the words it came with by their class, until others are typed.
+    texts = [str(p.body["html"]) for p in now.parts if p.parent == part_id(50)]
+    assert texts == [
+        '<h2 class="to-type">New slide</h2>',
+        '<p class="to-type">Type here</p>',
+    ]
     # Its number and name follow the words that are typed on it later.
     _, now = rewritten(now, part_id(51), "<h2>Our prices</h2>")
     assert FORM.label(now, part_id(50)) == "2. Our prices"

@@ -228,11 +228,12 @@ final class MenuWatchView: NSView {
     }
 
     /// Whether the keyboard is in a field that lies in the menu. This view
-    /// lies behind the whole card.
+    /// lies behind the whole card. The message box is never one, also when the
+    /// menu lies over it, as the one beside the send button does.
     private func isTypingInside(_ window: NSWindow) -> Bool {
-        guard let typing = window.firstResponder as? NSTextView, typing.isEditable else {
-            return false
-        }
+        guard let typing = window.firstResponder as? NSTextView, typing.isEditable,
+            !(typing is PlainTextView)
+        else { return false }
         return convert(bounds, to: nil).intersects(typing.convert(typing.bounds, to: nil))
     }
 
@@ -280,16 +281,21 @@ extension View {
             move(press.key == .downArrow ? 1 : -1)
             return .handled
         }
-        .onKeyPress(keys: [.tab, .rightArrow], phases: .down) { press in
+        // Return is taken here too: a field nothing was typed in submits nothing.
+        .onKeyPress(keys: [.return, .keypadEnter, .tab, .rightArrow], phases: .down) { press in
             guard let pick, let window = NSApp.keyWindow, !isComposing(in: window),
                 press.modifiers.isDisjoint(with: [.shift, .control, .option, .command]),
-                press.key == .tab || cursorIsAtTheEnd(in: window)
+                press.key != .rightArrow || cursorIsAtTheEnd(in: window)
             else { return .ignored }
             pick()
             return .handled
         }
-        .onSubmit { pick?() }
     }
+}
+
+extension KeyEquivalent {
+    /// The Enter key of a keypad, which sends a character of its own.
+    fileprivate static let keypadEnter = KeyEquivalent("\u{3}")
 }
 
 /// The small heading over a part of a menu.

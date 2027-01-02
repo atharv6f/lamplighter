@@ -99,8 +99,14 @@ private struct AnswerMenuButton: View {
             isOpen.toggle()
         } label: {
             // A long name is cut, so the send button keeps its place.
-            RecordTextView(menu.model, role: .switchLabel)
-                .frame(maxWidth: 180, alignment: .trailing)
+            Group {
+                if let model = menu.model {
+                    RecordTextView(model, role: .switchLabel)
+                } else {
+                    Phrase(AnswerMenuWords.choose, .switchLabel)
+                }
+            }
+            .frame(maxWidth: 180, alignment: .trailing)
         }
         .buttonStyle(.modeControl)
         .accessibilityHint(Text(verbatim: AnswerMenuWords.button.text))

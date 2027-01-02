@@ -8,7 +8,8 @@ import SwiftUI
 /// A title, a group of buttons, and perhaps a last button, given in that
 /// order. The last stays at the top right.
 public struct FoldingBar: Layout {
-    /// How much of a longer title must show beside the buttons.
+    /// How much of a longer title must show beside the buttons, besides what
+    /// stands by it and can't shrink, such as a button of its own.
     private static let leastTitle: CGFloat = 120
 
     /// The bar.
@@ -72,7 +73,7 @@ public struct FoldingBar: Layout {
         guard let room else {
             return Parts(title: liked, buttons: buttons, last: last, folds: false)
         }
-        let shown = max(least, min(liked, Self.leastTitle))
+        let shown = min(liked, least + Self.leastTitle)
         let folds = buttons.width > 0 && shown + beside > room
         let left = room - (folds ? gap(last.width) : beside)
         return Parts(title: max(least, left), buttons: buttons, last: last, folds: folds)

@@ -255,6 +255,38 @@ private func asked(_ deed: BoardDeed, on board: Board) throws -> [String: Json] 
         #expect(try asked(doing.deed, on: start) == ["tidy": .bool(true)])
     }
 
+    @Test func whatWasCopiedIsPastedAsItWasAndFurtherEachTime() throws {
+        var doing = Doing()
+        let places: [BoardRef: BoardRect] = [.box("a"): rect(0, 0), .box("b"): rect(200, 0)]
+        _ = doing.does(.placed(places, drawings: [:]))
+        var clip = doing.board.held(
+            [.box("a"), .box("b")], on: BoardLayout(doing.board, width: 860))
+        // It can be pasted also when what was copied is gone.
+        _ = doing.does(.removed([.box("a"), .box("b")]))
+        var made = 0
+        for step in [24.0, 48] {
+            let deed = try #require(
+                doing.board.pasted(&clip, on: BoardLayout(doing.board, width: 860)) {
+                    made += 1
+                    return "copy\(made)"
+                })
+            doing.board = doing.board.with(deed)
+            #expect(deed.boxes.map(\.place) == [rect(step, step), rect(200 + step, step)])
+            #expect(deed.boxes.map(\.text) == ["a", "b"] && deed.arrows.map(\.text) == ["then"])
+            #expect(deed.picked == deed.boxes.map { .box($0.key) })
+        }
+        #expect(made == 4 && doing.board.boxes.count == 6)
+    }
+
+    @Test func aPasteOnABoardLaidOutByCodeGivesEveryBoxItsPlace() throws {
+        let layout = BoardLayout(start, width: 860)
+        var clip = start.held([.box("d")], on: layout)
+        let deed = try #require(start.pasted(&clip, on: layout) { "copy" })
+        #expect(deed.places["a"] == layout.rect("a").saved && deed.places.count == 4)
+        var nothing = start.held([.box("gone")], on: layout)
+        #expect(start.pasted(&nothing, on: layout) { "copy" } == nil)
+    }
+
     @Test func wordsGoOnWhatIsThere() {
         let words: [BoardRef: String] = [
             .box("a"): "", .box("c"): "See", .group("group Home"): "House",
@@ -262,6 +294,10 @@ private func asked(_ deed: BoardDeed, on board: Board) throws -> [String: Json] 
         ]
         let now = start.with(words: words)
         #expect(now.boxes.map(\.text) == ["b", "See", "d"])
+        // A box that was drawn without words stays when another is typed on.
+        var drawn = start
+        drawn.boxes[3].text = ""
+        #expect(drawn.with(words: words).boxes.map(\.text) == ["b", "See", ""])
         #expect(now.groups.map(\.name) == ["House"] && now.arrows.map(\.text) == ["last"])
         let typed = TypedWords(ref: .box("a"), was: "a", text: "")
         #expect(typed.asked(on: start)?.kind == .remove)

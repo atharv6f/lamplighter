@@ -141,7 +141,9 @@ def _wanted(kept: KeptBoard, hand: _Hand) -> Board | Unreadable:
     boxes = [box for box in kept.board.boxes if box.key not in gone]
     if hand.new:
         text = json.dumps(hand.new)
-        new = read_board(text, known=[box.key for box in boxes])
+        new = read_board(
+            text, known=[box.key for box in boxes], unwritten=hand.new_looks.keys()
+        )
         if isinstance(new, Unreadable):
             return new
         drawn = {(arrow.start, arrow.end) for arrow in arrows}

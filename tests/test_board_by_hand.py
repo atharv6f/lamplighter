@@ -9,7 +9,15 @@ import pytest
 from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.core.artifact_changes import Edited, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
-from lamplighter.ports import ArtifactAt, JsonObject, JsonValue, NewPartId, Unreadable
+from lamplighter.ports import (
+    LAST,
+    ArtifactAt,
+    JsonObject,
+    JsonValue,
+    NewPartId,
+    Place,
+    Unreadable,
+)
 from tests.artifact_kit import part_id
 from tests.test_whiteboard_form import Ids, board, but, changed, part
 
@@ -20,9 +28,9 @@ def place(x: float, y: float, w: float = 120, h: float = 60) -> dict[str, JsonVa
     return {"x": x, "y": y, "w": w, "h": h}
 
 
-def new_ids() -> NewPartId:
+def new_ids(start: int = 1000) -> NewPartId:
     """Give ids that no part of the board has yet."""
-    ids = count(1000)
+    ids = count(start)
     return lambda: part_id(next(ids))
 
 
@@ -92,6 +100,43 @@ def test_what_you_draw_is_added_where_you_drew_it() -> None:
         and FORM.word(after, part(after, "b8")) == "text"
     )
     assert FORM.label(after, drawing.part_id) == "A drawing"
+
+
+def test_a_box_you_drew_may_have_no_words() -> None:
+    at = board()
+    box: JsonObject = {"id": "b7", "text": "", "shape": "oval", "at": place(400, 0)}
+    arrow: JsonObject = {"from": "b5", "to": "b7"}
+    after = done(at, {"add": {"boxes": [box], "arrows": [arrow]}})
+    drawn = part(after, "b7")
+    assert drawn.body == {"text": ""}
+    assert FORM.label(after, drawn.part_id) == "An empty box"
+    assert FORM.label(after, after.parts[-1].part_id) == "Label it to b7"
+    # Of a text with no words there is nothing to see.
+    unseen: JsonObject = {**box, "shape": "text"}
+    assert by_hand(at, {"add": {"boxes": [unseen]}}) == (
+        'The box b7 needs a "text" of at most 200 characters.'
+    )
+
+
+def test_a_chat_can_change_a_board_with_an_empty_box_on_it() -> None:
+    box: JsonObject = {"id": "b7", "text": "", "at": place(400, 0)}
+    drawn = done(board(), {"add": {"boxes": [box]}})
+    # All of the board written again, with words for another box.
+    wrapped = json.loads(FORM.written(drawn, ()).replace("Pack it", "Wrap it"))
+    after = with_edits(drawn, changed(drawn, wrapped))
+    assert part(after, "b3").body["text"] == "Wrap it"
+    assert part(after, "b7") == part(drawn, "b7")
+    # All of it, and one more.
+    both = written(drawn)
+    both["boxes"].append({"id": "b8", "text": "Send it"})
+    end = Place(None, LAST)
+    more = asyncio.run(FORM.insert(drawn, end, json.dumps(both), new_ids(2000)))
+    assert not isinstance(more, Unreadable), more
+    assert part(with_edits(drawn, more), "b7") == part(drawn, "b7")
+    # A chat's own new box still needs its words.
+    both["boxes"][-1]["text"] = ""
+    refused = asyncio.run(FORM.rewrite(drawn, (), json.dumps(both), new_ids(2000)))
+    assert isinstance(refused, Unreadable)
 
 
 def test_a_box_goes_with_its_arrows_and_its_empty_group() -> None:
