@@ -169,7 +169,7 @@ async def one_chat(
     folder: Path, model: str, line: Line, kit: SkillKit
 ) -> dict[str, object]:
     """Say one line in a new chat, and judge what it did or asked for."""
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
     for item in FACTS:
         assert await chat.stores.memory.put(item, YOU) is None
     models = chat.recorded()[0]

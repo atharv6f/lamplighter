@@ -37,7 +37,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lamplighter.adapters import JobProposals
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
+from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
@@ -462,7 +462,8 @@ class JobsPlace:
     ) -> None:
         self.folder = Path(chat.config.store.dir)
         self.ledger = InMemoryJobLedger()
-        self.log = InMemoryEventLog({}, 1_000_000)
+        # The chat's own log, as in the app: a change of a job reads what you wrote.
+        self.log = chat.stores.log
         sets = worlds.sets()
         self.accounts = account_tools(sets, private=False)
         text = JOBS
@@ -586,7 +587,7 @@ def offers_in(events: Sequence[Event]) -> tuple[str, ...]:
 async def one_chat(folder: Path, model: str, said: Said) -> dict[str, object]:
     """Say each text in a new chat and yes to every question, and judge what is left."""
     folder.mkdir()
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
     models = chat.recorded()[0]
     given = os.environ.get("LAMPLIGHTER_MEASURE_DEFINITIONS")
     worlds = ConnectedWorlds(

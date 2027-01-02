@@ -360,7 +360,7 @@ async def one_chat(folder: Path, model: str, ask: Ask, anew: bool) -> dict[str, 
     skills = Skills(folder)
     await skills.put_in_use()
     live_chat.SETTINGS = skills.settings
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
     chat.write("supplier.txt", PAGE)
     models = one_at_a_time(chat)
     given = os.environ.get("LAMPLIGHTER_MEASURE_DEFINITIONS")
@@ -415,7 +415,7 @@ async def one_chat(folder: Path, model: str, ask: Ask, anew: bool) -> dict[str, 
 async def in_a_new_chat(folder: Path, model: str, ask: Ask) -> str:
     """Give the made-up work to a new chat, whose skills are read from your folder."""
     folder.mkdir()
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
     models = one_at_a_time(chat)
     try:
         await chat.say(models, "m0", ask.anew or "", ask.skill)

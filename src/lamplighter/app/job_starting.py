@@ -46,9 +46,10 @@ _ROWS = 50
 _SECOND = timedelta(seconds=1)
 _SPEC = ToolSpec(
     RUN_JOB,
-    "Run one of the person's jobs once, now, beside its set times. They are"
-    " asked for a yes. Its reply comes from the job later, not as this call's"
-    " result.",
+    "Run one of the person's jobs once, now, beside its set times, when they"
+    " ask for a run. If they ask why one failed, say why, and let them say whether it"
+    " runs again. They are asked for a yes. Its reply comes from the job later, not as"
+    " this call's result.",
     {
         "type": "object",
         "properties": {"job": {"type": "string", "description": "The job's id."}},
