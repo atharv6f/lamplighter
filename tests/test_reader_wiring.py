@@ -539,6 +539,8 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert (given.wiring.settings_file, given.wiring.wires) == (settings, WIRES)
     assert isinstance(given.wiring.bench_ledger, FileLedger)
     assert isinstance(given.memory_probe, ProbeParts)
+    # This store never said which commit's settings it uses, so they are new to it.
+    assert given.version is not None and not given.version.on_trial
     # And the parts it builds for the improvement calls.
     assert given.wiring.built.find(LoopBuilt) is not None
     # And the connectors', read through the Keychain the service holds.
