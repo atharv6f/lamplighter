@@ -18,6 +18,29 @@ import WebKit
     return window
 }
 
+/// Puts a box to type in beside the page, as the chat has one.
+@MainActor func box(beside view: WKWebView) throws -> NSTextField {
+    let window = try #require(view.window)
+    let both = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+    let box = NSTextField(frame: NSRect(x: 0, y: 0, width: 400, height: 30))
+    window.contentView = both
+    view.frame = NSRect(x: 0, y: 30, width: 400, height: 270)
+    both.addSubview(view)
+    both.addSubview(box)
+    return box
+}
+
+/// Whether the box still has the keyboard once the page has had time to take it:
+/// what is typed then goes in the box.
+@MainActor func keepsTheKeyboard(_ box: NSTextField) async throws -> Bool {
+    try await Task.sleep(for: .milliseconds(500))
+    let window = try #require(box.window)
+    box.stringValue = ""
+    try key(4, "h", in: window)
+    try key(34, "i", in: window)
+    return box.currentEditor() != nil && box.stringValue == "hi"
+}
+
 /// Presses the middle of the view, as the mouse does.
 @MainActor func press(_ view: WKWebView) throws {
     for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -58,6 +81,19 @@ import WebKit
             context: nil, eventNumber: 0, clickCount: clickCount,
             pressure: kind == .leftMouseDown ? 1 : 0))
     if kind == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseUp(with: event) }
+}
+
+/// Presses a key in the window, as the keyboard does.
+@MainActor func key(_ code: UInt16, _ letter: String, in window: NSWindow) throws {
+    for kind in [NSEvent.EventType.keyDown, .keyUp] {
+        let event = try #require(
+            NSEvent.keyEvent(
+                with: kind, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: letter, charactersIgnoringModifiers: letter,
+                isARepeat: false, keyCode: code))
+        window.sendEvent(event)
+    }
 }
 
 /// Looks again and again until it is so, for up to 40 seconds: other work on
