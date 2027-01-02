@@ -37,6 +37,12 @@ public enum StepReason {
     /// A program that gives no result object of its own, as `launchctl`,
     /// ended with anything but success.
     public static let programFailed = "program_failed"
+    /// The owner turned off the service inside the app in System Settings.
+    public static let turnedOff = "turned_off"
+    /// macOS did not start the service inside the app.
+    public static let macDidNotStart = "mac_did_not_start"
+    /// macOS did not stop it.
+    public static let macDidNotStop = "mac_did_not_stop"
 }
 
 /// Why nothing ran.

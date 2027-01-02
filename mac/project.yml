@@ -60,6 +60,8 @@ targets:
         product: Screens
       - package: Lamplighter
         product: MacAdapters
+      - package: Lamplighter
+        product: AppUpdating
       # The small app for Reminders goes inside, signed on its own.
       - target: LamplighterReminders
         embed: true

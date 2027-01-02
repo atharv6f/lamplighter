@@ -29,6 +29,9 @@ public struct SetGeneralState: Sendable, Equatable {
     /// update restarts Lamplighter, which would cut off the work it does.
     /// None while nothing runs.
     public let updateWaits: AppWords?
+    /// What an installed app says of new versions. None in one built from a
+    /// checkout, which has `update`.
+    public let newVersion: SetGeneralNewVersion?
     /// "Uninstall".
     public let uninstall: SettingsStepControl
 }
@@ -39,6 +42,26 @@ public enum SetGeneralOpensAtLogin: Sendable, Equatable {
     case off
     /// It is asked for, and the owner has yet to allow it in System Settings.
     case waitsForSystemSettings
+}
+
+/// What the version's row says of new versions, in an installed app.
+public struct SetGeneralNewVersion: Sendable, Equatable {
+    /// Under the version: where the app is with a new one. None when there is
+    /// nothing to say.
+    public let says: AppWords?
+    /// The row's control. None while one is being looked for or put in, and in
+    /// an app with no list of versions.
+    public let press: Press?
+    /// Whether new versions go in by themselves. None in an app with no list.
+    public let byItself: Bool?
+
+    /// What the row's control does.
+    public enum Press: Sendable, Equatable {
+        /// "Check now".
+        case look
+        /// "Update now".
+        case install
+    }
 }
 
 /// "Keep working while plugged in", as the settings have it.
@@ -99,10 +122,11 @@ public struct SetGeneralInputs: Sendable {
     }
 }
 
-/// The general page from its inputs, the app's switches and the page's own
-/// presses.
+/// The general page from its inputs, the app's switches, the page's own
+/// presses, and the new versions of an installed app.
 @MainActor public func setGeneralState(
-    _ inputs: SetGeneralInputs, switches: AppSwitches, presses: SetGeneralPresses
+    _ inputs: SetGeneralInputs, switches: AppSwitches, presses: SetGeneralPresses,
+    updates: AppUpdates? = nil
 ) -> SetGeneralState {
     SetGeneralState(
         opensAtLogin: opensAtLogin(presses.opensAtLogin),
@@ -113,6 +137,7 @@ public struct SetGeneralInputs: Sendable {
         version: RecordText(inputs.version, look: .mono),
         update: presses.update.control(inputs.state),
         updateWaits: updateWaits(inputs.working),
+        newVersion: updates.map { newVersion($0, switches: switches, working: inputs.working) },
         uninstall: presses.uninstall.control(inputs.state)
     )
 }
@@ -124,6 +149,26 @@ private func opensAtLogin(_ said: LoginItemState?) -> SetGeneralOpensAtLogin? {
     case .waitsForSystemSettings: .waitsForSystemSettings
     case .notPossible, nil: nil
     }
+}
+
+@MainActor private func newVersion(
+    _ updates: AppUpdates, switches: AppSwitches, working: [Working]
+) -> SetGeneralNewVersion {
+    let (says, press): (AppWords?, SetGeneralNewVersion.Press?) =
+        switch updates.stage {
+        case .none: (updates.wentBack ? SetGeneralWords.wentBack : nil, .look)
+        case .looking: (SetGeneralWords.looking, nil)
+        case .newest:
+            (updates.wentBack ? SetGeneralWords.wentBack : SetGeneralWords.newest, .look)
+        case .didNotLook: (SetGeneralWords.didNotLook, .look)
+        case .ready(let version):
+            (updateWaits(working) ?? SetGeneralWords.ready(version), .install)
+        case .installing: (SetGeneralWords.installing, nil)
+        case .didNotInstall(let version): (SetGeneralWords.didNotInstall(version), .look)
+        }
+    return SetGeneralNewVersion(
+        says: says, press: updates.canLook ? press : nil,
+        byItself: updates.canLook ? switches.value(of: .updatesByItself) : nil)
 }
 
 private func stayAwake(_ inputs: SetGeneralInputs) -> SetGeneralStayAwake? {

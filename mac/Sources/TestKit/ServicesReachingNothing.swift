@@ -21,6 +21,6 @@ extension ShellServices {
             keepHere: nil, keySetUp: nil, update: nil, seen: seen,
             trial: trial, switches: switches, alerting: nil, opener: nil, icons: nil,
             copies: nil, documents: nil, loginItem: LoginItemInMemory(.opens),
-            appVersion: appVersion, ids: ids, homeFolder: homeFolder)
+            installed: nil, updates: nil, appVersion: appVersion, ids: ids, homeFolder: homeFolder)
     }
 }

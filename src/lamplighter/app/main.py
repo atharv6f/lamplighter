@@ -7,7 +7,6 @@ import contextlib
 import dataclasses
 import functools
 import getpass
-import importlib.metadata
 import io
 import logging
 import os
@@ -1582,7 +1581,7 @@ def connector_link_for(
     `on_held_back(server, text)` hears once of a server whose live tools
     changed since its review.
     """
-    version = importlib.metadata.version("lamplighter")
+    version = CODE.version
     blobs = _kept_blobs(config.store, SystemClock())
 
     def link_for(
@@ -2956,7 +2955,7 @@ def open_web() -> WebAccess:
     The search needs no account and no key, so it works from the first
     start and beside any model, one on this Mac included.
     """
-    version = importlib.metadata.version("lamplighter")
+    version = CODE.version
     # A free service refuses past a limit it does not say, so a second one
     # stands behind the first.
     return system_web(SearchInTurn(ParallelSearch(version), KeenableSearch(version)))
@@ -3819,7 +3818,7 @@ def reader_place(
         ids=ids,
         owner=os.getpid(),
         token=ids.new_id(),
-        client_version=importlib.metadata.version("lamplighter"),
+        client_version=CODE.version,
         log_path=lambda unique: logs / f"{unique}.jsonl",
         secrets=secrets,
     )
@@ -4237,7 +4236,7 @@ def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks
     The made-up server is this repo's own code, as the bench is, and every
     one has no sign-in, so the broker is never asked for a token.
     """
-    version = importlib.metadata.version("lamplighter")
+    version = CODE.version
     clock = SystemClock()
     links = {
         server.name: ServerLink(

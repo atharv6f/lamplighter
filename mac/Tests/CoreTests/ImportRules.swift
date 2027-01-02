@@ -20,6 +20,8 @@ private let allowedImports: [String: Set<String>] = [
     "PortChecks": ["Ports", "Foundation", "Testing"],
     // Each adapter adds its own frameworks, in `adapters` below.
     "MacAdapters": ["Ports", "Foundation"],
+    // Sparkle puts new versions of the app in, and reaches the owner's app only.
+    "AppUpdating": ["Ports", "Foundation", "Sparkle"],
     // CoreText registers the typefaces the app carries: AppKit has no call
     // that loads a typeface from a file.
     "Design": ["Words", "SwiftUI", "AppKit", "CoreText", "Foundation"],
@@ -44,6 +46,8 @@ private let allowedImports: [String: Set<String>] = [
 /// that adapter may import beyond `Ports` and Foundation. A file with no row
 /// fails, so a new adapter is added here with its frameworks.
 private let adapters: [String: (name: String, frameworks: Set<String>)] = [
+    // The ServiceManagement framework gives an agent inside the app to macOS.
+    "AgentInApp.swift": ("AgentInApp", ["ServiceManagement"]),
     // AppKit opens a copy in the owner's app. CryptoKit tells whether one changed.
     "OpenedDocuments.swift": ("OpenedDocuments", ["AppKit", "CryptoKit"]),
     // The owner's text size is kept through SwiftUI's own reader of the
@@ -61,6 +65,8 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // No adapter, but what those that wait on macOS end their wait with. The
     // answer may come on any thread, and Synchronization guards it.
     "FirstAnswer.swift": ("", ["Synchronization"]),
+    // AppKit opens the app that was put back, and Security checks who signed it.
+    "KeptVersionOnDisk.swift": ("KeptVersionOnDisk", ["AppKit", "Security"]),
     "MacAdapters.swift": ("", []),
     // Carbon's table of hot keys gives one key without the permission to
     // watch every key typed. No newer framework has a call for it.

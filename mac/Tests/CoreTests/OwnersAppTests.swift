@@ -19,7 +19,7 @@ private let home = "/Users/made-up"
 private let checkout = "/Users/made-up/Lamplighter"
 private let trialFolder = "/Users/made-up/.lamplighter-trial"
 private let trialSocket = trialFolder + "/service.sock"
-private let built = BuiltWith(checkoutFolder: checkout, appVersion: "0.0.1")
+private let built = BuiltWith(code: .checkout(checkout), appVersion: "0.0.1")
 private let started = #"{"ok": true, "socket": "/Users/made-up/.lamplighter-trial/service.sock"}"#
 
 private func folder(_ path: String, mode: Int = 0o755) -> PathFacts {
@@ -47,13 +47,16 @@ private struct NoHomeFolder: FileFacts {
     let events = HandFiredEvents()
     let settings = SettingsTable()
     let notifier = NotificationList()
-    let opener = OpenList(settingsFile: built.settingsFile)
+    let opener = OpenList(settingsFile: built.settingsFile(home: home))
     let loginItem = LoginItemInMemory()
     let anywhereKey = HandPressedKey()
     let commands: ScriptedCommands
     let app: OwnersApp
 
-    init(commandThere: Bool = true, showsDeveloper: Bool = false) {
+    init(
+        commandThere: Bool = true, showsDeveloper: Bool = false,
+        built: BuiltWith = built, agent: AgentInMemory? = nil
+    ) {
         settings.set(.showDeveloper, to: showsDeveloper)
         tree = MadeUpTree(userNumber: 501, home: home, temporary: "/private/tmp/made-up")
         for path in [checkout, checkout + "/.venv", checkout + "/.venv/bin"] {
@@ -78,7 +81,10 @@ private struct NoHomeFolder: FileFacts {
                 signer: KeysInMemory(), events: events,
                 settings: settings, notifier: notifier, opener: opener, icons: IconList(),
                 copies: CopyList(), documents: OpenedList(), loginItem: loginItem,
-                anywhereKey: anywhereKey),
+                anywhereKey: anywhereKey,
+                installed: agent.map {
+                    InstalledPorts(number: 14, agent: $0, updater: nil, kept: KeptInMemory())
+                }),
             built: built)
     }
 }

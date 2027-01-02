@@ -157,11 +157,12 @@ public struct ShellWindow: View {
                 ShellBands(
                     bands: shellBands(
                         state: frame.state, source: frame.shell, store: frame.source.store,
-                        modelDown: frame.source.loader.modelDown),
+                        modelDown: frame.source.loader.modelDown,
+                        fault: frame.services.installedFault),
                     zone: frame.zone, navigation: frame.navigation, actions: actions,
                     opens: opens, steps: frame.services.steps,
                     stepSource: frame.services.stepSource, acts: frame.acts,
-                    store: frame.source.store)
+                    store: frame.source.store, installed: frame.services.installed)
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let held = frame.acts?.held {
                     HeldSendsView(held: held).id(ObjectIdentifier(held))

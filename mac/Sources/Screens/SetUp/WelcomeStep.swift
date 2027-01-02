@@ -27,16 +27,18 @@ struct WelcomeStep: View {
     }
 }
 
-/// The lines for a step that did not end well: the app's own line, then the
-/// program's message, which the app did not write.
+/// The lines for a step that did not end well: the app's own line, then
+/// why: the program's message, or the app's words where it gave none.
 private struct FailedStep: View {
     let failure: StepOutcome
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
             Outcome(.fail, SetUpWords.stepFailed)
-            if case .failed(let failed) = failure, let message = failed.message {
-                RecordTextView(RecordText(message), role: .note)
+            switch failure.saying {
+            case .message(let text): RecordTextView(text, role: .note)
+            case .words(let words): Phrase(words, .note)
+            case nil: EmptyView()
             }
         }
     }

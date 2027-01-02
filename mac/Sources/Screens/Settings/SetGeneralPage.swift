@@ -38,7 +38,7 @@ struct SetGeneralPage: View {
                 settings: loader.state(Calls.settingsGet, SettingsGetParams()),
                 facts: context.source.store.facts, macZone: macZone.isEmpty ? nil : macZone,
                 version: context.appVersion, working: context.source.store.status?.working ?? []),
-            switches: context.switches, presses: presses)
+            switches: context.switches, presses: presses, updates: context.services.updates)
         ScrollViewReader { page in
             PlacePage(SetGeneralWords.title, width: .settings) {
                 SetGeneralThisMac(
@@ -182,8 +182,9 @@ private struct SetGeneralVersion: View {
                         SettingsRecord(state.version, role: .settingName)
                     }
                 },
-                detail: { if let waits = state.updateWaits { Phrase(waits, .note) } },
+                detail: { if let detail { Phrase(detail, .note) } },
                 control: {
+                    if let press = state.newVersion?.press { newVersionButton(press) }
                     if case .drawn(let stage) = state.update {
                         Button(SetGeneralWords.checkNow.text) { presses.update.ask() }
                             .buttonStyle(.settingWord)
@@ -191,6 +192,12 @@ private struct SetGeneralVersion: View {
                                 state.updateWaits != nil || stage == .asking || stage == .running)
                     }
                 })
+            if let byItself = state.newVersion?.byItself {
+                SettingsSwitchRow(
+                    name: SetGeneralWords.updatesByItself,
+                    detail: SetGeneralWords.updatesByItselfDetail, isOn: byItself
+                ) { context.switches.set(.updatesByItself, to: $0) }
+            }
         }
         if case .drawn(let stage) = state.update {
             SettingsStepAfter(
@@ -203,6 +210,26 @@ private struct SetGeneralVersion: View {
             if state.update.newAppIsIn {
                 UpdateReopen(context: context)
             }
+        }
+    }
+}
+
+extension SetGeneralVersion {
+    private var detail: AppWords? {
+        if let newVersion = state.newVersion { return newVersion.says }
+        return state.update == .leftOut ? nil : state.updateWaits
+    }
+
+    @ViewBuilder private func newVersionButton(_ press: SetGeneralNewVersion.Press) -> some View {
+        let updates = context.services.updates
+        switch press {
+        case .look:
+            Button(SetGeneralWords.checkNow.text) { Task { await updates?.look() } }
+                .buttonStyle(.settingWord)
+        case .install:
+            Button(SetGeneralWords.updateNow.text) { Task { await updates?.installNow() } }
+                .buttonStyle(.settingWord)
+                .disabled(state.updateWaits != nil)
         }
     }
 }

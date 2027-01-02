@@ -5,6 +5,7 @@ clone beside it, no git and nothing to build. Every file of Lamplighter's own
 is found through `CODE`, so no other code needs to know which of the two it is.
 """
 
+import importlib.metadata
 import json
 import os
 from dataclasses import dataclass
@@ -60,6 +61,15 @@ class CodePlace:
     def our_settings(self) -> Path:
         """The settings file that comes with the code."""
         return self.files / "lamplighter.toml"
+
+    @property
+    def version(self) -> str:
+        """The version that the servers and sites Lamplighter asks are told."""
+        if self.build is None:
+            return importlib.metadata.version("lamplighter")
+        # Our code is laid in the app as plain files, so it has no record there
+        # of being installed.
+        return self.build.version
 
     def front_program(self) -> Path | None:
         """Give the app's own `lamplighter` program, or None in a clone."""

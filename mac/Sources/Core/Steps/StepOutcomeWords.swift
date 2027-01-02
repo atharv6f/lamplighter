@@ -33,6 +33,9 @@ extension StepFailure {
         switch reason {
         case StepReason.tookTooLong: return .words("It took too long and was stopped.")
         case StepReason.badOutput: return .words("It gave an answer this app cannot read.")
+        case StepReason.turnedOff: return .words(InstalledServiceWords.turnedOff)
+        case StepReason.macDidNotStart: return .words(InstalledServiceWords.didNotStart)
+        case StepReason.macDidNotStop: return .words(InstalledServiceWords.didNotStop)
         default: return .words(endingWords)
         }
     }

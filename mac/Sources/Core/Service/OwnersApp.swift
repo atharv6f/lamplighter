@@ -45,6 +45,8 @@ public struct AppPorts {
     public let loginItem: any LoginItem
     /// The key that opens the app from any other app.
     public let anywhereKey: any AnywhereKey
+    /// What an installed app has besides. Nil in one built from a checkout.
+    public let installed: InstalledPorts?
 
     /// Gathers the adapters.
     public init(
@@ -54,7 +56,7 @@ public struct AppPorts {
         settings: any AppSettings,
         notifier: any Notifier, opener: any Opener, icons: any AppIcons,
         copies: any PreviewCopies, documents: any DocumentApps, loginItem: any LoginItem,
-        anywhereKey: any AnywhereKey
+        anywhereKey: any AnywhereKey, installed: InstalledPorts?
     ) {
         self.transport = transport
         self.clock = clock
@@ -73,28 +75,81 @@ public struct AppPorts {
         self.documents = documents
         self.loginItem = loginItem
         self.anywhereKey = anywhereKey
+        self.installed = installed
+    }
+}
+
+/// The adapters of an installed app, which carries the service and is replaced
+/// by its own new versions.
+public struct InstalledPorts {
+    /// The number of this version.
+    public let number: Int
+    /// The service inside the app.
+    public let agent: any BackgroundService
+    /// Finds new versions. Nil in an app built with no list of them.
+    public let updater: (any AppUpdater)?
+    /// The last version that worked.
+    public let kept: any KeptVersion
+
+    /// Gathers them.
+    public init(
+        number: Int, agent: any BackgroundService, updater: (any AppUpdater)?,
+        kept: any KeptVersion
+    ) {
+        self.number = number
+        self.agent = agent
+        self.updater = updater
+        self.kept = kept
     }
 }
 
 /// What the app was built with. It is written into the app when it is
 /// built, never read from a launch argument, the environment or a setting.
 public struct BuiltWith: Sendable, Equatable {
-    /// The full path of the checkout's folder.
-    public let checkoutFolder: String
+    /// Where the service's code is.
+    public let code: ServiceCode
     /// The app's version, as it says it in its hello.
     public let appVersion: String
 
     /// The facts of one build.
-    public init(checkoutFolder: String, appVersion: String) {
-        self.checkoutFolder = checkoutFolder
+    public init(code: ServiceCode, appVersion: String) {
+        self.code = code
         self.appVersion = appVersion
     }
 
-    /// The checkout's `lamplighter` command, where `uv sync` puts it.
-    public var commandPath: String { checkoutFolder + "/.venv/bin/lamplighter" }
+    /// The `lamplighter` command: in a checkout where `uv sync` puts it, and in
+    /// an installed app its own program.
+    public var commandPath: String {
+        switch code {
+        case .checkout(let folder): folder + "/.venv/bin/lamplighter"
+        case .app(let app): app + "/Contents/Helpers/lamplighter"
+        }
+    }
 
-    /// The checkout's settings file, the one file the opener may show.
-    public var settingsFile: String { checkoutFolder + "/lamplighter.toml" }
+    /// The folder the steps run in, with the files the service reads.
+    public var checkoutFolder: String {
+        switch code {
+        case .checkout(let folder): folder
+        case .app(let app): app + "/Contents/Resources/service/files"
+        }
+    }
+
+    /// The settings file the opener may show: the checkout's, or with an
+    /// installed app the owner's own, which lies over the one in the app.
+    public func settingsFile(home: String) -> String {
+        switch code {
+        case .checkout(let folder): folder + "/lamplighter.toml"
+        case .app: home + "/.config/lamplighter/settings.toml"
+        }
+    }
+}
+
+/// Where the code of the service is that the app starts.
+public enum ServiceCode: Sendable, Equatable {
+    /// In the checkout with this folder.
+    case checkout(String)
+    /// In the app itself, at this path.
+    case app(String)
 }
 
 /// The owner's app's core.
@@ -109,6 +164,8 @@ public struct BuiltWith: Sendable, Equatable {
     public let trial: TrialKeeper
     /// The one code that starts a program.
     public let steps: StepRunner
+    /// The service inside the app. Nil in one built from a checkout.
+    public let installed: InstalledService?
     /// The main source's act runner.
     public let acts: ActRunner
     /// Where the shell is in the window.
@@ -144,6 +201,14 @@ public struct BuiltWith: Sendable, Equatable {
     /// second one beside it.
     public private(set) lazy var update = SettingsStepPress(
         .serviceUpdate, steps: steps, from: .main)
+    /// New versions of an installed app, one for the run.
+    public private(set) lazy var updates: AppUpdates? = {
+        guard let parts = ports.installed, let installed else { return nil }
+        return AppUpdates(
+            number: parts.number, updater: parts.updater, kept: parts.kept, service: installed,
+            switches: switches, clock: ports.clock,
+            moment: { [weak self] in self?.updateMoment ?? .never })
+    }()
     /// The main source's notifications. A click brings the window forward
     /// at the place it points to.
     public private(set) lazy var alerting = Alerting(
@@ -182,7 +247,12 @@ public struct BuiltWith: Sendable, Equatable {
     /// The trial copy's receipts, made for the runner it was opened with.
     private var trialReceipts: (runner: ActRunner, receipts: Receipts)?
     /// Whether the window is the front window, as macOS last said.
-    private var windowInFront = false
+    private var windowInFront = false {
+        didSet { leftFront = windowInFront ? nil : ports.clock.elapsed() }
+    }
+    /// When the window left the front, on the clock's count, or the app opened
+    /// behind another. Nil while it is in front.
+    private var leftFront: Double?
 
     /// Puts the app together. The main socket is in the owner's home folder,
     /// as the user's record gives it.
@@ -196,9 +266,13 @@ public struct BuiltWith: Sendable, Equatable {
         // The steps ask the watcher's state at each press; the watcher is made
         // after them, so they reach it through this box.
         let watching = WatcherBox()
+        let installed = ports.installed.map {
+            InstalledService(agent: $0.agent, settings: ports.settings, clock: ports.clock)
+        }
+        self.installed = installed
         let steps = StepRunner(
             commandPath: built.commandPath, checkoutFolder: built.checkoutFolder,
-            commands: ports.commands, files: ports.files, log: ports.log,
+            commands: ports.commands, files: ports.files, log: ports.log, installed: installed,
             notSetUp: { watching.isNotSetUp })
         let reader = ReaderKeeper(
             steps: steps, files: ports.files, ids: ports.ids, clock: ports.clock,
@@ -222,6 +296,18 @@ public struct BuiltWith: Sendable, Equatable {
                 watcher.state.maySend(act, offered: main.store.facts).sends
             })
         switches = AppSwitches(settings: ports.settings)
+        leftFront = ports.clock.elapsed()
+    }
+
+    /// What tells whether an update now would cut the owner or a job off.
+    private var updateMoment: UpdateMoment {
+        let status = main.store.status
+        let now = ports.clock.now()
+        return UpdateMoment(
+            awaySeconds: leftFront.map { ports.clock.elapsed() - $0 },
+            working: status.map { !$0.working.isEmpty } ?? false,
+            hasUnsent: acts.holdsUnsent,
+            nextJobSeconds: status?.nextJobs.map { $0.at.date.timeIntervalSince(now) }.min())
     }
 
     /// The source the shell draws now, and which it is: the trial copy while
@@ -263,7 +349,9 @@ public struct BuiltWith: Sendable, Equatable {
             watcher.macEvent(event)
             seen.macEvent(event)
             switch event {
-            case .windowCameToFront: windowInFront = true
+            case .windowCameToFront:
+                windowInFront = true
+                Task { [installed] in await installed?.look() }
             case .windowLeftFront: windowInFront = false
             case .willSleep:
                 acts.macWillSleep()

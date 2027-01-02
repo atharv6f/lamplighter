@@ -8,6 +8,11 @@ import Words
 
 /// One band over the page.
 public enum ShellBand: Sendable, Equatable {
+    /// The owner turned the service off in System Settings.
+    case turnedOff
+    /// The installed app's service doesn't start in this version, and there is
+    /// no earlier one to go back to.
+    case doesNotStart
     /// launchd runs the process and its socket does not open yet.
     case starting
     /// The service reads the runs a kill left open, this many, before it
@@ -46,20 +51,34 @@ public enum ShellSource: Sendable, Equatable {
 }
 
 /// The bands over a shell's page, top first, from the main source's state,
-/// the source the shell is drawn from, that source's store, and the model
-/// that chats or jobs miss.
+/// the source the shell is drawn from, that source's store, the model that
+/// chats or jobs miss, and what keeps the service of an installed app from
+/// running.
 @MainActor public func shellBands(
-    state: WatcherState, source: ShellSource, store: Store, modelDown: ModelDown? = nil
+    state: WatcherState, source: ShellSource, store: Store, modelDown: ModelDown? = nil,
+    fault: InstalledFault? = nil
 ) -> [ShellBand] {
     let drawnFrom: [ShellBand]
     switch source {
-    case .reader(let lastAlive): return [.reader(lastAlive: lastAlive)]
+    case .reader(let lastAlive):
+        return faultBand(fault) + [.reader(lastAlive: lastAlive)]
     case .trial:
         drawnFrom =
             store.status.map { [.trial(cap: $0.today.cap, capRuns: $0.today.capRuns)] } ?? []
-    case .main: drawnFrom = mainBands(state, status: store.status, modelDown: modelDown)
+    case .main:
+        drawnFrom =
+            faultBand(fault)
+            + mainBands(state, status: store.status, modelDown: modelDown)
     }
     return drawnFrom + (store.readAgainAfterBreaches ? [.readAgain] : [])
+}
+
+private func faultBand(_ fault: InstalledFault?) -> [ShellBand] {
+    switch fault {
+    case .turnedOff: [.turnedOff]
+    case .doesNotStart: [.doesNotStart]
+    case nil: []
+    }
 }
 
 private func mainBands(_ state: WatcherState, status: Status?, modelDown: ModelDown?)
@@ -84,6 +103,8 @@ extension ShellBand {
     /// the case, with times in the zone given.
     public func words(in zone: DrawingZone) -> AppWords {
         switch self {
+        case .turnedOff: InstalledServiceWords.turnedOff
+        case .doesNotStart: InstalledServiceWords.doesNotStart
         case .starting: "Lamplighter is starting. This takes a few seconds."
         case .reading(let runs):
             "Lamplighter is back. It is checking "
