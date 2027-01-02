@@ -48,12 +48,19 @@ public struct AskCard<Title: View, Exact: View, Why: View, Actions: View>: View 
             why.role(.askWhy)
             actions
         }
-        .padding(.vertical, Space.cards)
-        .padding(.horizontal, Space.cards)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.sheet))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
-        .dropShadow(.card)
+        .askCardFace()
+    }
+}
+
+extension View {
+    /// The sheet of a card that asks the owner something, as wide as its place. A
+    /// card with parts of its own, such as a list of answers, stands on it too.
+    public func askCardFace() -> some View {
+        padding(Space.cards)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.sheet))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
+            .dropShadow(.card)
     }
 }
 

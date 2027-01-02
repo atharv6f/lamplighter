@@ -54,6 +54,7 @@ from tests.service_table.owed_skill import SKILL_NAME
 from tests.service_table.rollout_play import rollout_wrong, written_wrong
 from tests.service_table.scenarios import (
     ASKED_AGAIN,
+    CHECK_FINDS,
     CODING,
     DELETED,
     EMPTIED,
@@ -83,6 +84,7 @@ from tests.service_table.scenarios import (
     UNDONE_AT_THE_TERMINAL,
     WAKE_TESTED,
     WOKEN_BY_A_PAGE,
+    YOUR_CHAT,
     ServiceScenario,
 )
 from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
@@ -586,6 +588,21 @@ def test_new_email_starts_one_run_for_all_that_came_between_two_looks() -> None:
     assert len(world.requests) == 5
 
 
+def test_what_a_look_found_is_told_in_the_chat_of_its_check() -> None:
+    world = calm(CHECK_FINDS)
+    saved = world.saved()
+    rows = sorted(saved.occurrences, key=lambda row: row.due_at)
+    assert [row.state for row in rows] == ["ok", "ok"]
+    told = [out.text for out in world.shown if out.session_id == YOUR_CHAT]
+    assert [text.partition(".")[0] for text in told] == [
+        "Hello",
+        "**Rosa sent the lease",
+        "**Rosa asks for a day",
+        "Hello",
+    ]
+    assert [found.told_at is not None for found in saved.findings] == [True, True]
+
+
 def test_new_email_waits_for_a_day_with_room() -> None:
     world = calm(MAIL_PAST_THE_CAP)
     (row,) = world.saved().occurrences
@@ -898,6 +915,7 @@ NOT_YET: dict[str, str] = {
     ),
     "log.append:model_gave_way": "no scenario works on a model of this Mac",
     "log.append:outward_held": "no scenario keeps all work on this Mac",
+    "findings.drop": "no scenario takes a topic out while a finding of it waits",
     "log.append:pings_began": "no scenario pings the heartbeat",
     "blobs.renew": "no scenario copies a folder",
     "log.append:memory_candidate": "no scenario's model calls a memory tool",

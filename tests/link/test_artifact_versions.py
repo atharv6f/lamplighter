@@ -59,6 +59,7 @@ from tests.saved_jobs_kit import store_of
 from tests.sheet_kit import NO_EXCEL
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
+from tests.watch_kit import NoFindings
 
 ONE = part_id(1)
 
@@ -89,6 +90,7 @@ def context(world: World, *jobs: ScheduledJob) -> LinkContext:
         None,
         InMemoryRolloutLedger(),
         NoChanges(),
+        NoFindings(),
     )
     own = OwnParts([things, ArtifactParts(world.library), ChangeParts(changes), saved])
     log = SqliteEventLog(world.connection, {}, 200_000)

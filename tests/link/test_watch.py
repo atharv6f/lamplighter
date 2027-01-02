@@ -61,6 +61,7 @@ from tests.no_changes import NoChanges
 from tests.owner_link.service_link import runner_without_acts
 from tests.saved_jobs_kit import NoJobs
 from tests.schedule_kit import NO_REPOS, job, utc
+from tests.watch_kit import NoFindings
 
 HELLO = LinkHelloParams(protocols=(1,), client=ClientInfo(name="test", version="0.1"))
 # Every read of a message waits at most this long, so a lost one fails the
@@ -126,6 +127,7 @@ class Bench:
                         repos=NO_REPOS,
                         rollout=InMemoryRolloutLedger(),
                         changes=NoChanges(),
+                        findings=NoFindings(),
                     )
                 ]
             ),

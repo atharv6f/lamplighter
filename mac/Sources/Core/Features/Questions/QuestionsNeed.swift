@@ -86,8 +86,12 @@ public enum QuestionsChoiceWords {
     public static let skip: AppWords = "Skip"
     /// What Skip sends. The service takes these words and no others.
     public static let skipped: AppWords = "Skip this one."
-    /// Under the answers.
-    public static let orType: AppWords = "Or type your answer below."
+    /// In the field under the ready answers.
+    public static let typeYourOwn: AppWords = "Type your own answer"
+    /// In that field where several answers may be marked.
+    public static let anythingElse: AppWords = "Anything else?"
+    /// Sends what was marked and typed.
+    public static let send: AppWords = "Send"
     /// Under something handed over. It vouches for nothing.
     public static let notDone: AppWords = "Not done yet. Only you can finish this."
     /// In place of the press, for an address the app does not open.

@@ -19,6 +19,7 @@ _TEXT_KEYS = {
     "operations": ("operation_id",),
     "occurrences": ("key",),
     "deleted_things": ("kind", "thing_id"),
+    "findings": ("finding_id",),
     "jobs": ("job_id",),
     "artifact_comments": ("comment_id",),
 }

@@ -69,6 +69,24 @@
     "done_lately": "What it did lately.",
     "coming_up": "What comes next.",
     "what_it_may_do": "What it may use, and where it may send."
+    }
+   },
+  "WatchKind": {
+   "doc": "What a check looks at.",
+   "values": {
+    "email": "New email.",
+    "web": "Web pages."
+   }
+  },
+  "WatchField": {
+   "doc": "The part of a check that words of its sentence show. The owner changes it by saying so in the chat.",
+   "values": {
+    "looks_at": "A sender, an account or a page.",
+    "looks_when": "When it looks at the pages.",
+    "tells": "What is worth telling.",
+    "when": "When it is told.",
+    "until": "What ends the check.",
+    "at_night": "What is told at night."
    }
   }
  },
@@ -423,6 +441,111 @@
     ]
    ]
   },
+  "WatchPiece": {
+   "doc": "A few words of the sentence a check is shown as.",
+   "fields": [
+    [
+     "text",
+     "MarkedText",
+     "The words."
+    ],
+    [
+     "field",
+     "WatchField?",
+     "The part of the check they show. Null for the words between."
+    ],
+    [
+     "address",
+     "string?",
+     "The real address behind the name of a sender or a page."
+    ]
+   ]
+  },
+  "WatchRow": {
+   "doc": "A line under a check's sentence.",
+   "fields": [
+    [
+     "label",
+     "WatchPiece",
+     "What it is about."
+    ],
+    [
+     "value",
+     "WatchPiece",
+     "What holds for it."
+    ]
+   ]
+  },
+  "WatchWords": {
+   "doc": "A check in words, as the card that sets it up shows it. The service writes them from what its looks will do.",
+   "fields": [
+    [
+     "sentence",
+     "[WatchPiece]",
+     "The sentence, in pieces that follow each other with nothing between."
+    ],
+    [
+     "rows",
+     "[WatchRow]",
+     "The lines under it."
+    ],
+    [
+     "last_month",
+     "int?",
+     "How often it would have told the owner last month, when the chat looked that up."
+    ]
+   ]
+  },
+  "WatchFinding": {
+   "doc": "One thing a check found, once the time to tell it has come. It may not stand in the chat yet, while the chat is busy.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "headline",
+     "MarkedText",
+     "It in a few words."
+    ],
+    [
+     "words",
+     "MarkedText",
+     "It in a sentence or two."
+    ],
+    [
+     "needs_owner",
+     "bool",
+     "Whether it holds something only the owner can do or answer."
+    ],
+    [
+     "due_at",
+     "Time",
+     "When the time to tell it came."
+    ]
+   ]
+  },
+  "JobWatch": {
+   "doc": "What makes a job a check: it reads and tells the owner in the chat it was set up in, and has no page of its own.",
+   "fields": [
+    [
+     "kind",
+     "WatchKind",
+     "What it looks at."
+    ],
+    [
+     "found",
+     "[WatchFinding]",
+     "The last few things it found, the newest first."
+    ],
+    [
+     "over",
+     "string?",
+     "The words that end it, when its newest look said that they hold now. The owner ends it or keeps it going, with `job.end` or `job.keep_on`."
+    ]
+   ]
+  },
   "Job": {
    "doc": "One job in force, with every default filled in. It follows the code's `ScheduledJob`.",
    "fields": [
@@ -605,6 +728,11 @@
      "next_due",
      "Time?",
      "When it is next due. New email comes at no known time, so a job that only email starts has none, and so has one that is paused or over."
+    ],
+    [
+     "watch",
+     "JobWatch?",
+     "What it watches, for a check. Null for every other job."
     ]
    ]
   },
@@ -925,6 +1053,11 @@
      "made_at",
      "Time",
      "When it was drafted."
+    ],
+    [
+     "watch",
+     "WatchWords?",
+     "The check in words, for a job that is one."
     ]
    ]
   },
@@ -1683,6 +1816,24 @@
    "why": "After it, Lamplighter can again do something with nobody watching, so it is a press on a challenge that says what the job does, what changed around it since it last ran, and whether an occurrence will run at once. A job that sends by itself takes the stronger confirmation.",
    "reasons": [
     "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "job.watch_again": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Turn a check that is paused or has ended back on. A check only reads and tells the owner, so it is a press. Any other job takes `job.resume`.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_job",
     "changed_since_shown"
    ]
   },

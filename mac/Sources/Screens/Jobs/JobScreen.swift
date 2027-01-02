@@ -88,6 +88,18 @@ struct JobScreen: View {
                         Task { await loader.tryAgain(Calls.jobGet, JobGetParams(job: job)) }
                     }
                 }
+            case .check(let name, let chat):
+                PlacePage {
+                    RecordTextView(name, role: .pageTitle)
+                } back: {
+                    BackLink(JobsWords.jobs) { context.navigation.back() }
+                } lead: {
+                    Phrase(CheckWords.livesInAChat, .lead)
+                } content: {
+                    Button(CheckWords.openItsChat.text) { context.navigation.open(.chat(chat)) }
+                        .buttonStyle(.canvas(.line))
+                        .disabled(!context.opens(.chat(chat)))
+                }
             case .loaded(let facts, let results):
                 page(facts, results: results)
             }

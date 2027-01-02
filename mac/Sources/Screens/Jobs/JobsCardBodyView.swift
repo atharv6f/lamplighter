@@ -28,9 +28,11 @@ struct JobsCardBodyView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
-            if let card = job.card(
-                accounts: loader.ownersAccounts, models: loader.ownersModels,
-                zone: loader.ownerZone)
+            // A check's card says what it does in its sentence, over this.
+            if job.draft?.watch == nil,
+                let card = job.card(
+                    accounts: loader.ownersAccounts, models: loader.ownersModels,
+                    zone: loader.ownerZone)
             {
                 JobsCardView(
                     card: card, reaches: job.reaches(accounts: loader.ownersAccounts),

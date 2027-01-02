@@ -6,6 +6,7 @@ the button's words as the person's own message, so nothing about the job changes
 before they say it.
 """
 
+from lamplighter.app.job_changing import IS_A_CHECK
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
     job_named,
@@ -97,6 +98,8 @@ class JobOffer:
         job = job_named(self._parts, jobs, str(arguments["job"]))
         if job is None:
             return no_such_job(self._parts, jobs, str(arguments["job"]))
+        if job.watch is not None:
+            return refused(IS_A_CHECK)
         words = str(arguments["words"]).strip()
         # The press sends them as the person's own, so the button shows them whole.
         if not 1 <= len(words) <= MOST_BUTTON_CHARS or not words.isprintable():

@@ -58,6 +58,7 @@ from tests.run_history import History, call
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS
 from tests.settings_text import GOOD, with_local_first, with_paid_first
+from tests.watch_kit import NoFindings
 
 JOBS = jobs_in("""
 zone = "UTC"
@@ -210,6 +211,7 @@ def rehearsing(tmp_path: Path, settings: str = GOOD, *more: ScheduledJob) -> Reh
         NO_REPOS,
         InMemoryRolloutLedger(),
         NoChanges(),
+        NoFindings(),
     )
     log = InMemoryEventLog({}, 1_000_000)
     version = version_stores(tmp_path / "version", settings)

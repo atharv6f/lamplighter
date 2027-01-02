@@ -17,6 +17,8 @@ public enum AlertKind: Sendable, Hashable, CaseIterable {
     case jobNews
     /// A chat's answer that took long is ready.
     case longAnswer
+    /// A check found something to tell the owner.
+    case found
     /// The service went into safe mode.
     case safeMode
     /// A key for the stronger confirmation was enrolled or removed.
@@ -30,6 +32,7 @@ public enum AlertKind: Sendable, Hashable, CaseIterable {
         case .jobTrouble: "A job can't do its work"
         case .jobNews: "A job has something to tell you"
         case .longAnswer: "A long answer is ready"
+        case .found: "A check found something"
         case .safeMode: "Lamplighter is in safe mode"
         case .keyChanged: "A confirmation key was set up or removed"
         }
@@ -42,7 +45,7 @@ public enum AlertKind: Sendable, Hashable, CaseIterable {
         switch self {
         case .question: settings.tellQuestions ?? true
         case .jobTrouble: settings.tellJobTrouble ?? true
-        case .jobNews: settings.tellJobNews ?? true
+        case .jobNews, .found: settings.tellJobNews ?? true
         case .longAnswer: settings.tellLongAnswers ?? true
         case .safeMode, .keyChanged: true
         }
@@ -51,7 +54,7 @@ public enum AlertKind: Sendable, Hashable, CaseIterable {
     /// Whether opening its page is all it asks, so its notification is taken
     /// back there.
     var endsWhenOpened: Bool {
-        self == .jobNews || self == .longAnswer
+        self == .jobNews || self == .found || self == .longAnswer
     }
 }
 
@@ -85,6 +88,9 @@ public enum AlertStep: Sendable, Equatable {
     /// What only asked to be read, and whose page was in front since.
     private var opened: Set<AlertThing> = []
     private var caughtUpBefore = false
+    /// Whether the jobs were read before. What their checks had found by then
+    /// raises nothing.
+    private var knewTheJobs = false
     /// Whether the store was caught up when it was last looked at.
     private var wasCaughtUp = false
 
@@ -99,10 +105,15 @@ public enum AlertStep: Sendable, Equatable {
 
     /// What to show and take back now that the store, or the place the
     /// window shows in front, changed. `front` is nil when the window is not
-    /// the front window. `wants` says which kinds the owner has on. It is nil
-    /// until that is read, and what comes meanwhile waits for it.
+    /// the front window. `jobs` is nil until they are read. `wants` says which
+    /// kinds the owner has on. It is nil until that is read, and what comes meanwhile
+    /// waits for it.
+    ///
+    /// A finding is looked for among the jobs and not in its chat, since it waits
+    /// there while the chat is busy, which can be for long.
     public func look(
-        at store: Store, front: Route?, wants: ((AlertKind) -> Bool)? = { _ in true }
+        at store: Store, jobs: [Job]?, front: Route?,
+        wants: ((AlertKind) -> Bool)? = { _ in true }
     ) -> [AlertStep] {
         // What is held while the stream catches up is not yet what is so, so
         // nothing is raised or taken back from it.
@@ -110,14 +121,19 @@ public enum AlertStep: Sendable, Equatable {
             wasCaughtUp = false
             return []
         }
-        let all = Set(alertThings(in: store, seenNotices: seenNotices))
+        let found = findings(in: jobs ?? [])
+        if jobs != nil, !knewTheJobs {
+            knewTheJobs = true
+            handled.formUnion(found)
+        }
+        let all = Set(alertThings(in: store, seenNotices: seenNotices) + found)
         opened.formUnion(all.filter { $0.kind.endsWhenOpened && $0.place.page == front })
         opened.formIntersection(all)
         let now = all.subtracting(opened)
         guard caughtUpBefore else {
             caughtUpBefore = true
             wasCaughtUp = true
-            handled = now
+            handled.formUnion(now)
             return []
         }
         guard let wants else { return [] }
@@ -125,7 +141,9 @@ public enum AlertStep: Sendable, Equatable {
         let fresh = now.subtracting(handled)
         handled.formUnion(fresh)
         let raised = fresh.filter { $0.place.page != front && wants($0.kind) }
-        return takeBacks(now: now) + shows(of: raised, in: store, afterReconnect: !wasCaughtUp)
+        return takeBacks(now: now)
+            + shows(
+                of: raised, in: store, jobs: jobs ?? [], afterReconnect: !wasCaughtUp)
     }
 
     /// The owner saw the notice that a key was enrolled or removed. Its
@@ -151,13 +169,15 @@ public enum AlertStep: Sendable, Equatable {
     }
 
     private func shows(
-        of raised: Set<AlertThing>, in store: Store, afterReconnect: Bool
+        of raised: Set<AlertThing>, in store: Store, jobs: [Job], afterReconnect: Bool
     ) -> [AlertStep] {
         let things = raised.sorted(by: AlertThing.inOrder)
         if afterReconnect, things.count > 1 {
             return [show(alertText(ofSeveral: things, in: store), about: raised, at: .home)]
         }
-        return things.map { show(alertText(of: $0, in: store), about: [$0], at: $0.place.page) }
+        return things.map {
+            show(alertText(of: $0, in: store, jobs: jobs), about: [$0], at: $0.place.page)
+        }
     }
 
     private func show(_ text: NotificationText, about things: Set<AlertThing>, at place: Route)

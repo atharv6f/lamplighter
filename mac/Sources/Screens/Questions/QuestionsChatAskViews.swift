@@ -70,7 +70,10 @@ struct NeedCard: View {
                         )
                         .id(choice.id)
                     } else {
-                        ChoiceCard(choice: choice, sends: sends, later: later)
+                        ChoiceCard(
+                            choice: choice, answer: sends?.answer(to: choice), later: later
+                        )
+                        .id(choice.id)
                     }
                 }
             }
@@ -80,48 +83,5 @@ struct NeedCard: View {
             .frame(minWidth: QuestionsChatHelpers.leastWidth, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-/// What only the owner knows, with its ready answers. A press sends one as a
-/// message, and the message box takes any other.
-struct ChoiceCard: View {
-    let choice: ChoiceItem
-    let sends: ChatSends?
-    let later: LaterPress
-
-    var body: some View {
-        AskCard(NeedsYouWords.needsYou) {
-            MarkedTextView(choice.question, role: .askTitle, outsideLabel: ShellWords.fromOutside)
-        } exact: {
-            VStack(alignment: .leading, spacing: Space.related) {
-                ForEach(Array(choice.answers.enumerated()), id: \.offset) { _, answer in
-                    press(answer.text) {
-                        MarkedTextView(
-                            inRow: answer, role: .askedTitle, outsideLabel: ShellWords.fromOutside)
-                    }
-                }
-            }
-        } why: {
-            Phrase(QuestionsChoiceWords.orType, .askWhy)
-        } actions: {
-            FlowRow(spacing: Space.blocks, packedTo: .trailing) {
-                later
-                press(QuestionsChoiceWords.skipped.text) {
-                    Text(verbatim: QuestionsChoiceWords.skip.text)
-                }
-            }
-        }
-    }
-
-    private func press(_ words: String, @ViewBuilder label: () -> some View) -> some View {
-        Button {
-            guard let sends else { return }
-            Task { await sends.send(words, to: choice.id) }
-        } label: {
-            label()
-        }
-        .buttonStyle(.canvas(.line, height: .small))
-        .disabled(sends == nil)
     }
 }

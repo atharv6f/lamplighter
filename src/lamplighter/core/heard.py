@@ -8,8 +8,14 @@ from datetime import UTC, datetime, tzinfo
 from lamplighter.core.asking_checks import Heard, wrong_dates, wrong_days
 from lamplighter.core.carried_over import texts_in
 from lamplighter.core.connector_grant import accounts_in
+from lamplighter.core.given_addresses import (
+    FETCH_THE_WEB,
+    is_given,
+    texts_that_give,
+)
 from lamplighter.core.harness_texts import WRONG_DAY_AGAIN, WRONG_MOMENT_AGAIN
 from lamplighter.core.policy import (
+    LOOK_ELSEWHERE,
     UNKNOWN_ADDRESS,
     WRONG_DAY,
     WRONG_MOMENT,
@@ -126,6 +132,22 @@ def unknown_address_refusal(
             if detail.kind == "email" and not _names(known, detail.text.casefold()):
                 return Decision("deny", UNKNOWN_ADDRESS, detail.text)
     return None
+
+
+def look_elsewhere_refusal(
+    arguments: JsonObject, entry: ToolEntry, spec: RunSpec, events: Sequence[Event]
+) -> Decision | None:
+    """Refuse a look a page that the check doesn't name and none of its pages gives.
+
+    A look knows what you wrote in your chat. Words planted on a page could have it
+    open an address made of those, which would carry them out with nobody asked.
+    """
+    if spec.look is None or entry.spec.name != FETCH_THE_WEB:
+        return None
+    address = str(arguments.get("url"))
+    if is_given(address, texts_that_give(events, spec.look.pages)):
+        return None
+    return Decision("deny", LOOK_ELSEWHERE, address)
 
 
 def _names(known: str, address: str) -> bool:

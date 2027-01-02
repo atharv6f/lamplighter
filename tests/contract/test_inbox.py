@@ -71,6 +71,12 @@ def test_an_accepted_message_is_pending_with_every_field(inbox: Inbox) -> None:
     assert pending(inbox) == (kept,)
 
 
+def test_the_answers_you_marked_are_pending_in_their_order(inbox: Inbox) -> None:
+    marked = dataclasses.replace(inbound(), answers="s/1/0/asked", picked=("b", "a"))
+    accepted(run(inbox.accept(marked)))
+    assert [entry.inbound for entry in pending(inbox)] == [marked]
+
+
 def test_a_second_accept_of_one_message_writes_nothing_and_keeps_the_first(
     inbox: Inbox,
 ) -> None:
@@ -200,6 +206,7 @@ BROKEN = {
     "a command with an image": dataclasses.replace(
         inbound(), kind="command", command="stop", images=(PHOTO,)
     ),
+    "marked answers to no question": dataclasses.replace(inbound(), picked=("a",)),
     "text that is no JSON": dataclasses.replace(inbound(), text="\ud800"),
     "v zero": dataclasses.replace(inbound(), v=0),
     "an empty reply_to": dataclasses.replace(inbound(), reply_to=""),

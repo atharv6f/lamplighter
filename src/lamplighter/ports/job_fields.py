@@ -49,6 +49,7 @@ from lamplighter.ports.value_rules import (
     is_time_text,
 )
 from lamplighter.ports.verdict import CLAIMS, is_check_name
+from lamplighter.ports.watch import Watch, watch_fields, watch_from_fields
 from lamplighter.ports.zones import is_zone
 
 _MODES: tuple[PermissionMode, ...] = ("auto", "ask", "read_only")
@@ -136,6 +137,7 @@ def job_fields(job: ScheduledJob) -> JsonObject:
             ended_at=job.ended_at,
             sent_out_at=job.sent_out_at,
             kept_on=job.kept_on,
+            watch=None if job.watch is None else watch_fields(job.watch),
         )
     )
     return fields
@@ -259,6 +261,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
     urls = values.get("wake_on_change")
     until = values.get("until")
     layout = values.get("layout")
+    watch = values.get("watch")
     return ScheduledJob(
         id=values["id"],
         name=values["name"].strip(),
@@ -297,6 +300,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         kept_on=values.get("kept_on"),
         sends=tuple(SendLine(**one) for one in values.get("sends", ())),
         layout=None if layout is None else layout_from_fields(layout),
+        watch=None if watch is None else cast(Watch, watch_from_fields(watch)),
     )
 
 
@@ -314,7 +318,25 @@ def _between_fields(job: ScheduledJob) -> str | None:
         return "a job sends only with a tool it may use, so sends names one of those"
     if job.ended_at is not None and job.paused_at is not None:
         return "a job that ended is not paused too"
-    return _wrong_mail_starts(job)
+    return _wrong_mail_starts(job) or _wrong_watch(job)
+
+
+def _wrong_watch(job: ScheduledJob) -> str | None:
+    watch = job.watch
+    if watch is None:
+        return None
+    if job.from_chat is None:
+        return "a check lives in a chat, so from_chat is needed with watch"
+    if job.code is not None or job.wake_test is not None or job.skill is not None:
+        return "a check may not have code, wake_test or skill"
+    # What it says it looks at is what it reads, and nothing else starts it.
+    ats = tuple(one.at for one in watch.looks_at)
+    if watch.account is None:
+        same = job.wake_on_change == ats
+    else:
+        senders = tuple(sorted(at.lower() for at in ats))
+        same = job.starts == (OnEmail(watch.account, senders),)
+    return None if same else "a check looks at what its watch names, and no more"
 
 
 def _wrong_mail_starts(job: ScheduledJob) -> str | None:
@@ -513,6 +535,11 @@ def _is_until(value: object) -> bool:
     )
 
 
+def _check_watch(value: object) -> str | None:
+    found = watch_from_fields(value)
+    return found if isinstance(found, str) else None
+
+
 def _is_until_words(value: object) -> bool:
     return (
         isinstance(value, str)
@@ -665,6 +692,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
         ),
     ),
     ("layout", layout_problem),
+    ("watch", _check_watch),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "name", "zone", "starts", "told"})

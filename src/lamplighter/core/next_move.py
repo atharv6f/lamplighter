@@ -1469,8 +1469,9 @@ def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
 
 
 def _asked_of_you(view: RunView, spec: RunSpec) -> AskedAtTheEnd:
-    # What a job's own run asks you, and not a run of yours in its session.
-    if not spec.for_job or view.trigger not in ("job", "repair"):
+    # What a job's own run asks you, and not a run of yours in its session. A
+    # look's questions go with what it found.
+    if not spec.for_job or spec.look or view.trigger not in ("job", "repair"):
         return AskedAtTheEnd()
     said = job_ending(view.calls)
     own = None if said is None else said.question

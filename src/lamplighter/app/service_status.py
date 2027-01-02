@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
-from lamplighter.app.saved_jobs import set_up_jobs
+from lamplighter.app.saved_jobs import jobs_with_a_page
 from lamplighter.app.worker_lanes import working_sessions
 from lamplighter.core import (
     Asking,
@@ -20,6 +20,7 @@ from lamplighter.core import (
     StatusFacts,
     Working,
     asking_of,
+    is_look,
     next_jobs,
     results_waiting,
     status_text,
@@ -31,6 +32,7 @@ from lamplighter.ports import (
     COMMENT_CHANNEL,
     HANDED_CHANNEL,
     Clock,
+    Event,
     EventLog,
     Failure,
     Inbox,
@@ -167,7 +169,7 @@ async def facts_of(parts: StatusParts, safe_mode: bool) -> StatusFacts | Failure
     kept = await parts.inbox.pending() if safe_mode else ()
     if isinstance(kept, Failure):
         return kept
-    jobs = await set_up_jobs(parts.jobs)
+    jobs = await jobs_with_a_page(parts.jobs)
     if isinstance(jobs, Failure):
         return jobs
     caps = parts.caps.caps
@@ -213,7 +215,12 @@ async def _working(parts: StatusParts) -> tuple[Working, ...] | Failure:
         events = await parts.log.read(session_id, 0)
         if isinstance(events, Failure):
             return events
-        found = working_of(session_id, events)
+        found = working_in(session_id, events)
         if found is not None:
             working.append(found)
     return tuple(working)
+
+
+def working_in(session_id: str, events: Sequence[Event]) -> Working | None:
+    """Give what a session works on now, or None for nothing, and for a check's look."""
+    return None if is_look(events) else working_of(session_id, events)

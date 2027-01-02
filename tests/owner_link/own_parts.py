@@ -114,6 +114,7 @@ from tests.run_history import MAX_RECORD_BYTES
 from tests.saved_jobs_kit import NoJobs
 from tests.schedule_kit import NO_REPOS
 from tests.skill_sources import MADE_UP_SKILL
+from tests.watch_kit import NoFindings
 
 
 def _chat_parts(loop: Loop) -> ChatParts:
@@ -367,6 +368,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
         repos=NO_REPOS,
         rollout=InMemoryRolloutLedger(),
         changes=NoChanges(),
+        findings=NoFindings(),
     ),
     connector_parts,
     improvement_parts,

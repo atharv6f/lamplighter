@@ -39,6 +39,7 @@ from tests.link.test_deleted import (
 from tests.link.test_manage_sessions import Bench, chats_bench, run
 from tests.saved_jobs_kit import jobs_on
 from tests.schedule_kit import NO_REPOS, job
+from tests.watch_kit import NoFindings
 
 NOTES = dataclasses.replace(job("notes"), name="My notes", keeps=ARTIFACT)
 BOTH = {("job", "My notes"), ("artifact", "Picnic plan")}
@@ -53,6 +54,7 @@ def with_jobs(bench: Bench, folder: Path) -> Bench:
         NO_REPOS,
         InMemoryRolloutLedger(),
         SqliteChangeStore(bench.connection),
+        findings=NoFindings(),
     )
     kept = bench.context.own.get(KeptThings)
     bench.context = dataclasses.replace(bench.context, own=OwnParts([jobs, kept]))

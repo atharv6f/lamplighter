@@ -11,7 +11,7 @@ from dataclasses import replace
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Unchanged
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.app.link.saved_job import saved_job
+from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.core.job_told import without_place
 from lamplighter.core.link import layout_of
 from lamplighter.ports import (
@@ -42,7 +42,7 @@ async def job_arrange(
     context: LinkContext, params: JobArrangeParams, client: str
 ) -> Plan | Unchanged | Refusal | Failure:
     """Plan laying out the job's page, or giving it back the one a new job has."""
-    found = await saved_job(context.own.get(JobsParts), params.job)
+    found = await job_with_a_page(context.own.get(JobsParts), params.job)
     if not isinstance(found, SavedJob):
         return found
     layout = None if params.layout is None else layout_of(params.layout)
@@ -62,7 +62,7 @@ async def job_untell(
 
     Its check was made for all it was told, so it goes too, as with new words.
     """
-    found = await saved_job(context.own.get(JobsParts), params.job)
+    found = await job_with_a_page(context.own.get(JobsParts), params.job)
     if not isinstance(found, SavedJob):
         return found
     job = found.job

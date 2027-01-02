@@ -368,4 +368,7 @@ def _filters(query: RowsQuery) -> tuple[str, list[str]]:
         due_at, key = query.older_than
         clauses.append("(due_at < ? OR (due_at = ? AND key < ?))")
         values.extend((due_at, due_at, key))
+    if query.but_looks:
+        # A job saved before checks existed has no such key, which reads as null too.
+        clauses.append("json_extract(job_json, '$.watch') IS NULL")
     return " AND ".join(clauses), values

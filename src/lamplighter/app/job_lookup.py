@@ -35,6 +35,7 @@ from lamplighter.core.schedule import next_after
 from lamplighter.core.sent_out_things import time_of_yes, version_of_yes
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
+from lamplighter.core.watch_words import watch_words
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -64,6 +65,7 @@ LOOK_AT_JOBS = "look_at_jobs"
 NO_JOBS = "No job is set up."
 SAY_WHICH = "Say which job: give job, its id as show all gives it."
 WAITS = "It waits for the person's answer on its card. You can't give it."
+IN_ITS_CHAT = "That is a check. What it found is in the chat it lives in."
 NOT_A_DAY = "day must be a day written YYYY-MM-DD, such as 2026-11-27."
 # The runs one look gives, newest first. A person asks about the last few.
 MOST_RUNS = 5
@@ -154,6 +156,8 @@ class JobLookup:
             job = _sent_out(jobs, job_id, arguments)
         if job is None:
             return no_such_job(self._parts, jobs, job_id)
+        if job.watch is not None:
+            return self._check(job) if show == "setup" else refused(IN_ITS_CHAT)
         if show == "setup":
             return await self._setup(job)
         return await self._results(job, arguments.get("day"), time_of_yes(arguments))
@@ -166,6 +170,11 @@ class JobLookup:
         zone = seen[0].zone
         lines = [self._now_line(zone)]
         for job in seen:
+            if job.watch is not None:
+                hidden = " Its words hold text from outside: see its setup."
+                said = hidden if job.outside else f" {self._check_words(job)}"
+                lines.append(f"- {job.id}, a check in a chat.{said}")
+                continue
             told = await self._in_short(job, zone)
             if isinstance(told, Failure):
                 return told
@@ -210,6 +219,21 @@ class JobLookup:
             return [last]
         none = "It has no run to show." if rows else "It has not run yet."
         return [f"{_INDENT}{none}"]
+
+    def _check(self, job: ScheduledJob) -> ToolResult:
+        lines = [
+            self._now_line(job.zone),
+            f"{job.id} is a check. It lives in a chat.",
+        ]
+        text = "\n".join((*lines, self._check_words(job)))
+        return ToolResult(text, is_error=False, effect="none", clean=not job.outside)
+
+    def _check_words(self, job: ScheduledJob) -> str:
+        now = self._parts.clock.now()
+        connected = self._parts.account_tools(job.private)
+        words = watch_words(job, connected, now.astimezone(ZoneInfo(job.zone)).date())
+        off = off_words(job, now)
+        return f'"{job.name}": {words.text}{"" if off is None else f" {off}"}'
 
     def _replies_to(self, job: ScheduledJob) -> str:
         there = job.channel == "terminal" or self._parts.phone_paired()

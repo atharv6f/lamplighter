@@ -78,7 +78,8 @@ class Drawn:
         made = self.run_fold(session_id)
         assert made.run is not None and made.session is not None
         run = dataclasses.replace(
-            made.run, trigger=self.random.choice(("job", "message", "follow_up"))
+            made.run,
+            trigger=self.random.choice(("job", "message", "follow_up", "found")),
         )
         asked = self.maybe(self.at())
         choice = dataclasses.replace(
@@ -96,10 +97,22 @@ class Drawn:
             made,
             run=run,
             job_run=self.maybe(self.job_run(session_id)),
+            own_run=self.maybe(self.run_fold(session_id).run),
+            found_runs=self.found_runs(session_id),
             job_asked_at=asked,
             choice=None if asked is None else self.maybe(choice),
             wanted=self.random.choice(((), (), (app,))),
         )
+
+    def found_runs(self, session_id: str) -> tuple[records.Run, ...]:
+        """Give what a check told in the session and left you to do."""
+        run = self.run_fold(session_id).run
+        assert run is not None
+        ended = run.ended_at or run.started_at
+        told = dataclasses.replace(
+            run, trigger="found", id=f"{run.id}-found-{self.second}", ended_at=ended
+        )
+        return self.random.choice(((), (), (told,)))
 
     def job_run(self, session_id: str) -> records.Run:
         """Give a job's ended run, which may say that the job is over."""

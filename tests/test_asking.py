@@ -14,6 +14,7 @@ from lamplighter.core.asking import (
     HAND_OVER,
     Asked,
     HandedOver,
+    asked_of,
     asked_text,
     handed_of,
     with_asking,
@@ -25,6 +26,7 @@ from lamplighter.core.asking_checks import (
     NO_ADDRESS,
     NOT_A_GIVEN_ADDRESS,
     PRIVATE_SEARCH,
+    SEARCH_FIRST,
     STILL_THEIRS,
     THEY_FINISH_IT,
     why_not_handed,
@@ -33,6 +35,7 @@ from lamplighter.core.asking_tools import (
     ASKED_NOTED,
     HANDED_NOTED,
     MOST_TURNED_BACK,
+    NOT_ASKED,
 )
 from lamplighter.core.connect_app import CONNECT_APP
 from lamplighter.core.harness_texts import ASKING_RULE, after_question, superseded
@@ -254,6 +257,43 @@ def test_the_same_question_sent_again_is_put() -> None:
     assert payloads(events, "run_end")[0]["detail"] == ASKED
 
 
+def with_a_web(*replies: ScriptedReply) -> tuple[Event, ...]:
+    """Ask in a chat that can search a made-up web."""
+
+    async def search(arguments: JsonObject) -> ToolResult:
+        return ToolResult(f"Nothing for {arguments}.", False, "none")
+
+    spec = ToolSpec("web_search", "Search.", {"type": "object", "properties": {}})
+    web = ScriptedTools([ScriptedTool(spec, search)])
+    loop = in_memory(ModelByRequest(in_order(*replies)), tools=web)
+    return asyncio.run(one_run(loop, CHAT, "Watch that page."))
+
+
+SEARCHED = ToolCallPart("s1", "web_search", {})
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "Which page should I watch?",
+        "Where is it? Best if you paste the link.",
+        "Which ferry should I watch for a free place? (The port, and the page if you"
+        " know it.)",
+    ],
+)
+def test_a_question_for_a_page_goes_back_once_until_the_web_is_searched(
+    asked: str,
+) -> None:
+    page = question(asked, ["The union's", "Another"])
+    again = replace(page, id="q2")
+    told = f"{NOT_ASKED} {SEARCH_FIRST}"
+    assert results(with_a_web(calls(page), calls(again))) == [told, ASKED_NOTED]
+    found = results(with_a_web(calls(SEARCHED), calls(page)))
+    assert found[1:] == [ASKED_NOTED]
+    # Nothing to search with, so nothing to tell.
+    assert results(ran(calls(page))) == [ASKED_NOTED]
+
+
 @pytest.mark.parametrize(
     ("asked", "said"),
     [
@@ -424,6 +464,29 @@ def test_a_tool_of_the_same_name_is_refused() -> None:
 
     with pytest.raises(ValueError, match="rename it"):
         with_asking(ScriptedTools([ScriptedTool(other, nothing)]).list_tools())
+
+
+@pytest.mark.parametrize(
+    "useless",
+    [
+        "I'll type it",
+        "Somewhere else \u2014 I\u2019ll type it",
+        "Let me paste the link",
+        "Shows in a city I'll name",
+        "Paste the page's address",
+        "Paste the address",
+        "Tell me the union's name and I'll find it",
+    ],
+)
+def test_a_ready_answer_that_only_says_you_will_type_is_left_out(useless: str) -> None:
+    call: JsonObject = {
+        "question": "Which city is it?",
+        "answers": ["Oakland", "I'll tell Rosa myself", useless],
+        "after_the_answer": "you_do_it",
+    }
+    assert asked_of(call).answers == ("Oakland", "I'll tell Rosa myself")
+    alone: JsonObject = {**call, "answers": [useless, useless]}
+    assert asked_of(alone).answers == (useless, useless)
 
 
 def test_the_question_as_text_numbers_its_answers() -> None:

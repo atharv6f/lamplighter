@@ -87,6 +87,8 @@ public enum ToolNames {
         ("look_at_use", "Look at your usage"),
         ("change_job", "Change a job"),
         ("offer_from_now_on", "Offer to do it from now on"),
+        ("set_up_check", "Set up a check"),
+        ("change_check", "Change a check"),
         ("run_job", "Run a job now"),
         ("look_at_lamplighter", "Look at Lamplighter's own pages"),
         ("change_lamplighter", "Change something in Lamplighter"),

@@ -20,7 +20,8 @@
     "sub_run": "A helper run started by another run.",
     "shadow": "A rehearsal beside a real job, which does nothing in the world.",
     "comment": "A comment of the owner's on an artifact.",
-    "handed": "One call the app handed over, with no model asked."
+    "handed": "One call the app handed over, with no model asked.",
+    "found": "A check of the chat telling what it found. No model is asked."
    }
   },
   "RunState": {
@@ -886,6 +887,11 @@
      "The reminder the action set, when it set one that will be taken out again. Such a line has false for `makes_up`: the reminder is gone after it, as if it was never set."
     ],
     [
+     "check",
+     "MarkedText?",
+     "The name of the check that is put back as it was, when the action changed one. Such a line has false for `makes_up`."
+     ],
+     [
      "own_change",
      "OwnChange?",
      "The change on one of Lamplighter's own pages, when it was one. Such a line has false for `makes_up`. An undo that gives Lamplighter more power again takes the stronger confirmation."

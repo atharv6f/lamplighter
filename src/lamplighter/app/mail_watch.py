@@ -6,6 +6,7 @@ one write. A kill before that loses nothing: the mark has not moved, so the next
 look finds the same mail.
 """
 
+import json
 from collections.abc import Awaitable, Callable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -256,6 +257,12 @@ class MailWatch:
 
 
 def _cannot_look(job: ScheduledJob, why: str) -> str:
+    if job.watch is not None:
+        return (
+            f"The check {json.dumps(job.name, ensure_ascii=False)} can't look at new"
+            f" email now. {why} The email that comes meanwhile waits, and the check"
+            " looks at it after that."
+        )
     return (
         f"Job {job.id} can't start on new email now. {why} The email that comes"
         " meanwhile waits, and the job gets it after that."

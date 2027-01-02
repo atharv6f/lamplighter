@@ -78,6 +78,11 @@ extension Question {
         if let ownChange {
             return .asks(QuestionWords.makeThisChange, target: ownChange.line)
         }
+        if let draft = proposesJob, draft.watch != nil {
+            guard draft.before == nil else { return .setsUp(checkChangeHeading(draft)) }
+            // Its name comes with the row after the yes, and is mostly the chat's own.
+            return .setsUp(JobsLine(CheckWords.startThis))
+        }
         if let draft = proposesJob {
             guard draft.before == nil else { return .setsUp(jobsChangeHeading(draft)) }
             let name = JobsLine([.record(jobsName(draft.job))])

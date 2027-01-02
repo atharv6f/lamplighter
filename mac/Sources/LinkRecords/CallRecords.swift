@@ -1424,8 +1424,12 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// one that needs it is refused as `goes_out`.
     public let sendOut: Bool?
 
+    /// The answers marked, each word for word, for a choice that takes several. Given with
+    /// `answers`. `text` is then what the owner typed beside them, and may be empty.
+    public let picked: [String]?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, once: AnswerOnce? = nil, answers: ItemId? = nil, sendOut: Bool? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, once: AnswerOnce? = nil, answers: ItemId? = nil, sendOut: Bool? = nil, picked: [String]? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
@@ -1436,6 +1440,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         self.once = once
         self.answers = answers
         self.sendOut = sendOut
+        self.picked = picked
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1449,6 +1454,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case once
         case answers
         case sendOut = "send_out"
+        case picked
     }
 }
 
@@ -5475,6 +5481,39 @@ public struct JobResumeParams: Codable, Sendable, Equatable {
 
 /// Turn a job that is paused or has ended back on.
 public struct JobResumeReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Turn a check that is paused or has ended back on. A check only reads and tells the owner, so it
+/// is a press. Any other job takes `job.resume`.
+public struct JobWatchAgainParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// Makes the record from its fields.
+    public init(job: JobId) {
+        self.job = job
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+    }
+}
+
+/// Turn a check that is paused or has ended back on. A check only reads and tells the owner, so it
+/// is a press. Any other job takes `job.resume`.
+public struct JobWatchAgainReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos

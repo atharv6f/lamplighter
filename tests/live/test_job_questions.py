@@ -497,7 +497,7 @@ class JobsPlace:
             chat.clock,
         )
         tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
-        for each in tools_on_jobs(parts):
+        for each in tools_on_jobs(parts, lambda: "UTC"):
             tools = JoinedTools(tools, each)
         chat.tooling = dataclasses.replace(
             chat.tooling, tools=tools, connectors=Connectors(sets=sets)

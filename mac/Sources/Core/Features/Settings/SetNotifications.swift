@@ -88,7 +88,7 @@ private func flipped(_ kind: AlertKind, _ on: Bool, rev: Rev) -> SettingsSetPara
     switch kind {
     case .question: SettingsSetParams(tellQuestions: on, rev: rev)
     case .jobTrouble: SettingsSetParams(tellJobTrouble: on, rev: rev)
-    case .jobNews: SettingsSetParams(tellJobNews: on, rev: rev)
+    case .jobNews, .found: SettingsSetParams(tellJobNews: on, rev: rev)
     case .longAnswer: SettingsSetParams(tellLongAnswers: on, rev: rev)
     case .safeMode, .keyChanged: nil
     }

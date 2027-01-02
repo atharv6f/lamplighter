@@ -14,7 +14,8 @@ from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.job_runs import occurrence_now
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.owner import zone_in_use
-from lamplighter.app.saved_jobs import set_up_jobs
+from lamplighter.app.saved_jobs import jobs_with_a_page
+from lamplighter.core.job_runs import job_of
 from lamplighter.core.link import day_span, due_times, next_times
 from lamplighter.ports import Failure, utc_text
 from lamplighter.ports import owner_records as records
@@ -113,6 +114,9 @@ async def _day_rows(
         return rows
     found: list[tuple[records.Occurrence, records.Run | None]] = []
     for row in rows:
+        if job_of(row).watch is not None:
+            # A check tells what it found in its chat, and its looks are shown nowhere.
+            continue
         each = await occurrence_now(context, row)
         if isinstance(each, Failure):
             return each
@@ -125,7 +129,7 @@ async def _still_due(
 ) -> tuple[records.DueTime, ...] | Failure:
     # A time already past is in the ledger, or will be at the next tick.
     parts = context.own.get(JobsParts)
-    jobs = await set_up_jobs(parts.saved)
+    jobs = await jobs_with_a_page(parts.saved)
     if isinstance(jobs, Failure):
         return jobs
     skips = await parts.ledger.skips()
@@ -140,7 +144,7 @@ async def _up_next(context: LinkContext) -> tuple[records.DueTime, ...] | Failur
     # The same next time as each job's own record gives, so Up next and
     # the Jobs page agree.
     parts = context.own.get(JobsParts)
-    jobs = await set_up_jobs(parts.saved)
+    jobs = await jobs_with_a_page(parts.saved)
     if isinstance(jobs, Failure):
         return jobs
     skips = await parts.ledger.skips()

@@ -63,6 +63,7 @@ from lamplighter.ports import (
 )
 
 CHANGE_JOB = "change_job"
+IS_A_CHECK = "That is a check. Change it with change_check."
 NOTHING_NEW = "That is how the job is already, so nothing was changed."
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 TIME_PASSED = "That time has passed, so the job would never run."
@@ -385,6 +386,8 @@ class JobChanges:
         before = job_named(self._parts, jobs, job_id)
         if before is None:
             return no_such_job(self._parts, jobs, job_id)
+        if before.watch is not None:
+            return refused(IS_A_CHECK)
         return await self._change_of(before, arguments, now)
 
     async def _change_of(

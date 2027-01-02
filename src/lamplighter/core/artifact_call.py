@@ -556,7 +556,7 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
         return change
     head, edits = change.head, change.edited.edits
     if not edits and not change.look_ups:
-        return _nothing_left(change)
+        return _nothing_left(work, change)
     pages = await _keep_pages_of(work, head)
     if pages is not None:
         return _Did(pages)
@@ -578,7 +578,7 @@ async def _change(work: _Call, kept: JsonObject) -> _Did:
     if isinstance(saved, Failure):
         return _failed(saved, replies.NOTHING_CHANGED)
     if not (saved.parts or saved.title or saved.look):
-        return _nothing_left(change)
+        return _nothing_left(work, change)
     return await _saved_change(work, change, saved)
 
 
@@ -685,11 +685,12 @@ async def _fill(work: _Call, now: ArtifactAt) -> SheetFill | Refused | Failure:
     )
 
 
-def _nothing_left(change: _Change) -> _Did:
+def _nothing_left(work: _Call, change: _Change) -> _Did:
     """Say why a change changes nothing: none fits, or it is so, or it is yours."""
     not_made = "\n".join(change.edited.not_made)
     if not change.yours and not change.look_ups:
-        return _not_changed(not_made or replies.SAYS_THAT_ALREADY)
+        already = replies.says_already(work.arguments.get("changes"))
+        return _not_changed(not_made or already)
     # Not a refusal: a job that found nothing new, or whose rows you all corrected,
     # did what it should.
     yours = replies.kept_yours_text(change.yours) or replies.SAYS_THAT_ALREADY

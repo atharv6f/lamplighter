@@ -187,7 +187,7 @@
      "tool_calls": 7
     },
     "trace": "made-up text",
-    "trigger": "handed",
+    "trigger": "found",
     "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
@@ -1553,7 +1553,7 @@
     "tool_calls": 7
    },
    "trace": "made-up text",
-   "trigger": "handed",
+   "trigger": "found",
    "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
@@ -1672,7 +1672,7 @@
       "tool_calls": 7
      },
      "trace": "made-up text",
-     "trigger": "handed",
+     "trigger": "found",
      "trouble": "model_failed",
      "verdict": {
       "check": "made-up text",
@@ -2300,6 +2300,8 @@
   "ending": "connected",
   "id": "made-up ItemId",
   "kind": "choice",
+  "number": 7,
+  "of": 7,
   "question": {
    "cut": true,
    "source": "outside",
@@ -2317,7 +2319,8 @@
    }
   },
   "run": "made-up RunId",
-  "session": "made-up SessionId"
+  "session": "made-up SessionId",
+  "several": true
  },
  "ClientInfo": {
   "name": "made-up text",
@@ -2353,6 +2356,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -2364,7 +2369,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -2492,6 +2498,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -2503,7 +2511,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -2645,6 +2654,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -2656,7 +2667,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -4512,6 +4524,18 @@
      "title": "made-up text"
     }
    ],
+   "picked": [
+    {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   ],
    "replaces": "made-up ItemId",
    "run": "made-up RunId",
    "sent_from": "phone",
@@ -4719,6 +4743,29 @@
    "words": "made-up text"
   },
   "wait_hours": 7,
+  "watch": {
+   "found": [
+    {
+     "due_at": "2026-12-09T22:15:04Z",
+     "headline": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "id": "made-up text",
+     "needs_owner": true,
+     "words": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    }
+   ],
+   "kind": "web",
+   "over": "made-up text"
+  },
   "zone": "made-up text"
  },
  "JobArrangeParams": {
@@ -4946,6 +4993,29 @@
     "words": "made-up text"
    },
    "wait_hours": 7,
+   "watch": {
+    "found": [
+     {
+      "due_at": "2026-12-09T22:15:04Z",
+      "headline": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "id": "made-up text",
+      "needs_owner": true,
+      "words": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ],
+    "kind": "web",
+    "over": "made-up text"
+   },
    "zone": "made-up text"
   },
   "changed": [
@@ -5141,6 +5211,29 @@
     "words": "made-up text"
    },
    "wait_hours": 7,
+   "watch": {
+    "found": [
+     {
+      "due_at": "2026-12-09T22:15:04Z",
+      "headline": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "id": "made-up text",
+      "needs_owner": true,
+      "words": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ],
+    "kind": "web",
+    "over": "made-up text"
+   },
    "zone": "made-up text"
   },
   "level": "strong",
@@ -5155,7 +5248,42 @@
   ],
   "replaces": "made-up Hash",
   "sends_out": true,
-  "strength": "necessary_only"
+  "strength": "necessary_only",
+  "watch": {
+   "last_month": 7,
+   "rows": [
+    {
+     "label": {
+      "text": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
+     "value": {
+      "text": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    }
+   ],
+   "sentence": [
+    {
+     "address": "made-up text",
+     "field": "at_night",
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    }
+   ]
+  }
  },
  "JobDraftParams": {
   "form": {
@@ -5539,6 +5667,29 @@
     "words": "made-up text"
    },
    "wait_hours": 7,
+   "watch": {
+    "found": [
+     {
+      "due_at": "2026-12-09T22:15:04Z",
+      "headline": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "id": "made-up text",
+      "needs_owner": true,
+      "words": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ],
+    "kind": "web",
+    "over": "made-up text"
+   },
    "zone": "made-up text"
   },
   "kept": {
@@ -5704,6 +5855,10 @@
      "told": [],
      "until": {},
      "wait_hours": 7,
+     "watch": {
+      "found": [],
+      "kind": "web"
+     },
      "zone": "made-up text"
     },
     "changed": [
@@ -5792,6 +5947,10 @@
      "told": [],
      "until": {},
      "wait_hours": 7,
+     "watch": {
+      "found": [],
+      "kind": "web"
+     },
      "zone": "made-up text"
     },
     "level": "strong",
@@ -5806,7 +5965,12 @@
     ],
     "replaces": "made-up Hash",
     "sends_out": true,
-    "strength": "necessary_only"
+    "strength": "necessary_only",
+    "watch": {
+     "last_month": 7,
+     "rows": [],
+     "sentence": []
+    }
    }
   ],
   "jobs": [
@@ -5921,6 +6085,11 @@
      "words": "made-up text"
     },
     "wait_hours": 7,
+    "watch": {
+     "found": [],
+     "kind": "web",
+     "over": "made-up text"
+    },
     "zone": "made-up text"
    }
   ],
@@ -6054,7 +6223,7 @@
      "tool_calls": 7
     },
     "trace": "made-up text",
-    "trigger": "handed",
+    "trigger": "found",
     "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
@@ -6347,7 +6516,7 @@
      "tool_calls": 7
     },
     "trace": "made-up text",
-    "trigger": "handed",
+    "trigger": "found",
     "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
@@ -6522,6 +6691,29 @@
     "words": "made-up text"
    },
    "wait_hours": 7,
+   "watch": {
+    "found": [
+     {
+      "due_at": "2026-12-09T22:15:04Z",
+      "headline": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "id": "made-up text",
+      "needs_owner": true,
+      "words": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ],
+    "kind": "web",
+    "over": "made-up text"
+   },
    "zone": "made-up text"
   }
  },
@@ -6637,6 +6829,43 @@
    "steps": 7
   },
   "unpriced": 7
+ },
+ "JobWatch": {
+  "found": [
+   {
+    "due_at": "2026-12-09T22:15:04Z",
+    "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "id": "made-up text",
+    "needs_owner": true,
+    "words": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "kind": "web",
+  "over": "made-up text"
+ },
+ "JobWatchAgainParams": {
+  "job": "made-up JobId"
+ },
+ "JobWatchAgainReturns": {
+  "at_pos": 7
  },
  "KeyEnrollParams": {
   "enrolment": "made-up ChallengeId",
@@ -7696,6 +7925,24 @@
     "id": "made-up text",
     "thing_kind": "job",
     "title": "made-up text"
+   }
+  ],
+  "picked": [
+   {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
    }
   ],
   "replaces": "made-up ItemId",
@@ -9339,6 +9586,11 @@
      "words": "made-up text"
     },
     "wait_hours": 7,
+    "watch": {
+     "found": [],
+     "kind": "web",
+     "over": "made-up text"
+    },
     "zone": "made-up text"
    },
    "changed": [
@@ -9490,6 +9742,11 @@
      "words": "made-up text"
     },
     "wait_hours": 7,
+    "watch": {
+     "found": [],
+     "kind": "web",
+     "over": "made-up text"
+    },
     "zone": "made-up text"
    },
    "level": "strong",
@@ -9504,7 +9761,40 @@
    ],
    "replaces": "made-up Hash",
    "sends_out": true,
-   "strength": "necessary_only"
+   "strength": "necessary_only",
+   "watch": {
+    "last_month": 7,
+    "rows": [
+     {
+      "label": {
+       "text": {
+        "cut": true,
+        "source": "outside",
+        "text": "made-up text",
+        "unseen": []
+       }
+      },
+      "value": {
+       "text": {
+        "cut": true,
+        "source": "outside",
+        "text": "made-up text",
+        "unseen": []
+       }
+      }
+     }
+    ],
+    "sentence": [
+     {
+      "text": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ]
+   }
   },
   "rule": "made-up text",
   "rule_reason": {
@@ -9802,6 +10092,10 @@
      "told": [],
      "until": {},
      "wait_hours": 7,
+     "watch": {
+      "found": [],
+      "kind": "web"
+     },
      "zone": "made-up text"
     },
     "changed": [
@@ -9890,6 +10184,10 @@
      "told": [],
      "until": {},
      "wait_hours": 7,
+     "watch": {
+      "found": [],
+      "kind": "web"
+     },
      "zone": "made-up text"
     },
     "level": "strong",
@@ -9904,7 +10202,12 @@
     ],
     "replaces": "made-up Hash",
     "sends_out": true,
-    "strength": "necessary_only"
+    "strength": "necessary_only",
+    "watch": {
+     "last_month": 7,
+     "rows": [],
+     "sentence": []
+    }
    },
    "rule": "made-up text",
    "rule_reason": {
@@ -10160,7 +10463,11 @@
      "planted": [],
      "replaces": "made-up Hash",
      "sends_out": true,
-     "strength": "necessary_only"
+     "strength": "necessary_only",
+     "watch": {
+      "rows": [],
+      "sentence": []
+     }
     },
     "rule": "made-up text",
     "rule_reason": {
@@ -10449,7 +10756,7 @@
      "tool_calls": 7
     },
     "trace": "made-up text",
-    "trigger": "handed",
+    "trigger": "found",
     "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
@@ -10784,7 +11091,7 @@
     "tool_calls": 7
    },
    "trace": "made-up text",
-   "trigger": "handed",
+   "trigger": "found",
    "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
@@ -11330,7 +11637,7 @@
    "tool_calls": 7
   },
   "trace": "made-up text",
-  "trigger": "handed",
+  "trigger": "found",
   "trouble": "model_failed",
   "verdict": {
    "check": "made-up text",
@@ -11490,7 +11797,7 @@
     "tool_calls": 7
    },
    "trace": "made-up text",
-   "trigger": "handed",
+   "trigger": "found",
    "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
@@ -11787,7 +12094,7 @@
     "tool_calls": 7
    },
    "trace": "made-up text",
-   "trigger": "handed",
+   "trigger": "found",
    "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
@@ -12683,6 +12990,8 @@
    "ending": "connected",
    "id": "made-up ItemId",
    "kind": "choice",
+   "number": 7,
+   "of": 7,
    "question": {
     "cut": true,
     "source": "outside",
@@ -12700,7 +13009,8 @@
     }
    },
    "run": "made-up RunId",
-   "session": "made-up SessionId"
+   "session": "made-up SessionId",
+   "several": true
   },
   "first_words": {
    "cut": true,
@@ -12836,6 +13146,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -12847,7 +13159,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -13012,6 +13325,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -13023,7 +13338,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -13174,6 +13490,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -13185,7 +13503,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -13306,6 +13625,8 @@
      "ending": "connected",
      "id": "made-up ItemId",
      "kind": "choice",
+     "number": 7,
+     "of": 7,
      "question": {
       "cut": true,
       "source": "outside",
@@ -13313,7 +13634,8 @@
       "unseen": []
      },
      "run": "made-up RunId",
-     "session": "made-up SessionId"
+     "session": "made-up SessionId",
+     "several": true
     },
     "first_words": {
      "cut": true,
@@ -13417,6 +13739,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -13428,7 +13752,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -13546,6 +13871,9 @@
    "model": "made-up text",
    "thinking": "max"
   },
+  "picked": [
+   "made-up text"
+  ],
   "replaces": "made-up ItemId",
   "send_out": true,
   "session": "made-up SessionId",
@@ -13586,6 +13914,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -13597,7 +13927,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -13720,6 +14051,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -13731,7 +14064,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -13855,6 +14189,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -13866,7 +14202,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -14010,6 +14347,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -14021,7 +14360,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -14180,6 +14520,14 @@
       "title": "made-up text"
      }
     ],
+    "picked": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
     "replaces": "made-up ItemId",
     "run": "made-up RunId",
     "sent_from": "phone",
@@ -14298,7 +14646,7 @@
      "tool_calls": 7
     },
     "trace": "made-up text",
-    "trigger": "handed",
+    "trigger": "found",
     "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
@@ -14353,6 +14701,7 @@
      "kept": true,
      "kind": "message",
      "links": [],
+     "picked": [],
      "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
@@ -16324,6 +16673,16 @@
   "at_pos": 7,
   "left": [
    {
+    "check": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "command": {
      "cut": true,
      "source": "outside",
@@ -16423,6 +16782,22 @@
   ]
  },
  "UndoLine": {
+  "check": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "command": {
    "cut": true,
    "source": "outside",
@@ -16577,6 +16952,16 @@
  "UndoPlan": {
   "lines": [
    {
+    "check": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "command": {
      "cut": true,
      "source": "outside",
@@ -16677,6 +17062,12 @@
   "plan": {
    "lines": [
     {
+     "check": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
      "command": {
       "cut": true,
       "source": "outside",
@@ -17227,6 +17618,18 @@
      "title": "made-up text"
     }
    ],
+   "picked": [
+    {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   ],
    "replaces": "made-up ItemId",
    "run": "made-up RunId",
    "sent_from": "phone",
@@ -17271,6 +17674,8 @@
     "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
+    "number": 7,
+    "of": 7,
     "question": {
      "cut": true,
      "source": "outside",
@@ -17282,7 +17687,8 @@
      }
     },
     "run": "made-up RunId",
-    "session": "made-up SessionId"
+    "session": "made-up SessionId",
+    "several": true
    },
    "first_words": {
     "cut": true,
@@ -17394,6 +17800,7 @@
      "kept": true,
      "kind": "message",
      "links": [],
+     "picked": [],
      "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
@@ -17567,6 +17974,43 @@
  },
  "WatchCloseParams": {},
  "WatchCloseReturns": {},
+ "WatchFinding": {
+  "due_at": "2026-12-09T22:15:04Z",
+  "headline": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "id": "made-up text",
+  "needs_owner": true,
+  "words": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
  "WatchOpenParams": {
   "after_pos": 7
  },
@@ -17814,7 +18258,11 @@
      "planted": [],
      "replaces": "made-up Hash",
      "sends_out": true,
-     "strength": "necessary_only"
+     "strength": "necessary_only",
+     "watch": {
+      "rows": [],
+      "sentence": []
+     }
     },
     "rule": "made-up text",
     "rule_reason": {
@@ -17961,6 +18409,7 @@
      "kept": true,
      "kind": "message",
      "links": [],
+     "picked": [],
      "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
@@ -18048,6 +18497,68 @@
    }
   ]
  },
+ "WatchPiece": {
+  "address": "made-up text",
+  "field": "at_night",
+  "text": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
+ "WatchRow": {
+  "label": {
+   "address": "made-up text",
+   "field": "at_night",
+   "text": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
+  "value": {
+   "address": "made-up text",
+   "field": "at_night",
+   "text": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  }
+ },
  "WatchSignalParams": {
   "signal": {
    "kind": "status",
@@ -18120,6 +18631,49 @@
     ]
    }
   }
+ },
+ "WatchWords": {
+  "last_month": 7,
+  "rows": [
+   {
+    "label": {
+     "address": "made-up text",
+     "field": "at_night",
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
+    "value": {
+     "address": "made-up text",
+     "field": "at_night",
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    }
+   }
+  ],
+  "sentence": [
+   {
+    "address": "made-up text",
+    "field": "at_night",
+    "text": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ]
  },
  "WhoApproved": {
   "by": "made-up text",

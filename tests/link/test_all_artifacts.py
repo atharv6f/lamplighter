@@ -42,6 +42,7 @@ from tests.link.chat_kit import ChatBench, chat_bench, run
 from tests.link.linked_kit import answered, link_bench, set_up
 from tests.no_changes import NoChanges
 from tests.page_kit import SHEET_ID, make_page, make_sheet
+from tests.watch_kit import NoFindings
 
 HERE = "sess-here"
 AT = "2026-12-01T09:00:00.000Z"
@@ -59,6 +60,7 @@ def bench(tmp_path: Path) -> Iterator[ChatBench]:
         None,
         InMemoryRolloutLedger(),
         NoChanges(),
+        NoFindings(),
     )
     parts = [own.get(ChatLinkParts), own.get(Things), jobs]
     library = SqliteArtifactLibrary(connection)

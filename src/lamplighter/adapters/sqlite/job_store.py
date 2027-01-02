@@ -52,6 +52,13 @@ _USED_IDS = (
     " UNION SELECT thing_id FROM changes WHERE kind = 'job'"
 )
 
+# A check lives in its chat, so without that chat it is not there either. Nothing
+# is written for it: the check is back as soon as its chat is.
+_IS_THERE = (
+    "setup ->> '$.watch' IS NULL OR EXISTS ("
+    " SELECT 1 FROM events WHERE events.session_id = setup ->> '$.from_chat')"
+)
+
 
 class SqliteJobStore:
     """Keeps your jobs in the `jobs` table. Satisfies JobStore.
@@ -71,7 +78,7 @@ class SqliteJobStore:
             _SOURCE,
             lambda c: c.execute(
                 "SELECT job_id, made_at, setup, standing FROM jobs"
-                " ORDER BY made_at, job_id"
+                f" WHERE {_IS_THERE} ORDER BY made_at, job_id"
             ).fetchall(),
         )
         if isinstance(rows, Failure):
@@ -178,7 +185,10 @@ def remove_job(c: sqlite3.Connection, removal: JobRemoval, at: str) -> Failure |
     if setup is None:
         return None
     job, name = job_from_json(setup), ThingName("job", job_id)
-    kept: JsonObject = {} if removal.page is None else {"page": removal.page}
+    page: JsonObject = {} if removal.page is None else {"page": removal.page}
+    # A check comes back only while its chat is there.
+    chat: JsonObject = {} if job.watch is None else {"chat": job.from_chat}
+    kept = {**page, **chat}
     set_aside(c, DeletedThing(name, job.name, job.private, at, kept=kept))
     insert_changes(c, (ThingChange(name, "deleted", at, removal.by, None, None),))
     return None

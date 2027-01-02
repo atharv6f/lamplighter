@@ -8,6 +8,7 @@ page to open, and the run goes on. Both tools change nothing.
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
@@ -37,6 +38,15 @@ ASKED = "asked"
 # What your press of Skip sends. The app sends it word for word.
 SKIPPED = "Skip this one."
 
+# A ready answer that only says that an answer will be typed, or asks for one.
+_WILL_TYPE = re.compile(
+    r"\b(?:i['’]ll|i will|let me) "
+    r"(?:(?:type|paste|enter|name)\b|tell you\b|write (?:it|my own)\b)"
+    r"|^(?:paste|enter|type) (?:it|the|my)\b"
+    r"|^tell me\b.*\b(?:i['’]ll|i will)\b",
+    re.IGNORECASE,
+)
+
 ASK_YOU_SPEC = ToolSpec(
     name=ASK_YOU,
     description=(
@@ -57,6 +67,17 @@ ASK_YOU_SPEC = ToolSpec(
                 "items": {"type": "string", "minLength": 1, "maxLength": 80},
                 "minItems": 2,
                 "maxItems": 3,
+            },
+            "several": {
+                "type": "boolean",
+                "description": "true when more than one answer may hold.",
+            },
+            "of": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3,
+                "description": "How many questions you will ask in all, with those"
+                " just before this one. Left out, only this one.",
             },
             # The values say what happens. With "finished_by" and "user", a model
             # took it for who answers the question.
@@ -110,11 +131,17 @@ _ENTRIES = tuple(
 
 @dataclass(frozen=True, slots=True)
 class Asked:
-    """A question to you, with its ready answers, in the model's own words."""
+    """A question to you, with its ready answers, in the model's own words.
+
+    With `several`, more than one answer may hold. `of` is how many questions the
+    model means to ask in all, this one and those before it too.
+    """
 
     question: str
     answers: tuple[str, ...]
     after_the_answer: Literal["you_do_it", "user_pays_signs_or_signs_in"]
+    several: bool = False
+    of: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,12 +195,17 @@ def with_asking(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
 
 
 def asked_of(arguments: JsonObject) -> Asked:
-    """Give the question a call of `ask_you` holds, each text as one line."""
-    said = from_plain(Asked, arguments)
+    """Give the question a call of `ask_you` holds, each text as one line.
+
+    A ready answer such as "I'll type it" is left out while another stays: pressed,
+    it would say nothing, and there is always a place to type.
+    """
+    said = from_plain(Asked, {"several": False, "of": None, **arguments})
+    useful = tuple(each for each in said.answers if not _WILL_TYPE.search(each))
     return replace(
         said,
         question=_one_line(said.question),
-        answers=tuple(_one_line(answer) for answer in said.answers),
+        answers=tuple(_one_line(answer) for answer in useful or said.answers),
     )
 
 

@@ -13,6 +13,7 @@ import dataclasses
 import sqlite3
 from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -30,10 +31,15 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_secrets import FakeSecrets
-from lamplighter.adapters.in_memory import InMemoryConfigStore
+from lamplighter.adapters.in_memory import (
+    InMemoryConfigStore,
+    InMemoryMailbox,
+    MadeUpMail,
+)
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteFindingStore,
     SqliteFolderStore,
     SqliteJobLedger,
     SqliteJobStore,
@@ -42,7 +48,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.bench_settings import read_rollout_rule
-from lamplighter.app.chat import Tooling
+from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.held_secrets import HeldSecrets
@@ -60,12 +66,13 @@ from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.readers import ChatReader
 from lamplighter.app.service import ServiceParts, ServiceStores
-from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
+from lamplighter.core import NO_CODE_SETTINGS, GrantedSet, Held, NoCoding, Wake
 from lamplighter.core.kept_image import keep_image
 from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     BlobStore,
+    Clock,
     ErrorEvent,
     Failure,
     HealthCheck,
@@ -74,12 +81,14 @@ from lamplighter.ports import (
     ModelProfile,
     ModelRequest,
     Secret,
+    utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
 from tests.account_kit import no_providers
 from tests.fake_bot_api import MadeUpToken
 from tests.hex_ids import HexIds
 from tests.link.version_kit import made_up_version
+from tests.mail_start_kit import READ_MAIL
 from tests.model_by_request import ModelByRequest
 from tests.no_reader import no_reader
 from tests.port_counter import (
@@ -89,6 +98,7 @@ from tests.port_counter import (
     CountedConversations,
     CountedCursor,
     CountedExecutor,
+    CountedFindingStore,
     CountedInbox,
     CountedJobs,
     CountedJobStore,
@@ -106,6 +116,7 @@ from tests.service_kit import REVISION, in_use, place_of
 from tests.service_table.counted_telegram import CountedTelegram
 from tests.service_table.world import TicksSeen, open_now
 from tests.sheet_kit import NO_EXCEL, NO_SHEETS
+from tests.sim.clock import START
 from tests.sim.faulty_parts import (
     FailingCheck,
     LocalHealth,
@@ -116,6 +127,7 @@ from tests.sim.faulty_parts import (
 )
 from tests.sim.outside import MODEL_S, Outside
 from tests.sim.seeded_check import SeededCheck
+from tests.sim.stretch import Stretch, mail_id
 from tests.sim.stretch_model import turn_step
 from tests.sim.you_at_terminal import use_terminal
 from tests.test_rollout_rule import RULE_FILE
@@ -192,6 +204,7 @@ def service_parts(
             conversations,
             jobs,
             saved_jobs,
+            CountedFindingStore(SqliteFindingStore(connection), counter),
             acts,
             operations,
             artifact_stores_on(connection, config, clock, NO_SECRETS),
@@ -236,7 +249,12 @@ def service_parts(
     def tooling(blobs: BlobStore) -> Tooling:
         del blobs
         executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
-        return Tooling(tools, CountedExecutor(executor, counter), check=check)
+        return Tooling(
+            tools,
+            CountedExecutor(executor, counter),
+            check=check,
+            connectors=_connectors(outside.stretch, clock),
+        )
 
     def socket(at: Path, owner_link: NewConnection) -> OwnerSocketServer:
         # The simulation's terminal is its only client; no app connects.
@@ -301,6 +319,21 @@ def service_parts(
     )
     held += [parts, made, lying, tools, seeded, failing, check, model, configs]
     return parts
+
+
+def _connectors(stretch: Stretch, clock: Clock) -> Connectors:
+    # Your account of email, which only a check of the stretch reads.
+    if stretch.check is None:
+        return Connectors()
+    mailbox = InMemoryMailbox(clock)
+    mailbox.mail["gmail"] = [
+        MadeUpMail(mail_id(number), "jo@larkspur.example", utc_text(START + at))
+        for number, at in enumerate(
+            timedelta(seconds=at_s) for at_s in stretch.check.mail_at_s
+        )
+    ]
+    sets = (GrantedSet("gmail", "Made-up mail.", (READ_MAIL,)),)
+    return Connectors(sets, mailbox=mailbox, mail_accounts=frozenset({"gmail"}))
 
 
 def _models(

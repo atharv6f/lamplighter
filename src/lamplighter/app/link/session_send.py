@@ -68,7 +68,7 @@ async def session_send(
     session = found.session
     if session.session_kind in _NOT_YOURS:
         return refusal("bad_request", _NOT_YOURS[session.session_kind])
-    if params.answers is not None:
+    if params.answers is not None or params.picked:
         refused = await why_not_pressed(context, params, session)
         if refused is not None:
             return refused
@@ -111,7 +111,7 @@ async def _send_new(
         as_set(session),
         added,
     )
-    row = replace(row, answers=params.answers, newer=newer)
+    row = replace(row, answers=params.answers, picked=params.picked or (), newer=newer)
     problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
