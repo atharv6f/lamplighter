@@ -207,6 +207,16 @@ def test_what_can_not_be_made_says_that_nothing_was(
     assert asyncio.run(chat.world.library.all(True)) == ()
 
 
+@pytest.mark.parametrize("size", [{"heading_size": 400}, {"text_size": 220}])
+def test_a_look_with_letters_too_large_for_a_page_is_refused(
+    chat: ArtifactChat, size: JsonObject
+) -> None:
+    artifact_id = made_by(chat)
+    (result,) = chat.run(change(artifact_id, 1, look=size))
+    assert "must be at most" in str(result["text"])
+    assert now(chat, artifact_id).version == 1
+
+
 def test_a_look_is_kept_as_asked_and_a_color_hard_to_read_is_told(
     chat: ArtifactChat,
 ) -> None:
