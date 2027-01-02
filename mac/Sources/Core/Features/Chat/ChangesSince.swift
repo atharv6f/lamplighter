@@ -300,7 +300,7 @@ public struct ChangeThatStays: Sendable, Equatable {
     private func act(_ line: UndoLine) -> ChangedThing {
         if let change = line.ownChange { return .target(change.line) }
         guard let words = StepWords.doneWords(label: label(of: line), calls: 1) else {
-            return .target(line.named)
+            return .target(line.target)
         }
         let ofTool = steps.filter { $0.tool == line.tool }
         let effects = undoLines.filter { $0.tool == line.tool }.map(\.effect.rawValue).sorted()

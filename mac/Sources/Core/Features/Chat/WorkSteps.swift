@@ -297,14 +297,14 @@ private let readChatLabel = "read_chat"
 /// and the step in full has those. One that reads the rest of a long output
 /// touches it by the code it was saved under, one that reads another chat by
 /// that chat's id, and one for Lamplighter's own pages by the name of a page.
-/// The tools for artifacts all touch one word. A job or a skill is named.
+/// The tools for artifacts all touch one word.
 func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
     let namesNothing: Set = [
         "read_output", "read_chat", "look_at_lamplighter", "change_lamplighter",
     ]
     guard !namesNothing.contains(tool), !artifactTools.contains(tool) else { return nil }
     guard let target, target.text != tool, !target.text.hasPrefix(tool + "/") else { return nil }
-    return nameOfTarget(target, of: tool)
+    return target
 }
 
 /// The line of several calls of one label that ended the same way: "Read 12

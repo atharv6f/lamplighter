@@ -148,7 +148,7 @@ private func calledFor(label: String?, target: MarkedText?, arguments: [Argument
 /// What stands for one change of several that this app has no question for:
 /// what it would touch, or its tool. The harness's title is about them all.
 private func namedBy(_ target: MarkedText?, tool: String) -> QuestionHeading {
-    .harness(target.map { nameOfTarget($0, of: tool) } ?? named(tool: tool))
+    .harness(target ?? named(tool: tool))
 }
 
 /// The tool's name as an owner page writes it. The service names the tool, never the

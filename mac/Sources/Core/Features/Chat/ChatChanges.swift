@@ -47,9 +47,7 @@ public struct ChatPathChange: Sendable, Equatable {
     -> [ChatChangeRow]
 {
     ledger.changes.map { change in
-        let target =
-            change.ownChange?.line ?? change.command
-            ?? nameOfTarget(change.target, of: change.tool)
+        let target = change.ownChange?.line ?? change.command ?? change.target
         return ChatChangeRow(
             effect: change.effect, target: target,
             state: change.state == .done || change.state == .resolved

@@ -19,3 +19,13 @@ func heldLine(_ held: HeldWork) -> StepLine {
     let target = dropping(scalars.distance(from: scalars.startIndex, to: space) + 1, of: held.wants)
     return StepLine(lead: lead, target: target.text.isEmpty ? nil : touched(target, by: tool))
 }
+
+/// The text without its first `count` characters. The places of its unseen
+/// characters are counted from the start, so they move with it.
+private func dropping(_ count: Int, of text: MarkedText) -> MarkedText {
+    MarkedText(
+        text: String(text.text.unicodeScalars.dropFirst(count)), source: text.source,
+        unseen: text.unseen.filter { $0.start >= count }
+            .map { Unseen(start: $0.start - count, end: $0.end - count, name: $0.name) },
+        cut: text.cut)
+}
