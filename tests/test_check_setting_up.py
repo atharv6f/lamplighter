@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import json
 from pathlib import Path
 
 import pytest
@@ -271,6 +272,40 @@ def test_letters_that_nobody_used_are_turned_back(desk: CheckDesk) -> None:
     other: list[JsonValue] = [{"about": "\u043f\u0438\u0441\u044c\u043c\u043e"}]
     desk.change(DONE, tells=other)
     assert "nobody in this chat uses" in desk.told[-1]
+
+
+LONG = (
+    "the lease and every repair in the house that somebody else may have to pay for it"
+)
+
+
+@pytest.mark.parametrize(
+    ("change", "most"),
+    [
+        ({"tells": [{"about": LONG}]}, 80),
+        ({"until": {"words": LONG}}, 80),
+        ({"email": {"account": "gmail", "senders": [{**ROSA, "name": LONG}]}}, 80),
+        ({"name": LONG[:61]}, 60),
+    ],
+)
+def test_words_that_are_too_long_are_named(
+    desk: CheckDesk, change: JsonObject, most: int
+) -> None:
+    told = refusal(desk, {**LEASE, **change})
+    assert f"{most + 1} characters long, and {most} is the most: {LONG[:60]}" in told
+
+
+def test_a_model_is_not_held_to_a_length_while_it_writes(desk: CheckDesk) -> None:
+    # A text held to one broke off at its last letter, often with a stray sign.
+    for entry in desk.loop.deps.tools.list_tools():
+        assert "maxLength" not in json.dumps(entry.spec.arguments_schema)
+
+
+def test_a_sign_written_as_on_the_web_is_read_as_the_sign(desk: CheckDesk) -> None:
+    desk.set_up(name="Moor &amp; Fen", tells=[{"about": "the Moor &amp; Fen parcel"}])
+    (check,) = desk.checks
+    assert check.name == "Moor & Fen" and check.watch is not None
+    assert check.watch.tells[0].about == "the Moor & Fen parcel"
 
 
 def test_it_is_not_turned_back_after_a_question(tmp_path: Path) -> None:

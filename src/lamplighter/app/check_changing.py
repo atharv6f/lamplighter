@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.app.check_asked import (
     CHANGED_SOURCE,
+    CHECK_NAME,
     TELLING_FIELDS,
     checked_job,
     plan_asked,
@@ -73,7 +74,7 @@ _SPEC = ToolSpec(
                 "enum": ["on", "paused", "ended"],
                 "description": "paused stops it for now, and ended for good.",
             },
-            "name": {"type": "string", "minLength": 1, "maxLength": 60},
+            "name": CHECK_NAME,
             **CHANGED_SOURCE,
             **TELLING_FIELDS,
         },

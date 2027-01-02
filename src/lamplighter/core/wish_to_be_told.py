@@ -28,6 +28,13 @@ _ONLY_A_SOURCE = re.compile(
     r"(?:my|the|our|his|her|their)\b",
     re.IGNORECASE,
 )
+# Strangers' answers, of which many may come: "Tell me when people answer my ad".
+_ONLY_STRANGERS = re.compile(
+    rf"{_POLITE}{_TELL}\s+(?:when(?:ever)?|if)\s+(?:people|some(?:one|body)"
+    r"|any(?:one|body))\s+(?:answers?|repl(?:y|ies)|writes?|responds?)\b"
+    r"(?:\s+(?:to\s+)?my\b[\w\s]*?\bfor\s+(?:the|my|an?)\b)?",
+    re.IGNORECASE,
+)
 # A word that may say which of it matters, so that it's no bare source.
 _SAYS_WHICH = re.compile(
     r"\d|\b(?:if|when(?:ever)?|once|for|that|which|who|only|but|about|above|below|over"
@@ -60,8 +67,9 @@ def names_only_a_source(wish: str) -> bool:
     """Say whether the words name what to watch and nothing of what matters in it.
 
     "Watch my bank account" does, and "Watch my bank account for fees" doesn't.
+    Answers of whoever it may be are such a source too.
     """
-    bare = _ONLY_A_SOURCE.match(wish)
+    bare = _ONLY_A_SOURCE.match(wish) or _ONLY_STRANGERS.match(wish)
     if len(wish.split()) > _MOST_WORDS:
         return False
     return bare is not None and _SAYS_WHICH.search(wish, bare.end()) is None

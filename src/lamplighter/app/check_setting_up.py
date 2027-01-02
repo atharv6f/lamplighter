@@ -12,6 +12,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from lamplighter.app.check_asked import (
+    CHECK_NAME,
     NEW_SOURCE,
     TELLING_FIELDS,
     checked_job,
@@ -77,8 +78,8 @@ ASK_FIRST = (
     " Take nothing out of it that they did say."
 )
 ASK_NOW = (
-    'Not set up yet. They wrote "{wish}", which names only what to watch, so how you'
-    " would pick what is worth telling is a guess. Ask them that with ask_you, with"
+    'Not set up yet. They wrote "{wish}", which names only where it comes from, so how'
+    " you would pick what is worth telling is a guess. Ask them that with ask_you, with"
     " several, and with amounts in the answers where amounts matter."
 )
 STARTED = (
@@ -119,12 +120,7 @@ _SPEC = ToolSpec(
     {
         "type": "object",
         "properties": {
-            "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 60,
-                "description": "A few words, such as The lease.",
-            },
+            "name": CHECK_NAME,
             **NEW_SOURCE,
             **TELLING_FIELDS,
             "last_month": {

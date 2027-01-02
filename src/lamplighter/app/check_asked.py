@@ -2,11 +2,14 @@
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from html import unescape
 from typing import cast
 
 from lamplighter.core.job_state import ends_at
 from lamplighter.core.watch_job import WatchPlan, job_of_watch
 from lamplighter.ports import (
+    MOST_NAME_CHARS,
+    MOST_WATCH_WORDS,
     NIGHT_RULES,
     JsonObject,
     JsonValue,
@@ -33,8 +36,20 @@ ONE_SOURCE = (
 )
 NO_TIMES = "Say when it looks at the pages: times and days, or every_minutes."
 END_PASSED = "Its last day, {day}, has passed, so it would never look."
-_WORDS = {"type": "string", "minLength": 1, "maxLength": 80}
+TOO_LONG = (
+    "This is {length} characters long, and {most} is the most: {text} Say it in fewer"
+    " words, and keep what they asked for."
+)
+# No maxLength: a local server holds its model to one while it writes, so a longer text
+# breaks off at the last letter, often with a stray sign. TOO_LONG tells it instead.
+_WORDS = {"type": "string", "minLength": 1}
+_SHORT = f"At most {MOST_WATCH_WORDS} characters."
 _NAMED = "What the person calls it, such as Rosa or the passport office."
+CHECK_NAME = {
+    **_WORDS,
+    "description": f"A few words, such as The lease. At most {MOST_NAME_CHARS}"
+    " characters.",
+}
 
 
 def _named(address: str) -> JsonObject:
@@ -112,7 +127,7 @@ TELLING_FIELDS: JsonObject = {
         "items": {
             "type": "object",
             "properties": {
-                "about": _WORDS,
+                "about": {**_WORDS, "description": _SHORT},
                 "at": {
                     "type": "string",
                     "description": "A local time HH:MM to tell it at. Left out, right"
@@ -138,7 +153,7 @@ TELLING_FIELDS: JsonObject = {
             "date": {"type": "string", "description": "YYYY-MM-DD, the last day."},
             "words": {
                 **_WORDS,
-                "description": "Such as: the parcel is here.",
+                "description": f"Such as: the parcel is here. {_SHORT}",
             },
         },
         "additionalProperties": False,
@@ -160,6 +175,9 @@ def plan_asked(
     email, pages = _object(arguments, "email"), _object(arguments, "pages")
     if email is not None and pages is not None:
         return ONE_SOURCE
+    long = _too_long(arguments)
+    if long is not None:
+        return long
     watch = None if before is None else before.watch
     source = watch and (watch.account, watch.looks_at)
     if email is not None:
@@ -188,6 +206,29 @@ def words_given(arguments: JsonObject) -> JsonObject:
     """Give what a call wrote that you will read."""
     read = ("name", "tells", "until", "email", "pages")
     return {key: arguments[key] for key in read if key in arguments}
+
+
+def _too_long(arguments: JsonObject) -> str | None:
+    until = _object(arguments, "until") or {}
+    tells = cast(list[JsonObject], arguments.get("tells", []))
+    watched = [
+        one
+        for source, key in (("email", "senders"), ("pages", "pages"))
+        for one in cast(
+            list[JsonObject], (_object(arguments, source) or {}).get(key, [])
+        )
+    ]
+    words = (
+        *(one["about"] for one in tells),
+        until.get("words", ""),
+        *(one["name"] for one in watched),
+    )
+    limits = [(MOST_NAME_CHARS, _line(arguments.get("name", "")))]
+    limits += [(MOST_WATCH_WORDS, _line(text)) for text in words]
+    for most, text in limits:
+        if len(text) > most:
+            return TOO_LONG.format(length=len(text), most=most, text=text)
+    return None
 
 
 def checked_job(
@@ -291,4 +332,5 @@ def _object(arguments: JsonObject, key: str) -> JsonObject | None:
 
 
 def _line(text: JsonValue) -> str:
-    return " ".join(str(text).split())
+    # A model that read an email or a page may write its & as &amp;.
+    return " ".join(unescape(str(text)).split())
