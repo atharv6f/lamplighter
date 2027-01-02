@@ -60,16 +60,17 @@ def read_rollout_row(text: str) -> RolloutRow:
     kind = plain.get("kind") if isinstance(plain, dict) else None
     if not isinstance(kind, str) or kind not in _ROWS:
         raise ValueError(f"{kind!r} is not a kind of row")
-    row = from_plain(_ROWS[kind], _with_screen(plain))
+    row = from_plain(_ROWS[kind], _with_later_fields(plain))
     fault = shape_fault(row)
     if fault is not None:
         raise ValueError(fault)
     return row
 
 
-def _with_screen(plain: JsonValue) -> JsonValue:
+def _with_later_fields(plain: JsonValue) -> JsonValue:
     # A gate pass of the first version was written before the screen's
-    # facts were kept, so it reads with none.
+    # facts were kept, and an older override before a chat could put a
+    # skill in use, so each reads with none.
     if not isinstance(plain, dict):
         return plain
     body = plain.get("body")
@@ -80,6 +81,12 @@ def _with_screen(plain: JsonValue) -> JsonValue:
         and "screen" not in body
     ):
         return {**plain, "body": {**body, "screen": None}}
+    if (
+        plain.get("kind") == "override"
+        and isinstance(body, dict)
+        and "from_chat" not in body
+    ):
+        return {**plain, "body": {**body, "from_chat": None}}
     return plain
 
 
