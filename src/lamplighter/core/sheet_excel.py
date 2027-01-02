@@ -9,6 +9,7 @@ from lamplighter.core.artifact_tabs import held_as
 from lamplighter.core.sheet import SheetTable
 from lamplighter.core.sheet_beside import tables_of
 from lamplighter.core.sheet_book import sheet_book
+from lamplighter.core.sheet_filter import showing
 from lamplighter.core.sheet_values import TableValues, work_out
 from lamplighter.ports import (
     ArtifactAt,
@@ -48,7 +49,15 @@ class ExcelMaker:
         # The time of the sheet, and not of the call, so that the same sheet gives
         # the same bytes each time that day.
         made_at = at.head.changed_at
-        book = sheet_book(at.head.title, at.look, tables, made_at, today)
+        seen = [
+            (
+                table,
+                values,
+                (await showing(self.calculator, table, values, today)).totals,
+            )
+            for table, values in tables
+        ]
+        book = sheet_book(at.head.title, at.look, seen, made_at, today)
         data = await self.writer.write(book)
         if isinstance(data, Failure):
             return data

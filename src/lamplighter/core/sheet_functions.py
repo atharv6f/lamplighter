@@ -153,6 +153,22 @@ FUNCTIONS: dict[str, Inputs] = {
     **_DAYS,
 }
 
+# What Excel can work out from the rows that a filter shows alone, with its number
+# in `SUBTOTAL`. With these numbers rows hidden by hand are left out too.
+OF_WHAT_SHOWS = {
+    "AVERAGE": 101,
+    "COUNT": 102,
+    "COUNTA": 103,
+    "MAX": 104,
+    "MIN": 105,
+    "PRODUCT": 106,
+    "STDEV.S": 107,
+    "STDEV.P": 108,
+    "SUM": 109,
+    "VAR.S": 110,
+    "VAR.P": 111,
+}
+
 _COUNTS = frozenset(["COUNT", "COUNTA", "COUNTBLANK"])
 _FIRST_ADDED_UP = frozenset(
     ["SUMIFS", "AVERAGEIFS", "MAXIFS", "MINIFS", "LARGE", "SMALL"]
