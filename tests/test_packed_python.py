@@ -153,7 +153,7 @@ def test_an_agent_out_of_starts_ends_well_and_runs_nothing(contents: Path) -> No
     log = contents.parent / "Library" / "Logs" / "Lamplighter" / "service.out.log"
     log.unlink(missing_ok=True)
     done = started(contents, "lamplighter", "agent")
-    # An exit that isn't 0 is one macOS would start again for ever. On a Mac the
-    # program turns into `open` here, which can't open a made-up app.
-    assert sys.platform == "darwin" or done.returncode == 0
+    # An exit that isn't 0 is one macOS would start again for ever. Where there is
+    # a program `open`, it fails here, since it can't open a made-up app.
+    assert done.returncode == 0
     assert '"words"' not in (log.read_text() if log.exists() else "")
