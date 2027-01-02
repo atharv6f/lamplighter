@@ -1,4 +1,4 @@
-.PHONY: check lint records mac-core-check mac-check mac-ui-test named-screen-tests-exist mac-sweep mac-link-check mac-pack-check mac-project mac-app mac-trial
+.PHONY: check lint records mac-core-check mac-check mac-ui-test named-screen-tests-exist mac-sweep mac-link-check mac-pack-check mac-project mac-app mac-app-starts mac-trial
 check: lint
 	uv run pytest -q
 
@@ -96,6 +96,11 @@ mac-project:
 # The two apps, as release builds in mac/build/.
 mac-app: mac-project
 	mac/scripts/build_app.sh Lamplighter
+
+# macOS loads every library in the built app, and the app ends before it opens
+# or reads anything. It fails when macOS refuses one, as it then does at a start.
+mac-app-starts:
+	mac/build/Lamplighter.app/Contents/MacOS/Lamplighter --only-load
 
 mac-trial: mac-project
 	mac/scripts/build_app.sh LamplighterTrial
