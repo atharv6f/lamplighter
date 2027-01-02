@@ -148,7 +148,17 @@ def _update_keys(updates: UpdateList) -> dict[str, object]:
 
 
 def sign(app: Path, signer: Signer) -> None:
-    """Sign everything compiled in the app, from the inside out, and the app last.
+    """Sign everything in the packed app, and the app last."""
+    for name in _HELPERS:
+        # A name of its own for the plain Python, so nothing macOS grants the
+        # app is granted to a script.
+        helper = app / "Contents" / "Helpers" / name
+        _sign(helper, signer, "-i", f"{APP_ID}.{_part(name)}")
+    sign_built(app, signer)
+
+
+def sign_built(app: Path, signer: Signer) -> None:
+    """Sign what Xcode put in the app, from the inside out, and the app last.
 
     The small apps inside keep the one right each of them needs. Nothing else
     has any.
@@ -158,10 +168,6 @@ def sign(app: Path, signer: Signer) -> None:
         if library.name == "Sparkle.framework":
             _sign_sparkle(library / "Versions" / "B", signer)
         _sign(library, signer)
-    for name in _HELPERS:
-        # A name of its own for the plain Python, so nothing macOS grants the
-        # app is granted to a script.
-        _sign(contents / "Helpers" / name, signer, "-i", f"{APP_ID}.{_part(name)}")
     for inner in sorted((contents / "Helpers").glob("*.app")):
         _sign(inner, signer, "--preserve-metadata=entitlements,identifier")
     _sign(app, signer)

@@ -61,8 +61,8 @@ for app in "$owner" "$owner/Contents/Helpers/"*.app; do
     fi
 done
 
-# The hardened runtime is on in both builds, and the owner's app has no
-# entitlement: no exception to it.
+# The hardened runtime is on in both builds. The owner's app has one exception to
+# it, without which a build with no team could not load the Sparkle inside it.
 for app in "$owner" "$trial"; do
     if ! codesign -dv "$app" 2>&1 | grep -q 'flags=.*runtime'; then
         fail "$(basename "$app") is signed without the hardened runtime."
@@ -70,8 +70,12 @@ for app in "$owner" "$trial"; do
 done
 entitlements="$(codesign -d --entitlements - --xml "$owner" 2>/dev/null |
     grep -o '<key>[^<]*</key>' | sed 's/<[^>]*>//g' | tr '\n' ' ' || true)"
-if [ -n "$entitlements" ]; then
-    fail "the owner's app has entitlements: $entitlements"
+if [ "$entitlements" != "com.apple.security.cs.disable-library-validation " ]; then
+    fail "the owner's app has other entitlements than its one: $entitlements"
+fi
+
+if ! make -C "$mac/.." mac-app-starts; then
+    fail "the owner's app ends as it starts."
 fi
 
 # Two small apps lie inside the owner's app alone, each signed on its own, with
