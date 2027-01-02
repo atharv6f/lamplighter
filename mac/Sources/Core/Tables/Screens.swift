@@ -41,7 +41,7 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "ChatPhone", calls: ["session.move"], steps: []),
     ScreenRow(name: "ChatMenu", calls: ["session.rename", "session.move", "session.export", "session.set_model", "model.list", "model.providers", "model.on_apps", "model.downloads", "model.tests", "model.assign_from_app", "model.assign_from_provider"], steps: []),
     ScreenRow(name: "ChatMove", calls: ["session.file", "folder.list"], steps: []),
-    ScreenRow(name: "ChatSkillPick", calls: ["skill.list", "session.send"], steps: []),
+    ScreenRow(name: "ChatSkillPick", calls: ["skill.list", "skill.let_out", "session.send"], steps: []),
     ScreenRow(name: "ChatSkill", calls: ["session.timeline", "question.answer"], steps: []),
     ScreenRow(name: "SkillNew", calls: ["question.answer", "skill.list"], steps: []),
     ScreenRow(name: "FolderNew", calls: ["folder.create"], steps: []),
