@@ -9,6 +9,8 @@ public actor VersionList: AppUpdater {
     private let fetched: @Sendable () async -> Void
     /// How many times the list was read.
     public private(set) var looks = 0
+    /// How many times a version was fetched.
+    public private(set) var fetches = 0
     /// The versions put in place.
     public private(set) var installed: [AppVersion] = []
 
@@ -29,6 +31,7 @@ public actor VersionList: AppUpdater {
     public func install(_ version: AppVersion, mayGoOn: @escaping @Sendable () async -> Bool)
         async
     {
+        fetches += 1
         await fetched()
         if await mayGoOn() { installed.append(version) }
     }

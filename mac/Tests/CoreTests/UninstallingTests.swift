@@ -164,15 +164,26 @@ func deletingEverythingAsksWhoIsThereFirst(answer: PresenceAnswer) async {
     #expect(!rig.uninstalling.deletesEverything)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func noReaderHoldsTheStoreWhileItIsDeleted() async {
-    let rig = UninstallRig(answers: [.confirmedByTouchID], says: notRunning)
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func noReaderHoldsTheStoreUnlessTheAppStays(movesToTrash: Bool) async {
+    let rig = UninstallRig(
+        answers: [.confirmedByTouchID], says: notRunning,
+        place: PlaceInMemory(works: movesToTrash))
+    let watching = Task { await rig.app.watcher.run() }
+    while rig.app.reader.state == .off, !Task.isCancelled { await Task.yield() }
+    await rig.uninstall(everything: true)
+    #expect(rig.app.reader.state == .off)
+    if !movesToTrash {
+        while rig.app.reader.state == .off, !Task.isCancelled { await Task.yield() }
+    }
+    watching.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aReaderKeptOutDoesNotStart() async {
+    let rig = UninstallRig(says: notRunning)
     await rig.app.watcher.keepReaderOut()
     let watching = Task { await rig.app.watcher.run() }
     while rig.app.watcher.state == .connecting, !Task.isCancelled { await Task.yield() }
-    #expect(rig.app.reader.state == .off)
-    rig.app.watcher.letReaderIn()
-    while rig.app.reader.state == .off, !Task.isCancelled { await Task.yield() }
-    await rig.app.watcher.keepReaderOut()
     #expect(rig.app.reader.state == .off)
     watching.cancel()
 }

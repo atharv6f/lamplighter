@@ -20,17 +20,21 @@ struct Router: View {
 
     var body: some View {
         let route = context.navigation.current
-        let offered = Set(context.source.store.facts?.hello.capabilities ?? [])
+        let listed = context.source.store.facts.map { Set($0.hello.capabilities) }
+        let offered = listed ?? []
         if let (line, parts) = Self.drawing(
             route.name, lines: lines, views: views, offered: offered, built: built)
         {
             line.draw(route, parts, context).environment(\.pageFoot, pageBox(route))
                 // What other areas draw in a chat, for the answer over a box.
                 .environment(\.chatParts, chatParts(offered: offered))
+        } else if let why = Self.why(
+            route.name, lines: lines, views: views, listed: listed, built: built)
+        {
+            NeedsNewerPage(why: why, context: context)
         } else {
-            NeedsNewerPage(
-                why: Self.why(route.name, lines: lines, views: views, built: built),
-                context: context)
+            // The band over the page says that Lamplighter is starting.
+            Color.clear
         }
     }
 
@@ -60,12 +64,16 @@ struct Router: View {
     }
 
     /// Why the route is not drawn. A route counted as built that no view
-    /// line draws, as in a picture, is one this build has no page for.
+    /// line draws, as in a picture, is one this build has no page for. Nil
+    /// while it is not known: a service that has not answered yet has `listed`
+    /// nothing, and isn't an older one for it.
     static func why(
-        _ route: RouteName, lines: RouteLines, views: [ViewLine], built: Set<RouteName>
-    ) -> RouteShut {
+        _ route: RouteName, lines: RouteLines, views: [ViewLine], listed: Set<String>?,
+        built: Set<RouteName>
+    ) -> RouteShut? {
         let drawn = built.filter { name in views.contains { $0.route == name } }
-        return whyShut(route, lines: lines, built: drawn)
+        let why = whyShut(route, lines: lines, built: drawn)
+        return why == .notOfferedHere && listed == nil ? nil : why
     }
 }
 
@@ -107,11 +115,18 @@ struct NeedsNewerPage: View {
 
     var body: some View {
         PlacePage(NeedsNewerWords.title(why)) {
-            Phrase(NeedsNewerWords.reason(why), .lead)
+            Phrase(reason, .lead)
             wayOn
         }
         .reopens(onNewAppOf: control, context)
         .onDisappear { update?.cancel() }
+    }
+
+    private var isInstalled: Bool { context?.services.installed != nil }
+
+    private var reason: AppWords {
+        isInstalled && why == .notOfferedHere
+            ? NeedsNewerWords.anotherVersionRuns : NeedsNewerWords.reason(why)
     }
 
     private var control: SettingsStepControl {
@@ -137,8 +152,7 @@ struct NeedsNewerPage: View {
             // An installed app and its service are of one version, and opening the
             // app puts a service of another in order.
             Phrase(
-                context?.services.installed == nil
-                    ? NeedsNewerWords.typeTheUpdate : NeedsNewerWords.openAgain, .note)
+                isInstalled ? NeedsNewerWords.openAgain : NeedsNewerWords.typeTheUpdate, .note)
         }
     }
 }
@@ -165,6 +179,10 @@ enum NeedsNewerWords {
         }
     }
 
+    /// What `notOfferedHere` means for an app that holds its own service.
+    static let anotherVersionRuns: AppWords =
+        "The part of Lamplighter that works in the background is from another version."
+        + " Your chats, jobs and settings stay as they are."
     /// The control that updates Lamplighter.
     static let update: AppWords = "Update Lamplighter"
     /// Where the page's source may not run the update.

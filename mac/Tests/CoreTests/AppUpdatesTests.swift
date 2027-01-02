@@ -78,7 +78,7 @@ private let busy = UpdateMoment(
     let keeping = Task { await rig.updates.keepUpToDate() }
     await rig.untilWaiting()
     #expect(rig.updates.stage == .ready(newer))
-    #expect(await rig.list.installed.isEmpty)
+    #expect(await rig.list.fetches == 0)
     rig.moment.now = quiet
     rig.clock.advance(by: 60)
     await rig.untilWaiting()
