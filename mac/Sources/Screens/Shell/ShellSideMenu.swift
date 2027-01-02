@@ -131,7 +131,7 @@ struct ShellSideMenu: View {
                 text: row.need, role: state.live ? .sideNeed : .sideNeedSaved, inRow: true)
         }
         if case .chat(let chat) = row.place {
-            managed(chat, level: .chat, isHere: isHere) { item }
+            managed(chat, level: .chat, isHere: isHere, dotsAt: .topTrailing) { item }
         } else {
             item
         }
@@ -188,7 +188,8 @@ struct ShellSideMenu: View {
     /// A chat's row, with "Rename", "Select" and "Delete" in its menu, or the field the
     /// chat is renamed in.
     @ViewBuilder private func managed(
-        _ chat: SessionId, level: SideItemLevel, isHere: Bool, @ViewBuilder row: () -> some View
+        _ chat: SessionId, level: SideItemLevel, isHere: Bool, dotsAt place: Alignment = .trailing,
+        @ViewBuilder row: () -> some View
     ) -> some View {
         if !context.managesChats {
             row()
@@ -198,7 +199,7 @@ struct ShellSideMenu: View {
             )
             .sideItemField(level: level)
         } else {
-            row().rowMenu(ChatWords.more, inset: Space.related) {
+            row().rowMenu(ChatWords.more, at: place, inset: Space.related) {
                 Button(ChatsInOrderWords.rename.text) { context.beginRenaming(chat, in: .row) }
                 Button(ChatsInOrderWords.select.text) { context.chatsInOrder.pick([chat]) }
                 DeleteEntry { context.askToDelete(chat: chat) }
