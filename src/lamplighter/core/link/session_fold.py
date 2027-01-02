@@ -83,6 +83,8 @@ class SessionFold:
     `steps` holds each step of the newest reply by its call's place in the
     reply, and `changed` each step of the session that made a change, by
     its row in the action ledger, so an undo can mark it put back.
+    `undo_kept` holds the rows of the commands whose copy of the folder can put
+    back what they changed.
     `said` is what the steps of the run hold of the model's words, oldest
     first, so its reply can say which of its words come after them.
 
@@ -139,6 +141,7 @@ class SessionFold:
     changed: Mapping[int, records.StepItem] = field(
         default_factory=dict[int, records.StepItem]
     )
+    undo_kept: frozenset[int] = frozenset()
     said: tuple[str, ...] = ()
     undo: records.UndoItem | None = None
     older_undoable: Mapping[records.RunId, records.Run] = field(

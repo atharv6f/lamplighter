@@ -36,16 +36,26 @@ private let partsWithAName: Set<JobPart> = [.doneLately, .comingUp]
 
 /// The page as it stands now: as the owner laid it out, or else as every job's
 /// page starts. There, what needs the owner takes the first place, with the
-/// result beside it.
-public func jobPageLayout(_ saved: JobLayout?, waitsForYou: Bool) -> JobLayout {
+/// result beside it. `shown` are the parts that say something now, or nil while
+/// that is still being read.
+public func jobPageLayout(
+    _ saved: JobLayout?, waitsForYou: Bool, shown: Set<JobPart>?
+) -> JobLayout {
     if let saved { return saved }
-    return waitsForYou
+    let start =
+        waitsForYou
         ? JobLayout(
             top: [.headline], left: [.needsYou, .doneLately, .whatItMayDo],
             right: [.page, .result, .comingUp], off: [], names: [])
         : JobLayout(
             top: [.headline], left: [.needsYou, .page, .result],
             right: [.doneLately, .comingUp, .whatItMayDo], off: [], names: [])
+    // A job that hasn't run yet has nothing for the left column, which would stand
+    // empty beside the other.
+    guard let shown, shown.isDisjoint(with: start.left),
+        let first = start.right.first(where: shown.contains)
+    else { return start }
+    return start.moving(first, to: JobPartPlace(.left, before: nil))
 }
 
 extension JobLayout {

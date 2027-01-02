@@ -17,6 +17,7 @@ import stat
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.adapters.builtin_tools.tree_changes import changed_paths, why_lost
 from lamplighter.adapters.builtin_tools.work_paths import WorkFolder
 from lamplighter.ports import BlobHandle, BlobStore, Failure, JsonObject
 
@@ -66,11 +67,12 @@ class FolderCopy:
     """The copy taken before a command: its manifest, and what it could not keep.
 
     `not_kept` are the whole paths of the files and folders whose bytes are not in
-    the store, so no undo could put them back.
+    the store, so no undo could put them back. `entries` are the manifest's.
     """
 
     manifest: BlobHandle
     not_kept: tuple[str, ...]
+    entries: dict[str, JsonObject]
 
 
 class FolderCopies:
@@ -113,7 +115,9 @@ class FolderCopies:
         if isinstance(saved, Failure):
             return None if saved.kind == "too_large" else saved
         lost = [path for path, each in walked.entries.items() if _is_lost(each)]
-        return FolderCopy(saved, tuple(f"{self._work.root}/{path}" for path in lost))
+        return FolderCopy(
+            saved, tuple(f"{self._work.root}/{path}" for path in lost), walked.entries
+        )
 
     async def recipe(self, before: FolderCopy | None) -> JsonObject | None:
         """Walk the folder again, and give the undo recipe of the command that ran.
@@ -121,7 +125,8 @@ class FolderCopies:
         It is `no_copy` when either walk was past the bounds. None when the
         "after" manifest could not be saved: the command has run, so its
         result stands. An effect with no recipe is one undo says it has no
-        copy of, and the run's reply says so under "Cannot undo".
+        copy of, and the run's reply says so under "Cannot undo". `changes`
+        says whether the command changed anything, and if that can be put back.
         """
         if before is None:
             return NO_COPY
@@ -137,6 +142,7 @@ class FolderCopies:
             "root": self._work.root,
             "before": _handle_json(before.manifest),
             "after": _handle_json(after),
+            "changes": _told(before.entries, walked.entries),
         }
 
     async def _keep(self, path: str, read: _File) -> Kept | Failure:
@@ -172,6 +178,15 @@ class FolderCopies:
         # ASCII escapes, so a name that is not UTF-8 is kept exactly.
         text = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
         return await self._blobs.put(text.encode("ascii"), MANIFEST_TYPE)
+
+
+def _told(
+    before: dict[str, JsonObject], after: dict[str, JsonObject]
+) -> Literal["none", "kept", "lost"]:
+    changed = changed_paths(before, after)
+    if not changed:
+        return "none"
+    return "kept" if why_lost(changed, before, after) is None else "lost"
 
 
 def _is_lost(entry: JsonObject) -> bool:

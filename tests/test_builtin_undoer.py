@@ -9,7 +9,12 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.builtin_tools import BuiltinTools, BuiltinUndoer, tree_copy
+from lamplighter.adapters.builtin_tools import (
+    BuiltinTools,
+    BuiltinUndoer,
+    tree_changes,
+    tree_copy,
+)
 from lamplighter.adapters.builtin_tools import undo as builtin_undo
 from lamplighter.adapters.builtin_tools.file_change import check_hash
 from lamplighter.adapters.in_memory import InMemoryBlobStore
@@ -158,7 +163,7 @@ def test_a_file_a_file_tool_made_is_removed_by_its_undo(work: Path) -> None:
 
 
 def test_an_effect_with_no_recipe_has_no_copy(work: Path) -> None:
-    assert reason_of(work, Counted(), row(None)) == builtin_undo.NO_COPY
+    assert reason_of(work, Counted(), row(None)) == tree_changes.NO_COPY
 
 
 def test_a_folder_too_large_to_copy_says_so(work: Path) -> None:
@@ -186,7 +191,7 @@ def test_a_change_to_git_s_own_files_is_not_undone(work: Path, folder: str) -> N
     blobs = Counted()
     tools = tools_on(work, blobs=blobs, copies=True)
     effect = ran(tools, f"mkdir -p {folder} && echo made-up > {folder}/HEAD")
-    assert reason_of(work, blobs, effect) == builtin_undo.GIT
+    assert reason_of(work, blobs, effect) == tree_changes.GIT
 
 
 def test_a_file_tool_write_in_git_s_files_is_not_undone(work: Path) -> None:
@@ -194,13 +199,13 @@ def test_a_file_tool_write_in_git_s_files_is_not_undone(work: Path) -> None:
     tools = tools_on(work)
     plan = planned(tools, "write_file", path=".git/config", content=NEW.decode())
     reason = reason_of(work, InMemoryBlobStore(1_000), row(plan.undo, plan.probe))
-    assert reason == builtin_undo.GIT
+    assert reason == tree_changes.GIT
 
 
 def test_a_pipe_the_command_made_is_not_undone(work: Path) -> None:
     blobs = Counted()
     effect = ran(tools_on(work, blobs=blobs, copies=True), "mkfifo p")
-    assert reason_of(work, blobs, effect) == builtin_undo.NOT_A_FILE
+    assert reason_of(work, blobs, effect) == tree_changes.NOT_A_FILE
 
 
 def test_a_pipe_the_command_did_not_touch_is_no_change(work: Path) -> None:
@@ -215,7 +220,7 @@ def test_a_changed_file_that_held_a_secret_is_not_undone(work: Path) -> None:
     (work / "key.txt").write_bytes(b"made-up-secret\n")
     blobs = RefusesSecrets()
     effect = ran(tools_on(work, blobs=blobs, copies=True), "rm key.txt")
-    assert reason_of(work, blobs, effect) == builtin_undo.NOT_KEPT["secret"]
+    assert reason_of(work, blobs, effect) == tree_changes.NOT_KEPT["secret"]
 
 
 def test_a_secret_the_command_did_not_touch_does_not_block_it(work: Path) -> None:
@@ -232,7 +237,7 @@ def test_a_manifest_the_store_lost_means_no_copy(work: Path) -> None:
     before = effect.undo["before"]
     assert isinstance(before, dict)
     del blobs.by_hash[str(before["sha256"])]
-    assert reason_of(work, blobs, effect) == builtin_undo.NO_COPY
+    assert reason_of(work, blobs, effect) == tree_changes.NO_COPY
 
 
 def test_a_store_that_fails_reading_a_manifest_is_returned(work: Path) -> None:
@@ -314,7 +319,7 @@ _FILE: JsonObject = {"kind": "file", "mode": 0o644, "hash": "1" * 64}
 def test_a_changed_file_whose_copy_was_not_kept_says_why(work: Path, kept: str) -> None:
     blobs = Counted()
     effect = _recipe(work, blobs, {"a": {**_FILE, "kept": kept}}, {})
-    assert reason_of(work, blobs, effect) == builtin_undo.NOT_KEPT[kept]
+    assert reason_of(work, blobs, effect) == tree_changes.NOT_KEPT[kept]
 
 
 @pytest.mark.parametrize(
@@ -322,11 +327,11 @@ def test_a_changed_file_whose_copy_was_not_kept_says_why(work: Path, kept: str) 
     [
         (
             {".git/x": _FILE, "o": {"kind": "other"}, "a": {**_FILE, "kept": "secret"}},
-            builtin_undo.GIT,
+            tree_changes.GIT,
         ),
         (
             {"o": {"kind": "other"}, "a": {**_FILE, "kept": "secret"}},
-            builtin_undo.NOT_A_FILE,
+            tree_changes.NOT_A_FILE,
         ),
     ],
 )

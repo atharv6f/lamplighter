@@ -70,17 +70,45 @@ private struct OpenPick: PreferenceKey {
 
 extension View {
     /// Draws the open pick's list over the page, its left edge under the
-    /// pick's.
+    /// pick's, or over the pick where the page ends before the list would.
     public func pickLists() -> some View {
         overlayPreferenceValue(OpenPick.self) { open in
             if let open {
                 GeometryReader { proxy in
-                    let pick = proxy[open.place]
-                    open.list
-                        .fixedSize()
-                        .offset(x: pick.minX, y: pick.maxY + 6)
+                    BesideThePick(pick: proxy[open.place]) { open.list }
                 }
             }
         }
     }
+}
+
+/// Puts a pick's list where all of it can be seen.
+private struct BesideThePick: Layout {
+    let pick: CGRect
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(
+        in page: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        for list in subviews {
+            let size = list.sizeThatFits(.unspecified)
+            let place = placeOfList(size, beside: pick, on: page.size)
+            list.place(
+                at: CGPoint(x: page.minX + place.x, y: page.minY + place.y),
+                proposal: ProposedViewSize(size))
+        }
+    }
+}
+
+/// Where a list of this size opens beside its pick: under it, or over it when the
+/// page ends first and there is room above.
+func placeOfList(_ list: CGSize, beside pick: CGRect, on page: CGSize) -> CGPoint {
+    let gap: CGFloat = 6
+    let under = pick.maxY + gap
+    let over = pick.minY - gap - list.height
+    let left = max(0, min(pick.minX, page.width - list.width))
+    return CGPoint(x: left, y: under + list.height <= page.height || over < 0 ? under : over)
 }

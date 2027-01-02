@@ -9,6 +9,7 @@
 
 import LinkRecords
 import Observation
+import Words
 
 /// The acts of one job's page. Each is none on the reader, which takes no
 /// act.
@@ -115,5 +116,11 @@ import Observation
         return !list.pages.flatMap(\.occurrences).contains {
             $0.key == asked && $0.state != .running
         }
+    }
+
+    /// What the page says of a run that is starting. While everything is paused the
+    /// service keeps it until the owner lets all go on.
+    public static func startingWords(_ status: Status?) -> AppWords {
+        status?.pausedSince == nil ? JobsWords.starting : JobsWords.startsOnceResumed
     }
 }

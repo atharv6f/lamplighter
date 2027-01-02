@@ -13,9 +13,16 @@ from lamplighter.core.event_types import (
     UNDO_PLANNED,
 )
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.link.project_undo import can_undo
 from lamplighter.ports import Event, ToolCallPart, event_id_for
 from lamplighter.ports.json_value import JsonObject, JsonValue
-from lamplighter.ports.owner_records import ItemChange, RunChange, StepItem, UndoItem
+from lamplighter.ports.owner_records import (
+    ItemChange,
+    RunChange,
+    SessionKind,
+    StepItem,
+    UndoItem,
+)
 from tests.link.made_events import SESSION, Log, at
 from tests.link.run_record_kit import DONE_RUN
 
@@ -24,7 +31,9 @@ WRITE = ToolCallPart(id="call-2", name="write_file", arguments={"path": "plan.tx
 PLAN: JsonObject = {"plan": {"sha256": "a" * 64}, "plan_hash": "a" * 64}
 
 
-def _changed(log: Log, write_class: str = "reversible_write") -> SessionFold:
+def _changed(
+    log: Log, write_class: str = "reversible_write", **result_of_write: JsonValue
+) -> SessionFold:
     # A session whose ended run edited one file and wrote another, each a
     # row in the action ledger: 7 and 8.
     events = [log.started(), log.run(), log.asked_model(), log.replied(EDIT, WRITE)]
@@ -47,6 +56,7 @@ def _changed(log: Log, write_class: str = "reversible_write") -> SessionFold:
             "call_id": call.id,
             "text": "Made-up output.",
             "is_error": False,
+            **(result_of_write if call is WRITE else {}),
         }
         events += [log.in_run(TOOL_INTENT, intent), log.in_run(TOOL_RESULT, result)]
     events.append(log.in_run(RUN_END, DONE_RUN))
@@ -275,3 +285,34 @@ def test_a_run_that_cannot_be_undone_is_not_kept_once_another_starts() -> None:
     first, second = events[:7], events[7:]
     folded = _folded([*first, planned, _undone(log, planned, undone=[7]), *second])
     assert folded.fold.older_undoable == {}
+
+
+def test_a_command_with_a_copy_can_be_undone_until_it_is() -> None:
+    log = Log()
+    state = _changed(log, "irreversible", undo_kept=True)
+    planned = _planned(log, planned=2)
+    state = fold(state, planned).fold
+    state = fold(state, _undone(log, planned, undone=[7], left=1)).fold
+    # The edit is put back, and the command is left.
+    assert state.run is not None and state.run.can_undo
+    planned = _planned(log, planned=1)
+    state = fold(state, planned).fold
+    state = fold(state, _undone(log, planned, undone=[8])).fold
+    assert state.run is not None and not state.run.can_undo
+
+
+def test_only_the_command_with_a_copy_is_kept_for_an_undo() -> None:
+    assert _changed(Log(), "irreversible", undo_kept=True).undo_kept == {8}
+
+
+@pytest.mark.parametrize("write_class", ["irreversible", "compensable"])
+@pytest.mark.parametrize("kind", ["coding", "review"])
+def test_in_a_working_copy_only_a_change_of_an_account_can_be_undone(
+    kind: SessionKind, write_class: str
+) -> None:
+    of_account = write_class == "compensable"
+    state = _changed(Log(), write_class, undo_kept=not of_account)
+    assert state.session is not None and state.run is not None
+    assert can_undo(state, state.run.id)
+    session = replace(state.session, session_kind=kind)
+    assert can_undo(replace(state, session=session), state.run.id) is of_account

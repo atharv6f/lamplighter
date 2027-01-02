@@ -92,14 +92,36 @@ def can_undo(fold: SessionFold, run_id: records.RunId) -> bool:
     """Say whether any change the run made can still be put back.
 
     Only the steps of changes count, each kept by its row in the action
-    ledger, and only a kind of change an undo can put back.
+    ledger, and only a kind of change an undo can put back, or a command with
+    a copy of what it changed. A command that gave an error may have changed
+    something before it did.
     """
     return any(
         step.run == run_id
-        and step.action_class not in CANNOT_UNDO
-        and step.state in _MAY_PUT_BACK
-        for step in fold.changed.values()
+        and (
+            _command_kept(fold, step)
+            if effect in fold.undo_kept
+            else _kind_put_back(fold, step)
+        )
+        for effect, step in fold.changed.items()
     )
+
+
+def _command_kept(fold: SessionFold, step: records.StepItem) -> bool:
+    return step.state != "undone" and not _in_a_copy(fold)
+
+
+def _kind_put_back(fold: SessionFold, step: records.StepItem) -> bool:
+    if step.state not in _MAY_PUT_BACK or step.action_class in CANNOT_UNDO:
+        return False
+    return step.action_class != "reversible_write" or not _in_a_copy(fold)
+
+
+def _in_a_copy(fold: SessionFold) -> bool:
+    # The undo puts back the work folder, and leaves the files of a repository's
+    # working copy alone: you review those changes as a whole, or drop them.
+    session = fold.session
+    return session is not None and session.session_kind in ("coding", "review")
 
 
 def _finished(

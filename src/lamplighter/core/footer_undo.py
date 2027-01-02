@@ -85,4 +85,10 @@ def _why_not(effect: Effect, change_set: ChangeSet | Failure) -> str | None:
 
 
 def _has_whole_recipe(effect: Effect) -> bool:
-    return effect.undo is not None and effect.undo.get("kind") in WHOLE_RECIPES
+    # A command that changed nothing has nothing to put back.
+    undo = effect.undo
+    return (
+        undo is not None
+        and undo.get("kind") in WHOLE_RECIPES
+        and undo.get("changes") != "none"
+    )

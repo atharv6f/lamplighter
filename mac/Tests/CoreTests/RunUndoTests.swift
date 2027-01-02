@@ -13,7 +13,7 @@ private let first = EffectId(rawValue: 1)
 
 private func line(
     _ effect: Int, _ heading: String = "will_undo", makesUp: Bool = false, unsure: Bool = false,
-    command: String? = nil, own: String? = nil
+    command: String? = nil, own: String? = nil, paths: String = ""
 ) -> String {
     let change =
         own.map {
@@ -22,8 +22,8 @@ private func line(
     let ran = command.map { madeUpWords($0) } ?? "null"
     return #"""
         {"effect": \#(effect), "tool": "edit_file", "target": \#(madeUpWords("f\(effect).txt")),
-         "command": \#(ran), "heading": "\#(heading)", "reason": null, "paths": [],
-         "makes_up": \#(makesUp), "unsure": \#(unsure)\#(change)}
+         "command": \#(ran), "heading": "\#(heading)", "reason": null,
+         "paths": [\#(paths)], "makes_up": \#(makesUp), "unsure": \#(unsure)\#(change)}
         """#
 }
 
@@ -50,6 +50,24 @@ private func plan(_ lines: [String]) throws -> UndoPlanReturns {
     let (undo, _) = try await opened([line(1), line(2, command: "sips a.png")])
     #expect(undo.lines.map(\.did) == ["Changed", "Ran"])
     #expect(undo.lines.map(\.target.text) == ["f1.txt", "sips a.png"])
+}
+
+/// A path of a change, with what was there before and after: "file", "dir" or nothing.
+private func path(_ path: String, before: String?, after: String?) -> String {
+    let states = [before, after].map { kind in
+        kind.map { #"{"path_kind": "\#($0)", "hash": null, "body": null, "to": null}"# } ?? "null"
+    }
+    return #"{"path": "\#(path)", "before": \#(states[0]), "after": \#(states[1])}"#
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNewFileIsNotSaidToBeChanged() async throws {
+    let (undo, _) = try await opened([
+        line(1, paths: path("f1.txt", before: nil, after: "file")),
+        // In a folder the owner opened, as the Mac spells it.
+        line(2, paths: path("/Users/sam/Taxes/F2.txt", before: nil, after: "file")),
+        line(3, paths: path("f3.txt", before: "file", after: "file")),
+    ])
+    #expect(undo.lines.map(\.did) == ["New file", "New file", "Changed"])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aReminderSaysWhatItRemindsOf() async throws {

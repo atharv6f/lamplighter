@@ -63,6 +63,14 @@ def test_a_run_that_copied_the_folder_names_the_command_by_its_number(
     assert lines(undo) == [f"[Undo at the Mac: lamplighter undo {SESSION} 2]"]
 
 
+def test_a_command_that_changed_nothing_gives_neither_line(tmp_path: Path) -> None:
+    undo = undoing(tmp_path)
+    asked = second_run(undo)
+    undo.command(lambda work: list(work.iterdir()), reply_seq=asked)
+
+    assert lines(undo) == []
+
+
 def test_a_change_of_an_earlier_run_is_not_this_run_s(tmp_path: Path) -> None:
     undo = undoing(tmp_path)
     undo.command(lambda work: (work / "a.txt").write_bytes(NEW), reply_seq=3)

@@ -35,7 +35,7 @@ from lamplighter.ports import (
 NOTHING_IN_SCOPE = "Nothing in that run changed anything that undo looks at."
 NOTHING_IN_EFFECT = (
     "Effect {effect_id} has nothing to undo: it only read, it is an undo's own,"
-    " it is undone already, or it did not happen."
+    " it is undone already, it changed nothing, or it did not happen."
 )
 CUT_OFF = (
     "An undo of this session was cut off. It is finished now: {undone} put back,"
@@ -192,13 +192,16 @@ async def _planned(
         change_set = await deps.undoer.changes(effect)
         if isinstance(change_set, Failure):
             return change_set
-        changes[effect.effect_id] = change_set
+        # A command that changed nothing has nothing to put back.
+        if change_set != ChangeSet():
+            changes[effect.effect_id] = change_set
     now = await deps.undoer.now()
     if isinstance(now, Failure):
         return now
     paths = [each.path for given in changes.values() for each in given.changes]
     beside = await _outside_now(paths, deps)
-    return undo_plan(session_id, scope, effects, changes, now | beside, unsure)
+    left = [effect for effect in effects if effect.effect_id in changes]
+    return undo_plan(session_id, scope, left, changes, now | beside, unsure)
 
 
 async def _outside_now(paths: Sequence[str], deps: UndoDeps) -> dict[str, Entry]:

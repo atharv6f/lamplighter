@@ -3,10 +3,12 @@
 import asyncio
 import dataclasses
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
 from lamplighter.core import Turned, TurnEnd, Waiting, run_turn
+from lamplighter.core.link import Outside, fold, new_fold
 from lamplighter.core.policy import NO_RULE, NO_UNDO, Rule
 from lamplighter.ports import (
     UNDO_ONLY,
@@ -15,6 +17,7 @@ from lamplighter.ports import (
     JsonObject,
     Plan,
     ToolCallPart,
+    ToolResult,
     utc_text,
 )
 from tests.loop_kit import in_memory, in_order
@@ -22,6 +25,8 @@ from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, of_type, typed
 from tests.run_history import SESSION, SPEC, inbound
 from tests.test_job_asks_nothing import MadeUpTools
+from tests.test_tree_copy import RefusesSecrets
+from tests.test_tree_copy import command as ran_in
 from tests.waiting_clock import JumpingPastThreadsClock
 
 ALLOWED = dataclasses.replace(
@@ -88,3 +93,46 @@ def test_one_with_no_undo_or_for_git_asks_and_your_yes_lets_it_all_through(
     ended, _ = in_a_chat(tools, line, "yes")
     assert isinstance(ended, TurnEnd)
     assert tools.ran == [("shell", {"command": line})]
+
+
+@dataclass
+class RanInAFolder(Folder):
+    """The made-up tools, whose command gives the results a real folder gave."""
+
+    gave: tuple[ToolResult, ...] = ()
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult:
+        self.ran.append((name, arguments))
+        return self.gave[len(self.ran) - 1]
+
+
+@pytest.mark.parametrize(
+    ("line", "offered"),
+    [
+        ("echo one line > made.txt", True),
+        # It gave an error, and changed something before it did.
+        ("echo one line > made.txt; exit 1", True),
+        ("cat kept.txt", False),
+        ("rm gone.txt", False),
+        # No undo can put these back.
+        ("mkfifo pipe", False),
+        ("echo made-up > .git/config", False),
+        ("echo made-up > secret.txt", False),
+    ],
+)
+def test_the_app_offers_an_undo_of_a_command_that_can_be_put_back(
+    tmp_path: Path, line: str, offered: bool
+) -> None:
+    (tmp_path / "kept.txt").write_bytes(b"Made-up words.\n")
+    (tmp_path / "secret.txt").write_bytes(b"made-up-secret\n")
+    (tmp_path / ".git").mkdir()
+    ran = ran_in(tmp_path, line, RefusesSecrets())
+    ended, events = in_a_chat(RanInAFolder(gave=(ran,)), "made-up command")
+    assert isinstance(ended, TurnEnd)
+    state = new_fold(SESSION, Outside())
+    for event in events:
+        state = fold(state, event).fold
+    assert state.run is not None and state.run.changes == 1
+    assert state.run.can_undo is offered
