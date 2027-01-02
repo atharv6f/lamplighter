@@ -131,8 +131,9 @@ public struct PlacePage<
                     .padding(.horizontal, Space.parts)
                     .padding(.bottom, Space.cards)
                     .overlay(alignment: .top) { FadeOverTheFoot() }
-                    .drawsOpenMenuOfAFoot()
             }
+            // For a control in the foot, whose menu goes up over the column.
+            .drawsOpenMenu()
             panel
         }
         .background(Palette.bg)

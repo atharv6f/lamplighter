@@ -27,24 +27,8 @@ extension View {
 
     /// Draws the menu that a control in this view has open. Inside a scroll
     /// view the menu keeps to what shows of it, and elsewhere to this view.
+    /// What lies around this view doesn't draw the menu again.
     public func drawsOpenMenu() -> some View {
-        drawsOpenMenu { $0.bounds(of: .scrollView) ?? $0.frame(in: .local) }
-    }
-
-    /// Draws the menu that a control in the foot of a page has open. A foot can
-    /// be lower than the menu, which then goes up over the page.
-    func drawsOpenMenuOfAFoot() -> some View {
-        drawsOpenMenu { foot in
-            let inWindow = foot.frame(in: .global)
-            return CGRect(
-                x: 0, y: -inWindow.minY, width: inWindow.width, height: inWindow.maxY)
-        }
-    }
-
-    /// Draws the open menu inside `room`, which is measured in this view.
-    private func drawsOpenMenu(
-        in room: @escaping (GeometryProxy) -> CGRect
-    ) -> some View {
         overlayPreferenceValue(OpenMenuKey.self) { open in
             if let open {
                 GeometryReader { page in
@@ -52,7 +36,7 @@ extension View {
                     let atLeft = open.edge == .leading
                     let sides = Space.related
                     let width = page.size.width
-                    let seen = room(page)
+                    let seen = page.bounds(of: .scrollView) ?? page.frame(in: .local)
                     ZStack(alignment: .topLeading) {
                         Color.clear.allowsHitTesting(false)
                         open.menu
@@ -73,6 +57,7 @@ extension View {
                 }
             }
         }
+        .transformPreference(OpenMenuKey.self) { $0 = nil }
     }
 }
 
