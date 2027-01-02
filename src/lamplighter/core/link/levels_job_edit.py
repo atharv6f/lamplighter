@@ -39,6 +39,7 @@ PRESS_FIELDS = (
     "paused_until",
     "ended_at",
     "keeps",
+    "layout",
     "name",
     "model",
     "telling",

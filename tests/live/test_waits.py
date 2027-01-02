@@ -108,7 +108,7 @@ class Night:
         folder.mkdir()
         self.chat = LiveChat(
             folder,
-            Secret("anthropic", "made-up"),
+            Secret("anthropic", "a-key-of-a-test"),
             model=os.environ["LAMPLIGHTER_MEASURE_MODEL"],
         )
         self.clock = LaterClock()
@@ -268,7 +268,7 @@ async def a_job_that_waits(folder: Path, text: str) -> Row:
     folder.mkdir()
     chat = LiveChat(
         folder,
-        Secret("anthropic", "made-up"),
+        Secret("anthropic", "a-key-of-a-test"),
         model=os.environ["LAMPLIGHTER_MEASURE_MODEL"],
     )
     models = chat.recorded()[0]

@@ -172,7 +172,8 @@
   "PageAct": {
    "doc": "What a press on a button under a step does, when it does more than open a page.",
    "values": {
-    "delete": "It asks to delete the chat, as the chat's own menu does."
+    "delete": "It asks to delete the chat, as the chat's own menu does.",
+    "say": "It sends the button's words as the owner's message, in the chat the button is in."
    }
   }
  },

@@ -323,7 +323,7 @@ private func sideRow(of route: Route) -> SideRow? {
 /// The place a route's page belongs to.
 private func sidePlace(of route: RouteName) -> SidePlace? {
     switch route {
-    case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
+    case .jobs, .job, .jobHow, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     // One beside its chat belongs to that chat's row.
     case .artifacts, .artifactAlone: .artifacts
     case .memory, .memoryFact: .memory

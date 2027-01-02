@@ -29,12 +29,12 @@ from lamplighter.app.job_drafts import (
 )
 from lamplighter.app.link import JobsParts
 from lamplighter.app.link.checks_parts import ChecksParts
+from lamplighter.app.link.job_delete import JOB_RUNNING
 from lamplighter.app.link.job_edit import (
     CHECK_TAKEN,
     DRAFT_GONE,
     ID_TAKEN,
     JOB_CHANGED,
-    JOB_RUNNING,
     NOT_READY,
 )
 from lamplighter.app.link.jobs import job_list

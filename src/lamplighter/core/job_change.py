@@ -7,8 +7,11 @@ the result, so a problem is said in the same words.
 import dataclasses
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import cast
 
+from lamplighter.core.job_layout import moves_asked, rearranged
 from lamplighter.core.job_state import ends_at, job_state
+from lamplighter.core.job_told import with_brief, with_line, without_line
 from lamplighter.core.mail_starts import starts_by_mail
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
@@ -18,6 +21,7 @@ from lamplighter.ports import (
     OnEmail,
     ScheduledJob,
     Start,
+    ToldLine,
     job_fields,
     job_from_fields,
     start_fields,
@@ -45,20 +49,22 @@ def changed_job(
 
     `given` may hold the start's fields, `name`, `skill`, `model` and `page`, whose
     empty text takes the job's away, `paused`, and `brief`, which comes in place of all
-    the job was told. A `from_chat` and `message` beside it say which message
-    the brief came from. `connector_tools` are all the tools of the accounts
-    it may use from now on, or None to leave them as they are. `sends`, when given,
-    are all the places it may send to by itself, as they are saved.
+    the job was told. `no_longer` takes one line away of what it was told since its
+    brief, and `from_now_on` adds one. A `from_chat` and `message` beside them say
+    which message they came from. `page_parts` moves the parts of its page.
+    `connector_tools` are all the tools of the accounts it may use from now on, or
+    None to leave them as they are. `sends`, when given, are all the places it may
+    send to by itself, as they are saved.
     """
-    fields = dict(job_fields(job))
+    made = _told_and_laid_out(job, given)
+    if isinstance(made, str):
+        return made
     starts = _starts(job, given)
     if isinstance(starts, str):
         return starts
-    fields.update(starts)
+    fields: dict[str, JsonValue] = {**job_fields(made), **starts}
     if "name" in given:
         fields["name"] = given["name"]
-    if "brief" in given:
-        fields["told"] = [told_from(given)]
     for name, field in (("skill", "skill"), ("model", "model"), ("page", "keeps")):
         if name in given:
             fields[field] = given[name] or None
@@ -77,13 +83,43 @@ def changed_job(
     return paused_from(changed, now) if paused else turned_on(changed, now)
 
 
+def _told_and_laid_out(
+    job: ScheduledJob, given: Mapping[str, JsonValue]
+) -> ScheduledJob | str:
+    # A line goes before one is added, so "not that any more, but this" finds the
+    # line it means.
+    told: tuple[ToldLine, ...] | str = job.told
+    if "brief" in given:
+        told = with_brief(told, _line_of(given, "brief"))
+    if "no_longer" in given:
+        told = without_line(told, str(given["no_longer"]))
+    if isinstance(told, str):
+        return told
+    if "from_now_on" in given:
+        told = with_line(told, _line_of(given, "from_now_on"))
+    moves = moves_asked(given.get("page_parts"))
+    layout = rearranged(job.layout, moves) if moves else job.layout
+    if isinstance(layout, str):
+        return layout
+    return dataclasses.replace(job, told=told, layout=layout)
+
+
+def _line_of(given: Mapping[str, JsonValue], name: str) -> ToldLine:
+    # The line with the message it came from, when the call names one.
+    text = str(given[name])
+    if "message" not in given:
+        return ToldLine(text)
+    return ToldLine(text, str(given["from_chat"]), cast(int, given["message"]))
+
+
 def sends_that_stay(
     job: ScheduledJob, same_work: bool, connector_tools: Sequence[str]
 ) -> list[JsonValue] | None:
     """Give the job's places to send to that a change leaves, None for none.
 
-    You agreed to them for the words and the skill the job has, so another of either
-    takes them away. So does taking away the account that it sends with.
+    You agreed to them for the brief and the skill the job has, so another of either
+    takes them away. So does taking away the account that it sends with. A thing you
+    tell it beside its brief leaves them.
     """
     lines = job_fields(job).get("sends")
     if not same_work or not isinstance(lines, list):
@@ -108,14 +144,6 @@ def only_another_model(before: ScheduledJob, after: ScheduledJob) -> bool:
     One that sends out what was kept on this Mac changes more than that.
     """
     return after == dataclasses.replace(before, model=after.model)
-
-
-def told_from(given: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
-    """Give the line of a brief, with the message it came from when one is named."""
-    line = {"text": given["brief"]}
-    if "message" not in given:
-        return line
-    return {**line, "chat": given["from_chat"], "message": given["message"]}
 
 
 def paused_from(
@@ -164,7 +192,7 @@ def only_pauses(before: ScheduledJob, after: ScheduledJob, now: datetime) -> boo
 def only_time_or_words(
     before: ScheduledJob, after: ScheduledJob, now: datetime
 ) -> bool:
-    """Say whether a change gives the job new words or times, or a pause, and no more.
+    """Say whether a change gives a job new words, times or page, or a pause, only.
 
     It may then use, send to and be started by just what it could before. One that is
     paused or over stays so.
@@ -173,6 +201,7 @@ def only_time_or_words(
         before,
         name=after.name,
         told=after.told,
+        layout=after.layout,
         starts=after.starts,
         # What goes with new words: their marks, and a check that fits them.
         kept_here=after.kept_here,

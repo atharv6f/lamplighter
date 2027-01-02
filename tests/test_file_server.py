@@ -249,6 +249,58 @@ def test_a_server_that_does_not_start_in_time_is_stopped(tmp_path: Path) -> None
     scene(place, test)
 
 
+async def _cancelled_while_loading(place: Place, model: str) -> None:
+    """Begin a call for the model, and cancel it once its server was started."""
+    call = asyncio.create_task(place.call(model))
+    while not place.pids():
+        await asyncio.sleep(0.01)
+    call.cancel()
+    await asyncio.wait({call})
+
+
+def test_a_server_whose_call_is_cancelled_goes_on_loading_for_the_next(
+    tmp_path: Path,
+) -> None:
+    place = Place(tmp_path, "slow")
+
+    async def test() -> None:
+        await _cancelled_while_loading(place, "slow")
+        # The next call gets a server that answers, and it is the same one.
+        assert isinstance(await place.call("slow"), Path)
+        assert place.up() == place.pids()
+        assert len(place.pids()) == 1
+
+    scene(place, test)
+
+
+def test_another_file_does_not_wait_for_a_server_no_call_needs(
+    tmp_path: Path,
+) -> None:
+    place = Place(tmp_path, "never", "a")
+
+    async def test() -> None:
+        await _cancelled_while_loading(place, "never")
+        assert isinstance(await place.call("a"), Path)
+        _, second = place.pids()
+        assert place.up() == [second]
+
+    scene(place, test)
+
+
+def test_a_call_that_ran_out_of_time_stops_a_server_left_loading(
+    tmp_path: Path,
+) -> None:
+    place = Place(tmp_path, "never")
+
+    async def test() -> None:
+        await _cancelled_while_loading(place, "never")
+        late = await place.call("never", 0.5)
+        assert isinstance(late, Failure) and late.kind == "timeout"
+        assert place.up() == []
+
+    scene(place, test)
+
+
 def test_a_file_the_server_cannot_run_says_what_the_server_said(
     tmp_path: Path,
 ) -> None:

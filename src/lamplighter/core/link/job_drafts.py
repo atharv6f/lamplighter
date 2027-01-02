@@ -31,6 +31,7 @@ _OWN_WORDS = {
 }
 # An artifact's id says nothing to you, and only undoing a change gives a job one here.
 _KEEPS_AGAIN = "It keeps the page or sheet it had up to date again."
+_LAID_OUT_AGAIN = "Its page is laid out as it was."
 _NO_MORE = {
     "until.words": "No words say when it is over any more.",
     "sends": "It sends nothing by itself any more.",
@@ -124,8 +125,10 @@ def save_lines(
     for difference in differences:
         lines.append(_difference_line(difference))
         lines.extend(_own_words(difference.field, after)[1:])
-    if differences and "sends" not in changed_names(differences):
-        # What else changes may change what those people are told.
+    changed = set(changed_names(differences))
+    if changed - {"layout"} and "sends" not in changed:
+        # What else changes may change what those people are told. How the job's page
+        # is laid out never does.
         lines.extend(_own_words("sends", after))
     if sends_out:
         lines.append(marked(SENDS_OUT, "harness"))
@@ -232,6 +235,8 @@ def _difference_line(difference: Difference) -> records.MarkedText:
         return marked(_OWN_WORDS[name], "harness")
     if name == "keeps" and difference.after is not None:
         return marked(_KEEPS_AGAIN, "harness")
+    if name == "layout":
+        return marked(_LAID_OUT_AGAIN, "harness")
     if name in _NO_MORE:
         return marked(_NO_MORE[name], "harness")
     before, after = _text(name, difference.before), _text(name, difference.after)

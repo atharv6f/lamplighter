@@ -42,6 +42,7 @@ from lamplighter.core.artifact_tools import (
     MAKE_ARTIFACT,
 )
 from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
+from lamplighter.core.disagreement import DISAGREES, Disagreement, disagreements_in
 from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.file_into_document import FileText, file_into_document
 from lamplighter.core.file_into_sheet import file_into_sheet, file_title
@@ -95,6 +96,7 @@ from lamplighter.ports import (
     artifact_part_id_for,
     effect_key,
     run_asker,
+    to_plain,
 )
 
 # The most a search or a list gives.
@@ -150,10 +152,14 @@ class _Call:
 
 @dataclass(frozen=True, slots=True)
 class _Did:
-    """What a call gave, and the version it saved when it saved one."""
+    """What a call gave, and the version it saved when it saved one.
+
+    `disagrees` is what it found that isn't what you wrote, for the run to ask about.
+    """
 
     result: ToolResult | Failure
     saved: JsonObject | None = None
+    disagrees: tuple[Disagreement, ...] = ()
 
 
 async def run_artifact_call(
@@ -206,6 +212,8 @@ async def run_artifact_call(
         payload = await tool_payload(view, call, entry, did.result, deps)
         if did.saved is not None:
             payload = {**payload, "artifact": did.saved}
+        if did.disagrees:
+            payload = {**payload, DISAGREES: to_plain(did.disagrees)}
         return CoreDone(payload)
 
     asked = CoreCall(session_id, call, entry, decision, kept)
@@ -613,7 +621,11 @@ async def _saved_change(work: _Call, change: _Change, saved: SavedVersion) -> _D
     )
     if did.saved is None or not yours:
         return did
-    return replace(did, saved={**did.saved, "kept_yours": saved_kept(yours)})
+    return replace(
+        did,
+        saved={**did.saved, "kept_yours": saved_kept(yours)},
+        disagrees=disagreements_in(yours, change.before),
+    )
 
 
 async def _worked_out(work: _Call, kept: JsonObject) -> _Change | _Did:
@@ -685,7 +697,7 @@ def _nothing_left(work: _Call, change: _Change) -> _Did:
     told = "\n".join(
         filter(None, (replies.NOTHING_CHANGED, change.told, not_made, yours))
     )
-    return _Did(_told(told))
+    return _Did(_told(told), disagrees=disagreements_in(change.yours, change.before))
 
 
 async def _allowed(

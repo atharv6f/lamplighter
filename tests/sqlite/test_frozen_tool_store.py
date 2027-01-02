@@ -249,7 +249,7 @@ def as_the_stores_were_written(monkeypatch: pytest.MonkeyPatch) -> None:
         "lamplighter.core.context_build.shown_under", _before_fields_kept_their_order
     )
     monkeypatch.setattr(
-        "lamplighter.core.context_step._front", _before_the_model_was_named
+        "lamplighter.core.context_step.front_of", _before_the_model_was_named
     )
     monkeypatch.setattr(
         "lamplighter.core.next_move.limit_notice", _before_one_was_singular

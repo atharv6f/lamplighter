@@ -26,6 +26,7 @@ from lamplighter.core.button_answers import (
 from lamplighter.core.changed_call import changed_hash
 from lamplighter.core.connect_app import CONNECT_APP, AppAsk, app_asked_in
 from lamplighter.core.day_tally import CapsReached
+from lamplighter.core.disagreement_question import AskedAtTheEnd, asked_at_the_end
 from lamplighter.core.handed_call import HANDED
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
@@ -108,6 +109,7 @@ from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    AskedAbout,
     CheckRef,
     ErrorEvent,
     Failure,
@@ -227,8 +229,8 @@ class EndRun:
     `repair` says a repair of the job's attempt follows this end, and
     `held` that the reply is saved and not sent, since that repair answers
     instead. `question` is what a job's run asks you, which its end leaves
-    open. `asked_instead` are the calls of a follow-up, by seq, that a newer run
-    of the job asks about.
+    open, and `asked_about` the cells you wrote that it is about. `asked_instead`
+    are the calls of a follow-up, by seq, that a newer run of the job asks about.
     """
 
     reason: RunReason
@@ -239,6 +241,7 @@ class EndRun:
     repair: bool = False
     held: bool = False
     question: JobQuestion | None = None
+    asked_about: tuple[AskedAbout, ...] = ()
     asked_instead: tuple[int, ...] = ()
 
 
@@ -972,8 +975,10 @@ def _ending_move(
         # A stop asks for no more work, so no repair follows: the reply is
         # sent with its failed check, and the stop is used up by the end.
         # What a repair would have asked, or found out, is asked now.
-        asked = _asked_of_you(view, spec) if ending.repair else ending.question
-        ending = replace(ending, repair=False, held=False, question=asked)
+        if ending.repair:
+            asked = _asked_of_you(view, spec)
+            ending = replace(ending, question=asked.question, asked_about=asked.about)
+        ending = replace(ending, repair=False, held=False)
     return _or_escalate(view, spec, ending, stop_pending, caps, out_of_use)
 
 
@@ -1452,19 +1457,27 @@ def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
     )
     held = repair and not view.took_yours
     # A repair may find the answer by itself, or asks for itself.
-    question = None if repair else _asked_of_you(view, spec)
+    asked = AskedAtTheEnd() if repair else _asked_of_you(view, spec)
     return EndRun(
-        "done", "", "reply", text, repair=repair, held=held, question=question
+        "done",
+        "",
+        "reply",
+        text,
+        repair=repair,
+        held=held,
+        question=asked.question,
+        asked_about=asked.about,
     )
 
 
-def _asked_of_you(view: RunView, spec: RunSpec) -> JobQuestion | None:
+def _asked_of_you(view: RunView, spec: RunSpec) -> AskedAtTheEnd:
     # What a job's own run asks you, and not a run of yours in its session. A
     # look's questions go with what it found.
     if not spec.for_job or spec.look or view.trigger not in ("job", "repair"):
-        return None
+        return AskedAtTheEnd()
     said = job_ending(view.calls)
-    return None if said is None else said.question
+    own = None if said is None else said.question
+    return asked_at_the_end(own, view.disagrees, view.asked_about)
 
 
 def _after_a_handed_call(view: RunView) -> EndRun | None:

@@ -161,6 +161,8 @@ def _of_a_job(move: EndRun) -> dict[str, JsonValue]:
     if move.question is not None:
         # The text holds it too, for a phone or a terminal.
         kept["question"] = to_plain(move.question)
+    if move.asked_about:
+        kept["asked_about"] = to_plain(move.asked_about)
     if move.asked_instead:
         kept["asked_instead"] = list[JsonValue](move.asked_instead)
     return kept

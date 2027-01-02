@@ -1418,6 +1418,28 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "no_such", "goes_out", "no_key", "bad_job"]))
 
+    /// Lay out a job's page: where each part stands, and what it is called.
+    public static let jobArrange =
+        Call<JobArrangeParams, JobArrangeReturns>(
+        row: CallRow(
+            name: "job.arrange",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["bad_job", "changed_since_shown", "no_such"]))
+
+    /// Take back one thing the owner told a job after its brief. `job.put_back` tells it again.
+    public static let jobUntell =
+        Call<JobUntellParams, JobUntellReturns>(
+        row: CallRow(
+            name: "job.untell",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["bad_job", "changed_since_shown", "no_such"]))
+
     /// Turn a job that is paused or has ended back on.
     public static let jobResume =
         Call<JobResumeParams, JobResumeReturns>(
@@ -1451,7 +1473,7 @@ public enum Calls {
             capability: "job_edit",
             confirm: "press",
             safeMode: "works",
-            reasons: ["job_running"]))
+            reasons: ["job_running", "run_open", "bad_job"]))
 
     /// Draft a new job or a change to one from a form. The service drafts the check and tries it on
     /// planted cases, which takes a while, so this starts an operation. A change that leaves the
@@ -2968,6 +2990,8 @@ public enum Calls {
         jobKeepOn.row,
         jobUseModel.row,
         jobPutBack.row,
+        jobArrange.row,
+        jobUntell.row,
         jobResume.row,
         jobWatchAgain.row,
         jobRemove.row,

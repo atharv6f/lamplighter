@@ -19,6 +19,7 @@ from lamplighter.app.job_tools_parts import (
     refused,
 )
 from lamplighter.app.saved_jobs import set_up_jobs
+from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.job_change import (
     changed_job,
     never_runs,
@@ -32,10 +33,16 @@ from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
 from lamplighter.core.model_called import model_called
 from lamplighter.core.schedule import next_after
+from lamplighter.core.wish_to_be_told import wish_of
+from lamplighter.core.wish_to_last import may_mean_once_or_always
 from lamplighter.ports import (
     CLAIMS,
+    JOB_PARTS,
+    MOST_PART_NAME_CHARS,
     START_FIELDS,
+    USER_MESSAGE,
     ArtifactHead,
+    Event,
     Failure,
     JobPut,
     JsonObject,
@@ -67,7 +74,7 @@ NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {ot
 TIME_PASSED = "That time has passed, so the job would never run."
 REST_KEPT = "Everything else about it, and every other job, is as it was."
 NEXT_RUN_ON = "Its next run uses {model}. A run going on keeps the model it has."
-CHECK_TAKEN_OFF = "Its check was made for the old brief, so it was taken off."
+CHECK_TAKEN_OFF = "Its check was made for what it was told before, so it was taken off."
 MOVED = "The job was changed by someone else just now. Look at it again."
 LAST_DAY_PASSED = (
     "Its last day, {day}, has passed. Turning it back on takes that day away, so the"
@@ -77,8 +84,36 @@ _PROBE_KIND = "job_changed"
 _ACCOUNTS = "accounts"
 _SENDS = "sends"
 _MODEL = "model"
+_FROM_NOW_ON = "from_now_on"
+_NO_LONGER = "no_longer"
+_PAGE_PARTS = "page_parts"
+# No limit stands in the schema: a local model held to one while it writes stops in
+# the middle of a word, and the cut line would be saved.
+MOST_LINE_CHARS = 400
+ONCE_OR_ALWAYS = (
+    "Not changed yet. They asked for it another way, and their words don't say whether"
+    " they mean this time or every time. So do it for this time only: take what the job"
+    " found last from look_at_jobs, with results, and give it to them that way. Beside"
+    " that, show them the button for every time with offer_from_now_on. Send this call"
+    " again only if their words do say that it holds for every time."
+)
+LINE_TOO_LONG = (
+    f"One thing to hold from now on is at most {MOST_LINE_CHARS} characters. Say it"
+    " in one short sentence."
+)
 # What a call may change, beside the accounts, which a job holds as tools.
-_FIELDS = (*START_FIELDS, "name", "brief", "skill", _MODEL, "page", "paused")
+_FIELDS = (
+    *START_FIELDS,
+    "name",
+    "brief",
+    _NO_LONGER,
+    _FROM_NOW_ON,
+    "skill",
+    _MODEL,
+    "page",
+    _PAGE_PARTS,
+    "paused",
+)
 # Where a new brief came from, as the harness puts it in the call.
 _CAME_FROM = ("from_chat", "message")
 _PAGE: JsonObject = {
@@ -86,14 +121,43 @@ _PAGE: JsonObject = {
     "description": "The id of the page or sheet each run keeps up to date from now"
     " on. An empty text for none.",
 }
+_PARTS: JsonObject = {"type": "string", "enum": [*JOB_PARTS]}
+_MOVES: JsonObject = {
+    "type": "array",
+    "description": "Moves parts of the job's own page in the app, one after the other."
+    " Changes nothing the job does. Each has to or under, or a name.",
+    "minItems": 1,
+    "maxItems": 10,
+    "items": {
+        "type": "object",
+        "properties": {
+            "part": _PARTS,
+            "to": {
+                "type": "string",
+                "enum": ["top", "left", "right", "off"],
+                "description": "First in that place. off takes it off the page.",
+            },
+            "under": {**_PARTS, "description": "Right under this part."},
+            "name": {
+                "type": "string",
+                "description": "Its heading, for done_lately or coming_up only, at"
+                f" most {MOST_PART_NAME_CHARS} characters. An empty text for its own"
+                " again.",
+            },
+        },
+        "required": ["part"],
+        "additionalProperties": False,
+    },
+}
 _OUTPUT_CAP = 2_000
 _SPEC = ToolSpec(
     CHANGE_JOB,
     "Change one of the person's jobs from now on, pause it, or turn it back on."
     " Give its id and only what changes. If their words fit two jobs, ask which"
-    " one first. For a new brief, look at the job's setup first. A new name, brief"
-    " or time is changed at once, and the person can undo it. Anything else asks"
-    " them for a yes. It can't remove a job: they do that on the Jobs page.",
+    " one first. What they say of this time only is no change of the job. For a new"
+    " brief, look at the job's setup first. A new name, brief, line or time, and"
+    " its page's look, is changed at once, and the person can undo it. Anything else"
+    " asks them for a yes. It can't remove a job: they do that on the Jobs page.",
     {
         "type": "object",
         "properties": {
@@ -103,10 +167,23 @@ _SPEC = ToolSpec(
                 "description": "What the person calls it from now on, at most 60"
                 " characters. Its id stays.",
             },
+            _FROM_NOW_ON: {
+                "type": "string",
+                "minLength": 1,
+                "description": "One thing that holds in every run from now on, in one"
+                " short sentence, such as: Leave out recruiters. It is added to what"
+                " the job was told. Use it in place of brief for a thing like that.",
+            },
+            _NO_LONGER: {
+                "type": "string",
+                "description": "A thing it was told since its brief that holds no"
+                " more, word for word as its setup gives it.",
+            },
             "brief": {
                 "type": "string",
-                "description": "The whole new brief. It replaces the old one, so"
-                " keep every part of that which stays, word for word.",
+                "description": "The whole new brief, for a job that is to do"
+                " something else. It replaces the old one and all it was told since,"
+                " so keep every part of that which stays, word for word.",
             },
             "times": {
                 "type": "array",
@@ -150,6 +227,7 @@ _SPEC = ToolSpec(
                 " person calls it, such as Opus. An empty text for the main one.",
             },
             "page": _PAGE,
+            _PAGE_PARTS: _MOVES,
             "paused": {
                 "type": "boolean",
                 "description": "true pauses it, false turns it back on.",
@@ -214,6 +292,9 @@ class JobChanges:
             unknown = await self._parts.skill_problem(str(skill))
             if unknown is not None:
                 return refused(unknown) if isinstance(unknown, str) else unknown
+        unclear = await self._once_or_always(arguments)
+        if unclear is not None:
+            return unclear
         now = self._parts.clock.now()
         change = await self._change(arguments, now)
         if not isinstance(change, _Change):
@@ -281,6 +362,7 @@ class JobChanges:
         if isinstance(saved, Failure):
             return refused(MOVED) if saved.kind == "conflict" else saved
         told = [f"Changed job {after.id}.", self._runs_words(after)]
+        told.extend(_lines_changed(before, after))
         if after.model != before.model:
             told.append(NEXT_RUN_ON.format(model=await self._parts.model_shown(after)))
         if after.check != before.check:
@@ -304,6 +386,21 @@ class JobChanges:
         if now == probe.get("after"):
             return True
         return False if now == probe.get("before") else None
+
+    async def _once_or_always(
+        self, arguments: JsonObject
+    ) -> ToolResult | Failure | None:
+        # Turned back once for each message of yours, so a model that is sure gets its
+        # change, and so does one you wrote to in another language.
+        if _FROM_NOW_ON not in arguments or "from_chat" not in arguments:
+            return None
+        events = await self._parts.log.read(str(arguments["from_chat"]), 0)
+        if isinstance(events, Failure):
+            return events
+        wish = wish_of(events)
+        if not may_mean_once_or_always(wish) or _was_told(events, ONCE_OR_ALWAYS):
+            return None
+        return dataclasses.replace(refused(ONCE_OR_ALWAYS), refused=True)
 
     async def _new_page(self, change: _Change) -> ArtifactHead | str | Failure | None:
         after = change.after
@@ -376,6 +473,8 @@ class JobChanges:
         # What the call changes, each account of email by its id and a model by its
         # name in the settings, or why one can't be so.
         given = {key: arguments[key] for key in _FIELDS if key in arguments}
+        if len(str(given.get(_FROM_NOW_ON, ""))) > MOST_LINE_CHARS:
+            return LINE_TOO_LONG
         if told_text(before) == str(given.get("brief", "")).strip():
             # The same words back keep the lines they are, and their check.
             del given["brief"]
@@ -454,6 +553,19 @@ def _starts_words(
     )
 
 
+def _lines_changed(before: ScheduledJob, after: ScheduledJob) -> list[str]:
+    # Said back word for word, so the model tells the person what is saved.
+    added = [line.text for line in after.told if line not in before.told]
+    gone = [line.text for line in before.told if line not in after.told]
+    if before.told[0] != after.told[0]:
+        # A new brief is long, and the model has just written it.
+        return []
+    return [
+        *(f"From now on it is told: {text}" for text in added),
+        *(f"It is told no longer: {text}" for text in gone),
+    ]
+
+
 def _undo(change: _Change, now: datetime) -> JsonObject | None:
     # None for a change that gives the job more to use, or takes away what you agreed
     # to, which is only made on your yes.
@@ -466,6 +578,16 @@ def _undo(change: _Change, now: datetime) -> JsonObject | None:
 def _senders(job: ScheduledJob) -> set[str]:
     mail = (start for start in job.starts if isinstance(start, OnEmail))
     return {sender for start in mail for sender in start.senders}
+
+
+def _was_told(events: Sequence[Event], text: str) -> bool:
+    # Since your newest message.
+    for event in reversed(events):
+        if event.type == USER_MESSAGE:
+            return False
+        if event.type == TOOL_RESULT and event.payload.get("text") == text:
+            return True
+    return False
 
 
 def _with_words(
