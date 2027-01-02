@@ -104,13 +104,16 @@ def _target_problem(
         return f"the skill target: {bad_name}"
     skills = cast(Mapping[str, Mapping[str, Mapping[str, str]]], parent["skills"])
     files = skills.get(target, {}).get("files", {})
+    held = read_skill_file(files.get(SKILL_FILE, ""))
+    # The change is written by a model elsewhere, which may not read this one.
+    if isinstance(held, SkillFile) and held.kept_here:
+        return f"the skill {target} is kept on this Mac, so only you may change it"
     # The new skill is one SKILL.md, so a skill with references would lose
     # them: a change to more than one file, which only you may make.
     if set(files) - {SKILL_FILE}:
         return f"the skill {target} has reference files, so only you may change it"
     # The new text has a header of its own, so the mark of a skill someone else
     # wrote would go, and with it the asking of each chat that uses it.
-    held = read_skill_file(files.get(SKILL_FILE, ""))
     if isinstance(held, SkillFile) and held.came_from is not None:
         return f"someone else wrote the skill {target}, so only you may change it"
     return None

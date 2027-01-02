@@ -62,7 +62,8 @@ public enum ActWords {
     public static let fault: AppWords =
         "Lamplighter hit a fault. The Status page says where its log is."
     /// The Mac's check said it cannot give the proof.
-    public static let proofNotPossible: AppWords = "This Mac cannot give that confirmation now."
+    public static let proofNotPossible: AppWords =
+        "Your Mac couldn't check that it's you, so this wasn't done."
     /// The challenge or the strong question ran out while it was open.
     public static let ranOut: AppWords = "The time ran out. Nothing was sent."
     /// The link dropped while the Mac's check asked for a proof.
@@ -90,12 +91,14 @@ public func actAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: Boo
             offers: canTryAgain ? [.tryAgain, .seeWhatWasSaved] : [.seeWhatWasSaved])
     case .refused(let refusal):
         return refusedAfter(refusal)
+    case .ready, .confirming, .ended(.cancelled):
+        // Where the act goes back to when the Mac's check gave no proof: a
+        // button at rest, a confirmation still open, a question put again. An
+        // owner who cancelled the check knows it, so only the other case is said.
+        return proofNotPossible ? ActAfter(lead: ActWords.proofNotPossible) : nil
     case .ended(let end):
         return ended(end)
-    case .ready:
-        // Back at rest after the Mac's check could not give the proof.
-        return proofNotPossible ? ActAfter(lead: ActWords.proofNotPossible) : nil
-    case .sending, .confirming, .proving, .held, .done:
+    case .sending, .proving, .held, .done:
         return nil
     }
 }

@@ -28,6 +28,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app.check_drafting import drafted_check_name
 from lamplighter.app.config import Config
+from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.job_drafts import (
     DRAFTS_FOLDER,
     draft_checks,
@@ -56,8 +57,10 @@ from lamplighter.app.link.job_draft import (
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.jobs import job_list
 from lamplighter.app.link.saved_job import NO_SUCH_JOB
+from lamplighter.app.link.skill_reach import JOBS_STAYS
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.own_files import ReadSkill
+from lamplighter.app.skill_header import skill_file_text, with_kept_mark
 from lamplighter.core import CapsReached, cost_micro_dollars
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.event_types import SPEND_NOTED
@@ -94,7 +97,7 @@ from tests.check_draft_kit import (
 from tests.config_kit import loaded
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, asked, linked, present, refused
-from tests.link.version_kit import put_in_use, version_stores
+from tests.link.version_kit import put_in_use, skill_in_use, version_stores
 from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.planted_kit import TOTAL, planting
@@ -736,6 +739,32 @@ def test_the_check_of_a_job_that_runs_here_is_drafted_only_here(
         result = await made.drafted(DIARY, "r-2")
         assert result["job"]["kept_here"] is True and result["sends_out"] is None
         assert len(made.model.requests) == 1
+
+    scene(test)
+
+
+def test_a_job_on_a_paid_model_takes_no_skill_kept_on_this_mac(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+    file = skill_file_text("trips", "How to plan a trip.", "Pack light.\n")
+    stores = made.link.context.own.get(VersionStores)
+    skill_in_use(stores, "trips", with_kept_mark(file))
+
+    async def test() -> None:
+        await made.set(dataclasses.replace(NOTES, skill="trips", model="local"))
+        form = JobForm(
+            id="notes",
+            brief="Read my made-up notes.",
+            reply_place="phone",
+            mode="auto",
+            skill="trips",
+            model="frontier",
+        )
+        found = refused(await made.start(form), "goes_out")
+        assert found.message.text == JOBS_STAYS.format("trips")
+        here = dataclasses.replace(form, model="local")
+        await made.drafted(here, "r-2")
 
     scene(test)
 

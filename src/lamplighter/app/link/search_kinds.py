@@ -275,7 +275,6 @@ async def found_skills(
 
 
 def _skill_hit(name: str, held: SkillText, words: Words) -> SearchHit | None:
-    # A skill is never kept here.
     skill = skill_in_use(name, held)
     source: TextSource = "outside" if skill.read_outside else skill.description.source
     file = read_skill_file(held.text)
@@ -287,4 +286,6 @@ def _skill_hit(name: str, held: SkillText, words: Words) -> SearchHit | None:
     if not in_name and found is None:
         return None
     line = None if in_name or found is None else words.line_of(found, source)
-    return SearchHit(what="skill", id=name, line=line, at=held.since, kept_here=False)
+    return SearchHit(
+        what="skill", id=name, line=line, at=held.since, kept_here=skill.kept_here
+    )

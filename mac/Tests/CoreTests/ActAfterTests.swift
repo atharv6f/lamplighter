@@ -48,10 +48,13 @@ private func after(_ state: ActState, canTryAgain: Bool = true) -> ActAfter? {
     }
 }
 
-@Test func aProofThisMacCannotGiveIsSaidAtRest() {
-    #expect(
-        actAfter(.ready, canTryAgain: true, proofNotPossible: true)?.lead
-            == ActWords.proofNotPossible)
+@Test func aProofThisMacCannotGiveIsSaidWhereverTheActGoesBackTo() {
+    for state in [ActState.ready, .confirming(madeUpChallenge(.strong)), .ended(.cancelled)] {
+        #expect(
+            actAfter(state, canTryAgain: true, proofNotPossible: true)?.lead
+                == ActWords.proofNotPossible)
+        #expect(after(state) == nil)
+    }
     #expect(actAfter(.sending, canTryAgain: true, proofNotPossible: true) == nil)
 }
 

@@ -47,16 +47,17 @@ import Observation
     }
 
     /// The owner pressed Return with this text. `sendOut` says that the page
-    /// told them which linked things go to a paid model. It returns once the
-    /// send has an answer, or none.
+    /// told them which linked things go to a paid model, and `lettingOut` names
+    /// the picked skill when it was one of them. It returns once the send has an
+    /// answer, or none.
     public func send(
         _ text: String, skill: SkillName? = nil, attachments: [Attachment] = [],
-        links: [DraftLink] = [], sendOut: Bool = false
+        links: [DraftLink] = [], sendOut: Bool = false, lettingOut: SkillName? = nil
     ) async {
         refused = nil
         await press(
             text, skill: skill, attachments: attachments, links: links, sendOut: sendOut,
-            replaces: nil)
+            lettingOut: lettingOut, replaces: nil)
     }
 
     /// The owner pressed a ready answer of what Lamplighter asked, or Skip. The
@@ -116,10 +117,12 @@ import Observation
     /// The owner sent a message they changed. It returns once the send has
     /// an answer, or none, and gives the text back when nothing was saved.
     /// `once` has it answered in another way than the chat is set to.
-    func send(_ edit: MessageEdit, sendOut: Bool, once: AnswerOnce? = nil) async -> GivenBack? {
+    func send(
+        _ edit: MessageEdit, sendOut: Bool, lettingOut: SkillName? = nil, once: AnswerOnce? = nil
+    ) async -> GivenBack? {
         let send = await press(
             edit.text, skill: edit.skill, attachments: edit.attachments, links: edit.links,
-            sendOut: sendOut, replaces: edit.message, once: once)
+            sendOut: sendOut, lettingOut: lettingOut, replaces: edit.message, once: once)
         guard let back = givenBack, back.send == send.number else { return nil }
         givenBack = nil
         return back
@@ -133,8 +136,8 @@ import Observation
 
     @discardableResult private func press(
         _ text: String, skill: SkillName?, attachments: [Attachment], links: [DraftLink],
-        sendOut: Bool, replaces: ItemId?, once: AnswerOnce? = nil, answers: ItemId? = nil,
-        picked: [String] = [], closes: ItemId? = nil
+        sendOut: Bool, lettingOut: SkillName? = nil, replaces: ItemId?, once: AnswerOnce? = nil,
+        answers: ItemId? = nil, picked: [String] = [], closes: ItemId? = nil
     ) async -> ChatSend {
         pressed += 1
         let send = ChatSend(
@@ -143,6 +146,7 @@ import Observation
             control: acts.control(for: Calls.sessionSend),
             drawnAtPress: messageIds(in: store, of: session))
         sends.append(send)
+        await acts.letOut(lettingOut)
         await send.control.press(
             SessionSendParams(
                 session: session, text: text, skill: skill, images: imageIds(of: attachments),

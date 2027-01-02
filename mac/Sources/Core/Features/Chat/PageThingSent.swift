@@ -19,8 +19,9 @@ extension ReadLoader {
         case .fact(let id):
             let fact = state(Calls.memoryGet, MemoryGetParams(memory: id)).answer?.fact
             return fact?.keptHere == true ? SendingWords.thisMemory(to: paid) : nil
-        case .skill:
-            return nil
+        case .skill(let name):
+            let skill = state(Calls.skillGet, SkillGetParams(name: name)).answer?.skill
+            return skill?.keptHere == true ? SendingWords.thisSkill(to: paid) : nil
         }
     }
 }

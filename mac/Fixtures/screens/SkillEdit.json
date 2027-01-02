@@ -404,7 +404,8 @@
               "at": "2026-12-08T10:12:00Z",
               "asked": false
             },
-            "on": true
+            "on": true,
+            "kept_here": false
           },
           "text": {
             "source": "model",

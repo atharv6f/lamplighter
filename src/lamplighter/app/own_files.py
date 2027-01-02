@@ -11,7 +11,7 @@ import hashlib
 import os
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from lamplighter.app.hidden_text import hidden_character, hidden_reason
@@ -20,6 +20,8 @@ from lamplighter.app.skill_header import SkillFile, read_skill_file
 INSTRUCTIONS = "AGENTS.md"
 SKILLS = "skills"
 SKILL_FILE = "SKILL.md"
+# Beside a skill kept on this Mac: its last text that models elsewhere may read.
+SHARED_FILE = "SHARED.md"
 REFERENCES = "references"
 MOST_REFERENCES = 32
 _REFERENCE_ENDINGS = (".md", ".txt")
@@ -57,7 +59,9 @@ class ReadSkill:
     SKILL.md, header and body, as a stored config keeps it. `outside` says
     some of it was written after a chat had read text from outside,
     `by_others` that someone else wrote it, and `on` is False for one you
-    turned off, which is kept and never offered to a model.
+    turned off, which is kept and never offered to a model. `kept_here` says
+    that only a model on this Mac may read it, and `shared` is then the last
+    text of its SKILL.md that any model may, or None when there was none.
     """
 
     name: str
@@ -69,6 +73,44 @@ class ReadSkill:
     outside: bool = False
     by_others: bool = False
     on: bool = True
+    kept_here: bool = False
+    shared: str | None = None
+
+
+def open_view(skill: ReadSkill) -> ReadSkill | None:
+    """Give the skill as a model elsewhere may read it, or None when none of it is.
+
+    One kept on this Mac is then its last text from before it was. Your switch
+    counts for both texts.
+    """
+    if not skill.kept_here:
+        return skill
+    if skill.shared is None:
+        return None
+    read = read_skill_file(skill.shared)
+    if isinstance(read, str):
+        # The text was read the same way when the skill was.
+        raise ValueError(f"a skill's shared text does not read: {read}")
+    return replace(
+        skill,
+        description=read.description,
+        body=read.body,
+        text=skill.shared,
+        outside=read.outside,
+        by_others=read.came_from is not None,
+        kept_here=False,
+        shared=None,
+    )
+
+
+def shared_problem(name: str, text: str) -> str | None:
+    """Say why the text beside a skill kept on this Mac is no open text of it."""
+    read = read_skill_file(text)
+    if isinstance(read, str):
+        return f"{SHARED_FILE}: {read}"
+    if read.name != name or read.kept_here:
+        return f"{SHARED_FILE} is not an earlier text of the skill for every model"
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,7 +318,33 @@ def _skill_in(folder: int, name: str) -> ReadSkill | str:
     references = _references(folder)
     if isinstance(references, str):
         return references
-    return _read_skill(read, name, data, references)
+    skill = _read_skill(read, name, data, references)
+    if isinstance(skill, str) or not read.kept_here:
+        return skill
+    return _with_shared(folder, skill)
+
+
+def _with_shared(folder: int, skill: ReadSkill) -> ReadSkill | str:
+    # The file is read only beside a skill that is kept here. Beside another it is
+    # left from a write that was cut short, and means nothing.
+    data = _read_file(folder, SHARED_FILE, MOST_SKILL_FILE_BYTES)
+    if data is None:
+        return skill
+    if isinstance(data, str):
+        return f"{SHARED_FILE} {data}"
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return f"{SHARED_FILE} is not UTF-8"
+    hidden = hidden_character(text)
+    if hidden is not None:
+        return f"{SHARED_FILE} {hidden_reason(hidden)}"
+    problem = shared_problem(skill.name, text)
+    if problem is not None:
+        return problem
+    path = f"{SKILLS}/{skill.name}/{SHARED_FILE}"
+    file = (path, hashlib.sha256(data).hexdigest())
+    return replace(skill, shared=text, files=(*skill.files, file))
 
 
 def _read_skill(
@@ -308,6 +376,7 @@ def _read_skill(
         read.outside,
         by_others=read.came_from is not None,
         on=read.on,
+        kept_here=read.kept_here,
     )
 
 

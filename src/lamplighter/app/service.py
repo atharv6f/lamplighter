@@ -26,6 +26,7 @@ from lamplighter.app.chat import (
     check_schemas,
     listed,
     run_spec,
+    with_skills_here,
 )
 from lamplighter.app.check_undo import CheckUndo
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
@@ -403,7 +404,7 @@ type JobTools = Callable[
         Callable[[], str | None],
         Callable[[], bool],
         Callable[[bool], Mapping[str, Sequence[str]]],
-        Callable[[str], Awaitable[str | Failure | None]],
+        Callable[[str, bool], Awaitable[str | Failure | None]],
         PageToKeep,
         FindPlaces,
     ],
@@ -860,7 +861,7 @@ def session_toolings(
     )
     return (
         _with_store_tools(tooling, on_store.ordinary),
-        _with_store_tools(tooling, on_store.kept_here),
+        _with_store_tools(with_skills_here(tooling, config), on_store.kept_here),
     )
 
 
@@ -977,8 +978,12 @@ class _Service:
             parts.place,
             parts.servers_now,
         )
-        self._skills_of = BuiltConfigs[frozenset[str]](
-            lambda each: frozenset(skill.name for skill in each.own.index()),
+        # The names of the skills for a run on any model, and for one kept here.
+        self._skills_of = BuiltConfigs[tuple[frozenset[str], frozenset[str]]](
+            lambda each: (
+                frozenset(skill.name for skill in each.own.index()),
+                frozenset(skill.name for skill in each.own.index_here()),
+            ),
             parts.configs,
             parts.place,
             parts.servers_now,
@@ -1176,7 +1181,7 @@ class _Service:
             clock=self._parts.clock,
             repos=code_repos(self._config),
             local_models=self._kept_models,
-            skills=lambda: self._of_active(self._skills_of),
+            skills=self._skills_for,
             profiles=lambda: self._of_active(self._profiles_of),
             wake=self._woken,
             connectors=self._chat_connectors,
@@ -1820,11 +1825,13 @@ class _Service:
                 [Config, BlobStore, WorkspaceHandle], CopyTooling | Failure
             ],
             tools: Sequence[ToolProvider],
+            skills: Callable[[Tooling, Config], Tooling],
         ) -> Callable[[Config, WorkspaceHandle], CopyTooling | Failure]:
             def made(config: Config, handle: WorkspaceHandle) -> CopyTooling | Failure:
                 copy = build(config, blobs, handle)
                 if isinstance(copy, Failure):
                     return copy
+                copy = replace(copy, tooling=skills(copy.tooling, config))
                 if handle.mode == "review":
                     # A review sets up no job and no skill: it only reads,
                     # and what it reads, connectors' answers too, shows its
@@ -1839,8 +1846,13 @@ class _Service:
             return made
 
         swaps = self._parts.connector_swaps
-        shown = CopyToolings(with_store(coding.tooling, on_store.ordinary), swaps)
-        kept_here = CopyToolings(with_store(coding.tooling, on_store.kept_here), swaps)
+        shown = CopyToolings(
+            with_store(coding.tooling, on_store.ordinary, lambda tooling, _: tooling),
+            swaps,
+        )
+        kept_here = CopyToolings(
+            with_store(coding.tooling, on_store.kept_here, with_skills_here), swaps
+        )
         return shown, kept_here
 
     def _copy_parts(
@@ -2455,10 +2467,17 @@ class _Service:
             revision=self._parts.code_revision,
         )
 
-    async def _skill_problem(self, name: str) -> str | Failure | None:
+    async def _skills_for(self, kept_here: bool) -> frozenset[str] | None | Failure:
+        found = await self._of_active(self._skills_of)
+        if found is None or isinstance(found, Failure):
+            return found
+        for_any, here = found
+        return here if kept_here else for_any
+
+    async def _skill_problem(self, name: str, kept_here: bool) -> str | Failure | None:
         # A job runs on the active config, whatever the chat that sets it up
         # runs on, so that config's skills are the ones a job can work by.
-        found = await self._of_active(self._skills_of)
+        found = await self._skills_for(kept_here)
         if isinstance(found, Failure):
             return found
         return skill_not_in_use(name, found or frozenset())

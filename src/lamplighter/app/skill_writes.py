@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from lamplighter.adapters.builtin_tools import LoadableSkill, body_text
 from lamplighter.app.config_record import draft_now
 from lamplighter.app.draft_in_use import VersionStores, put_in_use, version_now
-from lamplighter.app.own_files import REFERENCES, SKILL_FILE
+from lamplighter.app.own_files import REFERENCES, SHARED_FILE, SKILL_FILE
 from lamplighter.app.skill_draft import skill_files, write_skill_text
 from lamplighter.app.skill_header import read_skill_file
 from lamplighter.app.skill_history import skill_rev
@@ -114,7 +114,7 @@ def _told(write: SkillWrite) -> ToolResult:
     references = tuple(
         (path.removeprefix(f"{REFERENCES}/"), text)
         for path, text in skill_files(write.record, write.name).items()
-        if path != SKILL_FILE
+        if path not in (SKILL_FILE, SHARED_FILE)
     )
     shown = body_text(LoadableSkill(write.name, header.body, references))
     return ToolResult(

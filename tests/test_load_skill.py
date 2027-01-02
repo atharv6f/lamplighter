@@ -7,7 +7,7 @@ import pytest
 
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.builtin_tools import BuiltinTools, LoadableSkill
-from lamplighter.adapters.builtin_tools.load_skill import load_skill
+from lamplighter.adapters.builtin_tools.load_skill import loaded_skill
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.core import TurnEnd, run_turn
 from lamplighter.core.run_view import RunView, view_of
@@ -34,7 +34,7 @@ FROM_A_PAGE = LoadableSkill(
 
 
 def test_a_known_name_gives_the_body_wrapped_and_its_references() -> None:
-    assert load_skill(SKILLS, {"name": "pdf-forms"}) == ToolResult(
+    assert loaded_skill(SKILLS, {"name": "pdf-forms"}) == ToolResult(
         '<skill_content name="pdf-forms">\nDo the made-up thing.\n\n</skill_content>\n'
         "Its references, loaded with file: fields.md, notes.txt.",
         False,
@@ -44,14 +44,14 @@ def test_a_known_name_gives_the_body_wrapped_and_its_references() -> None:
 
 
 def test_a_skill_with_no_references_says_so() -> None:
-    assert load_skill(SKILLS, {"name": "bare"}).text == (
+    assert loaded_skill(SKILLS, {"name": "bare"}).text == (
         '<skill_content name="bare">\nOnly a body.\n</skill_content>\n'
         "This skill has no references."
     )
 
 
 def test_a_known_reference_gives_its_text_wrapped() -> None:
-    assert load_skill(SKILLS, {"name": "pdf-forms", "file": "notes.txt"}) == (
+    assert loaded_skill(SKILLS, {"name": "pdf-forms", "file": "notes.txt"}) == (
         ToolResult(
             '<skill_reference skill="pdf-forms" file="notes.txt">\nNotes.\n'
             "</skill_reference>",
@@ -63,7 +63,7 @@ def test_a_known_reference_gives_its_text_wrapped() -> None:
 
 
 def test_an_unknown_name_is_an_error_that_lists_the_known_names() -> None:
-    assert load_skill(SKILLS, {"name": "pdf-form"}) == ToolResult(
+    assert loaded_skill(SKILLS, {"name": "pdf-form"}) == ToolResult(
         "There is no skill named pdf-form. The skills are: bare, pdf-forms.",
         True,
         "none",
@@ -72,12 +72,12 @@ def test_an_unknown_name_is_an_error_that_lists_the_known_names() -> None:
 
 
 def test_a_name_that_is_not_text_is_an_unknown_name() -> None:
-    found = load_skill(SKILLS, {"name": 3})
+    found = loaded_skill(SKILLS, {"name": 3})
     assert found.is_error and found.text.startswith("There is no skill named 3.")
 
 
 def test_an_unknown_reference_is_an_error_that_lists_the_skills_references() -> None:
-    assert load_skill(SKILLS, {"name": "pdf-forms", "file": "x.md"}) == ToolResult(
+    assert loaded_skill(SKILLS, {"name": "pdf-forms", "file": "x.md"}) == ToolResult(
         "The skill pdf-forms has no reference named x.md. Its references, loaded"
         " with file: fields.md, notes.txt.",
         True,
@@ -109,7 +109,7 @@ def test_the_provider_lists_and_serves_load_skill_with_no_skill_too(
     names = [entry.spec.name for entry in with_skills.list_tools()]
     assert names == sorted(names) and "load_skill" in names
     served = asyncio.run(with_skills.call("load_skill", {"name": "bare"}))
-    assert served == load_skill(SKILLS, {"name": "bare"})
+    assert served == loaded_skill(SKILLS, {"name": "bare"})
     # The first skill changes no tool, so a chat that is going keeps its start.
     without = provider(tmp_path, ())
     assert without.list_tools() == with_skills.list_tools()
@@ -127,7 +127,7 @@ def test_only_the_words_of_a_skill_written_after_outside_text_are_not_clean() ->
         ({"name": "bare"}, True),
         ({"name": "letter"}, True),
     ):
-        assert load_skill(skills, dict(asked)).clean is clean, asked
+        assert loaded_skill(skills, dict(asked)).clean is clean, asked
 
 
 @pytest.mark.parametrize(
@@ -164,10 +164,11 @@ def test_a_skill_someone_else_wrote_marks_the_result_that_holds_it() -> None:
         "theirs", "Made up.", (("a.md", "A."),), outside=True, by_others=True
     )
     skills = (BARE, theirs)
-    assert load_skill(skills, {"name": "theirs"}).others_skill == "theirs"
+    assert loaded_skill(skills, {"name": "theirs"}).others_skill == "theirs"
     assert (
-        load_skill(skills, {"name": "theirs", "file": "a.md"}).others_skill == "theirs"
+        loaded_skill(skills, {"name": "theirs", "file": "a.md"}).others_skill
+        == "theirs"
     )
-    assert load_skill(skills, {"name": "bare"}).others_skill is None
+    assert loaded_skill(skills, {"name": "bare"}).others_skill is None
     # An answer that holds none of it marks nothing.
-    assert not load_skill(skills, {"name": "theirs", "file": "none.md"}).others_skill
+    assert not loaded_skill(skills, {"name": "theirs", "file": "none.md"}).others_skill

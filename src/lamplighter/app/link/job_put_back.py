@@ -21,6 +21,7 @@ from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.kept_here import starts_here
 from lamplighter.app.link.models import ModelsParts, entries_of
 from lamplighter.app.link.saved_job import job_with_a_page
+from lamplighter.app.link.skill_reach import why_not_chosen
 from lamplighter.core.job_change import never_runs
 from lamplighter.core.job_kept import needs_your_yes, sent_out
 from lamplighter.core.job_put_back import as_it_was, last_change
@@ -133,7 +134,9 @@ async def job_use_model(
         return refusal("goes_out", GOES_OUT)
     if out:
         after = sent_out(after, context.clock.now())
-    cannot = await _model_refused(context, after)
+    cannot = await why_not_chosen(context, after)
+    if cannot is None:
+        cannot = await _model_refused(context, after)
     if cannot is not None:
         return cannot
     return Plan(
@@ -162,11 +165,9 @@ async def _gone(
         if problem is not None:
             return refusal("bad_job", NOT_SO.format(problem))
     if after.skill is not None and after.skill != before.skill:
-        skills = await skills_in_use(context)
-        if isinstance(skills, Failure):
-            return skills
-        if after.skill not in skills:
-            return refusal("bad_job", NO_SKILL.format(after.skill))
+        gone = await _skill_gone(context, after, after.skill)
+        if gone is not None:
+            return gone
     if after.keeps is not None and after.keeps != before.keeps:
         library = context.own.get(ArtifactParts).library
         kept = await kept_for_job(library, after, context.log)
@@ -177,6 +178,17 @@ async def _gone(
     if after.model != before.model:
         return await _model_refused(context, after)
     return None
+
+
+async def _skill_gone(
+    context: LinkContext, after: ScheduledJob, skill: str
+) -> Refusal | Failure | None:
+    skills = await skills_in_use(context)
+    if isinstance(skills, Failure):
+        return skills
+    if skill not in skills:
+        return refusal("bad_job", NO_SKILL.format(skill))
+    return await why_not_chosen(context, after)
 
 
 async def _model_refused(

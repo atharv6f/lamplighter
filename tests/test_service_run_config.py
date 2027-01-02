@@ -515,14 +515,14 @@ def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
     short_tmp: Path,
 ) -> None:
     made = with_a_skill(served(short_tmp))
-    checks: list[Callable[[str], Awaitable[str | Failure | None]]] = []
+    checks: list[Callable[[str, bool], Awaitable[str | Failure | None]]] = []
 
     def job_tools(
         saved: JobStore,
         zone: Callable[[], str | None],
         phone: Callable[[], bool],
         accounts: Callable[[bool], Mapping[str, Sequence[str]]],
-        skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        skill_problem: Callable[[str, bool], Awaitable[str | Failure | None]],
         page_to_keep: PageToKeep,
         places: FindPlaces,
     ) -> ToolProvider:
@@ -536,7 +536,9 @@ def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
     async def scene() -> list[str | Failure | None]:
         running = asyncio.ensure_future(run_service(made.config, parts))
         await until_in_time(lambda: bool(checks), made.clock, "build its job tool")
-        found = [await checks[0](name) for name in ("weekly-report", "trip-plans")]
+        found = [
+            await checks[0](name, False) for name in ("weekly-report", "trip-plans")
+        ]
         stop_politely()
         assert await ended(running) == 0
         return found

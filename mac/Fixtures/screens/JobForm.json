@@ -990,7 +990,8 @@
               "read_outside": true,
               "skill_rev": "rev_made_up_release-notes",
               "candidate": "cfg_made_up_release_notes",
-              "on": true
+              "on": true,
+              "kept_here": false
             },
             {
               "name": "invoice-names",
@@ -1013,7 +1014,8 @@
                 "at": "2026-12-08T10:12:00Z",
                 "asked": false
               },
-              "on": true
+              "on": true,
+              "kept_here": false
             },
             {
               "name": "weekly-summary",
@@ -1029,7 +1031,8 @@
               "read_outside": false,
               "skill_rev": "rev_made_up_weekly-summary",
               "in_use_since": "2026-11-23T09:00:00Z",
-              "on": true
+              "on": true,
+              "kept_here": false
             },
             {
               "name": "meeting-notes",
@@ -1045,7 +1048,8 @@
               "read_outside": false,
               "skill_rev": "rev_made_up_meeting-notes",
               "in_use_since": "2026-11-23T09:00:00Z",
-              "on": true
+              "on": true,
+              "kept_here": false
             },
             {
               "name": "commit-messages",
@@ -1061,7 +1065,8 @@
               "read_outside": false,
               "skill_rev": "rev_made_up_commit-messages",
               "in_use_since": "2026-11-23T09:00:00Z",
-              "on": true
+              "on": true,
+              "kept_here": false
             },
             {
               "name": "trip-plans",
@@ -1077,7 +1082,8 @@
               "read_outside": false,
               "skill_rev": "rev_made_up_trip-plans",
               "candidate": "cfg_made_up_trip_plans",
-              "on": true
+              "on": true,
+              "kept_here": false
             },
             {
               "name": "reading-lists",
@@ -1098,7 +1104,8 @@
                 "cut": false,
                 "unseen": []
               },
-              "on": true
+              "on": true,
+              "kept_here": false
             }
           ],
           "rev": "rev_made_up_skills",

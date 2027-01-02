@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from lamplighter.app.own_files import SKILL_FILE
-from lamplighter.app.skill_header import turned_on
+from lamplighter.app.skill_header import let_out, turned_on
 from lamplighter.ports import (
     CandidateBody,
     CandidateRow,
@@ -59,7 +59,8 @@ class SkillText:
     """One text of a skill: the whole SKILL.md, its mark, and who wrote it.
 
     `rev` and `text` leave out the mark of a skill you turned off, since the
-    switch is no change of its text, and `on` says how the switch stood.
+    switch is no change of its text, and `on` says how the switch stood. `text`
+    has the mark of a skill kept on this Mac while it was, and `rev` never does.
     `since` is when a config holding it last went in use after one that
     held another text or none. `unmeasured` and `from_outside` are its
     candidate's, for a text Lamplighter wrote, and false for yours. `ask` is
@@ -99,8 +100,11 @@ _YOURS = _Author("you", unmeasured=False, from_outside=False)
 
 
 def skill_rev(text: str) -> str:
-    """Give the mark of a skill's whole SKILL.md: it changes whenever the text does."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    """Give the mark of a skill's whole SKILL.md: it changes whenever the text does.
+
+    Letting a skill kept on this Mac out to other models is no change of its text.
+    """
+    return hashlib.sha256(let_out(text).encode("utf-8")).hexdigest()
 
 
 def skill_texts(record: JsonObject) -> dict[str, str]:
@@ -179,7 +183,7 @@ def skill_history(
             rev = skill_rev(text)
             held = current.get(name)
             if held is not None and held.rev == rev:
-                current[name] = replace(held, on=on)
+                current[name] = replace(held, on=on, text=text)
                 continue
             ask = asks.setdefault((name, rev), _ask(put, name, held))
             if held is not None and not _same_ask(held.ask, ask):

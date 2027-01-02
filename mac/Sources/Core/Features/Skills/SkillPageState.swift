@@ -26,6 +26,8 @@ public struct SkillShown: Sendable, Equatable {
     public let used: AppWords?
     /// Whether it is on. One turned off is kept, and nothing uses it.
     public let on: Bool
+    /// Whether only models on this Mac may read it, as a chat there wrote it.
+    public let keptHere: Bool
     /// For a skill someone else wrote: where it came from and what it can
     /// reach. Nil for the owner's own and for Lamplighter's.
     public let outside: SkillFromOutside?
@@ -88,6 +90,7 @@ public func skillPageState(
                 description: answer.skill.description,
                 used: skillUsed(answer.skill),
                 on: answer.skill.on,
+                keptHere: answer.skill.keptHere,
                 outside: SkillFromOutside(answer),
                 text: answer.text,
                 lines: skillPageLines(answer.text, earlier: savedAt == nil ? nil : earlier?.text),

@@ -190,7 +190,8 @@ def rehearsing(tmp_path: Path, settings: str = GOOD, *more: ScheduledJob) -> Reh
         asked_for.append(own_model)
         return {"local": local}
 
-    async def in_use() -> frozenset[str] | None | Failure:
+    async def in_use(kept_here: bool) -> frozenset[str] | None | Failure:
+        del kept_here
         return skills[0]
 
     async def profiles() -> Mapping[str, ModelProfile] | None | Failure:

@@ -78,7 +78,7 @@ def test_a_change_gives_the_ticker_the_new_connectors_and_drops_each_config_s_to
         zone: Callable[[], str | None],
         phone: Callable[[], bool],
         accounts: Callable[[bool], Mapping[str, Sequence[str]]],
-        skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        skill_problem: Callable[[str, bool], Awaitable[str | Failure | None]],
         page_to_keep: PageToKeep,
         places: FindPlaces,
     ) -> ToolProvider:

@@ -3,6 +3,7 @@
 
 import Core
 import Design
+import LinkRecords
 import SwiftUI
 
 extension View {
@@ -15,6 +16,15 @@ extension View {
         onChange(of: states) { was, now in
             if skillsReadAgain(was: was, now: now) { read() }
         }
+    }
+}
+
+extension View {
+    /// Holds the list of skills while a page is on screen. A job's form offers
+    /// them, and a message asks the list whether only models on this Mac may
+    /// read the skill it takes along.
+    func holdingSkills(in loader: ReadLoader) -> some View {
+        holdingRead(Calls.skillList, SkillListParams(), in: loader)
     }
 }
 
