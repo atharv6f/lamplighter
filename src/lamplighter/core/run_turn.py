@@ -307,6 +307,12 @@ def _needs_no_chat_with_you(entry: ToolEntry) -> bool:
     return not changes_it and not entry.only_with_you
 
 
+def tools_of_a_new_chat(spec: RunSpec, deps: Deps) -> tuple[ToolSpec, ...]:
+    """Give the tools that the first request of a chat on `spec` lists."""
+    loaded = loaded_sets(spec.connector_sets, spec.preloaded_sets, ())
+    return request_tools(run_entries(_listed(spec, deps), spec, loaded), spec)
+
+
 async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
     listed = _listed(spec, deps)
     events: list[Event] = []
