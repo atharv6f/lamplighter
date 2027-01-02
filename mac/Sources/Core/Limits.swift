@@ -28,6 +28,9 @@ public enum Limits {
     public static let serviceStateEverySeconds = 2.0
     /// How often the app tries again while it cannot talk to the service.
     public static let cannotTalkRetrySeconds = 60.0
+    /// How long after the set-up installed the service launchd may say that
+    /// nothing runs before the app takes it that the service does not start.
+    public static let firstStartSeconds = 30.0
     /// The longest socket path macOS takes, from the link's own page.
     public static let socketPathBytes = 103
     /// How long a reader or a trial copy may take to open its socket after

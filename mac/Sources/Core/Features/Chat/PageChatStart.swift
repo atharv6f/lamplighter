@@ -197,7 +197,14 @@ struct PageBoxPlace: Hashable {
         return refusedAfter(refusal).needsModel
     }
 
+    /// Once the service saved the chat: empties the box and opens the chat. A
+    /// refusal that says it saved it anyway, such as with the model on this Mac
+    /// down, names no chat to open, and a second press would start a second one.
     private func openIfStarted() {
+        if case .refused(let refused)? = control?.state, refused.refusal?.effect == .done {
+            draft = beginning
+            return
+        }
         guard let started = control?.result else { return }
         guard let answersHere else {
             draft = beginning

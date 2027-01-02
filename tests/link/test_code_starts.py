@@ -135,7 +135,8 @@ def bench(tmp_path: Path) -> CodeBench:
     images = chat.context.own.get(ImageParts)
     files = chat.context.own.get(FileParts)
     version = chat.context.own.get(VersionStores)
-    own = OwnParts([chat.parts, coding, images, files, version])
+    models = chat.context.own.get(ModelsParts)
+    own = OwnParts([chat.parts, coding, images, files, version, models])
     chat.context = dataclasses.replace(chat.context, own=own)
     return made
 
@@ -279,7 +280,8 @@ def _with_facts(bench: CodeBench, kept_here: bool) -> None:
         own.get(kind) for kind in (LinkCoding, ImageParts, FileParts, VersionStores)
     ]
     things = things_with({"fact": FactReader(memory.store)})
-    parts = OwnParts([bench.chat.parts, *kept, things])
+    models = bench.chat.context.own.get(ModelsParts)
+    parts = OwnParts([bench.chat.parts, *kept, things, models])
     bench.chat.context = dataclasses.replace(bench.chat.context, own=parts)
 
 

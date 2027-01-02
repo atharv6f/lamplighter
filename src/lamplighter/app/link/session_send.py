@@ -88,7 +88,7 @@ async def _send_new(
     session: records.Session,
     head: int,
 ) -> Plan | Refusal | Failure:
-    unanswerable = await no_model_chosen(context)
+    unanswerable = await no_model_chosen(context, session.model)
     if unanswerable is not None:
         return unanswerable
     events = await context.log.read(session.id, 0)

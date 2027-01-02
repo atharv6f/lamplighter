@@ -538,6 +538,22 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     following.cancel()
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aServiceThatDoesNotStartLeadsBackToTheWelcome() async
+{
+    let rig = AppRig(commandThere: false)
+    rig.app.switches.set(.settingUp, to: true)
+    rig.app.navigation.openTop(.setUp(.connectApps))
+    let following = Task { await rig.app.followSetUp() }
+    let running = Task { await rig.app.watcher.run() }
+    await waitUntil { rig.app.navigation.current == .setUp(.welcome) }
+    #expect(rig.app.navigation.current == .setUp(.welcome))
+    #expect(rig.app.setUp.failure?.saying == .words(InstalledServiceWords.didNotStart))
+    // The press there begins the set-up anew.
+    #expect(!rig.app.switches.value(of: .settingUp))
+    running.cancel()
+    following.cancel()
+}
+
 /// What the app shows once the service answered which models it has and which
 /// are on their way, opened at a route. The two are asked in either order.
 @MainActor private func shownAfter(

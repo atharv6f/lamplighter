@@ -44,6 +44,7 @@ from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.wire_deleted import kept_things
+from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.main import bare_artifact_stores
 from lamplighter.core import NO_KEY, JobSessions, ProofsNow, ReplyPlaces, Wake
 from lamplighter.core.day_tally import DayCaps, DayCount
@@ -79,7 +80,7 @@ from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
 from tests.link.version_kit import GOOD, put_in_use, version_stores
 from tests.no_links import NoLinks
-from tests.settings_text import with_local_first
+from tests.settings_text import with_local_first, with_only_local
 from tests.sqlite.helpers import opened
 
 LIMIT = 200_000
@@ -113,6 +114,8 @@ class MadeUpService:
     safe: bool = False
     # Whether the model on this Mac answers, or None when there is none.
     local_model_up: bool | None = True
+    # The models on this Mac whose weights aren't there.
+    not_fetched: frozenset[str] = frozenset()
     # A second model on this Mac, which answers.
     second_local_model: bool = False
     woken: list[str] = field(default_factory=list[str])
@@ -270,6 +273,12 @@ def local_first(bench: ChatBench) -> ChatBench:
     return using(bench, with_local_first())
 
 
+def as_set_up(bench: ChatBench) -> ChatBench:
+    """Give the bench as set-up leaves a new Mac: its one model isn't there yet."""
+    bench.service.not_fetched = frozenset({"local"})
+    return using(bench, with_only_local())
+
+
 def using(bench: ChatBench, settings: str) -> ChatBench:
     """Give the bench with these settings in use."""
     stores = bench.context.own.get(VersionStores)
@@ -360,6 +369,12 @@ def bench_without_a_model(tmp_path: Path) -> ChatBench:
                     InMemoryBlobStore(MOST_FILE_BYTES),
                 ),
                 version_stores(tmp_path / "version"),
+                ModelsParts(
+                    health=dict,
+                    down=dict,
+                    has_key=lambda _: None,
+                    not_fetched=lambda: service.not_fetched,
+                ),
                 kept_things(
                     connection,
                     InMemoryMemoryStore(),

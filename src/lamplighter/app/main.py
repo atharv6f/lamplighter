@@ -659,6 +659,7 @@ from lamplighter.ports import (
     canonical_json,
     config_record_id,
     is_account_id,
+    is_missing,
     repos_in,
     thing_name,
     utc_text,
@@ -2007,8 +2008,8 @@ def _service(
     # Each of them may be missing: the service starts, so the app can tell
     # you which one it needs, and takes it up once you add it.
     keys = _every_key(secrets)
-    token = _read(secrets, TOKEN_NAME)
-    ping_url = _read(secrets, PING_NAME)
+    token = read_if_set(secrets, TOKEN_NAME)
+    ping_url = read_if_set(secrets, PING_NAME)
     # Before any file is made, the log's among them.
     os.umask(0o077)
     # From here on, every log line and traceback is scrubbed of all of them.
@@ -2441,10 +2442,13 @@ def _phoenix_viewer(config: Config) -> Callable[[str], PhoenixViewer] | None:
     return lambda address: PhoenixViewer(address, http)
 
 
-def _read(secrets: SecretStore, name: str) -> Secret | None:
-    # A secret the service can run without: a missing one turns its part off.
+def read_if_set(secrets: SecretStore, name: str) -> Secret | None:
+    """Read a secret the service can run without: a missing one turns its part off."""
     found = secrets.get(name)
     if isinstance(found, Failure):
+        if is_missing(found):
+            _log.info("The Keychain item %s is not set.", name)
+            return None
         _log.warning("The Keychain item %s could not be read: %s", name, found.kind)
         return None
     return found
@@ -2860,7 +2864,7 @@ def _keys(config: Config, secrets: SecretStore) -> ModelKeys | Failure:
     keys: list[Secret | None] = []
     for name in providers_of(config):
         if name != needed:
-            keys.append(_read(secrets, name))
+            keys.append(read_if_set(secrets, name))
             continue
         found = secrets.get(name)
         if isinstance(found, Failure):
@@ -2875,7 +2879,9 @@ def _every_key(secrets: SecretStore) -> ModelKeys:
     """Read the key of every provider and of every account you added."""
     accounts = read_accounts(secrets)
     names = (*PROVIDERS, *accounts)
-    return held_keys(*[_read(secrets, name) for name in names], addresses=accounts)
+    return held_keys(
+        *[read_if_set(secrets, name) for name in names], addresses=accounts
+    )
 
 
 def guarded_keys(
@@ -2923,7 +2929,7 @@ def chatgpt_plan(
 def _guarded_all(secrets: SecretStore) -> Redaction:
     # The scrub of every secret the Keychain has, used by this command or not.
     names = (*SECRET_NAMES, OLD_GIT_TOKEN, *read_accounts(secrets))
-    return guarded(*_with_tokens([_read(secrets, name) for name in names]))
+    return guarded(*_with_tokens([read_if_set(secrets, name) for name in names]))
 
 
 def _notices(config: Config, key_in_shell: bool) -> None:

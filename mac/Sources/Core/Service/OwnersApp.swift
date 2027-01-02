@@ -407,7 +407,8 @@ public enum ServiceCode: Sendable, Equatable {
     /// set up, until the task is cancelled. A set-up page already open stays.
     /// A set-up left part way in an earlier run goes on where it was, once the
     /// service answers. A welcome the app opened with before the watcher's first
-    /// answer gives way to the home page when that answer is another.
+    /// answer gives way to the home page when that answer is another. A service
+    /// that does not start after it was installed leads back to the welcome.
     public func followSetUp() async {
         var goesOn = setUp.way.isUnderWay
         var welcomeIsAGuess = navigation.current == .setUp(.welcome)
@@ -427,7 +428,13 @@ public enum ServiceCode: Sendable, Equatable {
             case .notSetUp:
                 welcomeIsAGuess = false
                 goesOn = false
-                if !navigation.isInSetUp { navigation.openTop(.setUp(.welcome)) }
+                if !navigation.isInSetUp {
+                    navigation.openTop(.setUp(.welcome))
+                } else if setUp.way.isUnderWay {
+                    // Past the welcome's press, so the service was installed.
+                    // No later step can work without it.
+                    setUp.didNotStart()
+                }
             // The set-up's pages have no "Start Lamplighter" and no word of
             // safe mode or of what needs the owner, so it opens over none of
             // them. What needs the owner now comes before it in this run.

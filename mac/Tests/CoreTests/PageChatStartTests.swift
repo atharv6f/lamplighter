@@ -130,6 +130,24 @@ func aMessageSentWhileAFactIsOpenInItsListIsAboutThatFact() async {
     #expect(navigation.current == page)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedStartThatWasSavedLeavesNothingToSendTwice()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = PageChatStart(
+        on: .job(JobId(rawValue: "tea-notes")), beginning: "About this: ", acts: rig.runner,
+        navigation: Navigation())
+    start.draft = "About this: why now?"
+    async let sent: Void = start.send(sendOut: false)
+    let line = await sentCall(farEnd)
+    let refused = madeUpRefusal("local_model_down", kind: .unavailable, effect: .done)
+    await farEnd.write(refusalLine(callNumber(line), refused))
+    await sent
+    #expect(start.draft == "About this: ")
+    #expect(!start.maySend)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1)), arguments: [("no_model", true), ("no_such", false)])
 func wordsNoModelCouldAnswerAreThereAgainWhenTheOwnerComesBack(reason: String, kept: Bool) async {
     let rig = ActRig()

@@ -200,6 +200,11 @@ def with_local_first() -> str:
     return text.replace(paid, 'when = "always"\nmodels = ["local", "frontier"]')
 
 
+def with_only_local() -> str:
+    """Give the settings with the local model as the only one chats use."""
+    return with_local_first().replace('["local", "frontier"]', '["local"]')
+
+
 def with_paid_first() -> str:
     """Give the settings with the paid model as the main one, the local one after it."""
     text = with_local()

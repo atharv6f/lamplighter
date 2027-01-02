@@ -24,6 +24,7 @@ from lamplighter.ports.owner_wire import to_wire
 from tests.link.chat_kit import (
     CLIENT,
     ChatBench,
+    as_set_up,
     bench_without_a_model,
     chat_bench,
     local_first,
@@ -229,3 +230,13 @@ def test_a_chat_begun_before_a_model_is_chosen_is_not_made(tmp_path: Path) -> No
     assert _refused(_start(bench), "no_model").effect == "none"
     assert bench.rows() == [] and not bench.events(side_log_id(STARTED))
     assert _answer(_start(using(bench, GOOD)))["kept"] is False
+
+
+def test_after_set_up_without_a_model_a_start_is_refused_and_not_saved(
+    bench: ChatBench,
+) -> None:
+    as_set_up(bench)
+    assert _refused(_start(bench), "no_model").effect == "none"
+    assert bench.rows() == [] and not bench.events(side_log_id(STARTED))
+    bench.service.not_fetched = frozenset()
+    assert _answer(_start(bench))["kept"] is False

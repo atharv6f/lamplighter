@@ -25,6 +25,7 @@ from lamplighter.ports.owner_records import SessionSendParams
 from tests.link.chat_kit import (
     CLIENT,
     ChatBench,
+    as_set_up,
     bench_without_a_model,
     chat_bench,
     local_first,
@@ -383,3 +384,31 @@ def test_the_same_message_goes_once_a_model_is_chosen(tmp_path: Path) -> None:
     using(bench, GOOD)
     _answer(_send(bench, request_id="req-2"))
     assert len(bench.rows()) == 1
+
+
+@pytest.mark.parametrize("safe", [False, True])
+def test_after_set_up_without_a_model_a_message_stays_with_you(
+    bench: ChatBench, safe: bool
+) -> None:
+    as_set_up(bench)
+    bench.service.safe = safe
+    bench.started(CHAT)
+    _refused(_send(bench), "no_model")
+    assert bench.rows() == []
+    # Once its weights are there it is a model like any other.
+    bench.service.not_fetched = frozenset()
+    _answer(_send(bench, request_id="req-2"))
+
+
+def test_a_model_of_the_chats_own_or_a_second_one_answers_in_its_place(
+    bench: ChatBench,
+) -> None:
+    as_set_up(bench)
+    bench.started(CHAT)
+    own: JsonObject = {"session": CHAT, "to": "other", "client": "Made-up"}
+    bench.save(side_log_id(CHAT), CHAT_MODEL_SET, own)
+    _answer(_send(bench))
+    other = "s-other"
+    bench.started(other)
+    local_first(bench)
+    _answer(_send(bench, session=other, request_id="req-2"))

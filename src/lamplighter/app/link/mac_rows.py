@@ -6,15 +6,26 @@ transaction with its request, so a repeat finds it and a kill never
 leaves half of it.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
+from typing import cast
 
+from lamplighter.app.chosen_routes import PRIVATE
 from lamplighter.app.link.attached import NOTHING_ATTACHED, Attached
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.free_run import begins_free
+from lamplighter.app.link.models import routes_of
+from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.core.link import money_is_used_up, no_run_may_start
-from lamplighter.ports import Failure, HowToAnswer, Inbound, Sender, rollout_state
+from lamplighter.ports import (
+    Failure,
+    HowToAnswer,
+    Inbound,
+    JsonObject,
+    Sender,
+    rollout_state,
+)
 from lamplighter.ports.inbox_check import check_accept
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import Session
@@ -35,7 +46,7 @@ LOCAL_MODEL_DOWN = (
     " once the model answers."
 )
 NO_MODEL = (
-    "No model is chosen yet, so nothing was sent. Choose one under Settings, Models,"
+    "No model is ready yet, so nothing was sent. Choose one under Settings, Models,"
     " then send this again."
 )
 # The start of the name the service's watch gives each model on this Mac:
@@ -96,20 +107,43 @@ def unfit(row: Inbound, max_record_bytes: int) -> Refusal | None:
     return refusal("bad_request", problem.message)
 
 
-async def no_model_chosen(context: LinkContext) -> Refusal | None | Failure:
+async def no_model_chosen(
+    context: LinkContext, own_model: str | None
+) -> Refusal | None | Failure:
     """Give the refusal for a message no model could answer yet, or None.
 
-    Before a first model is chosen no run can start, so the lane would use the
-    message up and its chat would show nothing. Refused before it is saved, it
-    stays in the box it was typed in. That holds in safe mode too: a message
-    kept there would be used up the same way once you leave it.
+    `own_model` is the model you set for the chat. Before a first model is
+    chosen the lane would use the message up and its chat would show nothing,
+    or only that the run ended. Refused before it is saved, it stays in the box
+    it was typed in. That holds in safe mode too: a message kept there would be
+    used up the same way once you leave it. A model that is here and does not
+    answer now is not refused: that passes.
     """
-    rows = await version_stores(context).rollout.rows()
+    stores = version_stores(context)
+    rows = await stores.rollout.rows()
     if isinstance(rows, Failure):
         return rows
-    if rollout_state(rows).active is not None:
+    active = rollout_state(rows).active
+    if active is None:
+        return refusal("no_model", NO_MODEL)
+    if own_model is not None:
         return None
-    return refusal("no_model", NO_MODEL)
+    record = await stores.configs.get(active)
+    if isinstance(record, Failure):
+        return record
+    if _all_absent(routes_of(record), context.own.get(ModelsParts)):
+        return refusal("no_model", NO_MODEL)
+    return None
+
+
+def _all_absent(routes: Sequence[JsonObject], models: ModelsParts) -> bool:
+    # Set-up's first settings name a model on this Mac before you have any, so
+    # settings in use do not say that a model was chosen: its weights do.
+    absent = models.not_fetched() | models.without_file()
+    ladders = [
+        cast(list[str], route["models"]) for route in routes if route["when"] != PRIVATE
+    ]
+    return all(name in absent for ladder in ladders for name in ladder)
 
 
 async def why_it_ends(

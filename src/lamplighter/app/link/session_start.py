@@ -148,7 +148,7 @@ async def new_session_plan(
     with its model down, the session is saved and the answer says why its run
     ends.
     """
-    unanswerable = await no_model_chosen(context)
+    unanswerable = await no_model_chosen(context, beside.model)
     if unanswerable is not None:
         return unanswerable
     session_id = row.conversation

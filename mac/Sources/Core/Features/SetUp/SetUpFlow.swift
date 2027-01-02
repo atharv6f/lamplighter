@@ -58,6 +58,14 @@ private let alreadySetUp = "already_set_up"
         way.begin()
     }
 
+    /// The service was installed and does not start: back to the welcome, which
+    /// says so, and whose press installs it again.
+    public func didNotStart() {
+        failure = .failed(
+            StepFailure(reason: StepReason.macDidNotStart, message: nil, ending: .stopped))
+        way.startOver()
+    }
+
     /// Writes the first settings, and says whether they are there. The step
     /// writes nothing over settings already there, which an earlier press
     /// whose install did not end well, or an earlier run of the app, left:

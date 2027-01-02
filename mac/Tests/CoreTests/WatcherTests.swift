@@ -235,6 +235,28 @@ private func message(_ method: String, _ params: some Encodable) -> [UInt8] {
     await rig.stop()
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aServiceJustInstalledHasAWhileToStart() async {
+    let rig = WatcherRig()
+    await rig.script.set(#"{"ok": true, "running": false, "heartbeat_at": null}"#)
+    rig.start()
+    await rig.until { rig.watcher.state == .notSetUp(.neverRan) }
+    rig.watcher.setUpDone()
+    await rig.until { rig.watcher.state == .starting }
+    for _ in 0..<5 {
+        await rig.watcherWaits()
+        #expect(rig.watcher.state == .starting)
+        rig.watcherClock.advance(by: 5)
+    }
+    // After half a minute it is not coming.
+    while rig.watcher.state == .starting, !Task.isCancelled {
+        await rig.watcherWaits()
+        rig.watcherClock.advance(by: 5)
+        for _ in 0..<50 { await Task.yield() }
+    }
+    #expect(rig.watcher.state == .notSetUp(.neverRan))
+    await rig.stop()
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func eachTryWaitsTwiceAsLongUpToFiveSeconds() async {
     let rig = WatcherRig()
     rig.start()
