@@ -669,7 +669,7 @@ from lamplighter.ports.owner_records import ROUTE_CHOICE_VALUES
 BENCH = CODE.files / "bench"
 # A local connector server's own folder, its HOME and TMPDIR: a cache,
 # since nothing in it is kept for you.
-SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter-handtest" / "connectors"
+SERVER_HOMES = Path.home() / "Library/Caches/Lamplighter-handtest" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 # How long an image you added waits in a message not sent yet, before the
