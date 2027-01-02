@@ -14,7 +14,7 @@ struct ActAfterLines: View {
     let offers: [ActOffer]
     /// Opens the models, where no model is chosen yet. Nil on a screen that
     /// sends no message, or that can't open them.
-    let openModels: (@MainActor () -> Void)?
+    let openModels: (() -> Void)?
     let press: @MainActor (ActOffer) -> Void
     /// The ground it is drawn on.
     @Environment(\.ground) private var ground
@@ -22,7 +22,7 @@ struct ActAfterLines: View {
     /// The lines, with the presses the screen draws among those offered.
     init(
         _ after: ActAfter, drawing offers: Set<ActOffer>,
-        openModels: (@MainActor () -> Void)? = nil,
+        openModels: (() -> Void)? = nil,
         press: @escaping @MainActor (ActOffer) -> Void
     ) {
         self.after = after

@@ -18,13 +18,13 @@ struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vi
     var confirm: (@MainActor () async -> Void)?
     var tryAgain: (@MainActor () async -> Void)?
     /// Opens the models, for an act that sends a message.
-    let openModels: (@MainActor () -> Void)?
+    let openModels: (() -> Void)?
 
     init(
         control: ActControl<Params, Returns>,
         confirm: (@MainActor () async -> Void)? = nil,
         tryAgain: (@MainActor () async -> Void)? = nil,
-        openModels: (@MainActor () -> Void)? = nil,
+        openModels: (() -> Void)? = nil,
         pressAgain: (@MainActor () -> Void)?
     ) {
         self.control = control
