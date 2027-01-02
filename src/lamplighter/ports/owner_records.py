@@ -696,6 +696,27 @@ JOB_START_KIND_VALUES: tuple[JobStartKind, ...] = (
     "email",
 )
 
+# What a check looks at.
+type WatchKind = Literal["email", "web"]
+WATCH_KIND_VALUES: tuple[WatchKind, ...] = (
+    "email",
+    "web",
+)
+
+# The part of a check that words of its sentence show. The owner changes it by saying so
+# in the chat.
+type WatchField = Literal[
+    "looks_at", "looks_when", "tells", "when", "until", "at_night"
+]
+WATCH_FIELD_VALUES: tuple[WatchField, ...] = (
+    "looks_at",
+    "looks_when",
+    "tells",
+    "when",
+    "until",
+    "at_night",
+)
+
 # Where the service reads the owner's public keys from. The anchor is what makes a key
 # the owner's: it must be a place that a program running as the owner cannot write
 # without the owner. The service says which anchors it takes. Which ones it takes is
@@ -1028,7 +1049,15 @@ ARGUMENT_FORM_VALUES: tuple[ArgumentForm, ...] = (
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
 type RunTrigger = Literal[
-    "message", "job", "repair", "follow_up", "sub_run", "shadow", "comment", "handed"
+    "message",
+    "job",
+    "repair",
+    "follow_up",
+    "sub_run",
+    "shadow",
+    "comment",
+    "handed",
+    "found",
 ]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
@@ -1039,6 +1068,7 @@ RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "shadow",
     "comment",
     "handed",
+    "found",
 )
 
 # Where a run stands.
@@ -2048,8 +2078,13 @@ class MessageItem:
     replaces: ItemId | None = None
 
     # The choice it answers, when the owner pressed an answer or Skip. The words are
-    # then Lamplighter's own. Left out for a message the owner typed.
+    # then Lamplighter's own, unless `picked` holds those. Left out for a message the
+    # owner typed.
     answers: ItemId | None = None
+
+    # The answers the owner marked, where more than one could be. `text` is then what
+    # the owner typed beside them, and may be empty.
+    picked: tuple[MarkedText, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2274,6 +2309,17 @@ class ChoiceItem:
 
     # The app to connect. The work goes on by itself once it is. Null for a question.
     app: AppNeeded | None = None
+
+    # True when more than one answer may be pressed. A press then marks an answer, and
+    # one message sends all that are marked.
+    several: bool | None = None
+
+    # Its place among the questions asked in a row, from 1. Left out when it is the only
+    # one.
+    number: int | None = None
+
+    # How many of them there will be, never below `number`. Left out with it.
+    of: int | None = None
 
     # How it ended. Null while it is open.
     ending: ChoiceEnding | None = None
@@ -3479,6 +3525,83 @@ class JobStanding:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class WatchPiece:
+    """A few words of the sentence a check is shown as."""
+
+    # The words.
+    text: MarkedText
+
+    # The part of the check they show. Null for the words between.
+    field: WatchField | None = None
+
+    # The real address behind the name of a sender or a page.
+    address: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WatchRow:
+    """A line under a check's sentence."""
+
+    # What it is about.
+    label: WatchPiece
+
+    # What holds for it.
+    value: WatchPiece
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WatchWords:
+    """A check in words, as the card that sets it up shows it. The service writes
+    them from what its looks will do."""
+
+    # The sentence, in pieces that follow each other with nothing between.
+    sentence: tuple[WatchPiece, ...]
+
+    # The lines under it.
+    rows: tuple[WatchRow, ...]
+
+    # How often it would have told the owner last month, when the chat looked that up.
+    last_month: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WatchFinding:
+    """One thing a check found, once the time to tell it has come. It may not stand
+    in the chat yet, while the chat is busy."""
+
+    # Its id.
+    id: str
+
+    # It in a few words.
+    headline: MarkedText
+
+    # It in a sentence or two.
+    words: MarkedText
+
+    # Whether it holds something only the owner can do or answer.
+    needs_owner: bool
+
+    # When the time to tell it came.
+    due_at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobWatch:
+    """What makes a job a check: it reads and tells the owner in the chat it was set
+    up in, and has no page of its own."""
+
+    # What it looks at.
+    kind: WatchKind
+
+    # The last few things it found, the newest first.
+    found: tuple[WatchFinding, ...]
+
+    # The words that end it, when its newest look said that they hold now. The owner
+    # ends it or keeps it going, with `job.end` or `job.keep_on`.
+    over: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Job:
     """One job in force, with every default filled in. It follows the code's
     `ScheduledJob`."""
@@ -3593,6 +3716,9 @@ class Job:
     # When it is next due. New email comes at no known time, so a job that only email
     # starts has none, and so has one that is paused or over.
     next_due: Time | None = None
+
+    # What it watches, for a check. Null for every other job.
+    watch: JobWatch | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3826,6 +3952,9 @@ class JobDraft:
 
     # When it was drafted.
     made_at: Time
+
+    # The check in words, for a job that is one.
+    watch: WatchWords | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5992,6 +6121,10 @@ class UndoLine:
     # set.
     reminder: ReminderSet | None = None
 
+    # The name of the check that is put back as it was, when the action changed one.
+    # Such a line has false for `makes_up`.
+    check: MarkedText | None = None
+
     # The change on one of Lamplighter's own pages, when it was one. Such a line has
     # false for `makes_up`. An undo that gives Lamplighter more power again takes the
     # stronger confirmation.
@@ -8054,6 +8187,10 @@ class SessionSendParams:
     # The owner's yes to send what the message links to a model that isn't on this Mac.
     # Left out, one that needs it is refused as `goes_out`.
     send_out: bool | None = None
+
+    # The answers marked, each word for word, for a choice that takes several. Given
+    # with `answers`. `text` is then what the owner typed beside them, and may be empty.
+    picked: tuple[str, ...] | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -10809,6 +10946,32 @@ class JobResumeParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeReturns:
     """Turn a job that is paused or has ended back on."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobWatchAgainParams:
+    """Turn a check that is paused or has ended back on. A check only reads and tells
+    the owner, so it is a press. Any other job takes `job.resume`."""
+
+    # Which.
+    job: JobId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobWatchAgainReturns:
+    """Turn a check that is paused or has ended back on. A check only reads and tells
+    the owner, so it is a press. Any other job takes `job.resume`."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -15801,6 +15964,19 @@ CALLS = {
             "changed_since_shown",
         ),
     ),
+    "job.watch_again": CallRow(
+        name="job.watch_again",
+        kind="act",
+        capability="jobs",
+        params=JobWatchAgainParams,
+        returns=JobWatchAgainReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "bad_job",
+            "changed_since_shown",
+        ),
+    ),
     "job.remove": CallRow(
         name="job.remove",
         kind="act",
@@ -17355,6 +17531,7 @@ CAPABILITIES = {
             "job.use_model",
             "job.put_back",
             "job.resume",
+            "job.watch_again",
         ),
         ("sessions",),
     ),

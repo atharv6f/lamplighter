@@ -32,8 +32,8 @@ private func came(_ occurrences: [Occurrence] = [], runs: [Run] = []) -> ReadSta
 ) -> (cards: [JobsTile], finished: [JobsTile])? {
     let state = jobsListState(
         list: list(jobs), newest: newest, left: [], store: store, now: now, zone: london)
-    guard case .loaded(let cards, let finished, _) = state else { return nil }
-    return (cards, finished)
+    guard case .loaded(let page) = state else { return nil }
+    return (page.cards, page.finished)
 }
 
 /// A card in one string: its headline and its line.
@@ -169,12 +169,12 @@ private func came(_ results: [(Occurrence, Run)]) -> ReadState<JobNewestReturns>
         list: list(
             [], drafts: [JobsMadeUp.draft("drf_1", job: "garden-water", checkDrafted: true)]),
         newest: came(), left: [], store: Store(), now: now, zone: london)
-    guard case .loaded(_, _, let drafts) = state else {
+    guard case .loaded(let page) = state else {
         Issue.record("The list did not load")
         return
     }
     #expect(
-        drafts == [
+        page.drafts == [
             JobsDraftRow(
                 draft: "drf_1", opens: .jobForm(draft: "drf_1"), name: RecordText("Garden water"),
                 words: "Not saved: check not read yet", isHeld: true)
@@ -196,17 +196,17 @@ private func came(_ results: [(Occurrence, Run)]) -> ReadState<JobNewestReturns>
         ], rev: Rev(rawValue: "made-up"), atPos: 1)
     let state = jobsListState(
         list: .loaded(list), newest: came(), left: [], store: Store(), now: now, zone: london)
-    guard case .loaded(_, _, let drafts) = state else {
+    guard case .loaded(let page) = state else {
         Issue.record("The list did not load")
         return
     }
     #expect(
-        drafts == [
+        page.drafts == [
             JobsDraftRow(
                 draft: "drf_now", opens: .jobEdit(rota.id), name: RecordText("Flat rota"),
                 words: "A change that isn't saved", isHeld: true)
         ])
-    #expect(drafts.map(\.isChange) == [true])
+    #expect(page.drafts.map(\.isChange) == [true])
 }
 
 @MainActor @Test func theListWaitsForBothReadsAndSaysWhyOneFailed() {
@@ -230,11 +230,11 @@ private func came(_ results: [(Occurrence, Run)]) -> ReadState<JobNewestReturns>
         list: list(
             [], drafts: [JobsMadeUp.draft("drf_2", job: "garden-water", checkDrafted: true)]),
         newest: came(), left: [left], store: Store(), now: now, zone: london)
-    guard case .loaded(_, _, let drafts) = state else {
+    guard case .loaded(let page) = state else {
         Issue.record("The list did not load")
         return
     }
-    #expect(drafts.map(\.draft) == ["drf_2", "op_draft"])
+    #expect(page.drafts.map(\.draft) == ["drf_2", "op_draft"])
 }
 
 @MainActor @Test func aDraftWithNoCheckToWaitForIsOnlyNotSaved() {
@@ -244,11 +244,11 @@ private func came(_ results: [(Occurrence, Run)]) -> ReadState<JobNewestReturns>
     let state = jobsListState(
         list: list([], drafts: [none]), newest: came(), left: [], store: Store(), now: now,
         zone: london)
-    guard case .loaded(_, _, let drafts) = state else {
+    guard case .loaded(let page) = state else {
         Issue.record("The list did not load")
         return
     }
-    #expect(drafts.first?.words == "Not saved")
+    #expect(page.drafts.first?.words == "Not saved")
 }
 
 @MainActor @Test func aDraftWhoseCheckIsNotDraftedYetSaysSo() {
@@ -256,9 +256,9 @@ private func came(_ results: [(Occurrence, Run)]) -> ReadState<JobNewestReturns>
         list: list(
             [], drafts: [JobsMadeUp.draft("drf_2", job: "garden-water", checkDrafted: false)]),
         newest: came(), left: [], store: Store(), now: now, zone: london)
-    guard case .loaded(_, _, let drafts) = state else {
+    guard case .loaded(let page) = state else {
         Issue.record("The list did not load")
         return
     }
-    #expect(drafts.first?.words == "Not saved: its check is being drafted")
+    #expect(page.drafts.first?.words == "Not saved: its check is being drafted")
 }

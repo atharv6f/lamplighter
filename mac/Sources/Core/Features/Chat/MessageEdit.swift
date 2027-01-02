@@ -36,8 +36,12 @@ import Observation
     init(_ message: MessageItem, since: ChangesSince?, linked: LinkListReturns? = nil) {
         self.message = message.id
         self.since = since
-        text = message.text.text
-        sent = message.text.text
+        // What the owner marked is part of what they said, and a changed message
+        // presses nothing: it is all their own words then.
+        let words = ((message.picked ?? []).map(\.text) + [message.text.text])
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+        text = words
+        sent = words
         let images = (message.images ?? []).map {
             Attachment(id: $0.blob.id, name: nil, kind: .image, state: .image($0))
         }

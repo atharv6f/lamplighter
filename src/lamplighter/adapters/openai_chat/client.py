@@ -145,7 +145,7 @@ class OpenAIChatModel:
         events = self._calls.stream(
             self._base + _MESSAGES_PATH,
             body,
-            lambda: ReplyAssembler(self._reading, body, request.tools, self._markers),
+            lambda: ReplyAssembler(self._reading, body, request, self._markers),
             request.retries,
             deadline,
         )

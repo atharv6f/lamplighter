@@ -13,11 +13,15 @@ from lamplighter.core.asking import (
 )
 from lamplighter.core.asking_checks import (
     PRIVATE_SEARCH,
+    SEARCH_FIRST,
     STILL_THEIRS,
     Heard,
+    asks_for_a_page,
     why_not_asked,
     why_not_handed,
 )
+from lamplighter.core.given_addresses import SEARCH_THE_WEB
+from lamplighter.core.questions_in_a_row import MOST_IN_A_ROW
 from lamplighter.core.refusal_rule import REFUSALS_IN_A_ROW
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
@@ -36,6 +40,7 @@ HANDED_NOTED = (
     " finish it. Say so in your closing words."
 )
 NOT_ASKED = "Not asked."
+ENOUGH_ASKED = "You asked three already. Go on with your best guess."
 _NOT_HANDED = "Not handed over."
 # One fewer than the refusals in a row after which a model is told to stop, so a
 # question you are needed for always reaches you: refusal_rule.py.
@@ -49,21 +54,24 @@ class AskingRead:
     """What the two tools are answered from, read as the call is made.
 
     `may_be_opened` are the texts an address may come from. `private_search`
-    says the search words hold a detail that may not leave this Mac.
+    says the search words hold a detail that may not leave this Mac. `number` is the
+    place a question would have among those asked in a row.
     """
 
     calls: tuple[CallRecord, ...]
     heard: Heard
     may_be_opened: tuple[str, ...]
     private_search: bool
+    number: int = 1
 
 
 class WithAsking:
     """A provider's tools, with the two answered here. A ToolProvider.
 
     A question is turned back once in a run at most for the same thing, and
-    `MOST_TURNED_BACK` times in all. Then it is put to you. An address that
-    nobody gave is turned back each time: a wrong page is worse than none.
+    `MOST_TURNED_BACK` times in all. Then it is put to you. One that comes after
+    too many in a row is turned back each time, and so is an address that nobody
+    gave: a wrong page is worse than none.
     """
 
     def __init__(self, tools: ToolProvider, read: AskingRead) -> None:
@@ -90,15 +98,25 @@ class WithAsking:
         return self._hand_over(arguments)
 
     def _ask(self, arguments: JsonObject) -> ToolResult:
+        if self._read.number > MOST_IN_A_ROW:
+            return _refused(f"{NOT_ASKED} {ENOUGH_ASKED}")
         calls = self._read.calls
         if _turned_back(calls) >= MOST_TURNED_BACK:
             return _said(ASKED_NOTED)
-        for wrong in why_not_asked(asked_of(arguments), self._read.heard):
+        asked = asked_of(arguments)
+        faults = why_not_asked(asked, self._read.heard)
+        if asks_for_a_page(asked) and self._has_not_searched():
+            faults = (SEARCH_FIRST, *faults)
+        for wrong in faults:
             # Once handed over, that is done, and a question is about the rest.
             done = wrong == STILL_THEIRS and _was_handed_over(calls)
             if not done and not _was_told(calls, wrong):
                 return _refused(f"{NOT_ASKED} {wrong}")
         return _said(ASKED_NOTED)
+
+    def _has_not_searched(self) -> bool:
+        can = any(entry.spec.name == SEARCH_THE_WEB for entry in self.list_tools())
+        return can and all(call.key[0] != SEARCH_THE_WEB for call in self._read.calls)
 
     def _hand_over(self, arguments: JsonObject) -> ToolResult:
         wrong = why_not_handed(handed_of(arguments), self._read.may_be_opened)

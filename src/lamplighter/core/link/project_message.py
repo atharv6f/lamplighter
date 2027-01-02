@@ -29,7 +29,7 @@ from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
 from lamplighter.core.session_links import links_of
 from lamplighter.core.told_again import without_what_comes_again
-from lamplighter.core.user_message import about_of
+from lamplighter.core.user_message import about_of, picked_in
 from lamplighter.ports import (
     COMMENT_CHANNEL,
     HANDED_CHANNEL,
@@ -54,10 +54,11 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     A message saved before messages named their channel came in where its
     session began, since no session moved before then. The session's first
     message also gives it the time it began: when that message arrived, as
-    a session that still waits shows it. What starts a follow-up is a line of
-    the harness for its model, so it makes no item.
+    a session that still waits shows it. What starts a follow-up, and what stands
+    over what a check found, are lines of the harness for the model, so neither
+    makes an item.
     """
-    if event.payload.get("follow_up") is not None:
+    if any(event.payload.get(name) is not None for name in ("follow_up", "found")):
         return Folded(fold, (), True)
     session = fold.session
     text, outside = event.payload.get("text"), event.payload.get("outside")
@@ -99,6 +100,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         about=None if _its_own_job(session, about) else about_record(about),
         replaces=replaces,
         answers=answers,
+        picked=_picked(picked_in(event.payload)),
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -303,12 +305,13 @@ def is_waiting(entry: InboxEntry) -> bool:
     is not a message: an answer leaves its session asking. What starts a
     follow-up is a line of the harness for its model, so it is none either. A
     comment waits itself, and is shown so, and not the message its helper gets. A
-    call the app hands over is a press.
+    call the app hands over is a press. A check's look is shown nowhere, so what
+    starts one isn't either.
     """
     inbound = entry.inbound
     is_message = inbound.kind == "message" and inbound.follow_up is None
     typed = inbound.channel not in (COMMENT_CHANNEL, HANDED_CHANNEL)
-    return is_message and not entry.taken_back and typed
+    return is_message and not entry.taken_back and typed and not inbound.look
 
 
 def waiting_message(
@@ -336,5 +339,10 @@ def waiting_message(
         about=about_record(row.about),
         replaces=row.replaces,
         answers=row.answers,
+        picked=_picked(row.picked),
     )
     return records.WaitingMessage(session=session, message=message)
+
+
+def _picked(answers: Sequence[str]) -> tuple[records.MarkedText, ...] | None:
+    return tuple(marked(answer, "model") for answer in answers) or None

@@ -524,7 +524,14 @@ def nothing_left(saved: Saved) -> bool:
         for e in events
         if e.type in ("undo_planned", "effects_undone")
     )
-    return not pending and not due and open_runs == 0 and open_undos == 0
+    # One whose time to tell has not come may wait past the end.
+    untold = [
+        found
+        for found in saved.findings
+        if found.due_at is not None and not (found.told_at or found.dropped_at)
+    ]
+    settled = not pending and not due and not untold
+    return settled and open_runs == 0 and open_undos == 0
 
 
 def played(scenario: ClassScenario, kills: Sequence[Point] = ()) -> FolderWorld:

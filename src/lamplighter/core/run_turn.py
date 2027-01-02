@@ -53,6 +53,7 @@ from lamplighter.core.harness_texts import (
 )
 from lamplighter.core.heard import (
     heard_in,
+    look_elsewhere_refusal,
     unknown_address_refusal,
     wrong_day_refusal,
     wrong_moment_refusal,
@@ -67,6 +68,12 @@ from lamplighter.core.job_sends import (
     sending_of,
 )
 from lamplighter.core.live_path import live_path
+from lamplighter.core.look_ending import (
+    END_LOOK,
+    END_LOOK_ENTRY,
+    answer_look,
+    look_tools,
+)
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
 from lamplighter.core.next_move import (
@@ -113,6 +120,7 @@ from lamplighter.core.open_account import WithOpenings, request_tools, run_entri
 from lamplighter.core.page_given import page_given
 from lamplighter.core.policy import Decision
 from lamplighter.core.proofs_taken import ProofsNow
+from lamplighter.core.questions_in_a_row import questions_in_a_row
 from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.right_of_way import (
     GaveWay,
@@ -265,6 +273,10 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     # A rehearsal lists no sub-run's tool: a child is a run of its own,
     # which writes your store and whose changes no rehearsal skips.
     shadow = spec.kind == "shadow"
+    if spec.look is not None:
+        # A look has its own few reads and nothing beside them.
+        listed = look_tools(deps.tools.list_tools(), spec, spec.look)
+        return described(listed, dict(spec.tool_descriptions))
     provided = run_tools(
         deps.tools.list_tools(),
         spec.memory,
@@ -834,6 +846,7 @@ async def _decided_with_what_was_said(
             wrong_moment_refusal(arguments, entry, view, heard)
             or wrong_day_refusal(arguments, entry, view, heard)
             or unknown_address_refusal(arguments, entry, spec, heard)
+            or look_elsewhere_refusal(arguments, entry, spec, events)
             or not_asked_refusal(call, view)
         )
 
@@ -898,6 +911,10 @@ async def _with_the_core_s_tools(
     if name == END_JOB:
         # Listed only for a job's run, and answered by the core as well.
         deps = replace(deps, tools=WithJobEnd(deps.tools))
+    if name == END_LOOK and spec.look is not None:
+        answer = answer_look(len(spec.look.topics))
+        tools = WithJobEnd(deps.tools, END_LOOK_ENTRY, answer)
+        deps = replace(deps, tools=tools)
     if name == CONNECT_APP:
         connected = {each.whose.service for each in spec.connector_sets}
         ask = ConnectRead(view.calls, connected, spec.go_without, spec.for_job)
@@ -976,6 +993,7 @@ async def _asking_read(
         heard=heard_in(events, view, spec, deps.clock.now(), deps.zone()),
         may_be_opened=texts_that_give(events),
         private_search=private,
+        number=questions_in_a_row(events).next_number,
     )
 
 

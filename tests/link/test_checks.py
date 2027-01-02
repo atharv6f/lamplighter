@@ -27,6 +27,7 @@ from tests.no_changes import NoChanges
 from tests.planted_kit import CASES, NAME, TOTAL, Planting, planting
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS
+from tests.watch_kit import NoFindings
 
 JOBS = jobs_in(
     'zone = "UTC"\n[[jobs]]\nid = "sums"\ntimes = ["07:30"]\n'
@@ -87,6 +88,7 @@ def checked(tmp_path: Path, lanes: GatedLanes | None = None) -> Checked:
         repos=NO_REPOS,
         rollout=InMemoryRolloutLedger(),
         changes=NoChanges(),
+        findings=NoFindings(),
     )
     trying = CheckTrying(
         CheckRunning(plant.check_of, parts.scratch_dir),

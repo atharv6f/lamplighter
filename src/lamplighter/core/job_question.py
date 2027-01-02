@@ -11,6 +11,7 @@ from lamplighter.core.asking import ASKED, Asked, asked_text
 from lamplighter.core.event_types import REPLY_READY
 from lamplighter.core.job_ending import JobQuestion
 from lamplighter.core.live_path import live_path
+from lamplighter.core.questions_in_a_row import asks_back
 from lamplighter.core.user_message import is_outside
 from lamplighter.ports import USER_MESSAGE, Event, JsonObject, from_stored
 
@@ -74,5 +75,4 @@ def last_question(events: Sequence[Event]) -> LastQuestion | None:
 def _answers(payload: JsonObject) -> bool:
     if is_outside(payload) or payload.get("job_id") is not None:
         return False
-    pressed = payload.get("answers") is not None
-    return pressed or not str(payload.get("text")).strip().endswith("?")
+    return not asks_back(payload)

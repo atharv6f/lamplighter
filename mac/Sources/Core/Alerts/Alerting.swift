@@ -9,7 +9,7 @@ import Ports
 /// Looks at the main source's store each time it changes, shows and takes
 /// back notifications by the rules, and opens the window where a click points.
 @MainActor public final class Alerting {
-    private let store: Store
+    private let loader: ReadLoader
     private let notifier: any Notifier
     private let switches: AppSwitches
     private let settings: @MainActor () -> ReadState<SettingsGetReturns>
@@ -28,15 +28,15 @@ import Ports
         didSet { lookAgain?.fire() }
     }
 
-    /// Makes the alerts of the main source's store. `settings` is the owner's
-    /// settings as they are read now, which say what they want to be told.
-    /// `open` brings the window forward at a place.
+    /// Makes the alerts of the main source, whose reads the loader holds. `settings`
+    /// is the owner's settings as they are read now, which say what they want to be
+    /// told. `open` brings the window forward at a place.
     public init(
-        store: Store, notifier: any Notifier, switches: AppSwitches,
+        loader: ReadLoader, notifier: any Notifier, switches: AppSwitches,
         settings: @escaping @MainActor () -> ReadState<SettingsGetReturns>, ids: any IdSource,
         open: @escaping @MainActor (Route) -> Void
     ) {
-        self.store = store
+        self.loader = loader
         self.notifier = notifier
         self.switches = switches
         self.settings = settings
@@ -85,6 +85,10 @@ import Ports
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.followTheStore() }
             group.addTask { await self.openClicks() }
+            // What a check found is read with the jobs, whatever page is open.
+            group.addTask {
+                await self.loader.holdUntilCancelled(Calls.jobList, JobListParams())
+            }
         }
     }
 
@@ -96,7 +100,10 @@ import Ports
             let changed = OnceSignal()
             lookAgain = changed
             let steps = withObservationTracking {
-                rules.look(at: store, front: front, wants: wants)
+                rules.look(
+                    at: loader.store,
+                    jobs: loader.newestAnswer(Calls.jobList, JobListParams())?.jobs,
+                    front: front, wants: wants)
             } onChange: {
                 Task { @MainActor in changed.fire() }
             }

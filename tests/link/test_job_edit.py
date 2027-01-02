@@ -16,6 +16,7 @@ from lamplighter.adapters.script_check import measured_path, write_measured
 from lamplighter.adapters.sqlite import (
     SqliteChangeStore,
     SqliteEventLog,
+    SqliteFindingStore,
     SqliteJobLedger,
     SqliteJobStore,
 )
@@ -202,6 +203,7 @@ def edit(tmp_path: Path) -> Iterator[Edit]:
         NO_REPOS,
         InMemoryRolloutLedger(),
         SqliteChangeStore(connection),
+        SqliteFindingStore(connection),
     )
     checks = ChecksParts(store / CHECKS_FOLDER, book)
     # A job's removal looks in the log for a run that has begun.

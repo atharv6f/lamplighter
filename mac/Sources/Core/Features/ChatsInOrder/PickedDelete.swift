@@ -43,6 +43,13 @@ import Words
         .chats(going ?? max(1, left.count(where: waits)), group, staying: staying)
     }
 
+    /// The chats that wait to go.
+    public var chats: [SessionId] {
+        left.filter(waits).compactMap { chat in
+            if case .chat(let session) = chat.thing { session } else { nil }
+        }
+    }
+
     /// The chat that can't go, or that did not, or else the folder, or the
     /// only chat there is. Nil for several, since the question is about them
     /// all.

@@ -379,13 +379,14 @@ def test_every_field_of_a_job_is_in_its_json() -> None:
     # A field left out of the writer would be lost at the next save.
     written = json.loads(job_json(FULL))
     unset = {field.name for field in dataclasses.fields(FULL)} - set(written)
-    assert unset == {"ended_at", "sent_out_at"}
+    # No job has these with the rest: a check has no skill, for one.
+    assert unset == {"ended_at", "sent_out_at", "watch"}
 
 
 def test_a_field_at_its_default_leaves_the_json_as_it_was_before_the_field() -> None:
     later = {"model", "until", "paused_at", "paused_until", "ended_at", "skill"}
-    later |= {"telling", "permission_mode", "connector_tools", "without", "kept_on"}
-    later |= {"sends"}
+    later |= {"watch", "telling", "permission_mode", "connector_tools", "without"}
+    later |= {"kept_on", "sends"}
     assert not later & set(json.loads(job_json(read())))
     assert job_json(read(connector_tools=[], telling="always")) == job_json(read())
 

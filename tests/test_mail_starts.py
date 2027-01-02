@@ -38,7 +38,7 @@ def plan(
     newest: Mapping[str, str] | None = None,
 ) -> MailPlan:
     saved = {HERE: OLD} if marks is None else marks
-    return mail_plan(jobs, saved, looks or {}, NOW, busy, newest or {}, {})
+    return mail_plan(jobs, saved, looks or {}, NOW, busy, newest or {}, {}, {})
 
 
 def test_a_start_seen_for_the_first_time_counts_mail_from_now_on() -> None:

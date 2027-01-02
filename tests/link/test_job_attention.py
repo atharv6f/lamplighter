@@ -18,6 +18,7 @@ from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.no_changes import NoChanges
 from tests.schedule_kit import NO_REPOS
+from tests.watch_kit import NoFindings
 
 UNTIL = "The venue is booked."
 
@@ -41,6 +42,7 @@ def link_context(life: JobLife, folder: Path) -> LinkContext:
         NO_REPOS,
         InMemoryRolloutLedger(),
         NoChanges(),
+        NoFindings(),
     )
     return LinkContext(
         log=log,

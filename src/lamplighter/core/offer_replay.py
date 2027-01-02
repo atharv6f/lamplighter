@@ -49,6 +49,8 @@ _DONE_BY_TOOL: dict[str, frozenset[OfferKind]] = {
     FORGET: frozenset({"replace_fact"}),
     "propose_job": _ABOUT_JOBS,
     "change_job": _ABOUT_JOBS,
+    "set_up_check": _ABOUT_JOBS,
+    "change_check": _ABOUT_JOBS,
     "propose_skill": _ABOUT_SKILLS,
     "change_skill": _ABOUT_SKILLS,
 }

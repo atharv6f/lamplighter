@@ -50,8 +50,8 @@ private let job: Json = .object([
     }
 
     /// What the notifications raised now say.
-    func said() -> [NotificationText] {
-        rules.look(at: store, front: nil).compactMap {
+    func said(jobs: [Job]? = nil) -> [NotificationText] {
+        rules.look(at: store, jobs: jobs, front: nil).compactMap {
             if case .show(let text, _) = $0 { text } else { nil }
         }
     }
@@ -339,4 +339,16 @@ private func jobRun(_ ending: String, _ said: [String: Json]) -> [String: Json] 
     #expect(told.store.newestReplies.count == 1)
     told.bring(.sessionDeleted(SessionDeleted(session: SessionId(rawValue: "s1"))))
     #expect(told.store.newestReplies.isEmpty)
+}
+
+@MainActor @Test func whatACheckFoundIsSaidUnderTheNameOfItsChat() {
+    let told = Told()
+    let chat = ChecksMadeUp.chat.rawValue
+    told.bring(.session(SessionChange(session: MadeUp.session(chat, with: named("Flat hunt")))))
+    #expect(told.said(jobs: []).isEmpty)
+    #expect(
+        told.said(jobs: [ChecksMadeUp.check("lease", found: [("f1", true)])]) == [
+            NotificationText(
+                title: "Flat hunt", body: "Rosa wrote (f1)", whenHidden: "A check found something")
+        ])
 }

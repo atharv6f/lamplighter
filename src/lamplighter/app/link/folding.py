@@ -196,7 +196,9 @@ async def session_events(
 def _starts(state: SessionFold, event: Event) -> bool:
     # The session's own first event, met by a fold that holds only what its
     # side log said before it.
-    return state.session is None and event.session_id == state.session_id
+    # A look's fold holds nothing at any place, so it is never built again.
+    begun = state.session is not None or state.outside.look
+    return not begun and event.session_id == state.session_id
 
 
 def session_of(event: Event) -> str | None:

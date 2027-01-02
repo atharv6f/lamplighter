@@ -33,6 +33,7 @@ from lamplighter.ports import (
 )
 
 RUN_JOB = "run_job"
+LOOKS_BY_ITSELF = "That is a check. It looks by itself, so there is no run to start."
 RUNNING = "A run of this job is going on. Its next one can start when that ends."
 STARTED = (
     "Started a run of job {id}. It works on its own, and its reply comes to the"
@@ -154,6 +155,8 @@ class JobStarts:
         job = job_named(self._parts, jobs, job_id)
         if job is None:
             return no_such_job(self._parts, jobs, job_id)
+        if job.watch is not None:
+            return refused(LOOKS_BY_ITSELF)
         going = await self._parts.ledger.unsettled()
         if isinstance(going, Failure):
             return going

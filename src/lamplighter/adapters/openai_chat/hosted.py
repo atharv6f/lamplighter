@@ -116,7 +116,7 @@ class HostedChatModel:
                 f"{address}{_CHAT_PATH}",
                 body,
                 # A provider reads its models' own markup, so none is looked for.
-                lambda: ReplyAssembler(self._reading, body, request.tools, ()),
+                lambda: ReplyAssembler(self._reading, body, request, ()),
                 request.retries,
                 deadline,
             )
