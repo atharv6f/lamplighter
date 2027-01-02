@@ -139,6 +139,7 @@ from lamplighter.app.phone_desk import PhoneDesk, PhoneParts
 from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.read_ahead import NewChat, ReadAhead
 from lamplighter.app.read_chat import ReadChat
 from lamplighter.app.repeat_offers import RepeatOffers, RepeatParts
 from lamplighter.app.rollout_parts import RolloutParts
@@ -939,9 +940,10 @@ class _Service:
         # the service runs: each part reads them at each use.
         self._settings = settings
         self._stopping = stopping
+        self._read_ahead = ReadAhead(parts.clock, self._is_quiet)
         # The models of the config the service started on. Another config
         # builds its own.
-        self._models = parts.models(config)
+        self._models = self._models_built(config)
         # The model set last built for each stored config, with the settings
         # it was built from: a run and the watch use the same one.
         self._model_sets: dict[str | None, tuple[Config, ModelSet]] = {}
@@ -1898,9 +1900,16 @@ class _Service:
         # Built again only where the settings differ, as once a server moved.
         held = self._model_sets.get(config.stored_as)
         if held is None or held[0] != config:
-            held = (config, self._parts.models(config))
+            held = (config, self._models_built(config))
             self._model_sets[config.stored_as] = held
         return held[1]
+
+    def _models_built(self, config: Config) -> ModelSet:
+        return self._read_ahead.goes_first(self._parts.models(config))
+
+    def _is_quiet(self) -> bool:
+        # No chat has the models, nothing is paused, and no lane is at work.
+        return not (self._way.called.known() or working_sessions(self._readies))
 
     def _local_checks(
         self, config: Config, models: ModelSet
@@ -2085,6 +2094,9 @@ class _Service:
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
             "offers": asyncio.ensure_future(_offering(self._repeat_offers())),
+            "read ahead": asyncio.ensure_future(
+                _reading_ahead(self._read_ahead, self._run_parts_in_use)
+            ),
         }
         tasks["intake"] = asyncio.ensure_future(
             self._phone.line.run(
@@ -2629,6 +2641,16 @@ async def _offering(offers: RepeatOffers) -> Failure | None:
         await offers.run()
     except Exception:
         _log.exception("The chats' offers stopped after an error.")
+    return None
+
+
+async def _reading_ahead(ahead: ReadAhead, new_chat: NewChat) -> Failure | None:
+    # Without it a first reply only takes longer: a bug in it must not end
+    # the service.
+    try:
+        await ahead.run(new_chat)
+    except Exception:
+        _log.exception("Reading ahead stopped after an error.")
     return None
 
 
