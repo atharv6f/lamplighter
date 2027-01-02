@@ -153,6 +153,16 @@ def test_a_table_is_a_table_with_its_sides(writer: DocumentWriter) -> None:
     assert "w:tblHeader" not in table.rows[1]._tr.xml
 
 
+def test_a_table_says_that_it_is_as_wide_as_the_text(writer: DocumentWriter) -> None:
+    file = read(writer, "| Who | Cups |\n|---|--:|\n| Noor | 3 |")
+    (table,), (section,) = file.tables, file.sections
+    wide = section.page_width - section.left_margin - section.right_margin
+    (width,) = table._tbl.tblPr.findall(qn("w:tblW"))
+    assert width.get(qn("w:type")) == "dxa"
+    # The file counts in twentieths of a point, each 635 of python-docx's units.
+    assert int(width.get(qn("w:w"))) == pytest.approx(wide / 635, abs=1)
+
+
 def test_a_chart_is_drawn_by_word_with_its_numbers(writer: DocumentWriter) -> None:
     data = made(writer, f"{CHART}\n\n{CHART.replace('bar', 'line')}")
     bars, lines = (inside(data, f"word/charts/chart{n}.xml") for n in (1, 2))
