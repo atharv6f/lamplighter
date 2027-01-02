@@ -36,7 +36,7 @@ from lamplighter.app.chat_delete import (
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
-from lamplighter.app.link.quiet_lanes import GOING_ON, THIS_CHAT
+from lamplighter.app.link.quiet_lanes import GOING_ON, THIS_CHAT, TurnsOfItsSession
 from lamplighter.app.link.session_now import session_now
 from lamplighter.core import helpers_of
 from lamplighter.core.link.names import name_given, name_refused_because
@@ -349,7 +349,8 @@ ACTS: Mapping[str, ActRow] = {
     "session.rename": ActRow(handler=session_rename),
     "session.file": ActRow(handler=session_file),
     "session.export": ActRow(handler=session_export),
-    # A turn writes the session's rows as it goes, so a delete waits for
-    # every lane to be quiet and holds them until its rows are gone.
-    "session.delete": ActRow(handler=session_delete, quiet_lanes=True),
+    # A turn of the chat writes the chat's rows and its helpers' as it goes, so
+    # a delete waits for that turn, and none starts until the rows are gone.
+    # Other chats and jobs go on: they write rows of their own.
+    "session.delete": ActRow(handler=session_delete, waits_for=TurnsOfItsSession()),
 }

@@ -50,8 +50,7 @@ from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.main import bare_artifact_stores
 from lamplighter.app.readers import ArtifactReader
-from lamplighter.app.worker_lanes import WorkerLanes
-from lamplighter.core import ArtifactParts, JobSessions, ReplyPlaces, Worker
+from lamplighter.core import ArtifactParts, JobSessions, ReplyPlaces
 from lamplighter.core.event_types import (
     CHAT_SENT_OUT,
     READ_VERSION,
@@ -100,7 +99,7 @@ from tests.link.feeds import quiet_feed
 from tests.link.made_events import Log
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
-from tests.link.test_quiet_lanes import Lane
+from tests.link.test_quiet_lanes import Lane, lanes_of
 from tests.sheet_kit import NO_EXCEL
 from tests.sqlite.helpers import finished_at_once, opened
 from tests.store_samples import action
@@ -859,22 +858,28 @@ def test_a_session_with_an_open_run_is_not_deleted_and_says_why(
 def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench) -> None:
     bench.started(CHAT)
     chat, code = Lane(), Lane()
-    lanes = WorkerLanes({"chat": cast(Worker, chat), "code": cast(Worker, code)})
+    lanes = lanes_of(chat=chat, code=code)
     bench.with_lanes(QuietLanes(lambda: lanes, lambda: (CHAT,), bench.clock))
     seen = bench.shown(CHAT).newest_pos or 0
     params = SessionDeleteParams(session=CHAT, expect=seen, request_id="del-1")
 
-    async def scene() -> object:
-        async with chat.turn:
-            return await bench.runner.run("session.delete", params, CLIENT)
+    def deleted_beside_turns() -> object:
+        # Another chat and a job work the whole time.
+        async def scene() -> object:
+            async with chat.turn, code.turn:
+                return await bench.runner.run("session.delete", params, CLIENT)
 
-    refused = asyncio.run(scene())
+        return asyncio.run(scene())
+
+    lanes.sessions.claim(CHAT)
+    refused = deleted_beside_turns()
     _refused(refused, "work_going_on")
     assert isinstance(refused, Refusal)
     assert "this chat" in refused.message.text
     assert bench.rows_of(CHAT)["events"] > 0
-    # With the lanes quiet, the same request deletes the session.
-    _deleted(bench.act("session.delete", params))
+    # Once its own turn is over, the same request deletes the session.
+    lanes.sessions.release(CHAT)
+    _deleted(deleted_beside_turns())
     assert bench.rows_of(CHAT) == {}
 
 

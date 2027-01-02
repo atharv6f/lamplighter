@@ -154,7 +154,7 @@ from lamplighter.core import (
     ReviewStartParts,
     Wake,
 )
-from lamplighter.core.event_types import NOTICE_SAVED
+from lamplighter.core.event_types import NOTICE_SAVED, TOOL_RESULT
 from lamplighter.core.kept_image import keep_image
 from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
@@ -708,7 +708,7 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
         world.placer = PlaceChanger()
     if scenario.deletes_chat:
         world.deleter = ChatDeleter(
-            partial(_said_before_delete, world),
+            partial(_before_delete, world),
             partial(_kept_before_empty, world) if scenario.empties_deleted else None,
         )
     if scenario.resumes:
@@ -1536,6 +1536,30 @@ def _loop(world: ServiceWorld, clock: Clock, counter: Counter) -> LoopBuilt:
 # How long, on the clock, a message from the phone sent just before a delete
 # may take to be saved before the world says it never was.
 _TAKEN_WITHIN_S = 60
+# How long you wait for a job's first tool call before you delete the chat all the
+# same. The job is due five minutes after the world's start.
+_JOB_WITHIN_S = 900
+# Not each second, since each look reads the whole store.
+_LOOK_AT_JOB_S = 15
+
+
+async def _before_delete(world: ServiceWorld) -> None:
+    await _said_before_delete(world)
+    if world.scenario.deletes_beside_a_job:
+        await _until_a_job_worked(world)
+
+
+async def _until_a_job_worked(world: ServiceWorld) -> None:
+    # Waits until the job's first tool call is saved. After a kill its run may be
+    # over by now, or never come, as the service was down at its time. You delete
+    # the chat all the same then.
+    for _ in range(0, _JOB_WITHIN_S, _LOOK_AT_JOB_S):
+        saved = world.saved()
+        sessions = [row.session_id for row in saved.occurrences if row.session_id]
+        logs = [saved.events.get(session_id, ()) for session_id in sessions]
+        if any(event.type == TOOL_RESULT for log in logs for event in log):
+            return
+        await world.clock.sleep(_LOOK_AT_JOB_S)
 
 
 async def _said_before_delete(world: ServiceWorld) -> None:
