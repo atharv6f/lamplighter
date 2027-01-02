@@ -222,18 +222,24 @@ private struct HomeComposer<Plugged: View>: View {
 
     private func send() {
         guard note?.holdsMessage != true else { return }
-        let sendOut = sendsOut != nil
-        Task { await start.send(sendOut: sendOut) }
+        context.source.loader.send(start)
     }
 
     private var sendsOut: JobsLine? { context.source.loader.sendsOut(start) }
 }
 
 extension ReadLoader {
-    /// Which linked things kept on this Mac go to a paid model with the first
-    /// message.
+    /// Sends the first message. What the page says as the owner presses is their
+    /// yes.
+    func send(_ start: HomeStart) {
+        let sendOut = sendsOut(start) != nil
+        let lettingOut = goesOut(start.pickedSkill, to: paidModel(own: start.model))
+        Task { await start.send(sendOut: sendOut, lettingOut: lettingOut) }
+    }
+
+    /// Which things kept on this Mac go to a paid model with the first message.
     func sendsOut(_ start: HomeStart) -> JobsLine? {
-        willBeSent(start.links.all, to: paidModel(own: start.model))
+        willBeSent(start.links.all, skill: start.pickedSkill, to: paidModel(own: start.model))
     }
 }
 
@@ -248,7 +254,10 @@ struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View
 
     var body: some View {
         parts.onChange(of: control.state) { _, state in
-            Task { await context.source.loader.askAgain(of: start.links.all, after: state) }
+            Task {
+                await context.source.loader.askAgain(
+                    of: start.links.all, skill: start.pickedSkill, after: state)
+            }
         }
     }
 
@@ -265,8 +274,7 @@ struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View
             ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
                 switch offer {
                 case .pressAgain:
-                    let sendOut = context.source.loader.sendsOut(start) != nil
-                    Task { await start.send(sendOut: sendOut) }
+                    context.source.loader.send(start)
                 case .tryAgain: Task { await start.tryAgain() }
                 case .seeWhatWasSaved: control.seeWhatWasSaved()
                 case .openWorkingChat: break

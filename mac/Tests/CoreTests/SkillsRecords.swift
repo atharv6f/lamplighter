@@ -49,12 +49,12 @@ func madeUpSkill(
     _ name: String, author: SkillAuthor = .lamplighter, state: SkillState = .inUse,
     candidate: String? = nil, readOutside: Bool = false, notMeasured: Bool = false,
     problem: String? = nil, loaded: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil,
-    on: Bool = true, chats: Int? = nil, cameFrom: String? = nil, writtenBy: String? = nil
+    on: Bool = true, keptHere: Bool = false, chats: Int? = nil, cameFrom: String? = nil, writtenBy: String? = nil
 ) -> Skill {
     Skill(
         name: SkillName(rawValue: name), description: modelText("How to do one made-up thing."),
         author: author, state: state, notMeasured: notMeasured, readOutside: readOutside,
-        candidate: candidate.map { ConfigId(rawValue: $0) }, on: on,
+        candidate: candidate.map { ConfigId(rawValue: $0) }, on: on, keptHere: keptHere,
         cameFrom: cameFrom.map(outsideText), writtenBy: writtenBy.map(outsideText),
         inUseSince: Time(skillsAt("2026-11-23T09:00:00Z")), loaded: loaded, chats: chats,
         asked: asked,

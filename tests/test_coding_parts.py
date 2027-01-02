@@ -23,7 +23,9 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.service import ServiceStores, run_service
+from lamplighter.app.skill_header import skill_file_text, with_kept_mark
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     UPCASTERS,
@@ -69,6 +71,7 @@ from tests.service_kit import (
     answers,
     deps_given,
     ended,
+    in_use,
     sent_starting,
     served,
     stop_politely,
@@ -76,7 +79,7 @@ from tests.service_kit import (
     until_in_time,
     wired_as_main,
 )
-from tests.stub_tools import StubTools
+from tests.stub_tools import LoadsNothing, StubTools
 from tests.test_coding_start import refusal
 from tests.test_service_run_config import (
     every_event,
@@ -135,7 +138,7 @@ class Builds:
     def __call__(self, config: Config, handle: WorkspaceHandle) -> CopyTooling:
         self.configs.append(config)
         executor = CopyExecutor(Path(handle.folder))
-        tooling = Tooling(StubTools(self.clock), executor)
+        tooling = Tooling(LoadsNothing(self.clock), executor)
         self.made.append(tooling)
         copy = handle.workspace_id
         return CopyTooling(
@@ -642,6 +645,34 @@ def test_a_copy_kept_here_has_the_tools_every_copy_has(
     assert len(coded.built.made) == 1
     names = {tool.name for tool in made.model.requests[0].tools}
     assert {"propose_job", "propose_skill"} <= names
+
+
+@pytest.mark.parametrize("kept_here", [True, False])
+def test_only_a_copy_kept_here_loads_the_skills_kept_here(
+    short_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kept_here: bool
+) -> None:
+    given = deps_given(monkeypatch)
+    request = dataclasses.replace(code_request(), kept_here=kept_here)
+    made = coding_served(short_tmp, tmp_path / "copies", request).served
+    text = with_kept_mark(skill_file_text("trips", "Trips.", "Pack.\n"))
+    skill = ReadSkill("trips", "Trips.", "Pack.\n", (), (), text, kept_here=True)
+    own = dataclasses.replace(made.config.own, skills=(skill,))
+    config = dataclasses.replace(made.config, own=own)
+    parts = dataclasses.replace(made.parts, rollout=in_use(config))
+    made = dataclasses.replace(made, config=config, parts=parts)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(made.model.requests), "ask the model")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert ("trips" in str(made.model.requests[0])) is kept_here
+    found = asyncio.run(given[0].tools.call("load_skill", {"name": "trips"}))
+    loaded = isinstance(found, ToolResult) and "Pack." in found.text
+    assert loaded is kept_here
 
 
 def test_a_git_without_the_fix_refuses_every_coding_session(

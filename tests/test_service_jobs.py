@@ -20,7 +20,6 @@ from lamplighter.adapters import (
     ScriptedTool,
     ScriptedTools,
 )
-from lamplighter.adapters.builtin_tools import builtin_entries, loaded_skill
 from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteFilesKeptHere,
@@ -66,7 +65,6 @@ from lamplighter.ports import (
     Plan,
     SavedJob,
     TextPart,
-    ToolEntry,
     ToolProvider,
     ToolResult,
     ToolSpec,
@@ -74,7 +72,6 @@ from lamplighter.ports import (
 from scripts.made_up_jobs import write_jobs
 from tests.any_page import any_page
 from tests.any_skill import any_skill
-from tests.builtin_kit import settings_for
 from tests.fake_clock import FakeClock
 from tests.kill_kit import TOLD_TIME
 from tests.link.version_kit import version_stores
@@ -100,7 +97,7 @@ from tests.service_kit import (
 )
 from tests.skill_kit import Deleted
 from tests.sqlite.helpers import opened
-from tests.stub_tools import StubTools
+from tests.stub_tools import LoadsNothing
 from tests.tooling_kit import undoing_tooling_for
 from tests.waiting_clock import settle
 
@@ -681,42 +678,19 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     return stores, *session_toolings(made.parts, made.config, blobs, on_store)
 
 
-class LoadsNothing(StubTools):
-    """The made-up tools, with a `load_skill` that has no skill to load."""
-
-    def __init__(self) -> None:
-        super().__init__(FakeClock())
-
-    def list_tools(self) -> tuple[ToolEntry, ...]:
-        """Give the stub entries, and the one of `load_skill`."""
-        built = builtin_entries(settings_for(Path("/made-up")), (), False)
-        loads = [entry for entry in built if entry.spec.name == "load_skill"]
-        return (*super().list_tools(), *loads)
-
-    async def call(
-        self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
-        """Load nothing, and run the stubs as they are."""
-        if name == "load_skill":
-            return loaded_skill((), arguments)
-        return await super().call(name, arguments, confirmed)
-
-
 def test_only_a_session_kept_here_is_given_the_skills_kept_here(
     short_tmp: Path,
 ) -> None:
+    def tooling_of(config: Config, blobs: BlobStore) -> Tooling:
+        return undoing_tooling_for(config, LoadsNothing(made.clock))(blobs)
+
     made = served(short_tmp)
     skill = ReadSkill("trips", "Trips.", "Pack.", (), (), "", kept_here=True)
     own = dataclasses.replace(made.config.own, skills=(skill,))
     made = dataclasses.replace(
         made,
         config=dataclasses.replace(made.config, own=own, stored_as="made-up"),
-        parts=dataclasses.replace(
-            made.parts,
-            tooling=lambda each, blobs: undoing_tooling_for(each, LoadsNothing())(
-                blobs
-            ),
-        ),
+        parts=dataclasses.replace(made.parts, tooling=tooling_of),
     )
     stores, ordinary, kept_here = both_toolings(made)
     for tooling, here in ((ordinary, False), (kept_here, True)):

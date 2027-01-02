@@ -488,7 +488,8 @@
             "read_outside": false,
             "skill_rev": "example-weekly-update",
             "in_use_since": "2026-11-23T09:00:00Z",
-            "on": true
+            "on": true,
+            "kept_here": false
           },
           {
             "name": "receipts",
@@ -504,7 +505,8 @@
             "read_outside": false,
             "skill_rev": "example-receipts",
             "in_use_since": "2026-11-23T09:00:00Z",
-            "on": true
+            "on": true,
+            "kept_here": false
           },
           {
             "name": "meeting-notes",
@@ -520,7 +522,8 @@
             "read_outside": false,
             "skill_rev": "example-meeting-notes",
             "in_use_since": "2026-11-23T09:00:00Z",
-            "on": true
+            "on": true,
+            "kept_here": false
           },
           {
             "name": "trip-plan",
@@ -536,7 +539,8 @@
             "read_outside": false,
             "skill_rev": "example-trip-plan",
             "in_use_since": "2026-11-23T09:00:00Z",
-            "on": true
+            "on": true,
+            "kept_here": false
           },
           {
             "name": "commit-messages",
@@ -552,7 +556,8 @@
             "read_outside": false,
             "skill_rev": "example-commit-messages",
             "in_use_since": "2026-11-23T09:00:00Z",
-            "on": true
+            "on": true,
+            "kept_here": false
           }
         ],
         "rev": "rev_made_up_skills",

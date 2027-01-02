@@ -53,8 +53,13 @@ extension ReadLoader {
     /// Which of these things kept on this Mac a message sends to a paid model,
     /// and whose that is. A chat may have run on a model on this Mac since it was
     /// linked, so what the service says of each now counts before what it was.
-    public func willBeSent(_ links: [DraftLink], to paid: PaidModel?) -> JobsLine? {
-        Core.willBeSent(links.filter(isKept).map { RecordText($0.thing.title) }, to: paid)
+    /// So does a picked skill that only models on this Mac read so far.
+    public func willBeSent(
+        _ links: [DraftLink], skill: SkillName? = nil, to paid: PaidModel?
+    ) -> JobsLine? {
+        let named = goesOut(skill, to: paid).map { [RecordText($0.rawValue)] } ?? []
+        let linked = links.filter(isKept).map { RecordText($0.thing.title) }
+        return Core.willBeSent(named + linked, to: paid)
     }
 
     private func isKept(_ link: DraftLink) -> Bool {
@@ -69,11 +74,14 @@ extension ReadLoader {
     }
 
     /// The same for the start of a chat, when that is why nothing started.
-    public func askAgain(of links: [DraftLink], after state: ActState) async {
+    public func askAgain(
+        of links: [DraftLink], skill: SkillName? = nil, after state: ActState
+    ) async {
         guard case .refused(let refusal) = state, refusal.refusal?.reason == "goes_out" else {
             return
         }
         await askAgain(of: links)
+        await askAgain(of: skill)
     }
 }
 
