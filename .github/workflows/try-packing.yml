@@ -1,26 +1,13 @@
 # Only while the packing is being written: it goes before this branch joins.
 name: try packing
 on:
-  push:
-    branches: [claude/project-thread-30yj9k]
+  workflow_dispatch:
 concurrency:
   group: try-packing
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  adapters:
-    runs-on: macos-26
-    timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cd mac && swift build --build-tests
-      - run: cd mac && swift test --skip-build --filter 'AppCopiesTests|OpeningTheAppTests|RouterTests|NeedsNewerWordsTests'
-        timeout-minutes: 5
-      - run: cd mac && swift test --skip-build --filter MacAdaptersTests
-        timeout-minutes: 8
   pack:
     runs-on: macos-26
     timeout-minutes: 75
