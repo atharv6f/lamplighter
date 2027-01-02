@@ -234,7 +234,7 @@ To make a version for other people, from a clean commit, on the Mac that holds t
 uv run python -m scripts.pack.release --version 1.5 --number 12 --sign "DEVELOPER ID" --key PUBLIC_KEY
 ```
 
-It has Apple check the app and the disk image, signs the list of versions, and leaves both in `mac/build/release`. It publishes nothing.
+When two certificates have that name, the one that lasts longest signs. Its fingerprint, from `security find-identity -v -p codesigning`, names one of them alone. The command has Apple check the app and the disk image, signs the list of versions, and leaves both in `mac/build/release`. It publishes nothing.
 
 ## The trial instance
 

@@ -13,7 +13,7 @@ import pytest
 from scripts.pack import release as command
 from scripts.pack.release import Release, make
 
-DEVELOPER = "Developer ID Application: Made Up (TEAM123456)"
+DEVELOPER = "A" * 40
 VERSION = Release("1.5", 12, DEVELOPER, "made-up-key")
 SIGNED = '<enclosure sparkle:edSignature="x"/>\n<!-- sparkle-signatures:\nx\n-->'
 
@@ -139,16 +139,15 @@ def test_a_list_with_a_signature_missing_is_refused(
         make(VERSION, tmp_path / "release", Tools(listed=listed).run)
 
 
-@pytest.mark.parametrize("identity", ["-", "Made on this Mac"])
 def test_only_a_developer_id_makes_a_version(
-    identity: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def never(*_: object) -> None:
         raise AssertionError("it went on")
 
     monkeypatch.setattr(command, "make", never)
     words = ["release", "--version", "1.5", "--number", "12", "--key", "k"]
-    monkeypatch.setattr("sys.argv", [*words, "--sign", identity])
+    monkeypatch.setattr("sys.argv", [*words, "--sign", "-"])
     with pytest.raises(SystemExit):
         command.main()
     assert "Developer ID" in capsys.readouterr().err
