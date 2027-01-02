@@ -7,7 +7,11 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.adapters.sqlite import SqliteChangeStore, SqliteJobLedger
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteFindingStore,
+    SqliteJobLedger,
+)
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.link.feed import Feed
 from lamplighter.app.link.jobs_parts import JobsParts
@@ -155,6 +159,20 @@ def test_an_answer_you_pressed_is_sent_again_as_pressed(tmp_path: Path) -> None:
     (row,) = _waiting(made)
     # Its words are the model's, so they never count as typed.
     assert row.answers == "s/1/0/asked"
+
+
+def test_answers_you_marked_are_sent_again_apart_from_your_words(
+    tmp_path: Path,
+) -> None:
+    made, log = chat_bench(tmp_path), Log()
+    started = [log.started("mac"), log.run("run-1")]
+    said = _said(log, "Two rooms.", "run-1")
+    marks = {"answers": "s/1/0/asked", "picked": ["A lower rent", "An open day"]}
+    marked = dataclasses.replace(said, payload={**said.payload, **marks})
+    run(save_made(made.log, *started, marked, log.in_run(RUN_END, DONE, "run-1")))
+    assert isinstance(_again(made), dict)
+    (row,) = _waiting(made)
+    assert row.picked == ("A lower rent", "An open day") and row.text == "Two rooms."
 
 
 def test_it_is_answered_as_the_chat_is_set_now(bench: ChatBench) -> None:
@@ -306,6 +324,7 @@ def _job_bench(
         NO_REPOS,
         InMemoryRolloutLedger(),
         SqliteChangeStore(made.connection),
+        SqliteFindingStore(made.connection),
     )
     parts = dataclasses.replace(made.context.feed.parts, outside=outside)
     version = version_stores(tmp_path / "version", settings or GOOD)

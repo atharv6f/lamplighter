@@ -176,7 +176,10 @@ def _fact_hit(item: MemoryItem, chat: str | None, words: Words) -> SearchHit:
 async def found_jobs(
     jobs: JobStore, sessions: SessionSearch, words: Words, limit: int
 ) -> _Hits:
-    """Look in what each job is and where it stands, then in its runs."""
+    """Look in what each job is and where it stands, then in its runs.
+
+    A check has no page to open. It is found by its chat, where all it said is.
+    """
     saved = await jobs.all()
     if isinstance(saved, Failure):
         return saved
@@ -186,6 +189,8 @@ async def found_jobs(
     in_runs = {each.job_id: each for each in runs}
     hits: list[SearchHit] = []
     for each in saved:
+        if each.job.watch is not None:
+            continue
         hit = _job_hit(each, words) or _run_hit(each, in_runs.get(each.job.id), words)
         if hit is not None:
             hits.append(hit)

@@ -24,7 +24,7 @@ from lamplighter.core.live_path import live_path
 from lamplighter.core.put_aside import PutAside
 from lamplighter.core.session_privacy import kept_now, session_is_kept
 from lamplighter.core.taint import holds_outside_text
-from lamplighter.core.user_message import before_of, in_tags, is_outside
+from lamplighter.core.user_message import before_of, in_tags, is_outside, picked_in
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -407,7 +407,7 @@ def _answer_lines(answer: Event | None, zone: ZoneInfo) -> list[str]:
     if answer is None:
         return []
     at = time_words(answer.at, zone)
-    return [f"Their answer to the job's newest question, {at}: {_your_words(answer)}"]
+    return [f"Their answer to the job's newest question, {at}: {your_words(answer)}"]
 
 
 def _your_lines(
@@ -418,35 +418,47 @@ def _your_lines(
         event
         for run in runs
         for event in run.events
-        if _is_yours(event) and event != answer
+        if is_yours(event) and event != answer
     ]
     newest = sorted(yours, key=lambda event: event.pos)[-MOST_MESSAGES:]
     if not newest:
         return []
     lines = ["What the person wrote in the chats of those runs, oldest first:"]
-    lines.extend(f"- {time_words(e.at, zone)}, {_your_words(e)}" for e in newest)
+    lines.extend(f"- {time_words(e.at, zone)}, {your_words(e)}" for e in newest)
     return lines
 
 
-def _is_yours(event: Event) -> bool:
-    # Your own words: no brief, no forwarded text, and no message that was
-    # only an image or a file.
-    if event.type != USER_MESSAGE or event.payload.get("job_id") is not None:
+def is_yours(event: Event) -> bool:
+    """Say whether an event holds words of yours, typed or a ready answer you pressed.
+
+    No brief does, no forwarded text, no note over what a check found, and no
+    message that was only an image or a file.
+    """
+    by_code = ("job_id", "found")
+    if event.type != USER_MESSAGE or any(
+        event.payload.get(name) is not None for name in by_code
+    ):
         return False
     text = event.payload.get("text")
     typed = isinstance(text, str) and bool(text.strip())
-    return typed and not is_outside(event.payload)
+    return (typed or bool(picked_in(event.payload))) and not is_outside(event.payload)
 
 
-def _your_words(event: Event) -> str:
+def _cut(text: str) -> str:
+    return text if len(text) <= MOST_MESSAGE_CHARS else f"{text[:MOST_MESSAGE_CHARS]}…"
+
+
+def your_words(event: Event) -> str:
+    """Give what you wrote in a message as a run is told it later."""
     text = str(event.payload["text"]).strip()
+    if picked := picked_in(event.payload):
+        chosen = f"they chose the answers: {in_tags(list(picked))}"
+        return f"{chosen} and wrote: {in_tags(_cut(text))}" if text else chosen
     if event.payload.get("answers") is None:
-        if len(text) > MOST_MESSAGE_CHARS:
-            text = f"{text[:MOST_MESSAGE_CHARS]}…"
         if not text:
             return "they sent an image or a file, which is in that chat."
         # As JSON, so that a line of yours never reads as a line of this list.
-        return f"they wrote: {in_tags(text)}"
+        return f"they wrote: {in_tags(_cut(text))}"
     if text == SKIPPED:
         return "they skipped the question."
     return f"they chose the answer: {in_tags(text)}"

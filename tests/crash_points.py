@@ -75,6 +75,11 @@ WRITES: tuple[Write, ...] = (
     Write("JobStore", "put", "saved_jobs"),
     Write("JobStore", "keep_here", "saved_jobs"),
     Write("JobStore", "stand", "saved_jobs", on_service_path=False),
+    # What a check's look found is saved once, and then told or let go.
+    Write("FindingStore", "save", "findings"),
+    Write("FindingStore", "make_due", "findings"),
+    Write("FindingStore", "mark_told", "findings"),
+    Write("FindingStore", "drop", "findings"),
     Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
     Write("BenchJobs", "run", "bench", on_service_path=False),
@@ -178,6 +183,7 @@ READS: Mapping[str, frozenset[str]] = {
     "EffectLedger": frozenset({"unresolved", "effects_of", "effect", "went_out"}),
     "BlobStore": frozenset({"get", "exists", "held_as"}),
     "JobStore": frozenset({"all", "used_ids"}),
+    "FindingStore": frozenset({"waiting", "of_job"}),
     "Outbox": frozenset(
         {"due", "session_of", "session_of_approval", "rows_of", "row", "sent_between"}
     ),

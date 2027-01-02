@@ -580,7 +580,7 @@ def test_a_version_7_store_gains_the_run_lookup_and_it_finds_a_saved_run(
 
 
 def with_the_old_name(connection: sqlite3.Connection) -> None:
-    """Call what is kept on this Mac `private` again, as every layout before 24 did."""
+    """Call what is kept on this Mac `private` again, as every layout before 25 did."""
     for table in ("artifacts", "deleted_things"):
         connection.execute(f"ALTER TABLE {table} RENAME COLUMN kept_here TO private")
 
@@ -591,6 +591,7 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
     for index in ("events_named", "events_privacy", "events_sent_out"):
         connection.execute(f"DROP INDEX {index}")
     for table in (
+        "findings",
         "files_kept_here",
         "commands_kept_here",
         "artifact_sends",
@@ -628,6 +629,7 @@ def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> 
 def test_a_version_20_store_s_comments_were_written_in_the_chat(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     connection = opened(path)
+    connection.execute("DROP TABLE findings")
     connection.execute("DROP TABLE artifact_look_ups")
     connection.execute("ALTER TABLE artifact_comments DROP COLUMN written_in_chat")
     # Every later step is taken again too.
@@ -648,6 +650,7 @@ def test_a_version_22_store_gains_the_look_ups_of_sheets(tmp_path: Path) -> None
     path = tmp_path / "state.db"
     connection = opened(path)
     connection.execute("DROP TABLE artifact_look_ups")
+    connection.execute("DROP TABLE findings")
     with_the_old_name(connection)
     connection.execute("PRAGMA user_version = 22")
     connection.commit()
@@ -655,6 +658,19 @@ def test_a_version_22_store_gains_the_look_ups_of_sheets(tmp_path: Path) -> None
     moved = opened(path)
     assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     assert moved.execute("SELECT * FROM artifact_look_ups").fetchall() == []
+
+
+def test_a_version_23_store_gains_what_checks_found(tmp_path: Path) -> None:
+    path = tmp_path / "state.db"
+    connection = opened(path)
+    connection.execute("DROP TABLE findings")
+    with_the_old_name(connection)
+    connection.execute("PRAGMA user_version = 23")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    assert moved.execute("SELECT * FROM findings").fetchall() == []
 
 
 def test_a_version_8_store_s_ledger_rows_are_not_kept_on_this_mac(

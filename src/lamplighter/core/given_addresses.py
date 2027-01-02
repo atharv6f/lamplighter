@@ -45,9 +45,14 @@ def is_given(address: str, texts: Sequence[str]) -> bool:
     return any(whole.search(text) for text in texts)
 
 
-def texts_that_give(events: Sequence[Event]) -> tuple[str, ...]:
-    """Give the texts of a session that an address may be handed over from."""
-    given = _Given()
+def texts_that_give(
+    events: Sequence[Event], named: Sequence[str] = ()
+) -> tuple[str, ...]:
+    """Give the texts of a session that an address may be handed over from.
+
+    `named` are addresses that you gave outside it, as the pages of a check.
+    """
+    given = _Given(named)
     for event in events:
         given.read(event)
     return tuple(given.texts)
@@ -56,8 +61,8 @@ def texts_that_give(events: Sequence[Event]) -> tuple[str, ...]:
 class _Given:
     """What you typed, and what the web gave for an address or a search."""
 
-    def __init__(self) -> None:
-        self.texts: list[str] = []
+    def __init__(self, named: Sequence[str]) -> None:
+        self.texts: list[str] = list(named)
         self._intents: dict[str, JsonObject] = {}
         # The hash of each such result that was cut and saved whole.
         self._outputs: set[JsonValue] = set()

@@ -33,8 +33,8 @@ struct MessageTools: View {
                 }
                 .buttonStyle(.press(.link))
             }
-            if message.hasWords, case .saved(let text) = message.text {
-                CopyButton(text: { MarkedTextView.copy(of: text) }) { icon, words in
+            if message.hasWords {
+                CopyButton(text: { copied }) { icon, words in
                     PressWords(words, icon: icon)
                 }
                 .buttonStyle(.press(.link))
@@ -42,6 +42,13 @@ struct MessageTools: View {
         }
         // In from the bubble's corner, which is round.
         .padding(.trailing, Space.blocks)
+    }
+
+    /// A line for each thing the owner said.
+    private var copied: String {
+        message.said.compactMap { words in
+            if case .saved(let text) = words { MarkedTextView.copy(of: text) } else { nil }
+        }.joined(separator: "\n")
     }
 
     private func arrow(_ icon: Icon, _ words: AppWords, to version: ItemId?) -> some View {

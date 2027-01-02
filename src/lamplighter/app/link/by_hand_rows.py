@@ -11,7 +11,7 @@ from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.kept_here import starts_here
-from lamplighter.app.link.saved_job import saved_job
+from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.core import by_hand_row
 from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.reply_places import row_that_reaches_you
@@ -39,7 +39,7 @@ async def run_by_hand(
     change, with any hold it needs.
     """
     parts = context.own.get(JobsParts)
-    found = await saved_job(parts, job_id)
+    found = await job_with_a_page(parts, job_id)
     if not isinstance(found, SavedJob):
         return found
     return await row_by_hand(context, found.job, now)

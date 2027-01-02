@@ -8,6 +8,7 @@ from lamplighter.core.undo_text import makes_up_call, makes_up_note
 from lamplighter.ports import (
     JsonObject,
     ReminderSet,
+    check_changed_in,
     own_change_of,
     put_back_of,
     reminder_of,
@@ -32,6 +33,7 @@ def undo_line(item: UndoItem) -> records.UndoLine:
     # for themselves what they were.
     recipe = item.compensate
     reminder = None if recipe is None else reminder_of(recipe)
+    check = None if recipe is None else check_changed_in(recipe)
     own = item.own_change
     connectors = recipe is not None and not _is_ours(recipe)
     return records.UndoLine(
@@ -49,6 +51,7 @@ def undo_line(item: UndoItem) -> records.UndoLine:
         # no harm.
         unsure=item.unsure_before and connectors,
         reminder=None if reminder is None else _reminder_line(reminder),
+        check=None if check is None else marked(check.before.name, "model"),
         own_change=None if own is None else own_change_record(own),
     )
 
@@ -72,8 +75,9 @@ def _makes_up_by(item: UndoItem) -> records.MarkedText | None:
 
 
 def _is_ours(recipe: JsonObject) -> bool:
-    found = reminder_of(recipe) or own_change_of(recipe) or put_back_of(recipe)
-    return found is not None
+    # Whether it puts back a thing of Lamplighter's, and calls no connector.
+    readers = (reminder_of, check_changed_in, own_change_of, put_back_of)
+    return any(read(recipe) is not None for read in readers)
 
 
 def _makes_up_note(item: UndoItem) -> records.MarkedText | None:

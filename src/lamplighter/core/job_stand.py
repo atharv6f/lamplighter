@@ -85,4 +85,5 @@ def _standing(run: RunToStand, before: Standing | None) -> Standing:
         kept_here=run.kept_here,
         line_from=line_from,
         next_from=next_from,
+        over=said.over,
     )

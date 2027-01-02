@@ -170,9 +170,10 @@ def empty(c: sqlite3.Connection, name: ThingName, at: str) -> Failure | None:
     """
     if not _is_kept(c, name):
         return _not_kept(name)
-    _drop_rows(c, name)
     if name.kind == "chat":
+        _forget_checks_of(c, name)
         _forget_in_jobs(c, name.id)
+    _drop_rows(c, name)
     c.execute(
         "UPDATE deleted_things SET title = NULL, emptied_at = ?,"
         " kept = CASE WHEN json_type(kept, '$.helpers') IS NULL THEN '{}'"
@@ -181,6 +182,17 @@ def empty(c: sqlite3.Connection, name: ThingName, at: str) -> Failure | None:
         (at, name.kind, name.id),
     )
     return None
+
+
+def _forget_checks_of(c: sqlite3.Connection, chat: ThingName) -> None:
+    # A check goes with its chat, and each line of its changes holds its setup,
+    # which was written from what the chat said.
+    c.execute(
+        "UPDATE changes SET was = NULL, became = NULL WHERE kind = 'job'"
+        " AND thing_id IN (SELECT row ->> '$.job_id' FROM deleted_rows"
+        " WHERE kind = ? AND thing_id = ? AND from_table = 'jobs')",
+        (chat.kind, chat.id),
+    )
 
 
 def _forget_in_jobs(c: sqlite3.Connection, session_id: str) -> None:

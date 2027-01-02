@@ -17,7 +17,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryInbox,
     InMemoryOutbox,
 )
-from lamplighter.adapters.sqlite import SqliteJobStore
+from lamplighter.adapters.sqlite import SqliteFindingStore, SqliteJobStore
 from lamplighter.app import job_ticker
 from lamplighter.app.chat import Config, Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
@@ -181,6 +181,7 @@ class Jobs:
         self.connectors = connectors or Connectors()
         self.clock = FakeClock()
         self.ledger = SkippingLedger()
+        self.findings = SqliteFindingStore(opened(folder / "state.db"))
         self.inbox = InMemoryInbox(MOST)
         self.outbox = InMemoryOutbox(self.clock, MOST)
         self.log = InMemoryEventLog(UPCASTERS, MOST)
@@ -217,6 +218,7 @@ class Jobs:
                 folder=folder,
                 saved=SqliteJobStore(opened(folder / "state.db")),
                 ledger=self.ledger,
+                findings=self.findings,
                 inbox=self.inbox,
                 outbox=self.outbox,
                 log=self.log,

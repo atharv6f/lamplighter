@@ -1268,6 +1268,59 @@ public struct JobStartKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once, JobStartKind.email]
 }
 
+/// What a check looks at.
+public struct WatchKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// New email.
+    public static let email = WatchKind(rawValue: "email")
+
+    /// Web pages.
+    public static let web = WatchKind(rawValue: "web")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [WatchKind] = [WatchKind.email, WatchKind.web]
+}
+
+/// The part of a check that words of its sentence show. The owner changes it by saying so in the
+/// chat.
+public struct WatchField: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A sender, an account or a page.
+    public static let looksAt = WatchField(rawValue: "looks_at")
+
+    /// When it looks at the pages.
+    public static let looksWhen = WatchField(rawValue: "looks_when")
+
+    /// What is worth telling.
+    public static let tells = WatchField(rawValue: "tells")
+
+    /// When it is told.
+    public static let when = WatchField(rawValue: "when")
+
+    /// What ends the check.
+    public static let until = WatchField(rawValue: "until")
+
+    /// What is told at night.
+    public static let atNight = WatchField(rawValue: "at_night")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [WatchField] = [WatchField.looksAt, WatchField.looksWhen, WatchField.tells, WatchField.when, WatchField.until, WatchField.atNight]
+}
+
 /// Where the service reads the owner's public keys from. The anchor is what makes a key the
 /// owner's: it must be a place that a program running as the owner cannot write without the owner.
 /// The service says which anchors it takes. Which ones it takes is built into the service and is
@@ -2130,8 +2183,11 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// One call the app handed over, with no model asked.
     public static let handed = RunTrigger(rawValue: "handed")
 
+    /// A check of the chat telling what it found. No model is asked.
+    public static let found = RunTrigger(rawValue: "found")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment, RunTrigger.handed]
+    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment, RunTrigger.handed, RunTrigger.found]
 }
 
 /// Where a run stands.

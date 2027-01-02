@@ -261,3 +261,25 @@ private func added(_ file: MessageFile) -> Attachment {
         ], at: 7)
     #expect(rig.sends.rows.isEmpty)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func twoMessagesOfMarkedAnswersAreToldApartByThem()
+    async throws
+{
+    let rig = try SendRig()
+    let choice = ItemId(rawValue: "c1")
+    let farEnd = await rig.acts.link.connect()
+    async let sent: Void = rig.sends.send(picked: ["Tuesday"], typed: "", to: choice)
+    _ = await sentCall(farEnd)
+    rig.acts.sendSwitch.mayBeSent = false
+    await farEnd.close()
+    await sent
+    let saved = { (id: String, answer: String) in
+        messageJSON(id, "").replacingOccurrences(
+            of: #""kept""#,
+            with: #""picked": [\#(madeUpWords(answer, source: "model"))], "kept""#)
+    }
+    try rig.serviceHolds([saved("m9", "Wednesday")], at: 6)
+    #expect(rig.sends.rows.count == 1)
+    try rig.serviceHolds([saved("m9", "Wednesday"), saved("m10", "Tuesday")], at: 7)
+    #expect(rig.sends.rows.isEmpty)
+}

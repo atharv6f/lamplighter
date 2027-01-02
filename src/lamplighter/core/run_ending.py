@@ -22,13 +22,13 @@ from lamplighter.core.follow_up import ask_after_the_reply
 from lamplighter.core.footer_undo import undo_lines
 from lamplighter.core.job_ending import (
     JobEnding,
-    job_ending,
     saved_ending,
     words_that_end,
 )
 from lamplighter.core.job_question import question_text
 from lamplighter.core.job_run_before import job_facts
 from lamplighter.core.job_stand import RunToStand, ended_well, write_standing
+from lamplighter.core.look_ending import how_it_went, look_ending
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import footer_of, with_footer
 from lamplighter.core.routing import finish_routing
@@ -221,9 +221,9 @@ async def close_run(
     is in no outbox. Each write is a no-op when it is made a second time.
     A sub-run's child enqueues nothing: its reply is its parent's report.
     A rehearsal's reply goes to no outbox: it is in its log, as every
-    reply is, and nobody is sent it. Nor does a comment's: it is put under
-    the comment. The end of a handed call is shown where you pressed. A held
-    reply is not enqueued either: it stays in the log, and the repair that
+    reply is, and nobody is sent it. Nor does a look's, or a comment's, which is
+    put under the comment. The end of a handed call is shown where you pressed. A
+    held reply is not enqueued either: it stays in the log, and the repair that
     follows it answers instead.
     `run_end` holds why a run that passed is worth a second look, and how a
     job's own run said the job went, or None when it never said. Before it,
@@ -244,11 +244,8 @@ async def close_run(
     row = await _job_row(session_id, spec, deps)
     if isinstance(row, Failure):
         return row
-    said = job_ending(view.calls, _until_words(row)) if spec.for_job else None
-    # A child's reply is its parent's report, so it goes to no outbox.
-    kept = spec.kind in ("shadow", "comment", "handed")
-    sent = view.parent_session is None and not kept
-    if sent and not ending.held:
+    said = how_it_went(view.calls, spec, _until_words(row)) if spec.for_job else None
+    if _is_sent(view, spec) and not ending.held:
         # A quiet reply names the Mac as its place, which comes before its
         # session's, so the sender leaves it for the app.
         quiet = stays_on_the_mac(view, looked.job, looked.looks, said)
@@ -265,6 +262,7 @@ async def close_run(
         "detail": ending.run_detail,
         "second_look": list[JsonValue](looked.looks),
         "job_ending": None if said is None else saved_ending(said),
+        **_what_it_found(view, spec),
     }
     end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
     seq = await deps.log.append(session_id, (end,), view.last_seq)
@@ -298,6 +296,23 @@ async def _second_look(
         if isinstance(job, Failure):
             return job
     return _Looked(looks=second_look(events, view, spec, job), job=job)
+
+
+# The runs whose reply goes to no outbox: each is read somewhere else.
+_NOT_SENT = ("shadow", "comment", "handed")
+
+
+def _is_sent(view: RunView, spec: RunSpec) -> bool:
+    # A child's reply is its parent's report, so it goes to no outbox. A look's is
+    # read by nobody: what it found is told by its findings.
+    child = view.parent_session is not None
+    return not child and spec.kind not in _NOT_SENT and spec.look is None
+
+
+def _what_it_found(view: RunView, spec: RunSpec) -> JsonObject:
+    # Only a look's end holds what it found, which the tick keeps from here.
+    found = None if spec.look is None else look_ending(view.calls)
+    return {} if found is None else {"look_ending": to_plain(found)}
 
 
 async def _job_row(

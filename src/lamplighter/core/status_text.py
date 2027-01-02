@@ -311,6 +311,11 @@ def job_name_of(events: Sequence[Event]) -> JobName | None:
     return JobName(job_id, session_is_kept(events), rehearsal)
 
 
+def is_look(events: Sequence[Event]) -> bool:
+    """Whether a session is a check's look, which is shown to you nowhere."""
+    return bool(events) and events[0].payload.get("look") is True
+
+
 def _duration(start: datetime, end: datetime) -> str:
     # Rounded down to the minute, as the stamp line of a reply is.
     hours, minutes = divmod(max(0, int((end - start).total_seconds())) // 60, 60)

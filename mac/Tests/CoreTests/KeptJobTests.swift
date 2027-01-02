@@ -11,10 +11,12 @@ import Testing
 /// A question of the run that proposes a job, ended as given.
 private func proposal(
     run: String = "r1", id: String? = nil, ending: String, changes: Bool = false,
-    changed: [String] = ["model"]
+    changed: [String] = ["model"], of check: JobDraft? = nil
 ) throws -> String {
-    let draft = JobsMadeUp.draft(
-        "draft_1", job: "evening-notes", checkDrafted: true, changed: changes ? changed : [])
+    let draft =
+        check
+        ?? JobsMadeUp.draft(
+            "draft_1", job: "evening-notes", checkDrafted: true, changed: changes ? changed : [])
     var written = try JSONDecoder().decode(
         [String: Json].self, from: try JSONEncoder().encode(draft))
     if changes { written["before"] = written["job"] }
@@ -38,6 +40,46 @@ private func proposal(
 
 @MainActor private func kept(_ items: [String], runs: [String] = ["r1"]) throws -> [KeptJobRow] {
     try rows(items, runs: runs).compactMap { if case .keptJob(let row) = $0 { row } else { nil } }
+}
+
+@MainActor @Test func aYesToACheckKeepsItsRowInTheChat() throws {
+    let asks = messageJSON("m1", "Watch my lease")
+    let shown = try rows([asks, proposal(ending: "yes", of: ChecksMadeUp.draft())])
+    #expect(
+        shown.contains(
+            .keptCheck(
+                KeptCheckRow(
+                    id: QuestionId(rawValue: "q_r1"), job: JobId(rawValue: "the-lease"),
+                    isLast: true))))
+    #expect(try kept([asks, proposal(ending: "yes", of: ChecksMadeUp.draft())]).isEmpty)
+    let refused = try rows([asks, proposal(ending: "no", of: ChecksMadeUp.draft())])
+    #expect(!refused.contains { if case .keptCheck = $0 { true } else { false } })
+}
+
+@MainActor @Test func aCheckThatLooksFinishedIsAskedAboutUnderWhatCameLater() throws {
+    let setUp = try [
+        messageJSON("m1", "Watch my lease"), proposal(ending: "yes", of: ChecksMadeUp.draft()),
+    ]
+    let wentOn = try rows(setUp + [messageJSON("m2", "Thanks", run: "r2")], runs: ["r1", "r2"])
+    let asked = { (rows: [ChatRow], over: Bool, more: [String: Json]) in
+        checksToAskAbout(
+            rows,
+            in: .loaded(
+                JobListReturns(
+                    jobs: [
+                        ChecksMadeUp.check("the-lease", over: over ? "it is signed" : nil, more)
+                    ],
+                    drafts: [], rev: Rev(rawValue: "made-up"), atPos: 1)),
+            now: Date(timeIntervalSince1970: 1_796_854_504),
+            zone: DrawingZone(ownerZone: "UTC", orThisMacs: "UTC")
+        ).map(\.rawValue)
+    }
+    #expect(asked(wentOn, true, [:]) == ["the-lease"])
+    #expect(asked(wentOn, false, [:]).isEmpty)
+    #expect(asked(wentOn, true, ["ended_at": .string("2026-12-09T14:00:00Z")]).isEmpty)
+    // With nothing under it, its own row asks.
+    let only = try rows(setUp)
+    #expect(asked(only, true, [:]).isEmpty)
 }
 
 @MainActor private func changes(_ items: [String]) throws -> [ChangedJobRow] {

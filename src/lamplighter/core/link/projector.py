@@ -63,6 +63,7 @@ from lamplighter.core.link import (
     project_undo,
 )
 from lamplighter.core.link.session_fold import Case, Folded, SessionFold
+from lamplighter.core.questions_in_a_row import with_event
 from lamplighter.ports import (
     ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
@@ -163,6 +164,10 @@ def fold(state: SessionFold, event: Event) -> Folded:
     """
     if event.session_id not in (state.session_id, state.side_log):
         raise ValueError(f"event {event.event_id} is not of session {state.session_id}")
+    if state.outside.look:
+        # What a look found is told in its check's chat, and nothing else of it
+        # is for you. With no session in its fold, no list and no page has it.
+        return Folded(state, (), True)
     unplaced = Folded(state, (), False)
     if not _fits_its_stream(state, event):
         return unplaced
@@ -178,6 +183,8 @@ def fold(state: SessionFold, event: Event) -> Folded:
         folded = unplaced
     if on_side:
         return folded
+    counted = with_event(folded.fold.in_a_row, event)
+    folded = replace(folded, fold=replace(folded.fold, in_a_row=counted))
     # Each of these reads any event, whatever its own case made of it.
     for also in (
         project_session.read_outside,

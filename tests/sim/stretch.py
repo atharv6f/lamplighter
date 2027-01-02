@@ -11,10 +11,12 @@ time the run was due, which a kill does not change.
 import itertools
 import random
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from lamplighter.ports import CLAIMS, AtTimes, Every, JsonObject, ScheduledJob, ToldLine
+from tests.mail_start_kit import READ_MAIL
+from tests.watch_kit import ANYONE, check_job
 
 type Place = Literal["telegram", "terminal"]
 type MessageKind = Literal["say", "stop", "new", "answer_older"]
@@ -30,6 +32,7 @@ ZONES = ("Pacific/Auckland", "America/New_York")
 ANSWERS: tuple[Answer, ...] = ("yes", "no", "none", "late", "wrong")
 # The made-up world's tools, one of each action class.
 TOOLS = ("note", "put", "book", "launch", "post")
+CHECK_ID = "the-lease"
 # Each turn's replies with tool calls, before its text reply.
 MOST_CALL_REPLIES = 3
 
@@ -70,6 +73,18 @@ class StretchJob:
 
 
 @dataclass(frozen=True, slots=True)
+class StretchCheck:
+    """A check of your email, in a chat you had before the stretch.
+
+    `mail_at_s` is when each message comes, in true seconds from the start, and
+    `finds` how many things a look finds in each. The last of two is a question.
+    """
+
+    mail_at_s: tuple[float, ...]
+    finds: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Call:
     """One tool call of the model, and your answer if it is asked about."""
 
@@ -107,6 +122,7 @@ class Stretch:
     jobs: tuple[StretchJob, ...]
     turns: tuple[Turn, ...]
     barrier: tuple[Message, ...]
+    check: StretchCheck | None = None
 
 
 def draw_stretch(seed: int) -> Stretch:
@@ -130,7 +146,16 @@ def draw_stretch(seed: int) -> Stretch:
     turns += tuple(
         Turn(tag_of(m.text), (), _answer_text(tag_of(m.text))) for m in barrier
     )
-    return Stretch(seed, DAYS, zone, terminal_chats, messages, jobs, turns, barrier)
+    # Drawn apart from the rest, so a seed still gives the rest as it did before.
+    check = _check(random.Random(f"{seed} check"))
+    return Stretch(
+        seed, DAYS, zone, terminal_chats, messages, jobs, turns, barrier, check
+    )
+
+
+def mail_id(number: int) -> str:
+    """Give the id of the check's message of that place, from 0."""
+    return f"mail-{number}-"
 
 
 def tag_of(text: str) -> str:
@@ -201,6 +226,17 @@ def _jobs(draw: random.Random) -> tuple[StretchJob, ...]:
     return tuple(jobs)
 
 
+def _check(draw: random.Random) -> StretchCheck | None:
+    if draw.random() < 0.5:
+        return None
+    count = draw.randint(3, 12)
+    # Some come close together, so one look is given more than one.
+    times = [draw.uniform(60.0, DAYS * DAY_S) for _ in range(count)]
+    times += [at_s + draw.uniform(1.0, 60.0) for at_s in times[: count // 3]]
+    finds = tuple(draw.choice((0, 0, 1, 2)) for _ in times)
+    return StretchCheck(tuple(sorted(times)), finds)
+
+
 def _turn(draw: random.Random, tag: str, calls: Iterator[int]) -> Turn:
     steps = tuple(
         tuple(_call(draw, next(calls)) for _ in range(draw.randint(1, 2)))
@@ -228,8 +264,12 @@ def _call(draw: random.Random, number: int) -> Call:
 
 
 def scheduled(stretch: Stretch) -> tuple[ScheduledJob, ...]:
-    """Give the stretch's jobs as they are saved in the store."""
-    return tuple(_scheduled(job, stretch.zone) for job in stretch.jobs)
+    """Give the stretch's jobs as they are saved in the store, the check's last."""
+    jobs = tuple(_scheduled(job, stretch.zone) for job in stretch.jobs)
+    if stretch.check is None:
+        return jobs
+    check = check_job(ANYONE, CHECK_ID, stretch.zone)
+    return (*jobs, replace(check, connector_tools=(READ_MAIL,)))
 
 
 def _scheduled(job: StretchJob, zone: str) -> ScheduledJob:

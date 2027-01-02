@@ -20,7 +20,7 @@ from lamplighter.app.link.drafts_shown import job_shown
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.kept_here import starts_here
 from lamplighter.app.link.models import ModelsParts, entries_of
-from lamplighter.app.link.saved_job import saved_job
+from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.core.job_change import never_runs
 from lamplighter.core.job_kept import needs_your_yes, sent_out
 from lamplighter.core.job_put_back import as_it_was, last_change
@@ -77,7 +77,7 @@ async def job_put_back(
     than it may now.
     """
     parts = context.own.get(JobsParts)
-    found = await saved_job(parts, params.job)
+    found = await job_with_a_page(parts, params.job)
     if not isinstance(found, SavedJob):
         return found
     changes = await parts.changes.of(ThingName("job", params.job))
@@ -120,7 +120,7 @@ async def job_use_model(
     What a kept job has read goes to a model elsewhere only by your yes, given
     with the press.
     """
-    found = await saved_job(context.own.get(JobsParts), params.job)
+    found = await job_with_a_page(context.own.get(JobsParts), params.job)
     if not isinstance(found, SavedJob):
         return found
     after = replace(found.job, model=params.model or None)

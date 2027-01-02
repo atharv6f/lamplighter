@@ -96,6 +96,7 @@ def _query_of(params: JobRunsParams) -> RowsQuery | Refusal:
         start=params.from_,
         end=params.to,
         older_than=older_than,
+        but_looks=True,
         limit=limit,
     )
 

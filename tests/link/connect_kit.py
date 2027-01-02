@@ -54,6 +54,7 @@ from tests.test_connector_file import HTTP_FILE
 from tests.test_connector_review import TOKEN
 from tests.test_job_check_step import job_brief
 from tests.test_job_ending import ends
+from tests.watch_kit import NoFindings
 
 WHY = "To read what the team said."
 DIGEST = job("digest")
@@ -245,6 +246,7 @@ def connect_bench(
                 NO_REPOS,
                 InMemoryRolloutLedger(),
                 SqliteChangeStore(chats.connection),
+                NoFindings(),
             ),
             AttentionSessions(),
             version_stores(tmp_path / "version"),

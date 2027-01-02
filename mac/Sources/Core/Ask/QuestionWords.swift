@@ -28,6 +28,8 @@ private enum AskKind {
     case other
     /// A folder of the Mac, and what was asked for in it.
     case folder(FolderAccess)
+    /// A check, new or changed, with the words of its yes.
+    case check(yes: AppWords)
     /// A change to a job there is, with the words of its yes.
     case jobChange(yes: AppWords)
 
@@ -40,6 +42,8 @@ private enum AskKind {
             self = .several
         } else if question.changedFiles != nil || question.change != nil {
             self = .push
+        } else if let draft = question.proposesJob, draft.watch != nil {
+            self = .check(yes: checkYes(draft))
         } else if let draft = question.proposesJob {
             self = draft.before == nil ? .job : .jobChange(yes: jobsChangeYes(draft))
         } else if let opens = question.opens {
@@ -66,6 +70,7 @@ private enum AskKind {
         switch self {
         case .push: ("Push", "Don't push")
         case .job, .skill: ("Create", "Cancel")
+        case .check(let yes): (yes, CheckWords.cancel)
         case .jobChange(let yes): (yes, "Cancel")
         case .skillChange: ("Update", "Don't update")
         case .email: ("Send", "Don't send")

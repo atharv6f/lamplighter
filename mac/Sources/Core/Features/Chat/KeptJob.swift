@@ -1,6 +1,7 @@
 // The line under a chat's answer that says a job set up there goes on by itself
-// now, or that one was changed there, with the way to its page. The proposal's own line among the steps only
-// says that the owner said yes.
+// now, or that one was changed there, with the way to its page. The proposal's own
+// line among the steps only says that the owner said yes. A check goes on in the chat
+// itself, so it has a row of its own there.
 
 import LinkRecords
 import Words
@@ -15,6 +16,17 @@ public struct KeptJobRow: Sendable, Equatable {
     public let name: RecordText
     /// Whether nothing came after it in the chat. Only then is there an Undo
     /// beside it: later the job has a life of its own, and its page deletes it.
+    public let isLast: Bool
+}
+
+/// A check the owner said yes to in the chat, where it lives.
+public struct KeptCheckRow: Sendable, Equatable {
+    /// The question they said yes to.
+    public let id: QuestionId
+    /// The check.
+    public let job: JobId
+    /// Whether nothing came after it in the chat. Only then does it ask here whether
+    /// it is finished: later that is asked at the chat's end, under what made it so.
     public let isLast: Bool
 }
 
@@ -50,7 +62,14 @@ func keptJobs(in items: [Item]) -> [RunId: [ChatRow]] {
     var kept: [RunId: [ChatRow]] = [:]
     for case .question(let question) in items where question.ending == .yes {
         guard let draft = question.proposesJob else { continue }
-        if draft.before == nil {
+        if draft.watch != nil {
+            // A change to a check is undone in the chat itself.
+            guard draft.before == nil else { continue }
+            kept[question.run, default: []].append(
+                .keptCheck(
+                    KeptCheckRow(
+                        id: question.id, job: draft.job.id, isLast: question.run == newest)))
+        } else if draft.before == nil {
             kept[question.run, default: []].append(
                 .keptJob(
                     KeptJobRow(

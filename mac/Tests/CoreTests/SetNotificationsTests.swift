@@ -16,7 +16,7 @@ import Testing
         presses = SetNotificationsPresses(
             acts: nil,
             alerting: Alerting(
-                store: Store(), notifier: NotificationList(ownerAnswers: answer),
+                loader: LoaderRig().loader, notifier: NotificationList(ownerAnswers: answer),
                 switches: switches, settings: { .loading }, ids: CountingIds(), open: { _ in }))
     }
 
@@ -123,7 +123,7 @@ private actor AnswersWhenTold: Notifier {
     let notifier = AnswersWhenTold()
     let switches = AppSwitches(settings: SettingsTable())
     let alerting = Alerting(
-        store: Store(), notifier: notifier, switches: switches, settings: { .loading },
+        loader: LoaderRig().loader, notifier: notifier, switches: switches, settings: { .loading },
         ids: CountingIds(), open: { _ in })
     let presses = SetNotificationsPresses(acts: nil, alerting: alerting)
     async let pressed: Void = presses.thisMac(true)

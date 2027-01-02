@@ -37,6 +37,7 @@ from lamplighter.ports.owner_records import PermissionMode
 from scripts.made_up_jobs import jobs_in
 from tests.run_history import History, call
 from tests.test_request_moves import closed, waiting
+from tests.watch_kit import check_job
 
 # Chatham is 13 hours and 45 minutes ahead of UTC in its summer.
 ZONE = "Pacific/Chatham"
@@ -522,3 +523,16 @@ def test_a_job_whose_run_could_not_start_with_no_config_in_use_is_refused() -> N
     history.add("session_started", {"channel": "jobs", "conversation": SESSION})
     assert settle(row_of(), history.events, (told,)) == Settled("refused", "no_config")
     assert settle(row_of(), history.events, ()) is None
+
+
+def test_a_check_that_can_t_run_is_called_by_its_name() -> None:
+    row = dataclasses.replace(row_of(), job_json=job_json(check_job()))
+    notice = refusal_notice(row, "no_config", "no config is in use")
+    assert notice.text.startswith('The check "The lease", due ')
+    assert notice.text.endswith(": not run, because no config is in use.")
+
+
+def test_a_look_of_a_check_is_not_told_that_it_may_change_things() -> None:
+    row = dataclasses.replace(row_of(), job_json=job_json(check_job()))
+    brief = job_inbound(row, None).text
+    assert "Nobody is watching.]" in brief and AGREED not in brief

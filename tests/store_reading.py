@@ -16,6 +16,7 @@ from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFindingStore,
     SqliteJobLedger,
 )
 from lamplighter.core import UPCASTERS
@@ -28,6 +29,7 @@ from lamplighter.ports import (
     Inbound,
     OccurrenceRow,
     Outbound,
+    SavedFinding,
     SessionInfo,
     ThingName,
     ToolCallPart,
@@ -208,7 +210,16 @@ async def _read(connection: sqlite3.Connection) -> Saved:
         outbox=_outbox(connection),
         effects=tuple(effects),
         occurrences=occurrences,
+        findings=await _findings(connection),
     )
+
+
+async def _findings(connection: sqlite3.Connection) -> tuple[SavedFinding, ...]:
+    # Of a deleted check too, whose findings wait with it.
+    checks = connection.execute("SELECT DISTINCT job_id FROM findings").fetchall()
+    store = SqliteFindingStore(connection)
+    found = [_found(await store.of_job(job_id, MOST_ROWS)) for (job_id,) in checks]
+    return tuple(saved for each in found for saved in each)
 
 
 def _deleted(events: dict[str, tuple[Event, ...]]) -> set[str]:

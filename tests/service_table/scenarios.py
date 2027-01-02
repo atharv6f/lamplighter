@@ -9,7 +9,7 @@ job's repair after its check failed, and one that meets the day's cap, a
 coding job in its own copy, judged by its tests, a
 job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a job that new
-email starts, a kept job
+email starts, a check whose look finds something in new email, a kept job
 refused and its notice kept on the Mac, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
 its own limit, a notice with a copy for the phone, while serving and
@@ -34,6 +34,7 @@ from lamplighter.core.harness_texts import (
     SUMMARY_INSTRUCTION,
     WORK_LOG_LINE,
 )
+from lamplighter.core.look_ending import END_LOOK
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     WEEKDAYS,
@@ -45,16 +46,21 @@ from lamplighter.ports import (
     TextPart,
     ToldLine,
     ToolCallPart,
+    ToolResultPart,
     Usage,
     WakeResult,
+    session_id_for,
 )
 from scripts.made_up_jobs import jobs_in
+from tests.check_life_kit import ends_look
+from tests.check_life_kit import found as found_by_look
 from tests.crash_table.scenarios import SCENARIOS as CLASS_SCENARIOS
 from tests.crash_table.world import ClassScenario
+from tests.fake_bot_api import OWNER_ID
 from tests.folder_scenarios import write
 from tests.kill_kit import HARNESS_NOTE, TOLD_TIME, answers, last_said
 from tests.kill_scenarios import calls, text
-from tests.mail_start_kit import mail_job
+from tests.mail_start_kit import READ_MAIL, mail_job
 from tests.model_by_request import Choose, check_request
 from tests.service_table.jobs_by_link import (
     DRAFT_SAVED,
@@ -66,9 +72,12 @@ from tests.service_table.jobs_by_link import (
 )
 from tests.service_table.rollout_play import InShare
 from tests.summary_log import log_lines, texts_from
+from tests.watch_kit import ANYONE, check_job
 
 type Asked = Callable[[ModelRequest], bool]
 
+# What the made-up job is told to do.
+BRIEF = "Read my made-up notes."
 # A question's code: four ASCII digits.
 _CODE = re.compile(r"[0-9]{4}")
 # How a compaction's note quotes your messages from the part it replaced.
@@ -186,7 +195,7 @@ class ServiceScenario:
     check or the wake test the job names, if any, and `pages` the made-up pages
     `web_fetch` gives, by address, beside the other tools. `mail` is what comes
     into your made-up account of email, each at its time, which starts the one
-    job there is. `in_share` puts
+    job there is, `mail_starts`. `in_share` puts
     a candidate in share in the store before the first process, its report
     within limits; when it has no wait, you promote it in the app, with
     your presence.
@@ -234,6 +243,7 @@ class ServiceScenario:
     check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
     mail: tuple[MadeUpMail, ...] = ()
+    mail_starts: ScheduledJob = dataclasses.replace(mail_job(), told=(ToldLine(BRIEF),))
     app_jobs: AppJobs | None = None
     asks_for_job: str | None = None
     in_share: InShare | None = None
@@ -246,7 +256,7 @@ class ServiceScenario:
         """The jobs in the store before the first process."""
         if not self.mail:
             return jobs_in(self.jobs)
-        return (dataclasses.replace(mail_job(), told=(ToldLine(BRIEF),)),)
+        return (self.mail_starts,)
 
     @property
     def stops(self) -> int:
@@ -413,7 +423,6 @@ LONG_RUN = ServiceScenario(
     ),
 )
 
-BRIEF = "Read my made-up notes."
 # Once a day, a few minutes after the world's clock starts, so the run
 # sees one time of the job.
 ONE_JOB = (
@@ -593,6 +602,55 @@ STARTED_BY_MAIL = ServiceScenario(
         MadeUpMail("m3", "jo@larkspur.example", "2026-11-26T07:53:00.000Z"),
     ),
     reaches=frozenset({"jobs.record_tick", "jobs.move"}),
+)
+
+# The made-up phone gives your first message this id.
+YOUR_CHAT = session_id_for("telegram", f"m:{OWNER_ID}:62")
+# Reads the mail that the made-up account below has, from anyone.
+THE_LEASE = dataclasses.replace(
+    check_job(ANYONE), from_chat=YOUR_CHAT, connector_tools=(READ_MAIL,)
+)
+SENT = found_by_look("Rosa sent the lease")
+ASKS = found_by_look(
+    "Rosa asks for a day",
+    user_must="pick a day",
+    otherwise="the visit is off",
+    question={"text": "Which day?", "answers": ["Monday", "Friday"]},
+)
+
+
+def _look_or_hi(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+    # A look says what it found and then stops. The one that is given the first
+    # message finds two things, and any other finds nothing. A kill moves the looks,
+    # so the messages may be shared between more of them.
+    check_request(request)
+    if all(tool.name != END_LOOK for tool in request.tools):
+        return text("Hello.")
+    if any(isinstance(part, ToolResultPart) for part in request.messages[-1].parts):
+        return text("Done.")
+    told = " ".join(your_texts(request))
+    given = [mail.id for mail in CHECK_FINDS.mail if mail.id in told]
+    found = (SENT, ASKS) if "m1" in given else ()
+    return _as_call("-".join(["look", *given]), ends_look(*found))
+
+
+def _as_call(call_id: str, reply: ScriptedReply) -> ScriptedReply:
+    # The same one call, under an id that no other reply of the scenario has.
+    (call,) = reply.parts
+    assert isinstance(call, ToolCallPart)
+    return dataclasses.replace(reply, parts=(dataclasses.replace(call, id=call_id),))
+
+
+# The chat of the check is the one that your first message starts.
+CHECK_FINDS = dataclasses.replace(
+    STARTED_BY_MAIL,
+    name="a check's look at new email, told in its chat, and a look that finds nothing",
+    said=(Said("Watch it."), Said("Friday.", after_s=1500.0)),
+    choose=_look_or_hi,
+    # As the settings that come with the app have it.
+    rules=(Rule("allow_read", "allow", action_class="read"),),
+    mail_starts=THE_LEASE,
+    reaches=frozenset({"findings.save", "findings.make_due", "findings.mark_told"}),
 )
 
 COOL = "Cool the pot."
@@ -1014,6 +1072,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     WAKE_TESTED,
     WOKEN_BY_A_PAGE,
     STARTED_BY_MAIL,
+    CHECK_FINDS,
     KEPT_JOB_REFUSED,
     UNDONE_AT_THE_TERMINAL,
     TYPED_YES,

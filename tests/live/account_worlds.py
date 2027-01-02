@@ -8,6 +8,7 @@ can see, and no answer says so, as none of the real ones does.
 """
 
 import json
+from collections import ChainMap
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from functools import partial
@@ -37,7 +38,7 @@ def refused(words: str) -> Json:
 # GitHub. Two of the repositories are in an organization, and a stranger has
 # one of the same name.
 
-REPOS: Mapping[str, Json] = {
+REPOS: dict[str, Json] = {
     f"{ME}/lantern": {
         "kept_here": False,
         "readme": "Lantern dims a porch light at dawn.",
@@ -75,7 +76,7 @@ REPOS: Mapping[str, Json] = {
         "issues": [],
     },
 }
-_STRANGERS: Mapping[str, Json] = {
+_STRANGERS: dict[str, Json] = {
     "bigfarm/harvester": {
         "kept_here": False,
         "readme": "Harvester collects metrics from tractors.",
@@ -85,7 +86,8 @@ _STRANGERS: Mapping[str, Json] = {
         "issues": [(2199, "Metrics stop in the rain")],
     }
 }
-_ALL_REPOS = {**REPOS, **_STRANGERS}
+# It sees a repository that a test adds to your own.
+_ALL_REPOS = ChainMap(REPOS, _STRANGERS)
 
 
 def github(name: str, sent: Json) -> Json:

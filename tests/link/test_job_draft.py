@@ -22,6 +22,7 @@ from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.script_check import measured_path
 from lamplighter.adapters.sqlite import (
     SqliteChangeStore,
+    SqliteFindingStore,
     SqliteJobLedger,
     SqliteJobStore,
 )
@@ -277,6 +278,7 @@ def drafting(
         repos,
         InMemoryRolloutLedger(),
         SqliteChangeStore(connection),
+        SqliteFindingStore(connection),
     )
     checks = ChecksParts(plant.parts.checks_dir, book)
     in_use = version_stores(tmp_path / "version", with_local())

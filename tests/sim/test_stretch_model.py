@@ -1,5 +1,6 @@
 """The stand-in's replies: each step of a request's turn, the same on a retry."""
 
+import dataclasses
 import json
 from collections.abc import Sequence
 
@@ -7,14 +8,26 @@ import pytest
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound
+from lamplighter.core.look_ending import END_LOOK_SPEC
 from lamplighter.ports import (
+    ArrivedMail,
+    CameBefore,
     Message,
     ModelRequest,
     TextPart,
     ToolCallPart,
     ToolResultPart,
+    job_json,
 )
-from tests.sim.stretch import Call, Stretch, Turn, draw_stretch
+from tests.sim.stretch import (
+    Call,
+    Stretch,
+    StretchCheck,
+    Turn,
+    draw_stretch,
+    mail_id,
+    scheduled,
+)
 from tests.sim.stretch_model import UNPLANNED, Choose, choose_for
 from tests.test_job_runs import row_of
 
@@ -297,3 +310,30 @@ def test_a_reply_s_tag_does_not_start_a_turn() -> None:
         retries=0,
     )
     assert [call.id for call in _calls(choose_for(STRETCH)(request))] == ["call-3"]
+
+
+def test_a_look_finds_what_is_in_the_messages_it_was_given() -> None:
+    check = StretchCheck((60.0, 120.0, 180.0), (1, 2, 1))
+    stretch = dataclasses.replace(STRETCH, check=check)
+    (watched,) = scheduled(stretch)
+    row = dataclasses.replace(
+        _ROW,
+        job_json=job_json(watched),
+        mail=(ArrivedMail("gmail", (mail_id(1),), 0),),
+    )
+    # What it was told already names a message of an earlier look.
+    before = CameBefore(told=f"- Made-up news {mail_id(0)}0", said="", outside=True)
+    said = job_inbound(row, None, before).text
+    asked = dataclasses.replace(_request(said), tools=(END_LOOK_SPEC,))
+    (call,) = _calls(choose_for(stretch)(asked))
+    found = call.arguments and call.arguments["findings"]
+    assert isinstance(found, list)
+    names = [each["headline"] for each in found if isinstance(each, dict)]
+    assert names == ["Made-up news mail-1-0", "Made-up news mail-1-1"]
+    assert ["question" in each for each in found if isinstance(each, dict)] == [
+        False,
+        True,
+    ]
+    after = _request(said, [call.id])
+    ended = choose_for(stretch)(dataclasses.replace(after, tools=(END_LOOK_SPEC,)))
+    assert _text(ended) == "Done."

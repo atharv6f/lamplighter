@@ -55,6 +55,8 @@ from lamplighter.core.policy import (
     HELD_SEND,
     JOB_LINE,
     LEFT_OUT,
+    LOOK_ELSEWHERE,
+    LOOK_NEVER_ASKS,
     MODE_READ_ONLY,
     NOT_ASKED_FOR,
     OWN_PAGE,
@@ -65,6 +67,7 @@ from lamplighter.core.policy import (
     REPEATED_CHANGE,
     SECRET_DETAIL,
     STANDING_RULES,
+    TELLS_MORE,
     TOO_LONG_TO_SHOW,
     UNKNOWN_ADDRESS,
     WRONG_DAY,
@@ -154,6 +157,8 @@ _REFUSED_TEXTS = {
     PRIVATE_DETAIL: harness_texts.private_detail,
     SECRET_DETAIL: harness_texts.secret_detail,
     REPEATED_CHANGE: harness_texts.repeated_change,
+    LOOK_NEVER_ASKS: harness_texts.look_never_asks,
+    LOOK_ELSEWHERE: harness_texts.look_elsewhere,
     WRONG_DAY: harness_texts.wrong_day,
     UNKNOWN_ADDRESS: harness_texts.unknown_address,
     HELD_SEND: harness_texts.held_send,
@@ -243,6 +248,7 @@ async def decide_and_run(
         return await _put_aside(session_id, view, (as_made, action), entry, shown, deps)
     if server_asks:
         return await _asked(session_id, view, move, action, entry, decision, spec, deps)
+    decision = await _freed_by_plan(action, entry, decision, mode, deps)
     changes: tuple[Change, ...] = ()
     if may_share(entry, decision) and not move.messages_waiting:
         first = _change(call, action, entry, decision, view)
@@ -372,8 +378,27 @@ def _asked_call(
         standing=entry.standing,
         tainted=view.tainted,
         press_is_enough=plan is not None and plan.press_is_enough,
+        only_tells=entry.only_tells,
         page_yes=plan.page_yes if entry.own_pages and plan is not None else None,
     )
+
+
+async def _freed_by_plan(
+    action: Action,
+    entry: ToolEntry,
+    decision: Decision,
+    mode: PermissionMode,
+    deps: Deps,
+) -> Decision:
+    # A change that can only make a check tell you more is made at once, and you can
+    # undo it. In a session you set to ask before each change it asks like any other.
+    asks = decision.decision == "ask" and decision.rule_id in STANDING_RULES
+    if not (entry.only_tells and asks and mode == "auto"):
+        return decision
+    planned = await deps.tools.plan(action.tool, action.args)
+    if not isinstance(planned, Plan) or not planned.needs_no_yes:
+        return decision
+    return Decision("allow", TELLS_MORE, "it can only make a check tell you more")
 
 
 async def _as_decided(
@@ -675,6 +700,18 @@ def _asked_all_the_same(view: RunView, decision: Decision) -> Decision:
     return Decision("ask", PUT_ASIDE, "it was put aside for your yes")
 
 
+def _never_asked(
+    action: Action, view: RunView, spec: RunSpec, decision: Decision
+) -> Decision:
+    # A look has no one to ask, and its session is shown nowhere, so a question
+    # there would wait where nobody sees it. Your yes to the check covers its reads
+    # as a job's does, so only a server's question can still need you.
+    asks = decision.decision == "ask" or _server_waits(decision, action, view, spec)
+    if spec.look is None or not asks:
+        return decision
+    return Decision("deny", LOOK_NEVER_ASKS, "a look asks for no yes")
+
+
 async def _put_aside(
     session_id: str,
     view: RunView,
@@ -842,6 +879,7 @@ def _decided(
         if isinstance(sending, RunFellShort) and found.rule_id == JOB_LINE:
             # No reading looked for what it carries over, so that is said below.
             decision = sending.answer(found)
+        decision = _never_asked(action, view, spec, decision)
     except Exception:
         # The one place a bug becomes a value: a policy that raises must
         # mean the action does not run, and the run goes on to say so.

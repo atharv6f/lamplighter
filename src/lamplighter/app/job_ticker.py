@@ -7,7 +7,7 @@ keeps once, and settling reads only what is saved.
 
 import dataclasses
 import logging
-from collections.abc import Awaitable, Callable, Mapping, Set
+from collections.abc import Awaitable, Callable, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -16,6 +16,7 @@ from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
+from lamplighter.app.look_keeper import LookKeeper, LookParts
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.app.sign_in_state import signed_in_at
 from lamplighter.core import (
@@ -53,10 +54,14 @@ from lamplighter.core import (
 )
 from lamplighter.core.follow_up import AskingStores, let_go_of_the_copy
 from lamplighter.core.job_kept import row_kept_here
+from lamplighter.core.job_runs import Settled
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
 from lamplighter.core.job_state import job_state
+from lamplighter.core.look_ending import look_run_spec
+from lamplighter.core.look_result import CALLED_OFF
 from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.core.reply_places import row_that_reaches_you
+from lamplighter.core.run_spec import LookRules
 from lamplighter.core.session_model import with_chat_model
 from lamplighter.ports import (
     CLAIMS,
@@ -69,8 +74,10 @@ from lamplighter.ports import (
     CheckRef,
     Clock,
     CredentialBroker,
+    Event,
     EventLog,
     Failure,
+    FindingStore,
     HealthCheck,
     Inbound,
     Inbox,
@@ -90,6 +97,7 @@ from lamplighter.ports import (
     utc_text,
     where_to_sign_in,
 )
+from lamplighter.ports.job_ledger import UNSETTLED
 
 # The words of each refusal's notice, after "not run, because".
 LOCAL_MODEL_DOWN = "the local model is not answering"
@@ -108,8 +116,6 @@ ONLY_KEPT = (
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
 SKILL_MISSING = "its skill {skill} is not in use. Put it back, or change the job"
 CHANGE_THE_JOB = "{problem}. Put it back, or change the job"
-# The reason of a job you paused, ended or removed while it waited to start.
-CALLED_OFF = "called_off"
 # Every reason a job is refused before it starts, each told by its own notice.
 REFUSAL_REASONS = (
     "check_missing",
@@ -144,8 +150,8 @@ class JobParts:
     """What the jobs are read from, written to and started through.
 
     `folder` is the store's, which holds the checks folder. `saved` keeps the
-    jobs, `artifacts` has what they keep up to date, and `repos` are the
-    repositories a job may code in.
+    jobs, `artifacts` has what they keep up to date, `findings` what the looks of
+    the checks among them found, and `repos` are the repositories a job may code in.
     `local_models(own_model)` gives the health checks of the models that a run
     kept on this Mac may call on the config in use, one of which it needs, or
     None when no config is in use. `own_model` is the job's own, or None for
@@ -174,6 +180,7 @@ class JobParts:
     log: EventLog
     artifacts: ArtifactLibrary
     clock: Clock
+    findings: FindingStore
     repos: CodeRepos
     local_models: Callable[
         [str | None], Awaitable[Mapping[str, HealthCheck] | None | Failure]
@@ -209,6 +216,9 @@ class JobTicker:
     def __init__(self, parts: JobParts) -> None:
         """Start with nothing read: each tick reads the jobs as they are saved."""
         self._parts = parts
+        self._looks = LookKeeper(
+            LookParts(parts.saved, parts.findings, parts.ledger, parts.log, parts.clock)
+        )
         # Why each check that cannot be read could not be, until it can.
         self._unreadable: dict[Path, str | None] = {}
         # The accounts whose sign-in the last tick found ended, for a job
@@ -271,7 +281,10 @@ class JobTicker:
         looks = await self._parts.mail({job.id for job in jobs} - busy)
         if isinstance(looks, Failure):
             return looks
-        mail = mail_plan(jobs, marks, looks, now, busy, newest, hashes)
+        owed = await self._looks.owed(jobs)
+        if isinstance(owed, Failure):
+            return owed
+        mail = mail_plan(jobs, marks, looks, now, busy, newest, hashes, owed)
         paired = self._parts.phone_paired()
         found = [row_that_reaches_you(r, paired) for r in (*plan.rows, *mail.rows)]
         rows = [await self._kept_or_not(row) for row in found]
@@ -313,7 +326,9 @@ class JobTicker:
             events = await self._parts.log.read(row.session_id or "", 0)
             if isinstance(events, Failure):
                 return events
-            if run_is_open(events):
+            # A check's next look waits for this one's row to be settled too: only
+            # then is it known whether it owes the email it was to read.
+            if run_is_open(events) or job_of(row).watch is not None:
                 found.add(row.job_id)
         return found
 
@@ -404,8 +419,7 @@ class JobTicker:
 
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
-        stores = JobStores(parts.saved, parts.ledger, parts.log, parts.artifacts)
-        before = await came_before(row, stores)
+        before = await self._came_before(row, job)
         if isinstance(before, Failure):
             return before
         if job.code is not None:
@@ -419,11 +433,12 @@ class JobTicker:
             kept = await self._keep_job_here(row)
             if kept is not None:
                 return kept
-        # The rehearsal goes in before the brief, so a kill between them
-        # puts it again with the brief at the next tick.
-        rehearsed = await parts.rehearse(row, before)
-        if rehearsed is not None:
-            return rehearsed
+        if job.watch is None:
+            # The rehearsal goes in before the brief, so a kill between them
+            # puts it again with the brief at the next tick.
+            rehearsed = await parts.rehearse(row, before)
+            if rehearsed is not None:
+                return rehearsed
         brief = await self._brief(self._as_it_starts(row), job, before)
         if isinstance(brief, Failure):
             return brief
@@ -433,6 +448,16 @@ class JobTicker:
         # It waited for a sign-in until now. A kill before this move leaves
         # it shown as waiting until its run's first turn settles it.
         return await parts.ledger.move(row.key, "running", None, self._now_text())
+
+    async def _came_before(
+        self, row: OccurrenceRow, job: ScheduledJob
+    ) -> CameBefore | None | Failure:
+        # What the run is told of the past: a look's is what its check found.
+        if job.watch is not None:
+            return await self._looks.before(job)
+        parts = self._parts
+        stores = JobStores(parts.saved, parts.ledger, parts.log, parts.artifacts)
+        return await came_before(row, stores)
 
     def _as_it_starts(self, row: OccurrenceRow) -> OccurrenceRow:
         # One that waited for your sign-in starts later than it was claimed,
@@ -665,6 +690,9 @@ class JobTicker:
         # The notice goes in before the move, so a kill between them sends
         # it once, and the next tick finds it and only moves the row.
         parts = self._parts
+        if job_of(row).watch is not None:
+            # A check says only that it can't look, after more than one time.
+            return await self._look_ended(row, Settled("refused", reason), ())
         notice = refusal_notice(row, reason, why)
         queued = await parts.outbox.enqueue(notice)
         if isinstance(queued, Failure):
@@ -694,8 +722,21 @@ class JobTicker:
             repair = repair_inbound(row, found, told_before(events))
             accepted = await parts.inbox.accept(repair)
             return accepted if isinstance(accepted, Failure) else None
+        if job_of(row).watch is not None and found.state not in UNSETTLED:
+            return await self._look_ended(row, found, events)
         at = self._now_text()
         return await parts.ledger.move(row.key, found.state, found.reason, at)
+
+    async def _look_ended(
+        self, row: OccurrenceRow, ended: Settled, events: Sequence[Event]
+    ) -> Failure | None:
+        # What it found is kept before the row is settled, so a kill between them
+        # keeps it again, under the same ids.
+        failed = await self._looks.keep(row, ended, events)
+        if failed is not None:
+            return failed
+        at = self._now_text()
+        return await self._parts.ledger.move(row.key, ended.state, ended.reason, at)
 
     def _read(self, path: Path) -> bytes | None | OSError:
         # The bytes, None for a missing file, or why it could not be read,
@@ -800,6 +841,9 @@ def job_spec(
     spec = job_run_spec(
         run_spec(settings, each, code_revision, kept_here, check, MAX_REPAIRS)
     )
+    if job.watch is not None:
+        topics = tuple(topic.about for topic in job.watch.tells)
+        spec = look_run_spec(spec, LookRules(topics, job.wake_on_change or ()))
     spec = with_chat_model(spec, job.model)
     lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
     spec = held_to(spec, job_limits(job, yours))

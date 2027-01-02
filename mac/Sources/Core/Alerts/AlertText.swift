@@ -11,13 +11,15 @@ import LinkRecords
 import Ports
 import Words
 
-/// What the notification of one thing says.
-@MainActor func alertText(of thing: AlertThing, in store: Store) -> NotificationText {
+/// What the notification of one thing says. What a check found is read from `jobs`.
+@MainActor func alertText(
+    of thing: AlertThing, in store: Store, jobs: [Job]
+) -> NotificationText {
     let kind = thing.kind.words.text
     if case .notice(let id) = thing.subject, let key = keyWords(store.notices[id]) {
         return NotificationText(title: key.text, body: nil, whenHidden: kind)
     }
-    let said = line(about: thing, in: store)
+    let said = line(about: thing, in: store, jobs: jobs)
     guard let name = alertName(of: thing, in: store) else {
         return NotificationText(title: kind, body: said, whenHidden: kind)
     }
@@ -56,7 +58,7 @@ let severalWhenHidden: AppWords = "There are things to look at"
 
 /// The question, the news, or how the answer begins. Nil when nothing is known
 /// that may be said here.
-@MainActor private func line(about thing: AlertThing, in store: Store) -> String? {
+@MainActor private func line(about thing: AlertThing, in store: Store, jobs: [Job]) -> String? {
     switch thing.subject {
     case .question(let id):
         return store.openQuestions[id].flatMap { asked($0.heading) }
@@ -75,6 +77,9 @@ let severalWhenHidden: AppWords = "There are things to look at"
             return news.flatMap { line(alertWords($0)) } ?? answerStart(of: run, in: store)
         default: return answerStart(of: run, in: store)
         }
+    case .finding(let id):
+        let found = jobs.lazy.flatMap { $0.watch?.found ?? [] }.first { $0.id == id }
+        return found.flatMap { line(alertWords($0.headline)) }
     case .safeMode, .notice:
         return nil
     }

@@ -6,6 +6,7 @@ from typing import Literal
 from lamplighter.ports.job_starts import Start
 from lamplighter.ports.owner_records import PermissionMode, Telling
 from lamplighter.ports.verdict import CLAIMS
+from lamplighter.ports.watch import Watch
 
 type DeliverTo = Literal["telegram", "terminal"]
 
@@ -82,8 +83,10 @@ class ScheduledJob:
     may be deleted since. `keeps` is the id of the one page or sheet its runs keep up to
     date, which is the job's own page, or None. A run that makes a page of rows for a
     job with none sets it too. `kept_on` holds the words of `until` that a run said
-    hold, when you chose to keep the job going all the same. `sends` are the places it
-    may send to with nobody looking first. Any other change waits for your yes.
+    hold, when you chose to keep the job going all the same. `watch` makes the job a
+    check, which has no page and lives in the chat `from_chat`. Its starts, pages,
+    tools and `told` lines are then worked out from it. `sends` are the places it may
+    send to with nobody looking first. Any other change waits for your yes.
 
     `kept_here` says that it is kept on this Mac: a kept chat set it up, or it
     ran or is to run on a model on this Mac. `sent_out_at` is when you last said
@@ -126,6 +129,7 @@ class ScheduledJob:
     sent_out_at: str | None = None
     without: tuple[str, ...] = ()
     kept_on: str | None = None
+    watch: Watch | None = None
     sends: tuple[SendLine, ...] = ()
 
 
@@ -152,7 +156,8 @@ class Standing:
     job out later, and what a kept run wrote stays here. A run may keep
     the line, or what comes next, from the run before it: `line_from` and
     `next_from` are then the session that first wrote it, and None when it is
-    this run's own.
+    this run's own. `over` holds the words that end the job, when the run said
+    that they hold.
     """
 
     headline: str
@@ -164,3 +169,4 @@ class Standing:
     kept_here: bool
     line_from: str | None = None
     next_from: str | None = None
+    over: str | None = None

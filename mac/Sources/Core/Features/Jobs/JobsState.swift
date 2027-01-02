@@ -11,15 +11,36 @@ import Words
 public enum JobsList: Sendable, Equatable {
     case loading
     case failed(ReadFailure)
-    /// The cards of the jobs that go on, the jobs that are over, and the drafts.
-    case loaded(cards: [JobsTile], finished: [JobsTile], drafts: [JobsDraftRow])
+    /// The page as it is.
+    case loaded(JobsPage)
+}
+
+/// The parts of the page.
+public struct JobsPage: Sendable, Equatable {
+    /// The cards of the jobs that go on.
+    public let cards: [JobsTile]
+    /// The checks that go on. They have no card.
+    public let checks: [CheckListRow]
+    /// The jobs and checks that are over.
+    public let finished: [JobsTile]
+    /// What is not saved.
+    public let drafts: [JobsDraftRow]
+
+    /// Whether there is nothing on it.
+    public var isEmpty: Bool {
+        cards.isEmpty && checks.isEmpty && finished.isEmpty && drafts.isEmpty
+    }
 }
 
 /// A job's card: its name, where it stands, and whether that wants the owner's
 /// eye.
 public struct JobsTile: Sendable, Equatable, Identifiable {
-    /// The job, which the card opens.
+    /// The job.
     public let id: JobId
+    /// What the card opens: its page, or for a check the chat it lives in.
+    public let opens: Route
+    /// Whether it is a check, which has no page.
+    public let isCheck: Bool
     /// Its name.
     public let name: RecordText
     /// Where it stands, in a few words.
@@ -86,15 +107,24 @@ public struct JobsDraftRow: Sendable, Equatable {
             working: Set((store.status?.working ?? []).compactMap { $0.job?.job }),
             now: now, zone: zone)
         let shown = answer.jobs.map { (job: $0, tile: jobsTile($0, facts)) }
+        let withCards = shown.filter { $0.job.watch == nil }
+        let overChecks = shown.filter {
+            $0.job.watch != nil && jobIsOver($0.job, now: now, zone: zone)
+        }
         // One that is over and still has something to say waits among the rest.
         let isOver = { (job: Job, tile: JobsTile) in
             tile.mark == nil && !facts.working.contains(job.id)
                 && jobIsOver(job, now: now, zone: zone)
         }
+        let over = withCards.filter { isOver($0.job, $0.tile) } + overChecks
         return .loaded(
-            cards: jobsInOrder(shown.filter { !isOver($0.job, $0.tile) }.map(\.tile), facts),
-            finished: jobsInOrder(shown.filter { isOver($0.job, $0.tile) }.map(\.tile), facts),
-            drafts: answer.drafts.compactMap { jobsDraftRow($0, jobs: answer.jobs) } + left)
+            JobsPage(
+                cards: jobsInOrder(
+                    withCards.filter { !isOver($0.job, $0.tile) }.map(\.tile), facts),
+                checks: checkRows(
+                    answer.jobs, asking: chatsAsking(store, now: now), now: now, zone: zone),
+                finished: jobsInOrder(over.map(\.tile), facts),
+                drafts: answer.drafts.compactMap { jobsDraftRow($0, jobs: answer.jobs) } + left))
     default:
         return .loading
     }
@@ -122,6 +152,15 @@ private func jobsLastResults(_ came: JobNewestReturns) -> [JobId: JobLastResult]
                     occurrence: occurrence, run: occurrence.run.flatMap { runs[$0] })
             )
         }, uniquingKeysWith: { first, _ in first })
+}
+
+/// The chats that need the owner now, as the side menu lists them.
+@MainActor private func chatsAsking(_ store: Store, now: Date) -> Set<SessionId> {
+    Set(
+        needsYouNow(store.attention, now: now).compactMap { entry in
+            guard case .chat(let chat) = needsYouPlace(of: entry, in: store) else { return nil }
+            return chat
+        })
 }
 
 /// Why a job needs the owner.
@@ -180,9 +219,9 @@ private func jobsTile(_ job: Job, _ facts: JobsTileFacts) -> JobsTile {
         facts.stopped[job.id] != nil
         ? .needsYou : newest?.isNews == true ? .new : nil
     return JobsTile(
-        id: job.id, name: jobsName(job), headline: stands.headline,
-        line: jobsTileLine(job, stands: stands, facts), mark: mark,
-        keeps: job.keeps)
+        id: job.id, opens: checkHome(job).map { .chat($0) } ?? .job(job.id),
+        isCheck: job.watch != nil, name: jobsName(job), headline: stands.headline,
+        line: jobsTileLine(job, stands: stands, facts), mark: mark, keeps: job.keeps)
 }
 
 /// The line under the headline: what is so now comes before what the job said

@@ -14,6 +14,7 @@ from lamplighter.adapters.sqlite import (
     SqliteArtifactLibrary,
     SqliteChangeStore,
     SqliteEventLog,
+    SqliteFindingStore,
     SqliteJobLedger,
     SqliteJobStore,
 )
@@ -41,6 +42,7 @@ from lamplighter.ports.owner_records import (
     JobRunNowParams,
     JobSkipParams,
     JobUseModelParams,
+    JobWatchAgainParams,
     Status,
 )
 from scripts.made_up_jobs import set_jobs
@@ -65,6 +67,7 @@ _PARAMS: dict[str, Any] = {
     "job.resume": JobResumeParams,
     "job.use_model": JobUseModelParams,
     "job.put_back": JobPutBackParams,
+    "job.watch_again": JobWatchAgainParams,
 }
 
 
@@ -136,6 +139,7 @@ def job_act_bench(
         NO_REPOS,
         in_use,
         SqliteChangeStore(connection),
+        SqliteFindingStore(connection),
     )
     version = version_stores(folder / "version", settings or GOOD)
     if settings is not None:

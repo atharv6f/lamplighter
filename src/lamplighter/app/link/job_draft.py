@@ -50,7 +50,7 @@ from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.kept_here import starts_here
 from lamplighter.app.link.long_work import Progress
-from lamplighter.app.link.saved_job import saved_job
+from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.app.planted_cases import planted_folder
 from lamplighter.core import (
     DraftedCheck,
@@ -225,7 +225,7 @@ async def _formed(
     # The job the form makes, against the jobs as they are saved now: a
     # change of the job of its id, or a new job under an id never used.
     if params.form.id is not None:
-        found = await saved_job(parts, params.form.id)
+        found = await job_with_a_page(parts, params.form.id)
         if not isinstance(found, SavedJob):
             return found
         return _changed(parts, params.form, found.job)

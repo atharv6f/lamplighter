@@ -25,7 +25,7 @@ from lamplighter.core.session_answering import chat_answering
 from lamplighter.core.session_model import chat_model
 from lamplighter.core.session_privacy import is_sent_out, privacy_change
 from lamplighter.core.sign_in_wait import ENDS_THE_NEED, servers_of
-from lamplighter.core.status_text import job_name_of
+from lamplighter.core.status_text import is_look, job_name_of
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
     COMMENT_CHANNEL,
@@ -383,6 +383,7 @@ def outside_of(own: Sequence[Event], channel: str | None) -> Outside:
             job=job.job_id, kept_here=job.kept_here, rehearsal=job.rehearsal
         ),
         place=None if channel is None else place_of_channel(channel),
+        look=is_look(own),
     )
 
 

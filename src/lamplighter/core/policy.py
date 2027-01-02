@@ -48,6 +48,12 @@ SHADOW_READ = "shadow_read"
 # The two rules the standing step asks with. A standing tool that others
 # can see, in a tainted session, is asked by tainted_outward first.
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
+# A call of a check's look that would ask you, which has nobody to ask.
+LOOK_NEVER_ASKS = "look_never_asks"
+# A page that a check's look would open, whose address no page of the check gave.
+LOOK_ELSEWHERE = "look_elsewhere"
+# A change of a check that can only make it tell you more, which asks for no yes.
+TELLS_MORE = "tells_more"
 # A change that would go ahead with an undo, and for which there is none.
 NO_UNDO = "no_undo"
 NO_RULE = "no_rule"
@@ -92,7 +98,7 @@ UNKNOWN_ADDRESS = "unknown_address"
 # A reminder whose day does not fit the words that say when, refused once.
 WRONG_MOMENT = "wrong_moment"
 # The tools that write what a job is told.
-_JOB_WORDS = frozenset({"propose_job", "change_job"})
+_JOB_WORDS = frozenset({"propose_job", "change_job", "set_up_check", "change_check"})
 # The tools that write a skill, whose versions name the chat they were asked for in.
 _SKILL_TOOLS = frozenset({"propose_skill", "change_skill"})
 # The standing tools whose change you can see at once and take back in the chat. So
@@ -129,6 +135,9 @@ RESERVED_IDS = (
     WRONG_MOMENT,
     SHADOW_RUN,
     SHADOW_READ,
+    LOOK_NEVER_ASKS,
+    LOOK_ELSEWHERE,
+    TELLS_MORE,
     NO_RULE,
     POLICY_ERROR,
     APPROVAL_MISMATCH,

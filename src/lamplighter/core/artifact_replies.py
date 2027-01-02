@@ -4,6 +4,8 @@ What kept a save from happening always starts with the words that nothing was
 saved, so a model never tells you of a change that isn't there.
 """
 
+import json
+import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
@@ -23,6 +25,7 @@ from lamplighter.ports import (
     ArtifactVersion,
     ByYou,
     FoundArtifact,
+    JsonValue,
 )
 from lamplighter.ports.value_rules import is_one_line
 
@@ -110,6 +113,13 @@ FOLLOWS_A_SHEET = (
 )
 NOT_MADE = "All but this was changed. Make only this again:"
 SAYS_THAT_ALREADY = "It already says that."
+# Asked to leave one row plain, a model takes off the row's own color. Where the color
+# comes from a mark of the whole table that changes nothing, and it asked again.
+_NO_COLOR_OF_ITS_OWN = (
+    ' "_mark": null takes off a row\'s own color, and it has none. "_mark": "none"'
+    " keeps the color of every mark off it."
+)
+_ROWS_OWN_COLOR_OFF = re.compile(r'_mark\\*"\s*:\s*(?:null|false)')
 BACK_ALONE = "Give back_to alone. Make any other change after it."
 WENT_BACK = (
     "It is version {to} again, exactly. Don't change it any further unless asked."
@@ -203,6 +213,12 @@ NOTHING_ASIDE = Aside()
 def refused(why: str, nothing: str) -> str:
     """Say that nothing was saved, and why."""
     return f"{nothing} {why}"
+
+
+def says_already(changes: JsonValue) -> str:
+    """Say that changes made no difference, and what to send where that is known."""
+    of_its_own = _ROWS_OWN_COLOR_OFF.search(json.dumps(changes))
+    return SAYS_THAT_ALREADY + (_NO_COLOR_OF_ITS_OWN if of_its_own else "")
 
 
 def make_or_change(before: Sequence[ArtifactHead]) -> str:

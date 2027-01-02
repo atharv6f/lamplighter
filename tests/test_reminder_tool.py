@@ -17,6 +17,7 @@ from lamplighter.adapters.reminder_tool import (
 from lamplighter.app.joined_compensator import JoinedCompensator
 from lamplighter.app.reminder_undo import ReminderUndo
 from lamplighter.ports import (
+    REMINDERS_SERVER,
     Compensated,
     Failure,
     JsonObject,
@@ -168,7 +169,7 @@ def test_the_undo_takes_out_that_reminder_and_no_other() -> None:
     bench = Bench()
     plan, _ = bench.set(DENTIST)
     bench.set({"title": "Buy stamps"})
-    undo = JoinedCompensator(ReminderUndo(bench.lists), None)
+    undo = JoinedCompensator({REMINDERS_SERVER: ReminderUndo(bench.lists)}, None)
     assert plan.undo is not None
     first = asyncio.run(undo.compensate(plan.undo))
     again = asyncio.run(undo.compensate(plan.undo))
@@ -181,7 +182,7 @@ def test_an_undo_goes_only_where_it_can_be_done() -> None:
     bench = Bench()
     plan, _ = bench.set(DENTIST)
     assert plan.undo is not None
-    neither = JoinedCompensator(None, None)
+    neither = JoinedCompensator({}, None)
     for recipe in (plan.undo, {**plan.undo, "server": "notes"}):
         got = asyncio.run(neither.compensate(recipe))
         assert isinstance(got, Failure)

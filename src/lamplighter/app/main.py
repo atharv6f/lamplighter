@@ -230,6 +230,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteFilesKeptHere,
+    SqliteFindingStore,
     SqliteFolderStore,
     SqliteInbox,
     SqliteJobLedger,
@@ -601,6 +602,7 @@ from lamplighter.core.page_breaks import PageBreaks
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.core.sheet_excel import ExcelMaker
 from lamplighter.ports import (
+    REMINDERS_SERVER,
     ActStore,
     Anchor,
     ArtifactForm,
@@ -2422,6 +2424,7 @@ def service_parts(
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             SqliteJobStore(connection),
+            SqliteFindingStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
             artifact_stores_on(connection, config, clock, redaction),
@@ -3427,7 +3430,7 @@ def _undone_by(
 ) -> Compensator | None:
     if reminders is None:
         return connectors
-    return JoinedCompensator(reminders, connectors)
+    return JoinedCompensator({REMINDERS_SERVER: reminders}, connectors)
 
 
 @dataclasses.dataclass(frozen=True)

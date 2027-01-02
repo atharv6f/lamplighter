@@ -69,7 +69,7 @@ class JobStore(Protocol):
     """
 
     async def all(self) -> tuple[SavedJob, ...] | Failure:
-        """Give every job, oldest first."""
+        """Give every job, oldest first, but no check whose chat is deleted."""
         ...
 
     async def put(self, put: JobPut, at: str) -> None | Failure:
