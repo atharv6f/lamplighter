@@ -184,6 +184,38 @@ def test_subtotals_between_the_rows_stay_rows_and_nothing_is_summed_twice() -> N
     assert left_out[0].startswith("B4, B6, B7:")
 
 
+@pytest.mark.parametrize(
+    ("formula", "total"),
+    [
+        ("=SUBTOTAL(109,D2:D3)", "=SUM([First year])"),
+        ("=subtotal( 9 ,D2:D3)", "=SUM([First year])"),
+        ("=SUBTOTAL(1,D2:D3)", "=AVERAGE([First year])"),
+        ("=SUBTOTAL(111,D2:D3)", "=VAR.P([First year])"),
+    ],
+)
+def test_a_total_of_what_shows_comes_along_as_the_plain_one(
+    formula: str, total: str
+) -> None:
+    table, left_out = one((*FLAT[:-1], ("Total", None, None, (formula, 30_060))))
+    assert totals(table) == {"First year": total}
+    assert left_out == ()
+
+
+def test_a_total_that_leaves_out_subtotals_never_counts_them() -> None:
+    rows: Rows = (
+        ("Cost", "Amount"),
+        ("Rent", 10),
+        ("Food", 5),
+        ("Subtotal", ("=SUBTOTAL(9,B2:B3)", 15)),
+        *((f"Gas {at}", 1) for at in range(30)),
+        ("Total", ("=SUBTOTAL(9,B2:B34)", 45)),
+    )
+    table, _ = one(rows)
+    # As a plain sum it would be 60.
+    assert numbers(table) == totals(table) == {}
+    assert table["rows"][-1] == {"Cost": "Total", "Amount": 45}
+
+
 def test_an_error_is_an_empty_cell_and_is_told() -> None:
     rows: Rows = (("Tea", "Cups"), ("Oolong", 3), ("Black", ("=1/0", None)))
     table, left_out = one(rows)

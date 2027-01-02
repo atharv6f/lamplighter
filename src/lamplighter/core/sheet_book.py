@@ -2,7 +2,8 @@
 
 The file looks as the sheet does in the app: the name, the numbers, then the
 table with its totals. Its formulas are real, and each has its value beside it.
-Every row is in it, in the order you see them, with your filters on.
+Every row is in it, in the order you see them, with your filters on. A total
+under a filtered table counts the rows that show, and follows the filter in Excel.
 A marked row has its color as it was when the file was made: whoever gets the
 file tomorrow still sees which rows were new today.
 """
@@ -13,6 +14,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import date
+from typing import TypeGuard
 
 from lamplighter.core.excel_tab_names import excel_tab_names
 from lamplighter.core.sheet import (
@@ -32,11 +34,15 @@ from lamplighter.core.sheet_filter import (
 )
 from lamplighter.core.sheet_formula import (
     BadFormula,
+    Call,
+    Named,
     Node,
+    calls_in,
     columns_in,
     read_saved_formula,
     written,
 )
+from lamplighter.core.sheet_functions import OF_WHAT_SHOWS
 from lamplighter.core.sheet_marks import color_on_white, row_colors
 from lamplighter.core.sheet_shown import has_other_years, number_format, shown
 from lamplighter.core.sheet_values import (
@@ -74,15 +80,19 @@ type _Line = tuple[BookCell | None, ...]
 def sheet_book(
     title: str,
     look: Look,
-    tables: Sequence[tuple[SheetTable, TableValues]],
+    tables: Sequence[tuple[SheetTable, TableValues, Mapping[str, WorkedOut]]],
     made_at: str,
     today: date,
 ) -> Workbook:
-    """Lay out the whole sheet, one tab for each table."""
-    names = excel_tab_names(table.name for table, _ in tables)
+    """Lay out the whole sheet, one tab for each table.
+
+    With each table and its values come its totals of the rows that show, which
+    are empty when no row is hidden.
+    """
+    names = excel_tab_names(table.name for table, _, _ in tables)
     layouts = [
-        _TabLayout(*_as_ordered(table, values), look, today, name)
-        for name, (table, values) in zip(names, tables, strict=True)
+        _TabLayout(*_as_ordered(table, values), seen, look, today, name)
+        for name, (table, values, seen) in zip(names, tables, strict=True)
     ]
     # A formula reaches a column of another tab by that tab's name.
     whole = {
@@ -111,11 +121,12 @@ def _as_ordered(
 class _TabLayout:
     """Lays out one table: its name, its line, its numbers, its rows, its totals.
 
-    `name` is the tab's.
+    `name` is the tab's, and `seen` are the totals of the rows that show.
     """
 
     table: SheetTable
     values: TableValues
+    seen: Mapping[str, WorkedOut]
     look: Look
     today: date
     name: str
@@ -253,7 +264,26 @@ class _TabLayout:
         number = number_format(column.form, sign=True, with_year=True)
         style = replace(self._style(column.form, number), bold=True)
         value = self.values.totals[column.part_id]
+        tree = read_saved_formula(formula, in_row=False)
+        if self.table.filters and _counts_what_shows(tree, self.table):
+            value = self.seen.get(column.part_id, value)
+            return _cell(value, column.form, style, f"={self._of_what_shows(tree)}")
         return _cell(value, column.form, style, self._alone(formula))
+
+    def _of_what_shows(self, tree: Node) -> str:
+        """Write a total so that Excel leaves out the rows that a filter hides."""
+        places = self._places()
+
+        def of(named: Named) -> str:
+            return places.of(named, None)
+
+        def call(node: Call) -> str | None:
+            number = OF_WHAT_SHOWS.get(node.name)
+            if number is None or not isinstance(node.inputs[0], Named):
+                return None
+            return f"SUBTOTAL({number},{of(node.inputs[0])})"
+
+        return written(tree, of, call)
 
     def _alone(self, saved: str) -> str | None:
         """Write a formula that belongs to no row, with places.
@@ -305,6 +335,24 @@ class _TabLayout:
         plain = self._plain(color or self.look.text)
         right = form.type in AMOUNTS
         return replace(plain, number=number, right=right, line_below=_LINE)
+
+
+def _counts_what_shows(tree: Node | BadFormula, table: SheetTable) -> TypeGuard[Node]:
+    """Say whether Excel can work a total out from the rows that show alone.
+
+    It has that for a sum and a few more, each of one column. A total that needs
+    another function, or another table, stays one of all rows.
+    """
+    if isinstance(tree, BadFormula):
+        return False
+    able = [
+        call
+        for call in calls_in(tree)
+        if call.name in OF_WHAT_SHOWS and len(call.inputs) == 1
+    ]
+    named = [each.column for each in columns_in(tree)]
+    own = {column.part_id for column in table.columns}
+    return len(able) == len(named) > 0 and own.issuperset(named)
 
 
 def _number_of(end: float | str | None) -> float | None:

@@ -199,7 +199,11 @@ def test_the_excel_file_has_every_row_in_order_with_the_filter_on() -> None:
     table = replace(TOTAL, filters=(MEALS,), sort=SheetSort(AMOUNT))
     values = worked_out(table)
     book = sheet_book(
-        "Receipts", PLAIN, [(table, values)], "2026-01-12T09:00:00.000000Z", TODAY
+        "Receipts",
+        PLAIN,
+        [(table, values, seen(table).totals)],
+        "2026-01-12T09:00:00.000000Z",
+        TODAY,
     )
     data = asyncio.run(XlsxWorkbooks().write(book))
     assert isinstance(data, bytes)
