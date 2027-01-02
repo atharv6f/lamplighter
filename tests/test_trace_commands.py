@@ -668,7 +668,7 @@ def test_the_viewer_starts_on_the_port_in_force(
         owner_file(tmp_path, owner)
     with pytest.raises(Started) as found:
         main(["--config", settings(tmp_path), "traces", "viewer"])
-    script = str(main_module.REPO_ROOT / "scripts" / "phoenix" / "start.sh")
+    script = str(main_module.CODE.files / "scripts" / "phoenix" / "start.sh")
     assert found.value.args == ("/bin/sh", ["/bin/sh", script, "", port])
 
 
@@ -683,5 +683,5 @@ def test_with_the_store_off_this_mac_the_viewer_starts_on_its_own_port(
     path = settings(tmp_path, "https://traces.example:7003")
     with pytest.raises(Started) as found:
         main(["--config", path, "traces", "viewer"])
-    script = str(main_module.REPO_ROOT / "scripts" / "phoenix" / "start.sh")
+    script = str(main_module.CODE.files / "scripts" / "phoenix" / "start.sh")
     assert found.value.args == ("/bin/sh", ["/bin/sh", script])

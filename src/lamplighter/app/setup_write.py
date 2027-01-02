@@ -22,7 +22,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO, cast
 
-from lamplighter.adapters import replace_flushed
 from lamplighter.app.chosen_routes import (
     chosen_ladder,
     chosen_routes,
@@ -35,6 +34,7 @@ from lamplighter.app.heartbeat_file import HEARTBEAT_FILE
 from lamplighter.app.json_line import failed, worked
 from lamplighter.app.model_settings import ModelEntry, read_model_behaviour
 from lamplighter.app.owner import OWNER_FILE, Owner, write_owner, zone_of
+from lamplighter.app.settings_file import replace_settings, settings_text
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -161,7 +161,7 @@ def _with(record: JsonObject, routes: Sequence[JsonObject]) -> JsonObject:
 
 def _write_settings(settings: Path, edit: _Edit) -> _Refused | None:
     try:
-        text = settings.read_text(encoding="utf-8")
+        text = settings_text(settings)
     except OSError as error:
         return _Refused("not_saved", f"{settings} could not be read: {error.strerror}.")
     changed = edit(text)
@@ -173,7 +173,7 @@ def _write_settings(settings: Path, edit: _Edit) -> _Refused | None:
     if changed == text:
         return None
     try:
-        replace_flushed(settings, changed.encode("utf-8"))
+        replace_settings(settings, changed)
     except OSError as error:
         return _Refused(
             "not_saved", f"{settings} could not be saved: {error.strerror}."
