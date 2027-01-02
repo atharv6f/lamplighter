@@ -30,7 +30,11 @@ def started(made: VersionStores, store: Path) -> Failure | None:
     if version is None:
         return None
     assert not version.on_trial
-    return asyncio.run(version.keep())
+
+    async def kept() -> Failure | None:
+        return await version.keep()
+
+    return asyncio.run(kept())
 
 
 def reasons(made: VersionStores) -> list[str]:
