@@ -19,6 +19,7 @@ from lamplighter.app.job_tools_parts import (
     refused,
 )
 from lamplighter.app.saved_jobs import set_up_jobs
+from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.job_change import (
     changed_job,
     never_runs,
@@ -32,12 +33,16 @@ from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
 from lamplighter.core.model_called import model_called
 from lamplighter.core.schedule import next_after
+from lamplighter.core.wish_to_be_told import wish_of
+from lamplighter.core.wish_to_last import may_mean_once_or_always
 from lamplighter.ports import (
     CLAIMS,
     JOB_PARTS,
     MOST_PART_NAME_CHARS,
     START_FIELDS,
+    USER_MESSAGE,
     ArtifactHead,
+    Event,
     Failure,
     JobPut,
     JsonObject,
@@ -85,6 +90,13 @@ _PAGE_PARTS = "page_parts"
 # No limit stands in the schema: a local model held to one while it writes stops in
 # the middle of a word, and the cut line would be saved.
 MOST_LINE_CHARS = 400
+ONCE_OR_ALWAYS = (
+    "Not changed yet. They asked for it another way, and their words don't say whether"
+    " they mean this time or every time. So do it for this time only: take what the job"
+    " found last from look_at_jobs, with results, and give it to them that way. Beside"
+    " that, show them the button for every time with offer_from_now_on. Send this call"
+    " again only if their words do say that it holds for every time."
+)
 LINE_TOO_LONG = (
     f"One thing to hold from now on is at most {MOST_LINE_CHARS} characters. Say it"
     " in one short sentence."
@@ -280,6 +292,9 @@ class JobChanges:
             unknown = await self._parts.skill_problem(str(skill))
             if unknown is not None:
                 return refused(unknown) if isinstance(unknown, str) else unknown
+        unclear = await self._once_or_always(arguments)
+        if unclear is not None:
+            return unclear
         now = self._parts.clock.now()
         change = await self._change(arguments, now)
         if not isinstance(change, _Change):
@@ -369,6 +384,21 @@ class JobChanges:
         if now == probe.get("after"):
             return True
         return False if now == probe.get("before") else None
+
+    async def _once_or_always(
+        self, arguments: JsonObject
+    ) -> ToolResult | Failure | None:
+        # Turned back once for each message of yours, so a model that is sure gets its
+        # change, and so does one you wrote to in another language.
+        if _FROM_NOW_ON not in arguments or "from_chat" not in arguments:
+            return None
+        events = await self._parts.log.read(str(arguments["from_chat"]), 0)
+        if isinstance(events, Failure):
+            return events
+        wish = wish_of(events)
+        if not may_mean_once_or_always(wish) or _was_told(events, ONCE_OR_ALWAYS):
+            return None
+        return dataclasses.replace(refused(ONCE_OR_ALWAYS), refused=True)
 
     async def _new_page(self, change: _Change) -> ArtifactHead | str | Failure | None:
         after = change.after
@@ -546,6 +576,16 @@ def _undo(change: _Change, now: datetime) -> JsonObject | None:
 def _senders(job: ScheduledJob) -> set[str]:
     mail = (start for start in job.starts if isinstance(start, OnEmail))
     return {sender for start in mail for sender in start.senders}
+
+
+def _was_told(events: Sequence[Event], text: str) -> bool:
+    # Since your newest message.
+    for event in reversed(events):
+        if event.type == USER_MESSAGE:
+            return False
+        if event.type == TOOL_RESULT and event.payload.get("text") == text:
+            return True
+    return False
 
 
 def _with_words(

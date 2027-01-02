@@ -335,9 +335,10 @@ ASKED = (
         ("Let the flat finder use my Slack too, so it can look in #housing.",),
         lambda a: (
             told_text(a.jobs["flat-finder"]) != ""
-            and (
-                a.only("flat-finder", "connector_tools")
-                or a.only("flat-finder", "connector_tools", "told")
+            and any(
+                # The harness marks by itself what a chat wrote after text from outside.
+                a.only("flat-finder", "connector_tools", *also)
+                for also in ((), ("outside",), ("told",), ("told", "outside"))
             )
             and {server_of(t) for t in a.jobs["flat-finder"].connector_tools}
             == {"slack"}

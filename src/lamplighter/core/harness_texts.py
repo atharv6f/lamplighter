@@ -816,6 +816,16 @@ NOBODY_WOULD_TELL = (
 )
 
 
+def may_last(job: str) -> str:
+    """Tell the model that a wish about a job's result may be meant for every run."""
+    return (
+        f"The user asked for what the job {job} gives in another way, and didn't say"
+        " whether they mean this time or every time. If each run of it could do so"
+        " too, show them the button for that now with offer_from_now_on. If not, or"
+        " if you can't, say the same again."
+    )
+
+
 def wrong_day_said(reason: str) -> str:
     """Tell the model its closing words name a day that looks wrong."""
     return f"It names a day that looks wrong. {reason}"
