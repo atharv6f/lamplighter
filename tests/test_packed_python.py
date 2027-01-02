@@ -14,7 +14,8 @@ import pytest
 
 from scripts.pack.service_folder import LIBRARY, PACKAGES, Sources, Version, lay_out
 
-FRONT = Path(__file__).resolve().parents[1] / "mac" / "Front"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FRONT = REPO_ROOT / "mac" / "Front"
 NUMBER = 9
 # Says what the program it runs in was given.
 MADE_UP_MAIN = """
@@ -45,8 +46,8 @@ def contents(tmp_path_factory: pytest.TempPathFactory) -> Path:
     (code / "adapters" / "git_remote" / "credential_helper.py").write_text(
         MADE_UP_TOKEN
     )
-    (folder / "repository" / "bench").mkdir()
-    (folder / "repository" / "bench" / "bench.toml").touch()
+    # The real one, so a file the service reads from it can't be missing here.
+    (folder / "repository" / "bench").symlink_to(REPO_ROOT / "bench")
     (folder / "repository" / "lamplighter.toml").write_text("models=[]\nroutes=[]\n")
     (folder / "packages").mkdir()
     made = folder / "Made Up.app" / "Contents"

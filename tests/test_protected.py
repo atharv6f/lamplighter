@@ -24,7 +24,7 @@ def with_folders(work: str, scratch: str = "~/made-up-scratch") -> str:
     )
 
 
-def test_the_protected_paths_are_the_settings_checkout_store_screen_own_and_bench(
+def test_the_protected_paths_are_the_seven_folders_of_the_settings_and_code(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -35,6 +35,7 @@ def test_the_protected_paths_are_the_settings_checkout_store_screen_own_and_benc
         str(tmp_path / "real"),
         str(REPO_ROOT.resolve()),
         str(tmp_path / "home" / ".lamplighter"),
+        str(tmp_path / "home" / "Library" / "Application Support" / "Lamplighter"),
         str(tmp_path / "home" / "lamplighter-models" / "screen"),
         str(tmp_path / "home" / "made-up-own"),
         # As the checkout's bench settings name it.

@@ -54,6 +54,7 @@ from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_downloads import ModelHub
 from lamplighter.app.model_keys import KeyChecks, ModelKeys
 from lamplighter.app.model_settings import PROVIDERS, ServerPlace
+from lamplighter.app.new_version import VersionStart
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import Held, SubRunSettings, none_coming
 from lamplighter.core.page_layouts import PageLayouts
@@ -464,6 +465,7 @@ class _MadeUpParts:
     page_layouts: PageLayouts | None = None
     levels_said: LevelsSaid = field(default_factory=LevelsSaid)
     name_accounts: Callable[[], Awaitable[tuple[str, ...]]] | None = None
+    version: VersionStart | None = None
 
 
 @pytest.mark.parametrize(
