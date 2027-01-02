@@ -21,6 +21,7 @@ from lamplighter.app.link.code_starts import code_carry_on, code_review, code_st
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.copy_discard import copy_discard
 from lamplighter.app.link.link_coding import Copies, LinkCoding
+from lamplighter.app.link.quiet_lanes import EveryTurn
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_send import after_send
 from lamplighter.app.link.session_shelf import SessionShelf
@@ -277,7 +278,7 @@ ACTS: Mapping[str, ActRow] = {
     "code.review": ActRow(handler=code_review, after_save=after_send),
     "code.carry_on": ActRow(handler=code_carry_on, after_save=after_send),
     # Every lane is held, so no turn works in the copy as it goes.
-    "copy.discard": ActRow(handler=copy_discard, quiet_lanes=True),
+    "copy.discard": ActRow(handler=copy_discard, waits_for=EveryTurn()),
 }
 
 READS: Mapping[str, ReadHandler] = {
