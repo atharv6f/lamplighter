@@ -6,11 +6,19 @@ import Foundation
 
 /// The number a copy of the app says it has.
 func versionNumber(of app: URL) -> Int? {
+    says("CFBundleVersion", app).flatMap { Int($0) }
+}
+
+/// The id an app says it has, which every version of one app shares.
+func bundleId(of app: URL) -> String? { says("CFBundleIdentifier", app) }
+
+// Read from the file itself, since `Bundle` remembers what was at a place before.
+private func says(_ key: String, _ app: URL) -> String? {
     let info = app.appending(path: "Contents/Info.plist").path
     guard let bytes = FileManager.default.contents(atPath: info),
         let plain = try? PropertyListSerialization.propertyList(from: bytes, format: nil)
     else { return nil }
-    return ((plain as? [String: Any])?["CFBundleVersion"] as? String).flatMap { Int($0) }
+    return (plain as? [String: Any])?[key] as? String
 }
 
 /// Opens the app at this place, and ends this one once it is open. False when it

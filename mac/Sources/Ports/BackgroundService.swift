@@ -33,4 +33,7 @@ public enum BackgroundServiceState: Sendable, Equatable {
     case ofAnotherVersion
     /// The owner turned it off in System Settings.
     case turnedOffInSettings
+
+    /// Whether macOS holds it, in this version of the app or another.
+    public var isHeld: Bool { self == .on || self == .ofAnotherVersion }
 }

@@ -10,27 +10,7 @@ pid() { launchctl print "gui/$(id -u)/$label" 2>/dev/null | awk '$1=="pid"{print
 running() { "$front" service status --json 2>/dev/null | grep -q '"running":true'; }
 wait_for() { # name, tries, command
   name=$1; n=$2; shift 2
-  while [ "$n" -gt 0 ]; do # Kills the updater or the app in the middle of each update, and opens the app
-# again as its owner would.
-cutter() { turn=0
-  while sleep 0.05; do a=$(pgrep -x Autoupdate | head -1)
-    if [ -n "$a" ]; then turn=$((turn+1)); sleep "0.$((RANDOM % 10))"
-      if [ $((turn % 2)) = 0 ]; then kill -9 "$a" && echo "$turn cut Autoupdate"; else pkill -9 -x Lamplighter && echo "$turn cut the app"; fi
-      sleep 12; fi
-    pgrep -x Lamplighter >/dev/null || pgrep -x Autoupdate >/dev/null || { sleep 2; pgrep -x Lamplighter >/dev/null || open -g "$app"; }
-  done; }
-cutoffs() { cutter >/tmp/cutter.log 2>&1 & c=$!; updates "$1"; kill $c; cat /tmp/cutter.log; }
-# The service reads a guarded folder, and the question is photographed.
-question() {
-  rm -rf "$app" "$state" "$HOME/.lamplighter"; ditto mac/build/installed/Lamplighter.app "$app"; defaults write $id serviceRuns -bool true
-  main=$(ls "$app"/Contents/Resources/service/python/lib/*/site-packages/lamplighter/app/main.py); rm -f "$(dirname "$main")"/__pycache__/main.*
-  printf '\nimport threading as _t, os as _o\n_t.Timer(3, lambda: print("documents", _o.listdir(_o.path.expanduser("~/Documents")), flush=True)).start()\n' >> "$main"
-  uv run python -c "from pathlib import Path; from scripts.pack import mac_files; mac_files.sign(Path('$app'), 'Lamplighter Try')"
-  touch "$HOME/Documents/made-up.txt"; tccutil reset SystemPolicyDocumentsFolder || true
-  open -g "$app"; sleep 25; mkdir -p /tmp/shots; screencapture -x /tmp/shots/question.png; ls -la /tmp/shots
-  log show --last 2m --style compact --predicate 'subsystem == "com.apple.TCC"' | grep -i "lamplighter" | tail -40
-  tail -n 20 "$HOME/Library/Logs/Lamplighter"/*.log; }
-"$@" && { say "OK $name"; return 0; }; n=$((n-1)); sleep 1; done
+  while [ "$n" -gt 0 ]; do "$@" && { say "OK $name"; return 0; }; n=$((n-1)); sleep 1; done
   say "NOT $name"; return 1; }
 new_pid() { now=$(pid); [ -n "$now" ] && [ "$now" != "$1" ]; }
 fails() { say FAILED; tail -n 40 "$HOME/Library/Logs/Lamplighter"/*.log; launchctl print "gui/$(id -u)/$label" | head -40; exit 1; }

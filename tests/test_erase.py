@@ -3,6 +3,7 @@
 import dataclasses
 import io
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -112,20 +113,39 @@ def test_a_link_goes_and_what_it_points_to_stays(home: Path, tmp_path: Path) -> 
     assert (shared / "deep" / "thing").is_file()
 
 
-def test_a_store_you_moved_is_named_and_stays(home: Path) -> None:
-    moved = home / "Elsewhere"
-    moved.mkdir()
+@pytest.fixture
+def moved(home: Path) -> Path:
+    """A store that the settings put somewhere else."""
+    store = home / "Elsewhere"
+    store.mkdir()
     ours = (REPO_ROOT / "lamplighter.toml").read_text()
     settings = home / ".config" / "lamplighter" / "settings.toml"
-    settings.write_text(ours.replace('dir = "~/.lamplighter"', f'dir = "{moved}"'))
+    settings.write_text(ours.replace('dir = "~/.lamplighter"', f'dir = "{store}"'))
+    return store
+
+
+def test_a_service_on_a_store_you_moved_keeps_everything(
+    home: Path, moved: Path
+) -> None:
+    held = lock_store(moved)
+    assert held is not None
+    settings = home / ".config" / "lamplighter" / "settings.toml"
+    ended, said = erased(home, MadeUpKeychain(), settings)
+    os.close(held)
+    assert (ended, said["reason"]) == (1, "still_runs")
+    assert files_in(home) >= set(OURS)
+
+
+def test_a_store_you_moved_is_named_and_stays(home: Path, moved: Path) -> None:
+    settings = home / ".config" / "lamplighter" / "settings.toml"
     ended, said = erased(home, MadeUpKeychain(), settings)
     assert (ended, said["reason"]) == (1, "moved_folders")
     assert said["message"] == (
         "The rest is deleted. What you moved stays, since it may hold things of"
-        f" yours: {moved}. Delete it in Finder."
+        f" yours: {moved}. Delete it in Finder, then uninstall again to remove"
+        " the app."
     )
-    assert moved.is_dir()
-    assert files_in(home) == set(YOURS)
+    assert files_in(home) == {*YOURS, "Elsewhere/lock"}
 
 
 def test_settings_that_do_not_load_stop_nothing(home: Path, tmp_path: Path) -> None:

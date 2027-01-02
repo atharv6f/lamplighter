@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters import KeychainSecrets
-from lamplighter.app.config import read_place
+from lamplighter.app.config import Place, read_place
 from lamplighter.app.json_line import failed, worked
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Failure
@@ -49,9 +49,13 @@ def erase(place: Erasing, out: TextIO, err: TextIO) -> int:
     settings put somewhere else may hold things Lamplighter didn't make, so it
     stays, and the line says so.
     """
-    left = _moved_folders(place)
+    now = _place_now(place.settings)
+    left: Sequence[str] = (
+        () if now is None else _moved_folders(now, place.home.resolve())
+    )
+    store = place.home / STORE if now is None else Path(now.store.dir)
     # Held to the end, so no service starts on a store that is half gone.
-    if lock_store(place.home / STORE) is None:
+    if lock_store(store) is None:
         return _refused(out, err, "still_runs", _RUNS)
     forgotten = place.keychain.remove_all()
     if isinstance(forgotten, Failure):
@@ -65,7 +69,8 @@ def erase(place: Erasing, out: TextIO, err: TextIO) -> int:
     if left:
         why = (
             "The rest is deleted. What you moved stays, since it may hold things"
-            f" of yours: {', '.join(left)}. Delete it in Finder."
+            f" of yours: {', '.join(left)}. Delete it in Finder,"
+            " then uninstall again to remove the app."
         )
         return _refused(out, err, "moved_folders", why)
     out.write(worked({}))
@@ -86,13 +91,15 @@ def _delete(folder: Path) -> None:
         shutil.rmtree(folder)
 
 
-def _moved_folders(place: Erasing) -> Sequence[str]:
+def _place_now(settings: Path) -> Place | None:
     try:
-        now = read_place(place.settings)
+        return read_place(settings)
     except (OSError, ValueError):
         # Settings that don't load are no reason to keep an owner's data.
-        return ()
-    home = place.home.resolve()
+        return None
+
+
+def _moved_folders(now: Place, home: Path) -> Sequence[str]:
     ours = [home / folder for folder in FOLDERS]
     wanted = (now.store.dir, now.own_dir, now.scratch_dir, now.checks.scratch_dir)
     return [

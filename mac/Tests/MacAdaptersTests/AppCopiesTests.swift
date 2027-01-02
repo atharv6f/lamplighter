@@ -25,7 +25,7 @@ private final class AppFolder: Sendable {
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    func makeApp(at place: URL, number: Int) throws {
+    func makeApp(at place: URL, number: Int, id: String = "test.made-up.lamplighter") throws {
         let contents = place.appending(path: "Contents")
         for inner in ["MacOS", "Resources"] {
             try FileManager.default.createDirectory(
@@ -36,7 +36,7 @@ private final class AppFolder: Sendable {
             to: contents.appending(path: "MacOS/Lamplighter"))
         let info: [String: Any] = [
             "CFBundleExecutable": "Lamplighter", "CFBundlePackageType": "APPL",
-            "CFBundleIdentifier": "test.made-up.lamplighter", "CFBundleVersion": "\(number)",
+            "CFBundleIdentifier": id, "CFBundleVersion": "\(number)",
         ]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appending(path: "Info.plist"))
@@ -102,11 +102,20 @@ private func kept(_ made: AppFolder, _ opened: Opened) -> KeptVersionOnDisk {
     }
 }
 
-@Test func anotherAppInTheWayIsReplacedEvenByAnOlderOneItDidNotSign() async throws {
+@Test func aLamplighterInTheWayIsReplacedEvenByAnOlderOneItDidNotSign() async throws {
     let made = try AppFolder()
     try made.makeApp(at: made.placed, number: 99)
     #expect(await place(made, Opened()).moveToApplications())
     #expect(versionNumber(of: made.placed) == 14)
+}
+
+@Test func someOtherAppOfThatNameIsLeftAlone() async throws {
+    let made = try AppFolder()
+    try made.makeApp(at: made.placed, number: 2, id: "test.somebody-elses.app")
+    let opened = Opened()
+    #expect(await !place(made, opened).moveToApplications())
+    #expect(versionNumber(of: made.placed) == 2)
+    #expect(await opened.places.isEmpty)
 }
 
 @Test func anAppThatIsNotWholeIsNotMoved() async throws {

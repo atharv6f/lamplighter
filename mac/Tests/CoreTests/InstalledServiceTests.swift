@@ -121,6 +121,19 @@ private let okOutput = Array(#"{"ok": true, "running": true}"#.utf8)
     #expect(await rig.agent.state() == .off)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func anAppBeingReplacedStartsItNoMore() async {
+    let rig = InstalledRig(AgentInMemory(refusals: 1))
+    let starting = Task { await rig.steps.run(.serviceStart, from: .reader) }
+    await rig.untilWaiting()
+    #expect(await rig.service.holdBack())
+    for seconds in [0.5, 1, 2] {
+        await rig.untilWaiting()
+        rig.clock.advance(by: seconds)
+    }
+    _ = await starting.value
+    #expect(await rig.agent.state() == .off)
+}
+
 @MainActor @Test func whatTheOwnerTurnedOffIsSaidUntilTheyTurnItOn() async {
     let rig = InstalledRig()
     _ = await rig.steps.run(.serviceStart, from: .reader)
@@ -158,8 +171,10 @@ private let okOutput = Array(#"{"ok": true, "running": true}"#.utf8)
     #expect(await rig.agent.asked == (on: 1, off: 1))
 }
 
-@MainActor @Test func aServiceMacOSKeepsIsNotCalledStopped() async {
-    let rig = InstalledRig(AgentInMemory(.on, staysOn: true))
+@MainActor @Test(arguments: [BackgroundServiceState.on, .ofAnotherVersion])
+func aServiceMacOSKeepsIsNotCalledStopped(_ state: BackgroundServiceState) async {
+    let rig = InstalledRig(AgentInMemory(state, staysOn: true))
+    #expect(await !rig.service.holdBack())
     let outcome = await rig.steps.run(.serviceStop, from: .main)
     #expect(outcome.saying == .words(InstalledServiceWords.didNotStop))
 }

@@ -44,6 +44,9 @@ public struct AppPlaceOnDisk: AppPlace {
     public func moveToApplications() async -> Bool {
         guard let folder = folderToWrite() else { return false }
         let place = folder.appending(path: "Lamplighter.app")
+        // Another app that happens to have this name is the owner's to move.
+        let isTaken = FileManager.default.fileExists(atPath: place.path)
+        guard !isTaken || bundleId(of: place) == bundleId(of: app) else { return false }
         await endTheOthers()
         // Dragged in by hand an older one is no newer one's replacement.
         if isNewer(place) { return await open(place) }

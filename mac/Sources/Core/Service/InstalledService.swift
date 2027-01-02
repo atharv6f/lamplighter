@@ -66,7 +66,7 @@ import Words
     /// may not start it again. False when macOS did not let go of it.
     func holdBack() async -> Bool {
         heldBack = true
-        return await agent.turnOff() != .on
+        return await !agent.turnOff().isHeld
     }
 
     /// The app was not replaced after all.
@@ -83,13 +83,13 @@ import Words
     private func start() async -> StepOutcome {
         // macOS holds on to the program of the version it was given.
         if await agent.state() == .ofAnotherVersion { _ = await agent.turnOff() }
-        var state = await agent.turnOn()
+        var state = await turnOn()
         for seconds in Self.waits where state == .off {
             // A stop may come between two tries, and it counts.
             guard await clock.wait(seconds: seconds), settings.value(of: .serviceRuns) else {
                 break
             }
-            state = await agent.turnOn()
+            state = await turnOn()
         }
         isTurnedOff = state == .turnedOffInSettings
         switch state {
@@ -99,10 +99,15 @@ import Words
         }
     }
 
+    /// Asks macOS, unless the app began to be replaced meanwhile.
+    private func turnOn() async -> BackgroundServiceState {
+        heldBack ? .off : await agent.turnOn()
+    }
+
     private func stop() async -> StepOutcome {
         let state = await agent.turnOff()
         isTurnedOff = false
-        return state == .on ? Self.failed(StepReason.macDidNotStop) : .done([:])
+        return state.isHeld ? Self.failed(StepReason.macDidNotStop) : .done([:])
     }
 
     private static func failed(_ reason: String) -> StepOutcome {

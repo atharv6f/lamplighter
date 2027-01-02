@@ -697,23 +697,25 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     arguments: [
         // A chat is answered.
         [
-            "working": Json.array([
+            "state": Json.string("serving"),
+            "working": .array([
                 .object([
                     "session": .string("a"), "step": .int(1),
                     "since": .string("2026-12-09T14:00:00Z"),
                 ])
-            ])
+            ]),
         ],
         // A job is due in ten minutes, when the owner has been away for ten.
         [
-            "next_jobs": Json.array([
+            "state": Json.string("serving"),
+            "next_jobs": .array([
                 .object([
                     "job": .object([
                         "job": .string("morning"), "private": .bool(false),
                         "rehearsal": .bool(false),
                     ]), "at": .string("2026-12-09T22:35:03Z"),
                 ])
-            ])
+            ]),
         ],
     ])
 func aNewVersionWaitsForWorkAndTheNextJob(_ fields: [String: Json]) async {

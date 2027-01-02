@@ -63,9 +63,8 @@ public struct KeptVersionOnDisk: KeptVersion {
         }
     }
 
-    /// Checks the kept app, puts it in this one's place and opens it.
+    /// Copies the kept app, checks the copy, puts it in this one's place and opens it.
     public func goBack(to number: Int) async {
-        guard versionNumber(of: kept) == number, hasSigner(of: app, kept) else { return }
         let files = FileManager.default
         // Beside the app, since only within one disk can the two change places
         // at once.
@@ -78,6 +77,8 @@ public struct KeptVersionOnDisk: KeptVersion {
         let fresh = beside.appending(path: app.lastPathComponent)
         do {
             try files.copyItem(at: kept, to: fresh)
+            // The copy is what goes in place, so the copy is what is checked.
+            guard versionNumber(of: fresh) == number, hasSigner(of: app, fresh) else { return }
             _ = try files.replaceItemAt(app, withItemAt: fresh)
         } catch { return }
         await open(app)
