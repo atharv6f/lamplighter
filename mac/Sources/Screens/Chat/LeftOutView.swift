@@ -37,8 +37,10 @@ struct LeftOutView: View {
 
     private func line(_ thing: LeftOutThing) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
-            // The line above says that these are the owner's own, by name.
-            Text(MarkedTextView.drawn(thing.title)).role(.chatStep).lineLimit(1)
+            MarkedTextView(
+                inRow: thing.title, role: .chatStep, outsideLabel: ShellWords.fromOutside
+            )
+            .lineLimit(1)
             if let chat, chat.canUse(thing) {
                 TextLink(LeftOutWords.useHere) { chat.use(thing) }
             }

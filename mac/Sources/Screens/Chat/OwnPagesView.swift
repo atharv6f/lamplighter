@@ -95,7 +95,7 @@ private struct OwnPageButton: View {
                 if deletes { Text(verbatim: OwnPageWords.delete.text) }
                 switch link.title {
                 case .sent(let title):
-                    Text(MarkedTextView.drawn(title))
+                    Text(MarkedTextView.rowLine(title, outsideLabel: ShellWords.fromOutside))
                         .lineLimit(1)
                 case .words(let words): Text(verbatim: words.text)
                 }
@@ -116,8 +116,8 @@ private struct OwnPageTitleView: View {
 
     var body: some View {
         switch title {
-        // As in the side list, a name isn't led by where its words came from.
-        case .sent(let name): Text(MarkedTextView.drawn(name)).role(role)
+        case .sent(let name):
+            MarkedTextView(inRow: name, role: role, outsideLabel: ShellWords.fromOutside)
         case .words(let words): Phrase(words, role)
         }
     }
