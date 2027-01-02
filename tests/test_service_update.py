@@ -184,6 +184,17 @@ def test_the_app_for_reminders_inside_is_signed_first_and_keeps_what_it_may(
     assert "--preserve-metadata=entitlements" not in signing[2]
 
 
+def test_the_new_app_has_the_id_and_name_of_the_one_it_replaces(both: Clones) -> None:
+    app = both.app_clone / APP
+    write_app(app, both.head(), str(both.app_clone), "made.up.older", "Older App")
+    newer(both)
+    assert update(both.mac(), idle) == 0
+    assert app_revision(app) == both.head()
+    said = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    assert said["CFBundleIdentifier"] == "made.up.older"
+    assert said["CFBundleName"] == "Older App"
+
+
 def test_an_app_signed_for_this_mac_only_stays_so(both: Clones) -> None:
     newer(both)
     assert update(both.mac(), idle) == 0
