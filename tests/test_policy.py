@@ -1195,6 +1195,27 @@ def test_a_command_or_a_standing_change_allowed_by_the_table_needs_an_undo() -> 
 CHANGES_OF_YOURS = ("propose_skill", "change_skill", "change_job")
 
 
+def test_a_kept_chats_change_of_a_job_keeps_the_tables_answer() -> None:
+    allow = (Rule("undone", "allow", action_class="compensable"),)
+    for context in (PRIVATE, dataclasses.replace(PRIVATE, tainted=True)):
+        made = own_change("change_job", context)
+        assert decide(made, standing(context), allow).rule_id == "undone"
+    # It asks as any chat's does where no one is there, or others' words led to it.
+    for unseen in ({"steered": True}, {"in_job": True}):
+        context = dataclasses.replace(PRIVATE, **unseen)
+        made = own_change("change_job", context)
+        assert decide(made, standing(context), allow).decision == "ask"
+
+
+@pytest.mark.parametrize("tool", ["propose_skill", "change_skill"])
+def test_a_kept_chats_skill_asks_since_every_chat_can_use_it(tool: str) -> None:
+    allow = (Rule("undone", "allow", action_class="compensable"),)
+    found = decide(own_change(tool, PRIVATE), standing(PRIVATE), allow)
+    assert found == Decision(
+        "ask", STANDING_CHANGE, "every chat can use this skill, on any model"
+    )
+
+
 @pytest.mark.parametrize("tool", CHANGES_OF_YOURS)
 def test_a_change_of_a_skill_or_a_job_keeps_the_tables_answer(tool: str) -> None:
     allow = (Rule("undone", "allow", action_class="compensable"),)
@@ -1212,7 +1233,6 @@ def test_a_change_of_a_skill_or_a_job_keeps_the_tables_answer(tool: str) -> None
         dataclasses.replace(TAINTED, steered=True),
         dataclasses.replace(CLEAN, steered=True),
         dataclasses.replace(CLEAN, in_job=True),
-        PRIVATE,
     ],
 )
 def test_such_a_change_asks_when_others_words_or_no_one_there_led_to_it(
