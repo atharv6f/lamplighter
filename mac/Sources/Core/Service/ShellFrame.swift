@@ -152,7 +152,8 @@ extension OwnersApp {
                 : nil,
             switches: switches, alerting: alerting, opener: ports.opener, icons: ports.icons,
             copies: ports.copies, documents: ports.documents, loginItem: loginItem,
-            installed: installed, updates: updates, appVersion: built.appVersion, ids: ports.ids,
+            installed: installed, uninstalling: uninstalling, updates: updates,
+            appVersion: built.appVersion, ids: ports.ids,
             homeFolder: homeFolder)
     }
 }

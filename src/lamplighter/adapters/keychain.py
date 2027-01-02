@@ -26,6 +26,8 @@ _PLAIN_WORD = re.compile(r"[\x21\x23-\x26\x28-\x5b\x5d-\x7e]+")
 # The most of one line that `security -i` keeps, newline included: its
 # `readline()` reads into a buffer of 4,096 bytes.
 _LONGEST_LINE = 4_095
+# Far more items than anybody has keys and sign-ins.
+_MOST_ITEMS = 1_000
 # `security` exits with the low byte of the error's OSStatus, whose names
 # are in Apple's SecBase.h: errSecItemNotFound (-25300) gives 44,
 # errSecInteractionNotAllowed (-25308) gives 36, errSecAuthFailed (-25293)
@@ -132,6 +134,22 @@ class KeychainSecrets:
         if ran in (0, _NOT_FOUND):
             return None
         return _not_written(item, ran)
+
+    def remove_all(self) -> None | Failure:
+        """Delete every item of the service, whatever its name."""
+        words = ["delete-generic-password", "-s", self._service, *self._place()]
+        # Each run deletes one item, so the last one finds none.
+        for _ in range(_MOST_ITEMS):
+            ran = self._one_command(self._service, words)
+            if isinstance(ran, Failure):
+                return ran
+            if ran == _NOT_FOUND:
+                return None
+            if ran != 0:
+                return _not_written(self._service, ran)
+        return _failed(
+            "unavailable", f"The Keychain went on finding items of {self._service}."
+        )
 
     def _item(self, name: str) -> list[str]:
         return ["-s", self._service, "-a", name]

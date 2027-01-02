@@ -34,7 +34,12 @@ _LEFT_OUT_OF_PYTHON = (
 # They open windows with Tk, which is left out.
 _NEEDS_TK = ("_tkinter.*", "_imagingtk.*")
 # The files of the repository the service reads, kept at the same places.
-_BENCH = Path("bench") / "bench.toml"
+_READ_AS_THEY_ARE = (
+    Path("bench") / "bench.toml",
+    Path("bench") / "rollout_rule.toml",
+    Path("bench") / "memory" / "probes.toml",
+    Path("bench") / "memory" / "seed",
+)
 SETTINGS = Path("lamplighter.toml")
 _LICENCE_NAMES = ("LICEN[CS]E*", "COPYING*", "NOTICE*", "AUTHORS*")
 
@@ -70,13 +75,21 @@ def lay_out(service: Path, sources: Sources, version: Version) -> None:
             for found in folder.rglob(name):
                 found.unlink()
     files = service / "files"
-    (files / _BENCH).parent.mkdir(parents=True)
-    shutil.copyfile(sources.repository / _BENCH, files / _BENCH)
+    for name in _READ_AS_THEY_ARE:
+        _copy(sources.repository / name, files / name)
     ours = (sources.repository / SETTINGS).read_text(encoding="utf-8")
     (files / SETTINGS).write_text(packed_settings(ours), encoding="utf-8")
     note = {"version": version.shown, "number": version.number}
     text = json.dumps({**note, "commit": version.commit}, indent=2)
     (service / "build.json").write_text(text + "\n", encoding="utf-8")
+
+
+def _copy(source: Path, place: Path) -> None:
+    place.parent.mkdir(parents=True, exist_ok=True)
+    if source.is_dir():
+        shutil.copytree(source, place)
+    else:
+        shutil.copyfile(source, place)
 
 
 def packed_settings(text: str) -> str:

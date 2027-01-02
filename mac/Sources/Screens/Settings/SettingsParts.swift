@@ -235,6 +235,12 @@ struct SettingsStepButton: View {
     }
 }
 
+/// A choice in a step's card, off or on.
+struct SettingsTick {
+    let words: AppWords
+    let isOn: Binding<Bool>
+}
+
 /// Under a step's row: its card while it asks, then the step while it runs
 /// and how it ended.
 struct SettingsStepAfter: View {
@@ -247,6 +253,8 @@ struct SettingsStepAfter: View {
     /// Whether the card's control can't be pressed now, as when the step
     /// would cut off work that started after the card opened.
     var confirmShut = false
+    /// A choice in the card, which the step follows.
+    var tick: SettingsTick?
 
     var body: some View {
         switch stage {
@@ -254,6 +262,10 @@ struct SettingsStepAfter: View {
         case .asking:
             VStack(alignment: .leading, spacing: Space.blocks) {
                 Phrase(words.card, .note)
+                if let tick {
+                    Toggle(isOn: tick.isOn) { Phrase(tick.words, .note) }
+                        .toggleStyle(.checkbox)
+                }
                 HStack(spacing: Space.blocks) {
                     Button(words.confirm.text) { Task { await confirm() } }
                         .buttonStyle(.canvas(.ink, height: .small))

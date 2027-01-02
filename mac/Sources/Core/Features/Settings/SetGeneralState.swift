@@ -123,10 +123,10 @@ public struct SetGeneralInputs: Sendable {
 }
 
 /// The general page from its inputs, the app's switches, the page's own
-/// presses, and the new versions of an installed app.
+/// presses, and an installed app's new versions and its uninstalling.
 @MainActor public func setGeneralState(
     _ inputs: SetGeneralInputs, switches: AppSwitches, presses: SetGeneralPresses,
-    updates: AppUpdates? = nil
+    updates: AppUpdates? = nil, uninstalling: Uninstalling? = nil
 ) -> SetGeneralState {
     SetGeneralState(
         opensAtLogin: opensAtLogin(presses.opensAtLogin),
@@ -138,7 +138,7 @@ public struct SetGeneralInputs: Sendable {
         update: presses.update.control(inputs.state),
         updateWaits: updateWaits(inputs.working),
         newVersion: updates.map { newVersion($0, switches: switches, working: inputs.working) },
-        uninstall: presses.uninstall.control(inputs.state)
+        uninstall: uninstalling.map { .drawn($0.stage) } ?? presses.uninstall.control(inputs.state)
     )
 }
 

@@ -11,7 +11,11 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.app.bench_settings import ROLLOUT_RULE, read_rollout_rule
 from lamplighter.app.code_place import code_place
+from lamplighter.app.link.wire_memory_test import PROBE_SET
+from lamplighter.app.probe_set import load_probe_set
+from lamplighter.ports import Failure
 from scripts.pack import mac_files, python_source
 from scripts.pack.mac_files import UpdateList
 from scripts.pack.service_agent import put_agent
@@ -81,7 +85,10 @@ def test_the_folder_has_the_code_and_none_of_the_parts_nobody_runs(
         "commit": "a" * 40,
     }
     # The service finds all of it again by itself.
-    assert code_place(code / "app" / "code_place.py").files == service / "files"
+    files = code_place(code / "app" / "code_place.py").files
+    assert files == service / "files"
+    assert not isinstance(read_rollout_rule(files / ROLLOUT_RULE), Failure)
+    assert not isinstance(load_probe_set(files / PROBE_SET), Failure)
 
 
 def test_an_installed_app_has_no_model_that_a_script_of_ours_starts() -> None:
@@ -198,7 +205,13 @@ def test_a_library_looks_for_the_others_in_the_one_folder(
 def finished(
     contents: Path, identity: str, updates: UpdateList | None
 ) -> dict[str, object]:
-    made = {"CFBundleVersion": "1", "LamplighterCheckout": "/made/up", "Kept": "yes"}
+    made = {
+        "CFBundleIdentifier": f"{mac_files.APP_ID}.dev",
+        "CFBundleName": "Lamplighter Dev",
+        "CFBundleVersion": "1",
+        "LamplighterCheckout": "/made/up",
+        "Kept": "yes",
+    }
     contents.mkdir()
     (contents / "Info.plist").write_bytes(plistlib.dumps(made))
     mac_files.finish_info(contents, "1.5", 12, identity, updates)
@@ -210,6 +223,8 @@ def test_a_signed_app_names_who_may_change_it_and_its_plain_python_is_not_one(
 ) -> None:
     info = finished(tmp_path / "Contents", DEVELOPER, None)
     assert info == {
+        "CFBundleIdentifier": "io.github.atharv6f.lamplighter",
+        "CFBundleName": "Lamplighter",
         "CFBundleVersion": "12",
         "CFBundleShortVersionString": "1.5",
         "Kept": "yes",

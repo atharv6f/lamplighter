@@ -26,7 +26,7 @@ struct LamplighterApp: App {
 
     var body: some Scene {
         Window("Lamplighter", id: "main") {
-            MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
+            content
                 .drawsText(atScale: textScale)
                 .biggerOnCommandEquals($textScale)
         }
@@ -40,6 +40,15 @@ struct LamplighterApp: App {
         // What the window held is not saved between runs, so no chat is
         // written to disk to restore it. Its size and place are kept above.
         .restorationBehavior(.disabled)
+    }
+
+    /// The app, or the one page it shows until it is in the Applications folder.
+    @ViewBuilder private var content: some View {
+        if let movingIn = app.movingIn {
+            MovingInPage(moving: movingIn)
+        } else {
+            MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
+        }
     }
 
     @MainActor private static func makeApp() -> OwnersApp {
@@ -80,7 +89,8 @@ struct LamplighterApp: App {
             number: number,
             agent: AgentInApp(
                 plistName: "io.github.atharv6f.lamplighter.service.plist", version: number),
-            updater: SparkleUpdater.ofThisApp(), kept: KeptVersionOnDisk(number: number))
+            updater: SparkleUpdater.ofThisApp(), kept: KeptVersionOnDisk(number: number),
+            place: AppPlaceOnDisk())
     }
 }
 

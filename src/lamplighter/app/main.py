@@ -368,6 +368,7 @@ from lamplighter.app.current_compensator import CurrentCompensator
 from lamplighter.app.current_place_names import CurrentPlaceNames
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.draft_in_use import VersionStores, settings_in_use_again
+from lamplighter.app.erase import IN_A_CLONE, NOT_ASKED, Erasing, erase
 from lamplighter.app.file_server import (
     FileServer,
     FileServerParts,
@@ -703,6 +704,8 @@ _KEYED = (
 _PROJECT_IN_CURSOR = "lamplighter"
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
+_ERASE = "delete all Lamplighter keeps on this Mac, before you remove the app"
+_ERASE_SURE = "delete the chats, jobs, memory, settings, sign-ins and models"
 _RESTART = "kill the service and start it again"
 _UPDATE = "bring the service, and the app built on this Mac, to the newest code"
 _JSON_HELP = "print one JSON line, for the app"
@@ -1235,6 +1238,8 @@ def _parser() -> argparse.ArgumentParser:
     reader.add_argument(
         "--socket", type=Path, required=True, help="the socket to answer on"
     )
+    erasing = commands.add_parser("erase", help=_ERASE)
+    erasing.add_argument("--delete-everything", action="store_true", help=_ERASE_SURE)
     service = commands.add_parser("service", help="the service that runs all day")
     service.set_defaults(json=False)
     service_steps = service.add_subparsers(dest="action", required=True)
@@ -5082,7 +5087,21 @@ async def _read_until_closed(
     )
 
 
+def _erase(args: argparse.Namespace) -> int:
+    # A clone shares its store and its sign-ins with an installed app, and its
+    # owner works on it.
+    if CODE.build is None:
+        print(IN_A_CLONE, file=sys.stderr)
+        return 1
+    if not args.delete_everything:
+        print(NOT_ASKED, file=sys.stderr)
+        return 1
+    place = Erasing(Path.home(), KeychainSecrets(), args.config)
+    return erase(place, sys.stdout, sys.stderr)
+
+
 _NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
+    "erase": _erase,
     "reader": _reader,
     "models": _models,
     "screen": _screen,

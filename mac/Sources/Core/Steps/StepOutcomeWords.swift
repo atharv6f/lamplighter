@@ -36,6 +36,8 @@ extension StepFailure {
         case StepReason.turnedOff: return .words(InstalledServiceWords.turnedOff)
         case StepReason.macDidNotStart: return .words(InstalledServiceWords.didNotStart)
         case StepReason.macDidNotStop: return .words(InstalledServiceWords.didNotStop)
+        case StepReason.cannotCheckOwner: return .words(UninstallWords.cannotCheckOwner)
+        case StepReason.notInTrash: return .words(UninstallWords.notInTrash)
         default: return .words(endingWords)
         }
     }

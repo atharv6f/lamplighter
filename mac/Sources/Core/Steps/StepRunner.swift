@@ -34,6 +34,9 @@ extension Step {
 
 /// The steps that work on a checkout, which an installed app hasn't got.
 private let checkoutOnly: Set<Step> = [.serviceUpdate, .trialStart, .trialStop, .siteSignIn]
+/// The step that only an installed app has: a checkout's owner works on it, and
+/// shares its data with the app.
+private let installedOnly: Set<Step> = [.erase]
 
 /// The program's whole environment but its home: the system's own folders
 /// for the command's own use, and a language, since nothing of the app's own
@@ -93,7 +96,7 @@ private enum Prepared {
 
     /// Whether this app has the step at all.
     public func has(_ step: Step) -> Bool {
-        installed == nil || !checkoutOnly.contains(step)
+        !(installed == nil ? installedOnly : checkoutOnly).contains(step)
     }
 
     /// Runs a step that ends with one result. The secret, when one is given,

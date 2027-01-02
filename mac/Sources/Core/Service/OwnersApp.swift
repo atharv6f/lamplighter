@@ -90,16 +90,19 @@ public struct InstalledPorts {
     public let updater: (any AppUpdater)?
     /// The last version that worked.
     public let kept: any KeptVersion
+    /// Where the app lies.
+    public let place: any AppPlace
 
     /// Gathers them.
     public init(
         number: Int, agent: any BackgroundService, updater: (any AppUpdater)?,
-        kept: any KeptVersion
+        kept: any KeptVersion, place: any AppPlace
     ) {
         self.number = number
         self.agent = agent
         self.updater = updater
         self.kept = kept
+        self.place = place
     }
 }
 
@@ -166,6 +169,9 @@ public enum ServiceCode: Sendable, Equatable {
     public let steps: StepRunner
     /// The service inside the app. Nil in one built from a checkout.
     public let installed: InstalledService?
+    /// The move of an installed app that was opened outside the Applications
+    /// folder. Until it is made, the app does nothing else.
+    public let movingIn: MovingIn?
     /// The main source's act runner.
     public let acts: ActRunner
     /// Where the shell is in the window.
@@ -209,6 +215,12 @@ public enum ServiceCode: Sendable, Equatable {
             switches: switches, clock: ports.clock,
             moment: { [weak self] in self?.updateMoment ?? .never })
     }()
+    /// "Uninstall" in an installed app, one for the run.
+    public private(set) lazy var uninstalling: Uninstalling? = ports.installed.map {
+        Uninstalling(
+            steps: steps, watcher: watcher, presence: ports.presence,
+            loginItem: ports.loginItem, settings: ports.settings, place: $0.place)
+    }
     /// The main source's notifications. A click brings the window forward
     /// at the place it points to.
     public private(set) lazy var alerting = Alerting(
@@ -270,6 +282,7 @@ public enum ServiceCode: Sendable, Equatable {
             InstalledService(agent: $0.agent, settings: ports.settings, clock: ports.clock)
         }
         self.installed = installed
+        movingIn = ports.installed.flatMap { MovingIn(place: $0.place) }
         let steps = StepRunner(
             commandPath: built.commandPath, checkoutFolder: built.checkoutFolder,
             commands: ports.commands, files: ports.files, log: ports.log, installed: installed,

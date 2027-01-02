@@ -35,6 +35,9 @@ import Words
         switch step {
         case .serviceInstall, .serviceStart:
             settings.set(.serviceRuns, to: true)
+            // It is asked for because nothing runs. An agent that macOS holds and
+            // doesn't run starts only once it is given again.
+            if await agent.state() == .on { _ = await agent.turnOff() }
             return await start()
         case .serviceStop, .serviceUninstall:
             settings.set(.serviceRuns, to: false)

@@ -70,6 +70,8 @@ import Ports
     public let loginItem: (any LoginItem)?
     /// The service inside the app, in an installed app only.
     public let installed: InstalledService?
+    /// Uninstalling the app, in an installed app only.
+    public let uninstalling: Uninstalling?
     /// New versions of the app, in an installed app only.
     public let updates: AppUpdates?
     /// The app's version, as it says it in its hello.
@@ -89,7 +91,7 @@ import Ports
         update: SettingsStepPress?, seen: SeenTracker?, trial: TrialEntry?,
         switches: AppSwitches, alerting: Alerting?, opener: (any Opener)?,
         icons: (any AppIcons)?, copies: (any PreviewCopies)?, documents: (any DocumentApps)?,
-        loginItem: (any LoginItem)?, installed: InstalledService?,
+        loginItem: (any LoginItem)?, installed: InstalledService?, uninstalling: Uninstalling?,
         updates: AppUpdates?, appVersion: String, ids: any IdSource,
         homeFolder: String?
     ) {
@@ -110,6 +112,7 @@ import Ports
         self.documents = documents
         self.loginItem = loginItem
         self.installed = installed
+        self.uninstalling = uninstalling
         self.updates = updates
         self.appVersion = appVersion
         self.ids = ids

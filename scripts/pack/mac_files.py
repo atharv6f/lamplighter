@@ -122,11 +122,13 @@ def finish_info(
 ) -> None:
     """Write what the app is into its `Info.plist`.
 
-    That is its version, who may change it and, when it has a list of versions,
+    That is its name and version, who may change it and, when it has a list of versions,
     where that is. With no list the app never looks for a new one.
     """
     path = contents / "Info.plist"
     info = plistlib.loads(path.read_bytes())
+    info["CFBundleIdentifier"] = APP_ID
+    info["CFBundleName"] = "Lamplighter"
     info["CFBundleShortVersionString"] = shown
     info["CFBundleVersion"] = str(number)
     # An installed app has no clone: its own command is inside it.

@@ -21,7 +21,9 @@ jobs:
       - run: make mac-app
       - run: sh scripts/pack/try.sh identity
       - run: uv run python -m scripts.pack --version 0.9 --number 9 --sign "Lamplighter Try"
+      - run: sh scripts/pack/check_packed.sh
       - run: sh scripts/pack/try.sh service
+        if: always()
       - run: cd mac/Try && swift build --product UpdateTry
         if: always()
       - run: |

@@ -68,6 +68,16 @@ private let okOutput = Array(#"{"ok": true, "running": true}"#.utf8)
     #expect(await rig.commands.starts.isEmpty)
 }
 
+@MainActor @Test func aStartTheOwnerAsksForGivesTheServiceToMacOSAgain() async {
+    let rig = InstalledRig(AgentInMemory(.on))
+    #expect(await rig.steps.run(.serviceStart, from: .reader) == .done([:]))
+    #expect(await rig.agent.asked == (on: 1, off: 1))
+    // What the owner turned off in System Settings is theirs to turn on.
+    let turnedOff = InstalledRig(AgentInMemory(.turnedOffInSettings))
+    _ = await turnedOff.steps.run(.serviceStart, from: .reader)
+    #expect(await turnedOff.agent.asked == (on: 1, off: 0))
+}
+
 @MainActor @Test func otherStepsRunTheAppsOwnProgram() async {
     let rig = InstalledRig()
     #expect(rig.steps.commandProblem() == nil)

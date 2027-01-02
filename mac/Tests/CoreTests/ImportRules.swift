@@ -65,8 +65,13 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // No adapter, but what those that wait on macOS end their wait with. The
     // answer may come on any thread, and Synchronization guards it.
     "FirstAnswer.swift": ("", ["Synchronization"]),
-    // AppKit opens the app that was put back, and Security checks who signed it.
-    "KeptVersionOnDisk.swift": ("KeptVersionOnDisk", ["AppKit", "Security"]),
+    // AppKit opens another copy of the app.
+    "AppCopies.swift": ("", ["AppKit"]),
+    // AppKit moves the app to the Trash, and ends one that is in its way.
+    "AppPlaceOnDisk.swift": ("AppPlaceOnDisk", ["AppKit"]),
+    // Security tells who signed a copy of the app.
+    "AppSigner.swift": ("", ["Security"]),
+    "KeptVersionOnDisk.swift": ("KeptVersionOnDisk", []),
     "MacAdapters.swift": ("", []),
     // Carbon's table of hot keys gives one key without the permission to
     // watch every key typed. No newer framework has a call for it.

@@ -43,6 +43,10 @@ public enum StepReason {
     public static let macDidNotStart = "mac_did_not_start"
     /// macOS did not stop it.
     public static let macDidNotStop = "mac_did_not_stop"
+    /// This Mac could not check that the owner is the one who presses.
+    public static let cannotCheckOwner = "cannot_check_owner"
+    /// The app could not move itself to the Trash.
+    public static let notInTrash = "not_in_trash"
 }
 
 /// Why nothing ran.

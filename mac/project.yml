@@ -41,7 +41,10 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Lamplighter
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter
+        # A build from a checkout has a name and an id of its own, so macOS never
+        # takes it for the installed app, or its rights for that app's. The
+        # packing gives the installed app its own.
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.dev
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Lamplighter.entitlements
         # Signed for this Mac only, Xcode would add the entitlement that lets

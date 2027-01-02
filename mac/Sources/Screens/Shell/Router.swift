@@ -134,7 +134,11 @@ struct NeedsNewerPage: View {
                 UpdateReopen(context: context)
             }
         } else {
-            Phrase(NeedsNewerWords.typeTheUpdate, .note)
+            // An installed app and its service are of one version, and opening the
+            // app puts a service of another in order.
+            Phrase(
+                context?.services.installed == nil
+                    ? NeedsNewerWords.typeTheUpdate : NeedsNewerWords.openAgain, .note)
         }
     }
 }
@@ -166,4 +170,7 @@ enum NeedsNewerWords {
     /// Where the page's source may not run the update.
     static let typeTheUpdate: AppWords =
         "To update it, run lamplighter service update in Terminal, in your Lamplighter folder."
+    /// The same, for an app that holds its own service.
+    static let openAgain: AppWords =
+        "To put it in order, quit Lamplighter and open it again."
 }

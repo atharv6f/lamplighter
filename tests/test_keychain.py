@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import KeychainSecrets
+from lamplighter.adapters import KeychainSecrets, keychain
 from lamplighter.ports import Failure, Secret
 
 VALUE = "made-up-keychain-value-0123456789"
@@ -382,3 +382,30 @@ def test_a_put_or_remove_of_a_name_that_breaks_the_pattern_runs_nothing(
     for refused in (saved, removed):
         assert isinstance(refused, Failure) and refused.kind == "invalid_input"
     assert not written.line.exists()
+
+
+def test_all_items_of_the_service_go_one_by_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = tmp_path / "asked"
+    # Three items, then none.
+    program(
+        monkeypatch,
+        tmp_path,
+        f"cat >> {asked}; [ $(wc -l < {asked}) -gt 3 ] && exit 44; exit 0",
+    )
+    assert KeychainSecrets().remove_all() is None
+    line = "delete-generic-password -s lamplighter\n"
+    assert asked.read_text() == line * 4
+
+
+@pytest.mark.parametrize(
+    ("code", "says"), [(36, "is locked"), (1, "exit 1"), (0, "went on finding")]
+)
+def test_items_that_do_not_go_are_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, says: str
+) -> None:
+    monkeypatch.setattr(keychain, "_MOST_ITEMS", 3)
+    Written(tmp_path, monkeypatch, code)
+    gone = KeychainSecrets().remove_all()
+    assert isinstance(gone, Failure) and says in gone.message

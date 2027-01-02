@@ -126,7 +126,7 @@ extension ShellBand {
         case .catchingUp: "Catching up with what changed while this app was away"
         case .notKnown:
             "Lamplighter is in a state this app does not know, so this app may be older than"
-                + " Lamplighter. Build the app again from your Lamplighter folder."
+                + " Lamplighter. Update it in Settings, under General."
         case .readAgain:
             "A change could not be read. What this app shows was read again from Lamplighter."
         case .trial(let cap, let capRuns):

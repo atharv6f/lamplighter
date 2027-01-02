@@ -38,7 +38,8 @@ struct SetGeneralPage: View {
                 settings: loader.state(Calls.settingsGet, SettingsGetParams()),
                 facts: context.source.store.facts, macZone: macZone.isEmpty ? nil : macZone,
                 version: context.appVersion, working: context.source.store.status?.working ?? []),
-            switches: context.switches, presses: presses, updates: context.services.updates)
+            switches: context.switches, presses: presses, updates: context.services.updates,
+            uninstalling: context.services.uninstalling)
         ScrollViewReader { page in
             PlacePage(SetGeneralWords.title, width: .settings) {
                 SetGeneralThisMac(
@@ -72,6 +73,7 @@ struct SetGeneralPage: View {
             presses.stayAwake?.leave()
             // The update is the app's own and stays; its card goes with the page.
             presses.update.cancel()
+            context.services.uninstalling?.cancel()
         }
     }
 }
@@ -258,20 +260,43 @@ private struct SetGeneralMore: View {
                 }
             }
             if case .drawn(let stage) = state.uninstall {
-                SettingsLinkRow(SetGeneralWords.uninstallRow) { presses.uninstall.ask() }
-                    .disabled(stage == .asking || stage == .running)
+                SettingsLinkRow(SetGeneralWords.uninstallRow) {
+                    if let uninstalling { uninstalling.ask() } else { presses.uninstall.ask() }
+                }
+                .disabled(stage == .asking || stage == .running)
             }
         }
         if case .drawn(let stage) = state.uninstall {
+            uninstallCard(stage).id(SetGeneralCard.uninstall)
+        }
+    }
+
+    private var uninstalling: Uninstalling? { context.services.uninstalling }
+
+    @ViewBuilder private func uninstallCard(_ stage: SettingsStepStage) -> some View {
+        if let uninstalling {
+            let everything = uninstalling.deletesEverything
+            SettingsStepAfter(
+                stage: stage,
+                words: SettingsStepWords(
+                    card: everything ? UninstallWords.cardForEverything : UninstallWords.card,
+                    confirm: everything
+                        ? UninstallWords.confirmEverything : SetGeneralWords.uninstall,
+                    running: SetGeneralWords.uninstalling, done: SetGeneralWords.uninstalled),
+                confirm: { await uninstalling.confirm() }, cancel: { uninstalling.cancel() },
+                tick: SettingsTick(
+                    words: UninstallWords.everything,
+                    isOn: Binding(
+                        get: { uninstalling.deletesEverything },
+                        set: { uninstalling.deletesEverything = $0 })))
+        } else {
             SettingsStepAfter(
                 stage: stage,
                 words: SettingsStepWords(
                     card: SetGeneralWords.uninstallCard, confirm: SetGeneralWords.uninstall,
                     running: SetGeneralWords.uninstalling, done: SetGeneralWords.uninstalled),
                 confirm: { await presses.uninstall.confirm() },
-                cancel: { presses.uninstall.cancel() }
-            )
-            .id(SetGeneralCard.uninstall)
+                cancel: { presses.uninstall.cancel() })
         }
     }
 

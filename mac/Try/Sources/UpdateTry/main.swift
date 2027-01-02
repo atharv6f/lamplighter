@@ -34,6 +34,8 @@ func say(_ text: String) {
         let clock = SystemClock()
         let service = InstalledService(agent: agent, settings: settings, clock: clock)
         say("agent before \(await agent.state())")
+        // The try before this one took the agent out behind macOS's back.
+        if number == 9 { _ = await agent.turnOff() }
         await service.look()
         say("agent after \(await agent.state())")
         let kept = KeptVersionOnDisk(number: number)
