@@ -84,11 +84,14 @@ final class TextSizeUITests: XCTestCase {
         let actual = name.frame.height
         for _ in 0..<4 { choose("Bigger", in: app) }
         waitUntil("the name grows") { name.frame.height > actual }
-        // The window stops at the least size its page can have.
+        // The window stops at the least size its page can have. It is dragged
+        // by its left corner, as the right one can lie outside a small screen.
+        app.menuBars.menuBarItems["Window Size"].click()
+        app.menuBars.menuItems["1000 × 640: the least size"].click()
         let window = app.windows.firstMatch
-        let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+        let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1))
         corner.press(
-            forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: -900, dy: -500)))
+            forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: 900, dy: -500)))
         keepPicture(of: app, named: "least_window_bigger_text")
         XCTAssertLessThan(window.frame.width, 1_000, "The window was made no smaller")
         // A second line would make it more than half as tall again.
