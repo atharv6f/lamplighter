@@ -17,6 +17,9 @@ import Words
     fileprivate var drag: (part: JobPart, by: CGSize)?
     /// Where it would land.
     fileprivate var place: JobPartPlace?
+    /// Whether the press that is on is a drag. The handle follows the pointer, so its
+    /// button takes the end of a drag for a press of its own.
+    @ObservationIgnored fileprivate var pressIsDrag = false
     /// The part whose menu is open.
     fileprivate var menu: JobPart?
     /// The part whose heading is being changed.
@@ -31,6 +34,7 @@ import Words
         _ part: JobPart, by distance: CGSize, at pointer: CGPoint, in layout: JobLayout
     ) {
         menu = nil
+        pressIsDrag = true
         drag = (part, distance)
         place = jobPartPlace(of: part, at: pointer, in: layout, frames: frames)
     }
@@ -40,6 +44,8 @@ import Words
         defer {
             drag = nil
             place = nil
+            // The button may hear of the same mouse-up only after this.
+            Task { pressIsDrag = false }
         }
         return place
     }
@@ -186,7 +192,7 @@ struct JobPartFrame<Content: View>: View {
 
     @ViewBuilder private var inside: some View {
         if page.desk.naming == part {
-            JobPartNameField(name: page.drawn.layout.givenName(of: part) ?? "") { name in
+            JobPartNameField(name: page.drawn.layout.nameToChange(of: part)) { name in
                 page.desk.naming = nil
                 if let name { page.name(part, name) }
             }
@@ -199,6 +205,7 @@ struct JobPartFrame<Content: View>: View {
     private var handle: some View {
         let isOpen = page.desk.menu == part
         return Button {
+            guard !page.desk.pressIsDrag else { return }
             page.desk.menu = isOpen ? nil : part
         } label: {
             SixDots().frame(width: 22, height: 26)

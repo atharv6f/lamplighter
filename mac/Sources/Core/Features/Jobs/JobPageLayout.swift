@@ -73,6 +73,11 @@ extension JobLayout {
         names.first { $0.part == part }?.name
     }
 
+    /// What the field of the part's name opens with.
+    public func nameToChange(of part: JobPart) -> String {
+        givenName(of: part) ?? JobPartWords.first(part).text
+    }
+
     /// The part's name, as the page says it.
     public func name(of part: JobPart) -> JobsLine {
         givenName(of: part).map { JobsLine([.record(RecordText($0))]) }
@@ -112,7 +117,10 @@ extension JobLayout {
     public func naming(_ part: JobPart, _ name: String) -> JobLayout {
         let others = names.filter { $0.part != part }
         let typed = String(name.trimmedOfSpaces.prefix(mostPartNameCharacters))
-        let named = typed.isEmpty ? others : others + [JobPartName(part: part, name: typed)]
+        // The field opens with the name the part has, so its first one can come
+        // back unchanged. Saved as the owner's, it would be a name they never gave.
+        let isItsFirst = typed.isEmpty || typed == JobPartWords.first(part).text
+        let named = isItsFirst ? others : others + [JobPartName(part: part, name: typed)]
         // In the service's order, so the same names again are the same layout.
         return JobLayout(
             top: top, left: left, right: right, off: off,
