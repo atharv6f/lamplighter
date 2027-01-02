@@ -60,6 +60,7 @@ from tests.service_table.counted_telegram import sending
 from tests.service_table.scenarios import your_texts
 from tests.service_table.world import is_new, native_id, sessions_by_text
 from tests.sim.call_faults import CallFaults
+from tests.sim.check_work import check_has_work
 from tests.sim.clock import START, SimClock, TrueClock
 from tests.sim.loop import LoopTime
 from tests.sim.stretch import (
@@ -596,7 +597,8 @@ def is_quiet(outside: Outside) -> bool:
     """Say whether nothing is left to do, for the service or for you.
 
     Every update is taken and confirmed, every job's time due by now has
-    a row and every row has ended, nothing waits in the inbox or the
+    a row and every row has ended, the check of your email has nothing to
+    begin, nothing waits in the inbox or the
     outbox, no run is open, and you have nothing left to type. A question
     open holds its run open, since a run waits for its answer and
     supersedes it at its end.
@@ -622,7 +624,13 @@ def is_quiet(outside: Outside) -> bool:
     given = all(native_id(u) in taken for u in kept if not is_new(u))
     confirmed = all(u.update_id < api.confirmed_below for u in kept)
     done = given and confirmed and nothing_left(saved)
-    return done and _ticked_to_now(outside)
+    return (
+        done
+        and _ticked_to_now(outside)
+        and not check_has_work(
+            outside.stretch, outside.store, saved, outside.clock.now()
+        )
+    )
 
 
 def _ticked_to_now(outside: Outside) -> bool:

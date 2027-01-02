@@ -391,7 +391,8 @@ def test_main_signs_in_with_the_checkouts_playwright_and_the_settings_node(
     cli = checkout / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
     cli.parent.mkdir(parents=True)
     cli.write_text("")
-    monkeypatch.setattr(main_module, "REPO_ROOT", checkout)
+    code = dataclasses.replace(main_module.CODE, files=checkout)
+    monkeypatch.setattr(main_module, "CODE", code)
     keychain = MadeUpKeychain()
     command = ["--config", str(settings), "browser", "sign-in", "mail"]
     assert main(command, keychain) == 0
@@ -445,7 +446,8 @@ def test_the_app_s_sign_in_prints_one_json_line(
     cli = checkout / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
     cli.parent.mkdir(parents=True)
     cli.write_text("")
-    monkeypatch.setattr(main_module, "REPO_ROOT", checkout)
+    code = dataclasses.replace(main_module.CODE, files=checkout)
+    monkeypatch.setattr(main_module, "CODE", code)
     command = ["--config", str(settings), "browser", "sign-in"]
     assert main([*command, "mail.example.com", "--json"], MadeUpKeychain()) == 0
     said = capsys.readouterr()

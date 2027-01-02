@@ -28,6 +28,8 @@ private func word(_ name: String) -> String {
 
 private let processRunner = "Sources/MacAdapters/ProcessRunner.swift"
 private let opener = "Sources/MacAdapters/WorkspaceOpener.swift"
+private let keptVersion = "Sources/MacAdapters/KeptVersionOnDisk.swift"
+private let appPlace = "Sources/MacAdapters/AppPlaceOnDisk.swift"
 private let fileWriters: Set<String> = [
     "Sources/MacAdapters/DiskCopies.swift", "Sources/MacAdapters/DiskFacts.swift",
     "Sources/MacAdapters/EnclaveKey.swift", "Sources/MacAdapters/OpenedDocuments.swift",
@@ -40,6 +42,10 @@ private let fileWriters: Set<String> = [
     "Sources/TestKit/RecordingTransport.swift",
     // The trial app's count of presses, with --press-count.
     "TrialApp/PressCountProbe.swift",
+    // The last version that worked is a copy of the app, and going back puts it in place.
+    keptVersion,
+    // The app copies itself into Applications, and leaves for the Trash.
+    appPlace,
     // The small app for Pages writes its answer into the file it is given.
     "PagesApp/PagesApp.swift",
 ]
@@ -56,7 +62,8 @@ private let onlyIn: [Forbidden] =
             allowedIn: [
                 opener, "Sources/MacAdapters/WorkspaceEvents.swift",
                 "Sources/MacAdapters/WorkspaceIcons.swift",
-                "Sources/MacAdapters/OpenedDocuments.swift",
+                "Sources/MacAdapters/OpenedDocuments.swift", appPlace,
+                "Sources/MacAdapters/AppCopies.swift",
             ]),
         Forbidden(
             name: "openURL", pattern: word("openURL"),
@@ -84,7 +91,11 @@ private let onlyIn: [Forbidden] =
             allowedIn: ["PagesApp/PagesApp.swift"]),
         Forbidden(
             name: "UserDefaults", pattern: word("UserDefaults"),
-            allowedIn: ["Sources/MacAdapters/DefaultsSettings.swift"]),
+            allowedIn: [
+                "Sources/MacAdapters/DefaultsSettings.swift",
+                // Which version gave macOS the service is no choice of the owner's.
+                "Sources/MacAdapters/AgentInApp.swift",
+            ]),
         Forbidden(
             name: "@AppStorage", pattern: "@AppStorage\\b",
             allowedIn: ["Sources/MacAdapters/DefaultsSettings.swift"]),

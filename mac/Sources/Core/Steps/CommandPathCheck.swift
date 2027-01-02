@@ -44,6 +44,12 @@ func problem(withCommandAt path: String, files: any FileFacts) -> PathProblem? {
     return nil
 }
 
+/// What is wrong with the command inside the running app, or nil when it is
+/// there.
+func problem(withOwnProgramAt path: String, files: any FileFacts) -> PathProblem? {
+    files.facts(of: path).first?.kind == .file ? nil : .commandMissing
+}
+
 private func problem(withCommand command: PathFacts, user: Int) -> PathProblem? {
     switch command.kind {
     case .missing: return .commandMissing

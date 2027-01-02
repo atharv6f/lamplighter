@@ -1,17 +1,15 @@
 """How a command at the terminal greets the running service on the owner link."""
 
-import importlib.metadata
-
 from lamplighter.adapters import OwnerSocketClient
+from lamplighter.app.code_place import CODE
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import ClientInfo, LinkHelloParams
 
 
 def terminal_hello() -> LinkHelloParams:
     """Give the hello of a command at the terminal."""
-    version = importlib.metadata.version("lamplighter")
     return LinkHelloParams(
-        protocols=(1,), client=ClientInfo(name="terminal", version=version)
+        protocols=(1,), client=ClientInfo(name="terminal", version=CODE.version)
     )
 
 

@@ -1,4 +1,4 @@
-.PHONY: check lint records mac-core-check mac-check mac-ui-test named-screen-tests-exist mac-sweep mac-link-check mac-project mac-app mac-trial
+.PHONY: check lint records mac-core-check mac-check mac-ui-test named-screen-tests-exist mac-sweep mac-link-check mac-pack-check mac-project mac-app mac-trial
 check: lint
 	uv run pytest -q
 
@@ -46,6 +46,14 @@ mac-check: mac-project
 	mac/scripts/build_app.sh Lamplighter
 	mac/scripts/build_app.sh LamplighterTrial
 	mac/scripts/check_built_apps.sh
+
+# The app people install, on a Mac, after `make mac-app` or `make mac-check`
+# built it: packed with the service, then started in a new home folder. It is
+# signed for this Mac alone.
+mac-pack-check:
+	uv sync --locked
+	uv run python -m scripts.pack --version 0.0 --number 1
+	sh scripts/pack/check_packed.sh
 
 # What the `mac-link` job checks, on a Mac: the app's link against the
 # service's Python fake, and the whole service, served on a real socket.

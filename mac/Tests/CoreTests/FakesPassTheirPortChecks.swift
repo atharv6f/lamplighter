@@ -220,6 +220,12 @@ extension PipeFarEnd: FarEnd {}
     await checkLoginItem(LoginItemInMemory(.notPossible))
 }
 
+@Test func theAgentInMemoryIsABackgroundService() async {
+    await checkBackgroundService(AgentInMemory())
+    await checkBackgroundService(AgentInMemory(refusals: 1))
+    await checkBackgroundService(AgentInMemory(.turnedOffInSettings))
+}
+
 @Test func theHandPressedKeyIsPressedOnlyWhileTheAppListens() async {
     let key = HandPressedKey()
     await checkAnywhereKey(key)

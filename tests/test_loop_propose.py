@@ -667,7 +667,7 @@ def test_too_few_usable_cases_are_refused_before_any_call(kit: Proposing) -> Non
 def test_no_config_in_use_is_refused(tmp_path: Path) -> None:
     loop = Loop(tmp_path)
     assert asyncio.run(propose(loop.parts(), TYPE, "skill", "read-first")) == 1
-    assert "No config is in use" in loop.said()
+    assert "No settings are in use yet" in loop.said()
     assert loop.rows() == []
 
 
@@ -924,7 +924,7 @@ def test_only_a_command_that_builds_a_model_reads_the_key(
     # With no config in use, it stops before any model is built.
     command = ["loop", "propose", TYPE, "--surface", "skill", "--target", "read-first"]
     assert main(["--config", settings, *command], NeverRead()) == 1
-    assert "No config is in use" in capsys.readouterr().err
+    assert "No settings are in use yet" in capsys.readouterr().err
 
 
 def test_a_proposal_may_change_only_a_skill_or_a_tool_description(

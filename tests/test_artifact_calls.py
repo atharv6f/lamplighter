@@ -53,7 +53,7 @@ from tests.documents.kit import id_of, whole
 from tests.dying_artifact_store import DiesOnce
 from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
-from tests.page_kit import page_form
+from tests.page_kit import MadeUpTrial, page_form
 from tests.run_history import SESSION, SPEC, inbound
 from tests.sheet_kit import NO_EXCEL
 
@@ -218,6 +218,26 @@ def test_a_look_is_kept_as_asked_and_a_color_hard_to_read_is_told(
     assert "The look's text color #eeeeee is hard to read" in str(result["text"])
 
 
+def test_a_color_hard_to_read_is_told_though_the_rest_can_not_be_checked(
+    chat: ArtifactChat,
+) -> None:
+    parts = chat.loop.artifacts
+    assert parts is not None
+    closed = Failure(kind="unavailable", effect="none", message="No app.", source="app")
+    pages = page_form(chat.world.library, MadeUpTrial(closed))
+    forms: dict[ArtifactType, ArtifactForm] = {**FORMS, "page": pages}
+    chat.loop.artifacts = replace(parts, forms=forms)
+    chat.spec = artifact_run_spec(SPEC, forms)
+    page = {"type": "page", "title": "Plan", "text": "<p>Bring cups.</p>"}
+    (pale,) = chat.run(call("make_artifact", **page, look={"text": "#eeeeee"}))
+    said = plain_text(pale)
+    assert "The look's text color #eeeeee is hard to read" in said
+    assert "It could not be checked for mistakes (unavailable)" in said
+    (plain,) = chat.run(call("make_artifact", **page))
+    assert "It could not be checked for mistakes (unavailable)" in plain_text(plain)
+    assert "What is wrong in it:" not in plain_text(plain)
+
+
 def test_a_new_look_that_can_not_be_read_changes_nothing(chat: ArtifactChat) -> None:
     artifact_id = made_by(chat)
     dark = {"page": "#123524", "heading_size": 40}
@@ -255,8 +275,28 @@ def test_a_look_that_was_hard_to_read_already_can_change_in_the_rest(
     pale = {"text": "#eeeeee"}
     asked = call("make_artifact", type="document", title="Picnic", text=PLAN, look=pale)
     artifact_id = saved(chat.run(asked)[0])[0]
-    chat.run(change(artifact_id, 1, look={"heading_size": 40}))
+    (result,) = chat.run(change(artifact_id, 1, look={"heading_size": 40}))
     assert now(chat, artifact_id).look.heading_size == 40
+    assert "hard to read" not in str(result["text"])
+
+
+def test_a_color_hard_to_read_is_told_once_and_not_after_each_change(
+    chat: ArtifactChat,
+) -> None:
+    pale = {"text": "#eeeeee"}
+    text = '{"name": "Costs", "columns": [{"name": "What"}], "rows": []}'
+    asked = call("make_artifact", type="sheet", title="Costs", text=text, look=pale)
+    (made,) = chat.run(asked)
+    assert "hard to read" in str(made["text"])
+    artifact_id = saved(made)[0]
+    table = now(chat, artifact_id).parts[0].part_id
+    # What is wrong in the sheet itself is still told.
+    wrong = '{"columns": [{"name": "Twice", "formula": "=1/0"}], "rows": [{}]}'
+    more: JsonObject = {"do": "add", "after": table, "text": wrong}
+    (result,) = chat.run(change(artifact_id, 1, more))
+    said = str(result["text"])
+    assert said.startswith("Saved") and "What is wrong in it:" in said
+    assert "hard to read" not in said
 
 
 @pytest.mark.parametrize("look", [PLAIN, LETTER, REPORT])

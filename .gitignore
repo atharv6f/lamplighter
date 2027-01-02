@@ -34,6 +34,9 @@ mac/Gallery/.build/
 mac/Gallery/.swiftpm/
 mac/.swiftpm/
 mac/*.xcodeproj/
+# Only a build on a Mac writes it. The one package it would name has its exact
+# version in mac/Package.swift.
+mac/Package.resolved
 
 # macOS
 .DS_Store

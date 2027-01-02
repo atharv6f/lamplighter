@@ -206,6 +206,36 @@ A terminal chat attaches to the running service, so `lamplighter chat` works the
 
 On Telegram, `/new` starts a session, `/code <repo> <task>` starts a coding session in a copy of that repository (one it cannot make is refused, and takes no more messages until `/new`, another `/code` or a `/review`), `/review <repo> <number>` starts a review of that pull request against the repository's default branch (one it cannot start is refused the same way), `/status` shows the status, `/workspaces` lists the copies as `lamplighter code list` does, and `/stop` stops the run. A question for your yes has buttons. One that cannot be undone, or whose result others see, shows a four-digit code to type instead. One that sets up a job is answered yes only in the app on the Mac. A question for a call that works on a coding session's copy as it was just saved also shows that save: what the call touches, the save's commit, each changed path with its counts, a `!` on any path that can run code where the branch is checked out or change how GitHub shows the diff, and then the first 40 lines of the diff while they fit. Past the paths that fit, or the save's first 200, it says how many more there are, which it neither shows nor marks. Your yes holds for that save alone.
 
+## The installed app
+
+The Mac app can also be packed with its own Python, its packages and the service inside, so a Mac needs no clone, no uv and no terminal to run it. It isn't published yet.
+
+What is different from a clone:
+
+- macOS runs the service from inside the app. The app starts and stops it, and `lamplighter service start`, `stop` and `update` are refused. The command itself is `/Applications/Lamplighter.app/Contents/Helpers/lamplighter`.
+- Your settings are in `~/.config/lamplighter/settings.toml`. That file holds only what you changed, and is laid over the settings in the app. An update brings new ones of ours and leaves yours alone.
+- The bench, the improvement loop, the trained screen and Phoenix need a clone. So do sign-ins to websites. Their commands say so.
+- `local`, the model in `lamplighter.toml` that a script starts, isn't there. A model you add in the app is, since the service runs it.
+
+A new version is put in when you have been away from the window for 10 minutes, nothing runs, and no job is due in the next 10. Its first start is a trial: it copies the store, brings the store to its own layout, and does nothing you or anyone else could notice. Only when the service answers is the version kept and the copy deleted. A version that fails three starts is taken out, and the app and the store of before come back. What the app knows of this is in `~/Library/Application Support/Lamplighter`.
+
+"Uninstall Lamplighter" in Settings stops the service and moves the app to the Trash. It can also delete everything Lamplighter keeps, after Touch ID. That part is `lamplighter erase --delete-everything`, and it deletes for good.
+
+To pack one on a Mac, and check that it starts in a home folder that holds nothing:
+
+```
+make mac-app
+make mac-pack-check
+```
+
+To make a version for other people, from a clean commit, on the Mac that holds the Developer ID:
+
+```
+uv run python -m scripts.pack.release --version 1.5 --number 12 --sign "DEVELOPER ID" --key PUBLIC_KEY
+```
+
+When two certificates have that name, the one that lasts longest signs. Its fingerprint, from `security find-identity -v -p codesigning`, names one of them alone. The command has Apple check the app and the disk image, signs the list of versions, and leaves both in `mac/build/release`. It publishes nothing.
+
 ## The trial instance
 
 The trial is a second service on this Mac that tests run on, so nothing of yours is touched. It runs from the same clone as yours, on `trial.toml`, with its own store `~/.lamplighter-trial`, work folder `~/lamplighter-trial-work`, copies of repositories `~/lamplighter-trial-code`, own folder `~/.config/lamplighter-trial`, Phoenix project `lamplighter-trial` and bot. Its launchd agent is `local.lamplighter.trial` and its log is in `~/Library/Logs/Lamplighter/trial/`. It shares your key, your model server and Phoenix. It has limits of its own: $1.00 and 400 runs a day, and $1.00, an hour and 80 steps a run.

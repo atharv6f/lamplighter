@@ -14,8 +14,8 @@ struct WelcomeStep: View {
         StreetStep(scene: .welcome) {
             SpeechOnStreet(at: CGPoint(x: 452, y: 181), width: 480) {
                 VStack(alignment: .leading, spacing: Space.related) {
-                    Phrase(SetUpWords.hello, .hello)
-                    Phrase(SetUpWords.whatIDo, .helloAfter)
+                    Phrase(SetUpWords.hello, .streetHello)
+                    Phrase(SetUpWords.whatIDo, .streetHelloAfter)
                 }
                 if let failure = flow?.failure { FailedStep(failure: failure) }
             } buttons: {
@@ -27,16 +27,18 @@ struct WelcomeStep: View {
     }
 }
 
-/// The lines for a step that did not end well: the app's own line, then the
-/// program's message, which the app did not write.
+/// The lines for a step that did not end well: the app's own line, then
+/// why: the program's message, or the app's words where it gave none.
 private struct FailedStep: View {
     let failure: StepOutcome
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
             Outcome(.fail, SetUpWords.stepFailed)
-            if case .failed(let failed) = failure, let message = failed.message {
-                RecordTextView(RecordText(message), role: .note)
+            switch failure.saying {
+            case .message(let text): RecordTextView(text, role: .note)
+            case .words(let words): Phrase(words, .note)
+            case nil: EmptyView()
             }
         }
     }
@@ -69,7 +71,7 @@ private struct ComesUp: ViewModifier {
 
 extension TextRole {
     /// The first words the app ever says.
-    fileprivate static let hello = TextRole(.hello, StreetPalette.ink, heading: true)
+    static let streetHello = TextRole(.hello, StreetPalette.ink, heading: true)
     /// The line after them.
-    fileprivate static let helloAfter = TextRole(.spokenAfter, StreetPalette.ink)
+    static let streetHelloAfter = TextRole(.spokenAfter, StreetPalette.ink)
 }

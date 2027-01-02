@@ -24,11 +24,12 @@ from lamplighter.app.job_changing import (
 )
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import run_turn
-from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
+from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED, TAKES_A_YES_NOW
 from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES, SEVERAL_TIMES
 from lamplighter.core.kept_artifact import NO_SUCH
 from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.core.model_called import NOT_ONE_MODEL
+from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     CLAIMS,
     AtTimes,
@@ -54,12 +55,14 @@ from lamplighter.ports import (
 )
 from scripts.made_up_jobs import set_jobs
 from tests.job_tools_kit import JobsBench
+from tests.ladder_kit import on_this_mac
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, of_type, typed
 from tests.run_history import SESSION, inbound
 from tests.skill_kit import ASKS_FIRST, WITH_UNDO
 from tests.stub_tools import StubTools
+from tests.test_coding_spec import HANDLE
 from tests.waiting_clock import JumpingClock
 
 MARKS: JsonObject = {
@@ -355,6 +358,8 @@ def test_words_from_a_chat_kept_here_go_out_with_a_job_only_by_your_yes(
         # The question says that they leave this Mac, and is never a mere press.
         assert isinstance(plan, Plan) and plan.whole is not None, plan
         assert plan.whole["sends_out"] is True and not plan.press_is_enough
+        # With no undo it is never made without that yes.
+        assert plan.undo is None
     changed(tool, "tide-watch", brief="Hers is 14.", kept_here=True)
     job = bench.job("tide-watch")
     assert not job.kept_here and job.sent_out_at == utc_text(bench.clock.now())
@@ -461,8 +466,21 @@ def asked_in_a_run(
     bench: JobsBench, outside: bool, **fields: JsonValue
 ) -> tuple[Event, ...]:
     """Run a chat whose model changes tide-watch, up to its question."""
+    return chat_that_changes(bench, fields, outside=outside)
+
+
+def chat_that_changes(
+    bench: JobsBench,
+    fields: JsonObject,
+    spec: RunSpec = WITH_UNDO,
+    changes: JobChanges | None = None,
+    outside: bool = False,
+) -> tuple[Event, ...]:
+    """Run a chat whose model changes tide-watch, up to its question."""
     clock = JumpingClock()
-    tools = JoinedTools(StubTools(clock), JobChanges(bench.parts()))
+    asker = "kept_run" if spec.kept_here else "run"
+    changes = changes or JobChanges(bench.parts(asker))
+    tools = JoinedTools(StubTools(clock), changes)
     arguments: JsonObject = {"job": "tide-watch", **fields}
     call: ScriptedReply = asks(
         ToolCallPart(id="c1", name=CHANGE_JOB, arguments=arguments)
@@ -473,10 +491,76 @@ def asked_in_a_run(
         said = dataclasses.replace(inbound("m1", "Change it."), outside=outside)
         accepted = await loop.inbox.accept(said)
         assert not isinstance(accepted, Failure), accepted
-        await run_turn(SESSION, WITH_UNDO, loop.deps)
+        await run_turn(SESSION, spec, loop.deps)
         return await loop.events(SESSION)
 
     return asyncio.run(body())
+
+
+KEPT = on_this_mac(WITH_UNDO, kept_here=True)
+
+
+@pytest.mark.parametrize("fields", [{"brief": "Hers is 14."}, {"every_minutes": 60}])
+def test_a_chat_kept_here_changes_a_job_that_runs_here_at_once(
+    tmp_path: Path, fields: JsonObject
+) -> None:
+    bench = JobsBench(tmp_path)
+    bench.here = {None}
+    before = bench.job("tide-watch")
+    events = chat_that_changes(bench, fields, KEPT)
+    assert of_type(events, "approval_asked") == []
+    assert bench.job("tide-watch") != before
+
+
+def test_a_chat_kept_here_asks_before_its_words_go_out_with_a_job(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    before = bench.jobs()
+    events = chat_that_changes(bench, {"brief": "Hers is 14."}, KEPT)
+    (asked,) = of_type(events, "approval_asked")
+    assert asked.payload["rule_id"] == "standing_change"
+    assert bench.jobs() == before
+    # When the job runs says nothing of the chat, so that goes ahead.
+    events = chat_that_changes(bench, {"every_minutes": 60}, KEPT)
+    assert of_type(events, "approval_asked") == []
+
+
+class MainModelMoves(JobChanges):
+    """The tool, on a service whose main model moves off this Mac after one plan."""
+
+    def __init__(self, bench: JobsBench) -> None:
+        super().__init__(bench.parts("kept_run"))
+        self._bench = bench
+
+    async def plan(
+        self, name: str, arguments: JsonObject
+    ) -> Plan | ToolResult | Failure:
+        planned = await super().plan(name, arguments)
+        self._bench.here = set()
+        return planned
+
+
+def test_words_stay_here_when_the_main_model_moves_as_the_job_is_changed(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    bench.here = {None}
+    before = bench.jobs()
+    moving = MainModelMoves(bench)
+    events = chat_that_changes(bench, {"brief": "Hers is 14."}, KEPT, moving)
+    (result,) = of_type(events, "tool_result")
+    assert result.payload["text"] == TAKES_A_YES_NOW
+    assert bench.jobs() == before
+
+
+def test_a_coding_session_asks_before_a_job_may_use_more(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    before = bench.jobs()
+    in_a_copy = dataclasses.replace(WITH_UNDO, workspace=HANDLE)
+    events = chat_that_changes(bench, {"accounts": ["notes"]}, in_a_copy)
+    assert len(of_type(events, "approval_asked")) == 1
+    assert bench.jobs() == before
 
 
 @pytest.mark.parametrize(

@@ -119,6 +119,7 @@ class Place:
             (),
             work=work_folder(settings.work_dir),
             copies=None,
+            pdf_wall=(),
             images=None,
         )
 

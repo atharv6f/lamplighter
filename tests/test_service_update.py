@@ -148,6 +148,23 @@ def test_the_new_app_is_signed_as_the_one_it_replaces(both: Clones) -> None:
     assert signing[2] == ["codesign", "--verify", "--deep", "--strict", built]
 
 
+def test_one_of_two_certificates_with_the_signers_name_is_named_by_its_fingerprint(
+    both: Clones,
+) -> None:
+    newer(both)
+    both.signed = Ran(0, f"Authority={SIGNER}\n")
+    both.certificates = Ran(
+        0,
+        f'  1) {"0" * 40} "Apple Development: Made Up (MADEUP1111)"\n'
+        f'  2) {"A" * 40} "{SIGNER}"\n'
+        f'  3) {"B" * 40} "{SIGNER}"\n'
+        "     3 valid identities found\n",
+    )
+    assert update(both.mac(), idle) == 0
+    signing = [line for line in both.lines if line[:2] == ["codesign", "--force"]]
+    assert [line[-2] for line in signing] == ["A" * 40]
+
+
 def test_the_app_for_reminders_inside_is_signed_first_and_keeps_what_it_may(
     both: Clones,
 ) -> None:
@@ -165,6 +182,17 @@ def test_the_app_for_reminders_inside_is_signed_first_and_keeps_what_it_may(
     ]
     assert signing[2][-3:] == ["--sign", SIGNER, str(built)]
     assert "--preserve-metadata=entitlements" not in signing[2]
+
+
+def test_the_new_app_has_the_id_and_name_of_the_one_it_replaces(both: Clones) -> None:
+    app = both.app_clone / APP
+    write_app(app, both.head(), str(both.app_clone), "made.up.older", "Older App")
+    newer(both)
+    assert update(both.mac(), idle) == 0
+    assert app_revision(app) == both.head()
+    said = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    assert said["CFBundleIdentifier"] == "made.up.older"
+    assert said["CFBundleName"] == "Older App"
 
 
 def test_an_app_signed_for_this_mac_only_stays_so(both: Clones) -> None:

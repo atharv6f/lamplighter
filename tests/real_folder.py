@@ -208,6 +208,7 @@ class FolderTools:
             served_page(),
             work=work,
             copies=FolderCopies(work, blobs),
+            pdf_wall=(),
             images=None,
         )
 

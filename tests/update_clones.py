@@ -1,7 +1,7 @@
 """Made-up clones for the tests of `service update`, over a real git.
 
 A made-up "upstream" repository takes the new version's commits, and the
-clones fetch them. launchctl, uv, make and codesign are written down only,
+clones fetch them. launchctl, uv, make, security and codesign are written down only,
 so no test touches launchd, installs packages or builds an app: `make`
 leaves a made-up app that says which commit it was built from.
 """
@@ -51,12 +51,19 @@ def commit(folder: Path, files: dict[str, str]) -> None:
     git(folder, "commit", "-q", "-m", "made-up change")
 
 
-def write_app(app: Path, revision: str, checkout: str) -> None:
+def write_app(
+    app: Path, revision: str, checkout: str, its_id: str = "made.up", name: str = "Made"
+) -> None:
     """Write a made-up built app, whose only file says what it was built from."""
     # A build replaces the app of an earlier one whole.
     shutil.rmtree(app, ignore_errors=True)
     (app / "Contents").mkdir(parents=True)
-    said = {"LamplighterRevision": revision, "LamplighterCheckout": checkout}
+    said = {
+        "CFBundleIdentifier": its_id,
+        "CFBundleName": name,
+        "LamplighterRevision": revision,
+        "LamplighterCheckout": checkout,
+    }
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps(said))
 
 
@@ -78,6 +85,8 @@ class Clones:
     checks: dict[Path, Ran] = field(default_factory=lambda: dict[Path, Ran]())
     make: Ran = Ran(0, "")
     signed: Ran = Ran(0, "Signature=adhoc\n")
+    # What the Keychain lists as able to sign.
+    certificates: Ran = Ran(0, "     0 valid identities found\n")
     # Whether a built app holds the small app for Reminders.
     has_reminders: bool = False
 
@@ -92,13 +101,16 @@ class Clones:
                 return self._made(line, folder or Path())
             case "codesign", "-dvv":
                 return self.signed
+            case "security", _:
+                return self.certificates
             case _:
                 return Ran(0, "")
 
     def _made(self, line: Sequence[str], folder: Path) -> Ran:
         if self.make.status == 0:
             given = dict(word.split("=", 1) for word in line[2:])
-            write_app(folder / APP, given["APP_REVISION"], given["APP_CHECKOUT"])
+            keys = ("APP_REVISION", "APP_CHECKOUT", "APP_ID", "APP_NAME")
+            write_app(folder / APP, *(given[key] for key in keys))
             if self.has_reminders:
                 (folder / APP / HELPER).mkdir(parents=True)
         return self.make

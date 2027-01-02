@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from lamplighter.app.config_record import Draft, DraftReader, draft_now
+from lamplighter.app.config_record import Draft, DraftReader, draft_now, read_draft
 from lamplighter.app.folder_writes import owed_writes
 from lamplighter.ports import (
     Approval,
@@ -172,3 +172,38 @@ async def put_in_use(
     if refused is not None:
         return refused
     return config_id
+
+
+async def settings_in_use(stores: VersionStores, reason: str) -> str | Failure:
+    """Put what the settings hold now in use, and give its id. Nothing if it is already.
+
+    The draft is read as `config use` reads it. One that does not load is
+    `needs_user`, and a store that refuses is as `put_in_use` gives it.
+    """
+    draft = read_draft(stores.settings)
+    if isinstance(draft, str):
+        return Failure(
+            kind="needs_user",
+            effect="none",
+            message=f"Your settings do not load: {draft}",
+            source=SOURCE,
+        )
+    rows = await stores.rollout.rows()
+    if isinstance(rows, Failure):
+        return rows
+    active = rollout_state(rows).active
+    config_id = config_record_id(draft.record)
+    if config_id == active:
+        return config_id
+    return await put_in_use(stores, draft.record, active, reason)
+
+
+async def settings_in_use_again(stores: VersionStores, reason: str) -> Failure | None:
+    """Put what the settings hold now in use, where a config is in use already."""
+    rows = await stores.rollout.rows()
+    if isinstance(rows, Failure):
+        return rows
+    if rollout_state(rows).active is None:
+        return None
+    used = await settings_in_use(stores, reason)
+    return used if isinstance(used, Failure) else None

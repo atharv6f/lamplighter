@@ -1,6 +1,7 @@
 // The general settings page's words: the canvas's own, and the cards the
 // owner's build adds before its two steps.
 
+import Ports
 import Words
 
 /// The general page's words, as the canvas writes them, and the cards the
@@ -36,6 +37,39 @@ public enum SetGeneralWords {
     public static let version: AppWords = "Version"
     /// The version row's control.
     public static let checkNow: AppWords = "Check now"
+    /// The row's control once a new version is known.
+    public static let updateNow: AppWords = "Update now"
+    /// The switch that lets new versions in by themselves.
+    public static let updatesByItself: AppWords = "Update automatically"
+    /// Under it.
+    public static let updatesByItselfDetail: AppWords =
+        "When you're away and nothing is running"
+    /// While the list of versions is read.
+    static let looking: AppWords = "Checking for a new version"
+    /// When there is none.
+    static let newest: AppWords = "You have the newest version"
+    /// When the list could not be read.
+    static let didNotLook: AppWords = "Couldn't check for a new version. Try again later."
+    /// While one is fetched and put in.
+    static let installing: AppWords = "Updating. Lamplighter reopens when it's done."
+    /// After a version that did not start was taken out again.
+    static let wentBack: AppWords =
+        "A newer version didn't start on this Mac, so Lamplighter went back to this one. "
+        + "You lost nothing."
+    /// A version that waits.
+    static func ready(_ version: AppVersion) -> AppWords {
+        "Version " + numberWords(version) + " is ready"
+    }
+    /// A version that could not be put in.
+    static func didNotInstall(_ version: AppVersion) -> AppWords {
+        "Couldn't update to version " + numberWords(version) + ". This one still works."
+    }
+    /// The version's name, which the list gives, in digits and points only.
+    private static func numberWords(_ version: AppVersion) -> AppWords {
+        AppWords.joined(
+            version.shown.split(separator: ".").compactMap { Int($0) }.map { "\($0)" },
+            separator: ".")
+    }
     /// The last row.
     public static let uninstallRow: AppWords = "Uninstall Lamplighter"
     /// The control of its card.

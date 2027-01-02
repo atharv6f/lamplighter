@@ -2,9 +2,10 @@
 // to the core, opens the window and puts the lamp in the menu bar. It is the only place, with the trial
 // app, where an adapter is built. It reads no launch argument and nothing
 // from the environment: the checkout's folder is written into it when it is
-// built.
+// built. An installed app has none, and carries the service inside it.
 
 import AppKit
+import AppUpdating
 import Core
 import Foundation
 import MacAdapters
@@ -25,7 +26,7 @@ struct LamplighterApp: App {
 
     var body: some Scene {
         Window("Lamplighter", id: "main") {
-            MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
+            content
                 .drawsText(atScale: textScale)
                 .biggerOnCommandEquals($textScale)
         }
@@ -41,19 +42,28 @@ struct LamplighterApp: App {
         .restorationBehavior(.disabled)
     }
 
+    /// The app, or the one page it shows until it is in the Applications folder.
+    @ViewBuilder private var content: some View {
+        if let movingIn = app.movingIn {
+            MovingInPage(moving: movingIn)
+        } else {
+            MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
+        }
+    }
+
     @MainActor private static func makeApp() -> OwnersApp {
         let info = Bundle.main.infoDictionary ?? [:]
-        // Written by the build from the project's own folder. An app built
-        // without it finds no command, and says it is not set up.
-        let given = info["LamplighterCheckout"] as? String ?? ""
+        // Written by the build from the project's own folder, and taken out of
+        // an app that is packed with the service.
+        let checkout = (info["LamplighterCheckout"] as? String)
+            .map { URL(fileURLWithPath: $0).standardizedFileURL.path }
         // Every build has the same version number, so the commit it was built
         // from is what tells two apps apart. A build from Xcode names none.
         let revision = (info["LamplighterRevision"] as? String ?? "").prefix(8)
         let version = info["CFBundleShortVersionString"] as? String ?? ""
         let built = BuiltWith(
-            checkoutFolder: given.isEmpty
-                ? "" : URL(fileURLWithPath: given).standardizedFileURL.path,
-            appVersion: revision.isEmpty ? version : String(revision))
+            code: checkout.map(ServiceCode.checkout) ?? .app(Bundle.main.bundlePath),
+            appVersion: checkout == nil || revision.isEmpty ? version : String(revision))
         let files = DiskFacts()
         let ports = AppPorts(
             transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
@@ -62,11 +72,25 @@ struct LamplighterApp: App {
             signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac(),
             settings: DefaultsSettings(suite: nil),
             notifier: UserNotifier(whenHidden: AlertRules.whenHidden.map(\.text)),
-            opener: WorkspaceOpener(settingsFile: built.settingsFile), icons: WorkspaceIcons(),
+            opener: WorkspaceOpener(
+                settingsFile: built.settingsFile(home: files.homeFolder() ?? "")),
+            icons: WorkspaceIcons(),
             copies: DiskCopies(under: files.temporaryFolder()),
             documents: OpenedDocuments.ofThisApp(), loginItem: ServiceLoginItem(),
-            anywhereKey: OptionSpaceKey())
+            anywhereKey: OptionSpaceKey(),
+            installed: checkout == nil ? installedPorts(info) : nil)
         return OwnersApp(ports: ports, built: built)
+    }
+
+    /// The adapters of an app that carries the service.
+    @MainActor private static func installedPorts(_ info: [String: Any]) -> InstalledPorts {
+        let number = (info["CFBundleVersion"] as? String).flatMap { Int($0) } ?? 0
+        return InstalledPorts(
+            number: number,
+            agent: AgentInApp(
+                plistName: "io.github.atharv6f.lamplighter.service.plist", version: number),
+            updater: SparkleUpdater.ofThisApp(), kept: KeptVersionOnDisk(number: number),
+            place: AppPlaceOnDisk())
     }
 }
 

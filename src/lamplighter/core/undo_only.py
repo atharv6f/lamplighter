@@ -1,10 +1,10 @@
-"""The commands that go ahead with no yes of yours for the command itself.
+"""The changes that go ahead with no yes of yours, for what an undo can put back.
 
-They may change only what an undo can put back, since nobody looks at them first. A
-`.git` folder is shut to them too: git runs the hooks and the settings it finds there
-outside the sandbox, the next time you use it.
+Nobody looks at them first. A `.git` folder is shut to such a command too: git runs the
+hooks and the settings it finds there outside the sandbox, the next time you use it.
 """
 
+from lamplighter.core import harness_texts
 from lamplighter.ports import (
     UNDO_ONLY,
     Failure,
@@ -20,7 +20,7 @@ _COMMAND = "shell"
 
 
 class WithUndoOnly:
-    """A provider's tools, its commands held to what can be undone. A ToolProvider."""
+    """A provider's tools, held to what can be undone. Satisfies ToolProvider."""
 
     def __init__(self, tools: ToolProvider) -> None:
         """Offer the tools of `tools`."""
@@ -43,8 +43,17 @@ class WithUndoOnly:
     async def plan(
         self, name: str, arguments: JsonObject
     ) -> Plan | ToolResult | Failure:
-        """Plan the change as the provider does."""
-        return await self._tools.plan(name, arguments)
+        """Plan the change as the provider does, or refuse one with no undo.
+
+        It had one when it was let through. Something changed since, such as your main
+        model, so now it takes your yes. A command is held as it is applied.
+        """
+        planned = await self._tools.plan(name, arguments)
+        if name == _COMMAND or not isinstance(planned, Plan) or planned.undo:
+            return planned
+        return ToolResult(
+            harness_texts.TAKES_A_YES_NOW, is_error=True, effect="none", clean=True
+        )
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None

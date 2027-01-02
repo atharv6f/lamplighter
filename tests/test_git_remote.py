@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters.file_lock import held
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.adapters.stage import make_root, stage_lock
 from lamplighter.ports import Failure, NotOnRemote, PullHeads, Secret
 from tests.contract.remotes import FORK, OWN, made_up_remote
@@ -104,7 +104,7 @@ def remote(
         {"shop": URL},
         str(stand_in.program),
         "/usr/bin:/bin",
-        sys.executable,
+        script_helper(sys.executable),
         token,
     )
 
@@ -196,7 +196,7 @@ def real_remote(tmp_path: Path) -> tuple[GitRemote, Path, Path]:
         {"shop": origin.as_uri()},
         GIT,
         MADE_UP["PATH"],
-        sys.executable,
+        script_helper(sys.executable),
         signed_in(TOKEN),
     )
     return git_remote, origin, copies / "repos" / "shop.git"

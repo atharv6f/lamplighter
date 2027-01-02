@@ -53,6 +53,10 @@ import SwiftUI
         // the window closed the lamp still follows the service.
         if watching == nil {
             watching = Task { await app.watcher.run() }
+            // An update or a move of the app took the service out.
+            Task { await app.installed?.look() }
+            Task { await app.updates?.seeWhetherThisVersionWorks() }
+            Task { await app.updates?.keepUpToDate() }
             Task { await app.followMacEvents() }
             // The notifications, too, follow the service with the window
             // closed, and a click opens it.

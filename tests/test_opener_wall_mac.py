@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.builtin_tools import PDF_PROGRAM
+from lamplighter.adapters.builtin_tools.pdf_text import PdfText, pdf_text
 from lamplighter.adapters.docx_reader import CHILD as WORD_CHILD
 from lamplighter.adapters.docx_reader import DocxReader
 from lamplighter.adapters.ironcalc_calculator import CHILD as FORMULA_CHILD
@@ -100,6 +102,15 @@ def test_a_pdf_is_read_the_same_with_and_without_the_wall(
     walled = asyncio.run(PdfiumReader(wall_for(home_folder, PDF_CHILD)).read(data))
     assert isinstance(walled, PdfPages), walled
     assert walled == asyncio.run(PdfiumReader(()).read(data))
+
+
+def test_a_pdf_a_tool_reads_comes_out_the_same_behind_the_wall(
+    home_folder: Path,
+) -> None:
+    body = made_pdf("Green tea", "Black tea")
+    walled = asyncio.run(pdf_text(body, 1000, 30, wall_for(home_folder, PDF_PROGRAM)))
+    assert isinstance(walled, PdfText), walled
+    assert walled == asyncio.run(pdf_text(body, 1000, 30, ()))
 
 
 def test_a_sheet_is_worked_out_behind_the_wall(home_folder: Path) -> None:

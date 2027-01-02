@@ -149,6 +149,7 @@ def tools_on(
         web,
         work=folder,
         copies=FolderCopies(folder, kept) if copies else None,
+        pdf_wall=(),
         images=made_up_use(kept) if sees else None,
         never_searched=never_searched,
     )

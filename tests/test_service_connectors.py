@@ -52,7 +52,8 @@ NOTES = GrantedSet("notes", "Made-up notes.", ("notes__find",))
 SCHEMA: JsonObject = {"type": "object", "properties": {}}
 HELD_BACK = (
     "notes changed its tools since you approved them, so it is held back until"
-    " you review it: lamplighter connectors review notes"
+    " you review it in the app, under Connections, or with"
+    " lamplighter connectors review notes"
 )
 
 

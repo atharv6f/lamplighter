@@ -22,7 +22,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO, cast
 
-from lamplighter.adapters import replace_flushed
 from lamplighter.app.chosen_routes import (
     chosen_ladder,
     chosen_routes,
@@ -30,16 +29,15 @@ from lamplighter.app.chosen_routes import (
     routes_edit,
 )
 from lamplighter.app.config_record import read_draft, refused_config
-from lamplighter.app.draft_in_use import VersionStores, put_in_use
+from lamplighter.app.draft_in_use import VersionStores, settings_in_use
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE
 from lamplighter.app.json_line import failed, worked
 from lamplighter.app.model_settings import ModelEntry, read_model_behaviour
 from lamplighter.app.owner import OWNER_FILE, Owner, write_owner, zone_of
+from lamplighter.app.settings_file import replace_settings, settings_text
 from lamplighter.ports import (
     Failure,
     JsonObject,
-    config_record_id,
-    rollout_state,
 )
 from lamplighter.ports.owner_records import RouteChoice
 
@@ -94,7 +92,7 @@ async def write_setup(parts: SetupParts, route: RouteChoice, zone: str) -> int:
     written = await asyncio.to_thread(_write_settings, parts.settings, edit)
     if written is not None:
         return _refused_line(parts, written)
-    config_id = await _in_use(parts.settings, parts.versions())
+    config_id = await _in_use(parts.versions())
     if isinstance(config_id, _Refused):
         return _refused_line(parts, config_id)
     saved = write_owner(parts.store_dir, Owner(zone=zone))
@@ -161,7 +159,7 @@ def _with(record: JsonObject, routes: Sequence[JsonObject]) -> JsonObject:
 
 def _write_settings(settings: Path, edit: _Edit) -> _Refused | None:
     try:
-        text = settings.read_text(encoding="utf-8")
+        text = settings_text(settings)
     except OSError as error:
         return _Refused("not_saved", f"{settings} could not be read: {error.strerror}.")
     changed = edit(text)
@@ -173,7 +171,7 @@ def _write_settings(settings: Path, edit: _Edit) -> _Refused | None:
     if changed == text:
         return None
     try:
-        replace_flushed(settings, changed.encode("utf-8"))
+        replace_settings(settings, changed)
     except OSError as error:
         return _Refused(
             "not_saved", f"{settings} could not be saved: {error.strerror}."
@@ -181,22 +179,11 @@ def _write_settings(settings: Path, edit: _Edit) -> _Refused | None:
     return None
 
 
-async def _in_use(settings: Path, stores: VersionStores) -> str | _Refused:
-    # The draft is read again from the files just written, as `config use`
-    # reads it, so what is put in use is what the files hold.
-    draft = read_draft(settings)
-    if isinstance(draft, str):
-        return _Refused("bad_draft", f"Your settings do not load: {draft}")
-    rows = await stores.rollout.rows()
-    if isinstance(rows, Failure):
-        return _Refused("not_saved", rows.message)
-    active = rollout_state(rows).active
-    draft_id = config_record_id(draft.record)
-    if draft_id == active:
-        return draft_id
-    config_id = await put_in_use(stores, draft.record, active, FIRST_SETTINGS)
+async def _in_use(stores: VersionStores) -> str | _Refused:
+    config_id = await settings_in_use(stores, FIRST_SETTINGS)
     if isinstance(config_id, Failure):
-        return _Refused("not_saved", config_id.message)
+        reason = "bad_draft" if config_id.kind == "needs_user" else "not_saved"
+        return _Refused(reason, config_id.message)
     return config_id
 
 

@@ -410,6 +410,7 @@ def builtin_tooling(
             NO_WEB,
             work=folder,
             copies=copies,
+            pdf_wall=(),
             images=None,
         )
         return Tooling(RecordedTools(made, record), executor, close=folder.close)
