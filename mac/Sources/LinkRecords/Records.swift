@@ -3661,6 +3661,62 @@ public struct JobStanding: Codable, Sendable, Equatable {
     }
 }
 
+/// What the owner calls a part of a job's page.
+public struct JobPartName: Codable, Sendable, Equatable {
+    /// The part. Only `done_lately` and `coming_up` can have a name of the owner's.
+    public let part: JobPart
+
+    /// Its name, on one line.
+    public let name: String
+
+    /// Makes the record from its fields.
+    public init(part: JobPart, name: String) {
+        self.part = part
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case part
+        case name
+    }
+}
+
+/// Where each part of a job's page stands. Every part is in one place. Nothing here changes what
+/// the job does.
+public struct JobLayout: Codable, Sendable, Equatable {
+    /// Over the whole width, from the top down.
+    public let top: [JobPart]
+
+    /// The wider column, from the top down.
+    public let left: [JobPart]
+
+    /// The narrower column, from the top down.
+    public let right: [JobPart]
+
+    /// Taken off the page. `headline` and `needs_you` never are.
+    public let off: [JobPart]
+
+    /// The parts the owner renamed.
+    public let names: [JobPartName]
+
+    /// Makes the record from its fields.
+    public init(top: [JobPart], left: [JobPart], right: [JobPart], off: [JobPart], names: [JobPartName]) {
+        self.top = top
+        self.left = left
+        self.right = right
+        self.off = off
+        self.names = names
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case top
+        case left
+        case right
+        case off
+        case names
+    }
+}
+
 /// A few words of the sentence a check is shown as.
 public struct WatchPiece: Codable, Sendable, Equatable {
     /// The words.
@@ -3902,6 +3958,9 @@ public struct Job: Codable, Sendable, Equatable {
     /// deleted it since.
     public let keeps: ArtifactId?
 
+    /// How the owner laid out its page. Null while it is as the app lays it out.
+    public let layout: JobLayout?
+
     /// When it is next due. New email comes at no known time, so a job that only email starts has
     /// none, and so has one that is paused or over.
     public let nextDue: Time?
@@ -3910,7 +3969,7 @@ public struct Job: Codable, Sendable, Equatable {
     public let watch: JobWatch?
 
     /// Makes the record from its fields.
-    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], sends: [JobSend]? = nil, repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, keeps: ArtifactId? = nil, nextDue: Time? = nil, watch: JobWatch? = nil) {
+    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], sends: [JobSend]? = nil, repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, keeps: ArtifactId? = nil, layout: JobLayout? = nil, nextDue: Time? = nil, watch: JobWatch? = nil) {
         self.id = id
         self.jobHash = jobHash
         self.name = name
@@ -3945,6 +4004,7 @@ public struct Job: Codable, Sendable, Equatable {
         self.skill = skill
         self.fromChat = fromChat
         self.keeps = keeps
+        self.layout = layout
         self.nextDue = nextDue
         self.watch = watch
     }
@@ -3984,6 +4044,7 @@ public struct Job: Codable, Sendable, Equatable {
         case skill
         case fromChat = "from_chat"
         case keeps
+        case layout
         case nextDue = "next_due"
         case watch
     }

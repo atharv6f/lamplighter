@@ -61,6 +61,8 @@ class ToolEntry:
     says it is about Lamplighter's own pages, such as its settings. Such a
     change takes the yes its page takes, which its plan gives, and only a chat
     with you may make it. Its call carries the session's id, as `from_chat`.
+    `only_with_you` says that only a chat with you has the tool, since a job's run
+    has nobody there to answer.
     `meanings` says what is so after such a change, for the reading of your words
     that comes before some changes. Its keys are a change's `do`, `what` and `to`
     with a space between, or only the first of them, or `do` and `to`. A text may
@@ -85,6 +87,7 @@ class ToolEntry:
     sends: SendRule | None = None
     sheet_into: str | None = None
     own_pages: bool = False
+    only_with_you: bool = False
     meanings: Mapping[str, str] = MappingProxyType({})
 
 
@@ -180,14 +183,15 @@ class PageLink:
     `page` is the page, and `id` the one thing on it to open, if it is about
     one. `title` names it, and `note` says one thing more, such as what a waiting
     question asks. `act` is what a press does there in place of only opening it:
-    `delete` asks to delete the chat `id` as its own page does.
+    `delete` asks to delete the chat `id` as its own page does, and `say` sends the
+    title as your message in the chat the button is in.
     """
 
     page: str
     title: str
     id: str | None = None
     note: str | None = None
-    act: Literal["delete"] | None = None
+    act: Literal["delete", "say"] | None = None
 
 
 @dataclass(frozen=True, slots=True)

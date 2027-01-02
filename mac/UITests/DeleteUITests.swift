@@ -117,6 +117,17 @@ final class DeleteUITests: XCTestCase {
         XCTAssertTrue(more.exists)
     }
 
+    @MainActor func testAJobThatKeepsAPageAsksAboutItToo() {
+        let app = open("Job.deletingWithPage.json")
+        let too = app.checkBoxes.matching(
+            NSPredicate(format: "label CONTAINS 'Also delete its page'")
+        )
+        .firstMatch
+        XCTAssertTrue(too.waitForExistence(timeout: drawn))
+        // It stays unless the owner says so.
+        XCTAssertEqual(String(describing: too.value ?? ""), "0")
+    }
+
     @MainActor func testADeletedThingIsBroughtBackFromItsRow() {
         let app = open("Deleted.json")
         let bringBack = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bring back'"))

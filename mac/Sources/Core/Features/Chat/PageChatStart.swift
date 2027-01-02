@@ -116,11 +116,14 @@ public enum PageThing: Sendable, Equatable {
         answer = answersHere?(session)
     }
 
-    /// Sends the draft: to the chat over the box, or else as the first message
-    /// of a new chat, on the thing if the page has one. `sendOut` says that the
-    /// page told the owner that the thing goes to a paid model.
-    public func send(sendOut: Bool) async {
+    /// Sends the draft: to the chat over the box, or to the one the page is about,
+    /// such as that of a job's result, which then stands over the box. Without one
+    /// it is the first message of a new chat, on the thing if the page has one.
+    /// `sendOut` says that the page told the owner that the thing goes to a paid
+    /// model.
+    public func send(sendOut: Bool, to chat: SessionId? = nil) async {
         guard let control, maySend else { return }
+        if answer == nil, let chat { show(chat) }
         if let answer { return await goOn(in: answer) }
         await control.press(firstMessage(sendOut: sendOut))
         openIfStarted()
@@ -135,12 +138,10 @@ public enum PageThing: Sendable, Equatable {
     /// Sends the draft to the chat over the box. A text that saved nothing
     /// comes back, before what the owner typed meanwhile.
     private func goOn(in chat: OpenChat) async {
-        chat.draft = draft
+        let typed = draft
         draft = ""
-        await chat.send()
-        guard chat.hasDraft else { return }
-        draft = draft.isEmpty ? chat.draft : chat.draft + "\n\n" + draft
-        chat.draft = ""
+        guard let back = await chat.say(typed) else { return }
+        draft = draft.isEmpty ? back : back + "\n\n" + draft
     }
 
     /// The owner closed the answer over the box. Its chat stays in the list.

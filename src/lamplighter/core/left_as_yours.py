@@ -40,13 +40,14 @@ class KeptYours:
 
     `row` is None for a row you took out. `column` is None when it is about the
     whole row. `yours` is what the cell says and still says, and `found` what
-    the run would have written.
+    the run would have written. `stood` is what the cell said before you wrote in it.
     """
 
     row: str | None
     column: str | None
     yours: JsonValue
     found: JsonValue
+    stood: JsonValue = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +143,8 @@ class _Sorting:
             yours = None if row is None else row.body.get(column)
             found = edit.cells[column]
             if yours != found:
-                self.kept.append(KeptYours(edit.part_id, column, yours, found))
+                stood = mine[column]
+                self.kept.append(KeptYours(edit.part_id, column, yours, found, stood))
         rest = {name: cell for name, cell in edit.cells.items() if name not in mine}
         if rest:
             self.left.append(replace(edit, cells=rest))

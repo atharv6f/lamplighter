@@ -8,6 +8,7 @@ import pytest
 
 from lamplighter.app.job_changing import CHANGE_JOB, IS_A_CHECK, JobChanges
 from lamplighter.app.job_lookup import IN_ITS_CHAT, LOOK_AT_JOBS, JobLookup
+from lamplighter.app.job_offering import OFFER_FROM_NOW_ON, JobOffer
 from lamplighter.app.job_starting import LOOKS_BY_ITSELF, RUN_JOB, JobStarts
 from lamplighter.ports import JobPut, JsonObject, ToolResult, job_hash, job_json
 from tests.job_tools_kit import JobsBench
@@ -63,4 +64,8 @@ def test_the_tools_for_jobs_neither_change_nor_start_it(bench: JobsBench) -> Non
     change = asyncio.run(JobChanges(parts).plan(CHANGE_JOB, {**JOB, "paused": True}))
     start = asyncio.run(JobStarts(parts).plan(RUN_JOB, JOB))
     assert isinstance(change, ToolResult) and change.text == IS_A_CHECK
+    wish = {**JOB, "words": "Always leave out adverts"}
+    offer = asyncio.run(JobOffer(parts).call(OFFER_FROM_NOW_ON, wish))
+    assert isinstance(offer, ToolResult) and offer.text == IS_A_CHECK
+    assert not offer.pages
     assert isinstance(start, ToolResult) and start.text == LOOKS_BY_ITSELF

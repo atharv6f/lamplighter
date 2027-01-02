@@ -84,6 +84,49 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(artifact.params["artifact"] == .string(plan.rawValue))
 }
 
+@MainActor private func removal(
+    withPage: Bool, _ answer: JobRemoveReturns
+) async -> (params: [String: Json], JobDeletion, DeletionAsked, Navigation) {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let (window, navigation) = (DeletionAsked(), Navigation(top: .jobs))
+    navigation.open(.jobHow(watch))
+    let deletion = JobDeletion(watch, acts: rig.runner)
+    window.ask(deletion, acts: rig.runner)
+    deletion.withPage = withPage
+    async let pressed: Void = deletion.delete()
+    let line = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(line), answer))
+    await pressed
+    window.came(to: deletion.state, navigation: navigation)
+    return (params(line), deletion, window, navigation)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theJobsPageGoesWithItOnlyWhenTheOwnerSaysSo() async {
+    let alone = await removal(withPage: false, JobRemoveReturns(atPos: 2))
+    #expect(alone.params["with_page"] == nil && alone.1.leftBehind == nil)
+    let both = await removal(withPage: true, JobRemoveReturns(atPos: 2))
+    #expect(both.params["with_page"] == .bool(true))
+    #expect(both.3.trail == [.jobs])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aPageThatCouldNotGoWithItsJobIsSaidBeforeTheQuestionCloses() async {
+    let (_, deletion, window, navigation) = await removal(
+        withPage: true, JobRemoveReturns(pageStays: true, atPos: 2))
+    #expect(deletion.leftBehind?.text.contains("still in Artifacts") == true)
+    #expect(navigation.trail == [.jobs])
+    window.cancel()
+    #expect(deletion.control.state == .done)
+}
+
+@Test func onlyAPageOrASheetCanGoWithItsJob() {
+    #expect(JobDeletionWords.also(.page) == "Also delete its page")
+    #expect(JobDeletionWords.also(.sheet) == "Also delete its sheet")
+    #expect(JobDeletionWords.also(.document) == nil)
+}
+
 @MainActor @Test func onlyAChatTakesItsChecksWithIt() throws {
     let runner = ActRig().runner
     let chat: Session = try chatRecord(sessionJSON())

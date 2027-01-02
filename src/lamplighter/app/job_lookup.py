@@ -20,6 +20,7 @@ from lamplighter.core import job_of
 from lamplighter.core.event_types import APPROVAL_ASKED, REPLY_READY
 from lamplighter.core.job_ending import JobEnding, JobEndingKind
 from lamplighter.core.job_run_before import JOB_TRIGGERS
+from lamplighter.core.job_told import told_since
 from lamplighter.core.job_words import (
     accounts_words,
     off_words,
@@ -256,7 +257,11 @@ class JobLookup:
             lines.append(f"It runs on the model {shown}.")
         if job.code is not None:
             lines.append(f"It works on code in {job.code}.")
-        lines.extend(("Its brief, whole:", *_indented(told_text(job))))
+        lines.extend(("Its brief, whole:", *_indented(job.told[0].text)))
+        since = told_since(job)
+        if since:
+            lines.append("What the person told it since, a line for each:")
+            lines.extend(f"{_INDENT}- {_on_one_line(line.text)}" for line in since)
         return ToolResult(
             "\n".join(lines), is_error=False, effect="none", clean=not job.outside
         )

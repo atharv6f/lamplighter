@@ -123,7 +123,12 @@ func afterRun(
     } else {
         saysItStopped = false
     }
-    if let pages = ownPagesRow(run.id, steps: steps) { rows.append(.ownPages(pages)) }
+    let isLast =
+        input.session.state == .idle && input.sends.isEmpty && input.waiting.isEmpty
+        && input.items.last { $0.run != nil }?.run == run.id
+    if let pages = ownPagesRow(run.id, steps: steps, isLast: isLast) {
+        rows.append(.ownPages(pages))
+    }
     // A stopped run's choices offer its undo already, and one undo is
     // enough under one run.
     let undoInEnding = if case .stopped(_, undo: .some) = ending { true } else { false }

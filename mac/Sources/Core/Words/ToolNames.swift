@@ -86,6 +86,7 @@ public enum ToolNames {
         ("look_at_jobs", "Look at your jobs"),
         ("look_at_use", "Look at your usage"),
         ("change_job", "Change a job"),
+        ("offer_from_now_on", "Offer to do it from now on"),
         ("set_up_check", "Set up a check"),
         ("change_check", "Change a check"),
         ("run_job", "Run a job now"),

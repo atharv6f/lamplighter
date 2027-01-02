@@ -14,6 +14,11 @@ from lamplighter.core.attempts import (
     earlier_attempts,
     earlier_events,
 )
+from lamplighter.core.disagreement import (
+    DISAGREES,
+    Disagreement,
+    FoundAgainstYours,
+)
 from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.event_types import (
     ACCOUNT_PICKED,
@@ -73,12 +78,13 @@ from lamplighter.core.steered import is_steered
 from lamplighter.core.taint import holds_outside_text, others_skills, skills_of_the_job
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
-from lamplighter.core.user_message import is_typed
+from lamplighter.core.user_message import before_of, is_typed
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
     WAKE_CHECKED,
+    AskedAbout,
     AttachedFile,
     BlobHandle,
     ChangedCall,
@@ -350,6 +356,8 @@ class Ending:
     footer: str | None = None
     # The calls, by seq, that a newer run of the job asks about instead.
     asked_instead: tuple[int, ...] = ()
+    # Whether it asks you something, as a job's run does at its end.
+    asks: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -516,6 +524,8 @@ class RunView:
     so late that the model looks first, each with the looks made since, until
     a call has used the yes, by the hash each yes is bound to. `put_aside`
     holds the seqs of the open run's results that put a change aside for you.
+    `disagrees` is what the open run found that isn't what you wrote by hand, and
+    `asked_about` what its job asked you about before.
     """
 
     last_seq: int
@@ -591,6 +601,8 @@ class RunView:
         default_factory=dict[str, tuple[Request, LateYes]]
     )
     put_aside: tuple[int, ...] = ()
+    disagrees: tuple[Disagreement, ...] = ()
+    asked_about: tuple[AskedAbout, ...] = ()
 
     @property
     def counted_steps(self) -> int:
@@ -630,6 +642,9 @@ class _Tally:
     said_before: list[str] = dataclasses.field(default_factory=list[str])
     sent_back: int = 0
     put_aside: list[int] = dataclasses.field(default_factory=list[int])
+    disagrees: list[Disagreement] = dataclasses.field(
+        default_factory=list[Disagreement]
+    )
     second_readings: dict[tuple[int, int], bool | None] = dataclasses.field(
         default_factory=dict[tuple[int, int], bool | None]
     )
@@ -844,6 +859,8 @@ def _run_view(
         newest_compaction=tally.newest_compaction,
         memory_count=tally.memory_count,
         put_aside=tuple(tally.put_aside),
+        disagrees=tuple(tally.disagrees),
+        asked_about=_asked_about(run),
         verdict=tally.verdict,
         stamp=_stamp_of(run),
         copy_saved=tally.copy_saved,
@@ -853,6 +870,11 @@ def _run_view(
         sign_in_need=sign_in_need(run),
         late_yeses=_late_yeses(run, requests),
     )
+
+
+def _asked_about(run: Sequence[Event]) -> tuple[AskedAbout, ...]:
+    told = (before_of(each.payload) for each in run if each.type == USER_MESSAGE)
+    return next((before.asked_about for before in told if before is not None), ())
 
 
 def _late_yeses(
@@ -990,6 +1012,9 @@ def _count_result(
         tally.copy_saved = False
     if event.payload.get("harness") == "put_aside":
         tally.put_aside.append(event.seq)
+    if DISAGREES in event.payload:
+        found = from_stored(FoundAgainstYours, event.payload)
+        tally.disagrees.extend(found.disagrees)
     _count_child(tally, event)
     place = _unanswered(tally, calls, _text(event, "call_id"))
     if place is not None:
@@ -1078,6 +1103,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             held=event.payload.get("held") is True,
             footer=_footer(event),
             asked_instead=_asked_instead(event),
+            asks=event.payload.get("question") is not None,
         )
     else:
         _count_note(tally, event)

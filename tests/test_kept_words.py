@@ -45,9 +45,15 @@ ASKED: dict[str, tuple[JsonObject, ...]] = {
     "look_at_jobs": ({"show": "all"}, {"show": "setup", "job": JOB}),
 }
 # These name a job to act on, or could name one. `test_job_changing.py`,
-# `test_job_starting.py` and the two tests of a check's tools check that one kept
-# here is to a paid run as one that never was.
-ACTS_ON_A_JOB = {"change_check", "change_job", "run_job", "set_up_check"}
+# `test_job_offering.py`, `test_job_starting.py` and the two tests of a check's tools
+# check that one kept here is to a paid run as one that never was.
+ACTS_ON_A_JOB = {
+    "change_check",
+    "change_job",
+    "offer_from_now_on",
+    "run_job",
+    "set_up_check",
+}
 # These are about Lamplighter's own pages, which only a service that runs can read.
 # `own_pages/test_kept_here.py` checks that they tell a paid run of nothing kept.
 OWN_PAGES = {"look_at_lamplighter", "change_lamplighter"}

@@ -339,6 +339,7 @@ from lamplighter.ports.inbound import (
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
+    AskedAbout,
     CameBefore,
     ChangedCall,
     CommentedText,
@@ -370,6 +371,16 @@ from lamplighter.ports.job_fields import (
     micro_dollars,
     name_from_id,
     send_places_schema,
+)
+from lamplighter.ports.job_layout import (
+    JOB_PARTS,
+    MOST_PART_NAME_CHARS,
+    NAMED_PARTS,
+    JobLayout,
+    JobPart,
+    layout_fields,
+    layout_from_fields,
+    layout_problem,
 )
 from lamplighter.ports.job_ledger import (
     CHECKED_ROW_VERSION,
@@ -954,6 +965,14 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "layout_problem",
+    "layout_from_fields",
+    "layout_fields",
+    "JobPart",
+    "JobLayout",
+    "NAMED_PARTS",
+    "MOST_PART_NAME_CHARS",
+    "JOB_PARTS",
     "MOST_LOOK_UPS",
     "SendPlace",
     "send_id_for",
@@ -1589,6 +1608,7 @@ __all__ = [
     "AboutKind",
     "AboutThing",
     "HowToAnswer",
+    "AskedAbout",
     "CameBefore",
     "FollowUp",
     "HandedCall",

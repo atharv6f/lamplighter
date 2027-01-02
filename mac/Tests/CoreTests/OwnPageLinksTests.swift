@@ -57,7 +57,7 @@ func aPageOfItsOwnOpensInTheApp(_ page: String, _ id: String?, _ opens: Route?) 
             link("job", "Tea notes", id: "tea-notes", note: "Which day?"),
             link("sent_and_changed", "Sent and changed"),
         ])
-    let pages = try #require(ownPagesRow(run, steps: [step]))
+    let pages = try #require(ownPagesRow(run, steps: [step], isLast: true))
     #expect(pages.rows.map(\.title) == [.sent(said("Tea notes"))])
     #expect(pages.rows.map(\.press) == [.open(.job(JobId(rawValue: "tea-notes")))])
     #expect(pages.buttons.map(\.press) == [.open(.sentAndChanged)])
@@ -68,40 +68,53 @@ func aPageOfItsOwnOpensInTheApp(_ page: String, _ id: String?, _ opens: Route?) 
         try looked("t1", [link("connections", "Gmail", id: "gmail", note: "Not signed in")]),
         try looked("t2", [link("connections", "Gmail", id: "gmail", note: "Connected")]),
     ]
-    #expect(ownPagesRow(run, steps: steps)?.rows.map(\.note) == [said("Connected")])
+    #expect(ownPagesRow(run, steps: steps, isLast: true)?.rows.map(\.note) == [said("Connected")])
+}
+
+@Test func aButtonThatSaysSomethingStandsOnlyUnderTheLastAnswer() throws {
+    let step = try looked(
+        "t1", [link("job", "Always leave out recruiters", id: "post", act: "say")],
+        label: "offered_from_now_on")
+    let last = try #require(ownPagesRow(run, steps: [step], isLast: true))
+    #expect(last.buttons.map(\.press) == [.say("Always leave out recruiters")])
+    #expect(ownPagesRow(run, steps: [step], isLast: false) == nil)
+    let cut = MarkedText(text: "Always leave", source: .harness, unseen: [], cut: true)
+    let half = PageLink(page: .job, id: "post", title: cut, act: .say)
+    #expect(OwnPageLink(half).press == nil)
 }
 
 @Test func onlyTheFirstRowsAndButtonsAreShown() throws {
     let rows = (1...9).map { link("chat", "Chat \($0)", id: "s\($0)", note: "Waits") }
     let buttons = ["general", "models", "privacy", "usage"].map { link($0, $0) }
-    let pages = try #require(ownPagesRow(run, steps: [try looked("t1", rows + buttons)]))
+    let pages = try #require(
+        ownPagesRow(run, steps: [try looked("t1", rows + buttons)], isLast: true))
     #expect(pages.rows.count == 5 && pages.buttons.count == 3)
 }
 
 @Test func aPageThisAppHasNoneForTakesNoButtonsPlace() throws {
     let unknown = ["a", "b", "c"].map { link($0, $0) }
     let step = try looked("t1", [link("usage", "Usage")] + unknown)
-    let pages = ownPagesRow(run, steps: [step])
+    let pages = ownPagesRow(run, steps: [step], isLast: true)
     #expect(pages?.buttons.map(\.press) == [.open(.settings(.usageLimits))])
-    #expect(ownPagesRow(run, steps: [try looked("t2", unknown)]) == nil)
+    #expect(ownPagesRow(run, steps: [try looked("t2", unknown)], isLast: true) == nil)
 }
 
 @Test func aLookThatDidNotHappenOpensNothing() throws {
     let step = try looked("t1", [link("usage", "Usage")], state: "failed")
-    #expect(ownPagesRow(run, steps: [step]) == nil)
-    #expect(ownPagesRow(run, steps: [try looked("t2", label: "read_file")]) == nil)
+    #expect(ownPagesRow(run, steps: [step], isLast: true) == nil)
+    #expect(ownPagesRow(run, steps: [try looked("t2", label: "read_file")], isLast: true) == nil)
 }
 
 @Test(arguments: [("looked_at_jobs", Route.jobs), ("recalled_facts", .memory)])
 func aLookAtTheJobsOrTheMemoryOpensTheirPage(label: String, opens: Route) throws {
-    let pages = ownPagesRow(run, steps: [try looked("t1", label: label)])
+    let pages = ownPagesRow(run, steps: [try looked("t1", label: label)], isLast: true)
     #expect(pages?.buttons.map(\.press) == [.open(opens)])
 }
 
 @Test func aButtonThatDeletesAChatOnlyAsks() throws {
     let step = try looked(
         "t1", [link("chat", "Old plans", id: "s2", act: "delete")], label: "changed_lamplighter")
-    let button = try #require(ownPagesRow(run, steps: [step])?.buttons.first)
+    let button = try #require(ownPagesRow(run, steps: [step], isLast: true)?.buttons.first)
     #expect(button.press == .askToDelete(SessionId(rawValue: "s2")))
 }
 

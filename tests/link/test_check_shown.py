@@ -5,6 +5,7 @@ import dataclasses
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -200,10 +201,15 @@ def _changes_saved(acts: JobActBench) -> int:
 
 @pytest.mark.parametrize(
     ("method", "fields"),
-    [("job.put_back", {"job_hash": "made-up"}), ("job.use_model", {"model": "local"})],
+    [
+        ("job.put_back", {"job_hash": "made-up"}),
+        ("job.use_model", {"model": "local"}),
+        ("job.arrange", {"job_hash": "made-up", "layout": None}),
+        ("job.untell", {"job_hash": "made-up", "line": 1}),
+    ],
 )
 def test_what_is_changed_on_a_page_is_refused_for_a_check(
-    acts: JobActBench, method: str, fields: dict[str, str]
+    acts: JobActBench, method: str, fields: dict[str, Any]
 ) -> None:
     before = acts.job(LEASE.id)
     refused = acts.refused(method, job=LEASE.id, **fields)

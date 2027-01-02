@@ -6,6 +6,7 @@ from lamplighter.app.check_changing import CheckChanges
 from lamplighter.app.check_setting_up import CheckSetups
 from lamplighter.app.job_changing import JobChanges
 from lamplighter.app.job_lookup import JobLookup
+from lamplighter.app.job_offering import JobOffer
 from lamplighter.app.job_starting import JobStarts
 from lamplighter.app.job_tools_parts import JobToolsParts
 from lamplighter.ports import ToolProvider
@@ -22,6 +23,7 @@ def tools_on_jobs(
     return (
         JobLookup(parts),
         JobChanges(parts),
+        JobOffer(parts),
         JobStarts(parts),
         CheckSetups(parts, zone),
         CheckChanges(parts),

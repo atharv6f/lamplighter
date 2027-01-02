@@ -10,6 +10,8 @@ public enum DeletingWords {
     public static let delete: AppWords = "Delete"
     /// The way out of the question, which deletes nothing.
     public static let cancel: AppWords = "Cancel"
+    /// The one button once the question only says what stayed.
+    public static let close: AppWords = "Close"
     /// The tooltip of a row's three dots.
     public static let more: AppWords = "More"
     /// In the question, for what is kept a while.
@@ -76,7 +78,7 @@ extension Deletable {
                     ? DeletingWords.restStays
                     : count == 1 ? DeletingWords.comesBack : DeletingWords.theyComeBack)
         case .job:
-            "It stops running, and the chats of its past runs stay. " + DeletingWords.comesBack
+            "It stops now. Its past chats and anything it sent stay. " + DeletingWords.comesBack
         case .check:
             "It stops looking, and the chat it is in stays. " + DeletingWords.comesBack
         case .jobDraft(_, isChange: false): "This can't be undone."

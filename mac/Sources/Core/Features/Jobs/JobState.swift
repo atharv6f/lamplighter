@@ -40,6 +40,8 @@ public struct JobFacts: Sendable, Equatable {
     public let setUpIn: Route?
     /// The page or sheet it keeps up to date.
     public let keeps: JobKeeps?
+    /// How the owner laid out its page. Nil while they haven't.
+    public let layout: JobLayout?
     /// Whether how it is set up was ever changed, so that the last change can be
     /// undone.
     public let canUndo: Bool
@@ -126,6 +128,7 @@ func jobFacts(
         coming: going == .on ? jobComing(job, now: now, zone: zone) : [],
         reaches: jobReaches(job, accounts: accounts),
         setUpIn: jobSetUpIn(job, sessions: sessions), keeps: jobKeeps(job, answer.kept),
+        layout: job.layout,
         canUndo: answer.lastChange != nil, jobHash: job.jobHash)
 }
 

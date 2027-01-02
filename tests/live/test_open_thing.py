@@ -372,7 +372,9 @@ async def one_chat(folder: Path, model: str, way: str, said: Said) -> dict[str, 
     """Say one thing and yes to every question, and judge what is left."""
     folder.mkdir()
     web = dataclasses.replace(closed_web(), search=MadeUpSearch())
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model, web=web)
+    chat = LiveChat(
+        folder, Secret("anthropic", "a-key-of-a-test"), model=model, web=web
+    )
     for item in FACTS:
         assert await chat.stores.memory.put(item, YOU) is None
     models = chat.recorded()[0]

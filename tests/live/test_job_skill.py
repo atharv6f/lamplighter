@@ -238,7 +238,7 @@ def one_at_a_time(chat: LiveChat) -> ModelSet:
 async def one_chat(folder: Path, model: str, ask: Ask) -> dict[str, object]:
     """Say each text in a new chat and yes to every question, and judge what is left."""
     folder.mkdir()
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
     for name, text in NOTES.items():
         chat.write(name, text)
     models = one_at_a_time(chat)
@@ -291,7 +291,7 @@ async def one_run(
 ) -> dict[str, object]:
     """Run a job on what the skill is to work on, and give what came of it."""
     folder.mkdir()
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
     chat.spec = job_run_spec(chat.spec)
     models = one_at_a_time(chat)
     row = row_of(mode="on_time")

@@ -14,6 +14,8 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.core.aside_past import ASKED_LATER, WAITS, CameOfIt, came_of_it
 from lamplighter.core.asking import SKIPPED
+from lamplighter.core.disagreement_question import remembered
+from lamplighter.core.event_types import REPLY_READY
 from lamplighter.core.job_ending import JobEnding
 from lamplighter.core.job_question import LastQuestion, last_question, question_of
 from lamplighter.core.job_run_before import JOB_TRIGGERS
@@ -30,6 +32,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
     ArtifactLibrary,
+    AskedAbout,
     Asker,
     CameBefore,
     Event,
@@ -160,7 +163,8 @@ async def came_before(
         *_kept_on_lines(job),
         *page,
     ]
-    if not told and not said:
+    asked_about = _asked_about(runs)
+    if not told and not said and not asked_about:
         return None
     read_outside = any(holds_outside_text(e) for run in runs for e in run.events)
     return CameBefore(
@@ -170,6 +174,7 @@ async def came_before(
         or (standing is not None and standing.outside)
         or (asked is not None and asked.outside),
         asks_in=None if asked is None else asked.session_id,
+        asked_about=asked_about,
     )
 
 
@@ -323,6 +328,21 @@ async def _newest_question(
         return None
     outside = any(holds_outside_text(event) for event in events)
     return _Asked(session_id, found, outside)
+
+
+def _asked_about(runs: Sequence[_PastRun]) -> tuple[AskedAbout, ...]:
+    # The newest run was told of all that those before it had asked about.
+    if not runs:
+        return ()
+    events = runs[0].events
+    told = told_before(events)
+    now = [
+        about
+        for event in events
+        if event.type == REPLY_READY and "asked_about" in event.payload
+        for about in from_stored(CameBefore, event.payload).asked_about
+    ]
+    return remembered(() if told is None else told.asked_about, now)
 
 
 def _standing_lines(standing: Standing, zone: ZoneInfo) -> list[str]:
