@@ -1,12 +1,15 @@
 """What a job was told since its brief: one line more, one line less, and the brief."""
 
+import json
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from lamplighter.app.job_changing import (
     CHECK_TAKEN_OFF,
+    LINE_TOO_LONG,
     NOTHING_NEW,
     JobChanges,
 )
@@ -93,6 +96,19 @@ def test_a_thing_that_holds_from_now_on_goes_beside_the_brief(tmp_path: Path) ->
     said = changed(tool, "morning-mail", no_longer=NO_ADS.text)
     assert "It is told no longer: Leave out adverts." in said
     assert told(bench.job("morning-mail")) == before
+
+
+def test_a_line_that_is_too_long_is_turned_back_and_never_cut(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobChanges(bench.parts())
+    before = bench.job("morning-mail")
+    assert planned(tool, "morning-mail", from_now_on="x" * 401) == LINE_TOO_LONG
+    assert bench.job("morning-mail") == before
+    # A limit in the schema would cut the line while a local model writes it.
+    schema = JobChanges(bench.parts()).list_tools()[0].spec.arguments_schema
+    fields = cast(dict[str, object], schema["properties"])
+    written = [fields[name] for name in ("from_now_on", "page_parts")]
+    assert "maxLength" not in json.dumps(written)
 
 
 def test_one_thing_can_take_the_place_of_another(tmp_path: Path) -> None:

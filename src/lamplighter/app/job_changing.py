@@ -81,7 +81,13 @@ _MODEL = "model"
 _FROM_NOW_ON = "from_now_on"
 _NO_LONGER = "no_longer"
 _PAGE_PARTS = "page_parts"
+# No limit stands in the schema: a local model held to one while it writes stops in
+# the middle of a word, and the cut line would be saved.
 MOST_LINE_CHARS = 400
+LINE_TOO_LONG = (
+    f"One thing to hold from now on is at most {MOST_LINE_CHARS} characters. Say it"
+    " in one short sentence."
+)
 # What a call may change, beside the accounts, which a job holds as tools.
 _FIELDS = (
     *START_FIELDS,
@@ -121,9 +127,9 @@ _MOVES: JsonObject = {
             "under": {**_PARTS, "description": "Right under this part."},
             "name": {
                 "type": "string",
-                "maxLength": MOST_PART_NAME_CHARS,
-                "description": "Its heading, for done_lately or coming_up only. An"
-                " empty text for its own again.",
+                "description": "Its heading, for done_lately or coming_up only, at"
+                f" most {MOST_PART_NAME_CHARS} characters. An empty text for its own"
+                " again.",
             },
         },
         "required": ["part"],
@@ -151,7 +157,6 @@ _SPEC = ToolSpec(
             _FROM_NOW_ON: {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": MOST_LINE_CHARS,
                 "description": "One thing that holds in every run from now on, in one"
                 " short sentence, such as: Leave out recruiters. It is added to what"
                 " the job was told. Use it in place of brief for a thing like that.",
@@ -433,6 +438,8 @@ class JobChanges:
         # What the call changes, each account of email by its id and a model by its
         # name in the settings, or why one can't be so.
         given = {key: arguments[key] for key in _FIELDS if key in arguments}
+        if len(str(given.get(_FROM_NOW_ON, ""))) > MOST_LINE_CHARS:
+            return LINE_TOO_LONG
         if told_text(before) == str(given.get("brief", "")).strip():
             # The same words back keep the lines they are, and their check.
             del given["brief"]
