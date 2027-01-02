@@ -93,10 +93,11 @@ struct OwnDrawing: View {
     /// Every drawing the app carries, by its file's name. They are read once,
     /// since a row is drawn again at each change.
     static let named: [String: NSImage] = {
-        let files = Bundle.module.urls(
-            forResourcesWithExtension: "svg", subdirectory: "Icons")
-        let drawings = (files ?? []).compactMap { file in
-            NSImage(contentsOf: file).map { (file.deletingPathExtension().lastPathComponent, $0) }
+        let files = Bundle.module.paths(forResourcesOfType: "svg", inDirectory: "Icons")
+        let drawings = files.compactMap { file in
+            NSImage(contentsOfFile: file).map { drawing in
+                (URL(filePath: file).deletingPathExtension().lastPathComponent, drawing)
+            }
         }
         return Dictionary(uniqueKeysWithValues: drawings)
     }()

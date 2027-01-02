@@ -1,6 +1,6 @@
 // The lamp that says how the service is, wherever the app draws it: beside
 // the app's name, over a greeting, at the foot of the menu bar's panel, and in
-// the menu bar itself. It is the street lamp of the app's icon with two panes
+// the menu bar itself (MenuBarLamp.swift). It is the street lamp of the app's icon with two panes
 // of glass, and what it says is in their shape, never in the colour alone.
 
 import AppKit
@@ -60,33 +60,16 @@ public struct LampMark: View {
 }
 
 /// Where the dot stands: in a square of 18 points, on the right of the roof.
-public enum LampDot {
+enum LampDot {
     /// The dot's place in a lamp of this size, measured from the top left.
-    public static func place(in side: CGFloat) -> CGRect {
+    static func place(in side: CGFloat) -> CGRect {
         let point = side / 18
         return CGRect(x: 13.3 * point, y: 0.2 * point, width: 4.6 * point, height: 4.6 * point)
     }
 }
 
-/// The lamp as the menu bar's picture.
-public enum MenuBarLamp {
-    /// How wide and tall the picture is, in points.
-    public static let side: CGFloat = 18
-
-    /// The lamp without its dot, as a template: the menu bar draws it in its
-    /// own ink, light or dark, which a dot in a colour of its own would end.
-    @MainActor public static func picture(of look: LampLook, scale: CGFloat) -> NSImage? {
-        let renderer = ImageRenderer(
-            content: LampDrawing(look: look, side: side, metal: .black, glass: .black))
-        renderer.scale = scale
-        let picture = renderer.nsImage
-        picture?.isTemplate = true
-        return picture
-    }
-}
-
 /// The lamp's parts, each in its colour.
-private struct LampDrawing: View {
+struct LampDrawing: View {
     let look: LampLook
     let side: CGFloat
     let metal: Color

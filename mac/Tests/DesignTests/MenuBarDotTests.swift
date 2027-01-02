@@ -2,10 +2,9 @@
 // the middle of the button, and takes no click from it.
 
 import AppKit
-import Design
 import Testing
 
-@testable import Screens
+@testable import Design
 
 @MainActor @Test func theDotStandsByTheLampsRoof() {
     let button = NSButton(frame: NSRect(x: 0, y: 0, width: 24, height: 22))

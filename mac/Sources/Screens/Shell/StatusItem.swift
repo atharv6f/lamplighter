@@ -103,33 +103,6 @@ import Words
     }
 }
 
-/// The amber dot beside the lamp while something needs the owner. It is a view
-/// over the button, so the lamp under it stays in the menu bar's own ink.
-final class MenuBarDot: NSView {
-    /// Puts the dot by the roof of the lamp in the middle of this button.
-    func stand(on button: NSView) {
-        let place = LampDot.place(in: MenuBarLamp.side)
-        translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(self)
-        NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: place.width),
-            heightAnchor.constraint(equalToConstant: place.height),
-            centerXAnchor.constraint(
-                equalTo: button.centerXAnchor, constant: place.midX - MenuBarLamp.side / 2),
-            centerYAnchor.constraint(
-                equalTo: button.centerYAnchor, constant: place.midY - MenuBarLamp.side / 2),
-        ])
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor(Palette.menuBarDot).setFill()
-        NSBezierPath(ovalIn: bounds).fill()
-    }
-
-    /// Never: a click on the dot is a click on the lamp.
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-}
-
 /// The status item's words.
 private enum StatusWords {
     static let open: AppWords = "Open Lamplighter"
