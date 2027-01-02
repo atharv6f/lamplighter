@@ -27,6 +27,8 @@ public enum JobsWords {
     public static let runNow: AppWords = "Run now"
     /// In that link's place until the run is at work.
     public static let starting: AppWords = "Starting now"
+    /// There while everything is paused. Under "All jobs are paused."
+    public static let startsOnceResumed: AppWords = "It runs once you resume all."
     /// The button that stops a job's run at work.
     public static let stop: AppWords = "Stop"
     /// The link from a job's result to the chat of its run.
@@ -38,7 +40,7 @@ public enum JobsWords {
     public static let new: AppWords = "New"
     /// Over the jobs that are over, which it opens.
     public static let finished: AppWords = "Finished"
-    /// On the page of jobs while everything is paused.
+    /// On the page of jobs and on a job's own while everything is paused.
     public static let allPaused: AppWords = "All jobs are paused."
     /// Lets everything go on.
     public static let resumeAll: AppWords = "Resume all"

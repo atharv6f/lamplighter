@@ -64,36 +64,6 @@ struct JobsScreen: View {
     }
 }
 
-/// While everything is paused: that no job runs, and the way on.
-private struct JobsPausedNotice: View {
-    let context: ScreenContext
-    @State private var pauseSwitch: PauseSwitch
-
-    init(context: ScreenContext) {
-        self.context = context
-        _pauseSwitch = State(initialValue: PauseSwitch(acts: context.acts))
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            Notice(JobsWords.allPaused) {
-                Button(JobsWords.resumeAll.text) {
-                    Task { await pauseSwitch.flipped(to: false) }
-                }
-                .buttonStyle(.canvas(.line, height: .small))
-                .disabled(!pauseSwitch.takesPress)
-            }
-            if let resume = pauseSwitch.resume {
-                PageActAfter(
-                    control: resume,
-                    tryAgain: { await resume.tryAgain() },
-                    pressAgain: { Task { await pauseSwitch.flipped(to: false) } })
-            }
-        }
-        .onDisappear { pauseSwitch.resume?.leave() }
-    }
-}
-
 /// The page's parts, or where its reads stand.
 private struct JobsListView: View {
     let list: JobsList
