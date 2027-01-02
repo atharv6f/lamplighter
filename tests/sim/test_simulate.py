@@ -32,6 +32,7 @@ from tests.sim.stretch import (
     Call,
     Message,
     Stretch,
+    StretchCheck,
     StretchJob,
     Turn,
     draw_stretch,
@@ -400,6 +401,41 @@ def test_a_run_still_open_is_seen_without_reading_the_whole_store(
         raise AssertionError("The whole store was read.")
 
     monkeypatch.setattr(Outside, "saved", whole)
+    assert not is_quiet(outside)
+
+
+CHECKED = dataclasses.replace(
+    asking([("telegram", "book", "yes")]), check=StretchCheck((HOUR_S,), (1,))
+)
+
+
+def _write(outside: Outside, *statements: str) -> None:
+    connection = sqlite3.connect(outside.store / "state.db", isolation_level=None)
+    for statement in statements:
+        assert connection.execute(statement).rowcount == 1, statement
+    connection.close()
+
+
+@pytest.mark.parametrize(
+    "still_to_do",
+    [
+        # A message that came and that no look has taken.
+        "UPDATE mail_marks SET place = '0'",
+        "UPDATE mail_marks SET place = NULL, at = '2026-01-01T00:00:00Z'",
+        # The service has not seen the check yet.
+        "DELETE FROM mail_marks",
+        # A look that failed long ago is made again.
+        "UPDATE occurrences SET state = 'failed'",
+        # What was found has not been told, and it's day.
+        "UPDATE findings SET due_at = NULL, told_at = NULL",
+    ],
+)
+def test_what_the_check_still_has_to_begin_is_not_quiet(
+    root: Path, still_to_do: str
+) -> None:
+    outside = _played(CHECKED, root)
+    assert is_quiet(outside)
+    _write(outside, still_to_do)
     assert not is_quiet(outside)
 
 
