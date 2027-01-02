@@ -149,10 +149,11 @@ public struct HowPicked: Sendable, Equatable {
         forNewChats = NewChatsPresses(acts: acts, loader: loader)
     }
 
-    /// The owner picked a model. The menu stays open.
+    /// The owner picked a model. The menu stays open, unless it can't be used.
     public func pick(_ pick: ModelPick, standard: String?) async {
         typed = ""
         await own.pick(pick, standard: standard)
+        if own.isTurnedDown { isMenuOpen = false }
     }
 
     /// The owner picked how much it thinks.

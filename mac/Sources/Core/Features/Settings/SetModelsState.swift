@@ -214,7 +214,14 @@ extension SetModelsInputs {
         canAdd: SettingsSecret.modelKeys.filter { !kept.contains($0) },
         offersPlan: plan?.keySet == false && mayPut && choose.sends,
         addAccount: mayPut && choose.sends,
-        newest: presses.added.flatMap { newestModel(of: $0, sources) },
+        newest: presses.added.flatMap { added in
+            // Nothing says what the models of a server at an address can do, so
+            // none is put forward: the first may not even be able to use tools.
+            let isAtAnAddress = sources.providers.contains {
+                $0.name == added && $0.keyPage == nil
+            }
+            return isAtAnAddress ? nil : newestModel(of: added, sources)
+        },
         onThisMac: onThisMac,
         testResults: presses.testOpen.flatMap { open in
             let row = onThisMac.first { $0.test?.model == open }

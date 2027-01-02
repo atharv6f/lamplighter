@@ -126,6 +126,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 {
     let rig = ModelRig()
     let farEnd = await rig.connect()
+    rig.model.isMenuOpen = true
     async let pressed: Void = rig.model.pick(.onThisMac(.ollama, "new"), standard: "paid")
     let first = await sentCall(farEnd)
     #expect(first["method"] == .string("model.assign_from_app"))
@@ -134,6 +135,8 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     await pressed
     #expect(!rig.model.own.adding.isGiving)
     #expect(rig.model.set?.state == .ready)
+    // The menu would cover why.
+    #expect(!rig.model.isMenuOpen)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aPaidModelForAChatOnThisMacIsAskedAboutFirst() async

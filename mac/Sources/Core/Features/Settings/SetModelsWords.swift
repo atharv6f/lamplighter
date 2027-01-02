@@ -45,8 +45,9 @@ public enum SetModelsWords {
     /// Takes an account's key out of the Keychain.
     public static let remove: AppWords = "Remove"
     /// The card before a removal, under the account's own row.
-    public static func removeCard(_ account: AccountTitle) -> AppWords {
-        switch account {
+    public static func removeCard(_ account: AccountTitle, isKeyless: Bool) -> AppWords {
+        if isKeyless { return "Remove this server?" }
+        return switch account {
         case .words(let company): "Remove your \(company) key from the Keychain?"
         case .record: "Remove this key from the Keychain?"
         }
