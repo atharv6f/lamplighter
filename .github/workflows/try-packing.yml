@@ -19,7 +19,7 @@ jobs:
       - run: cd mac && swift test --filter MacAdaptersTests
   pack:
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -27,14 +27,23 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked -q
       - run: make mac-app
-      - run: sh scripts/pack/try.sh identity
+      - run: bash scripts/pack/try.sh identity
       - run: uv run python -m scripts.pack --version 0.9 --number 9 --sign "Lamplighter Try"
       - run: sh scripts/pack/check_packed.sh
-      - run: sh scripts/pack/try.sh service
+      - run: bash scripts/pack/try.sh service
         if: always()
+      - run: bash scripts/pack/try.sh question
+        if: always()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: shots, path: /tmp/shots}
       - run: cd mac/Try && swift build --product UpdateTry
         if: always()
       - run: |
           mkdir /tmp/packed-python && tar -xzf "$HOME"/Library/Caches/Lamplighter-pack/*.tar.gz -C /tmp/packed-python
-          PYTHONPATH=. sh scripts/pack/try.sh updates 3
+          PYTHONPATH=. bash scripts/pack/try.sh updates 3
+        if: always()
+      - run: |
+          rm -rf /tmp/site /tmp/first /tmp/next "$HOME/update-try.log"; pkill -f "http.server 8123" || true
+          PYTHONPATH=. bash scripts/pack/try.sh cutoffs 6
         if: always()
