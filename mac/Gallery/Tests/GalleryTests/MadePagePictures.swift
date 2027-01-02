@@ -21,8 +21,11 @@ private let pages = URL(fileURLWithPath: #filePath)
     .appendingPathComponent("Fixtures/pages")
 private let fixture = pages.appendingPathComponent("Chat.page.json")
 
+// The limit is there for a page that never ends. All pictures start at once and
+// take turns on the main thread, so it also counts the wait behind the others:
+// about 105 seconds on GitHub's Macs, and more than two minutes on a slow one.
 @Test(
-    .timeLimit(.minutes(2)),
+    .timeLimit(.minutes(10)),
     arguments: [("Chat.page.json", "Page"), ("Chat.pageAsks.json", "PageAsks")])
 @MainActor func aPageBesideItsChat(_ file: String, _ name: String) async throws {
     let fixture = try Fixture(contentsOf: pages.appendingPathComponent(file))
