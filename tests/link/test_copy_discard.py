@@ -4,7 +4,6 @@ import asyncio
 import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 import pytest
 
@@ -23,8 +22,6 @@ from lamplighter.app.link.copy_discard import (
 )
 from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.quiet_lanes import QuietLanes
-from lamplighter.app.worker_lanes import WorkerLanes
-from lamplighter.core import Worker
 from lamplighter.ports import Failure, WorkspaceHandle
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
@@ -39,7 +36,7 @@ from tests.link.copies_kit import (
     copies_bench,
     failing,
 )
-from tests.link.test_quiet_lanes import Lane
+from tests.link.test_quiet_lanes import Lane, lanes_of
 
 HOLDER = "s" + "1" * 16
 OLD_WORDS = {"notes.txt": b"made-up first words\n"}
@@ -234,7 +231,7 @@ def test_a_discard_is_refused_in_safe_mode(bench: DiscardBench) -> None:
 def test_a_turn_going_on_too_long_discards_nothing(bench: DiscardBench) -> None:
     bench.copies.make(FIRST)
     chat, code = Lane(), Lane()
-    lanes = WorkerLanes({"chat": cast(Worker, chat), "code": cast(Worker, code)})
+    lanes = lanes_of(chat=chat, code=code)
     bench.with_lanes(
         QuietLanes(workers=lambda: lanes, working=lambda: (), clock=FakeClock())
     )

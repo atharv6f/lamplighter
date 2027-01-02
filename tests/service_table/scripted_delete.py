@@ -36,7 +36,7 @@ from lamplighter.ports.owner_records import (
 from tests.service_table.scripted_jobs import yes_to
 
 # The refusals that say "not now": the chat moved on, had work open, or a
-# turn went on past the delete's wait for quiet lanes.
+# turn of it went on past the delete's wait.
 _NOT_NOW = frozenset(
     {"changed_since_shown", "not_settled", "run_open", "work_going_on"}
 )
