@@ -51,7 +51,7 @@ func stepJSON(
     _ id: String, step: Int, label: String, state: String = "done", target: String? = nil,
     size: Int? = nil, actionClass: String = "read", run: String = "r1",
     tool: String = "made_up_tool", asked: String? = nil,
-    artifact: String? = nil
+    artifact: String? = nil, decision: String = "allow"
 ) -> String {
     let askedField = asked.map { #""asked_for": \#(madeUpWords($0, source: "model")),"# } ?? ""
     let artifactField = artifact.map { #""artifact": "\#($0)","# } ?? ""
@@ -61,7 +61,7 @@ func stepJSON(
         {"kind": "step", "id": "\#(id)", "run": "\#(run)", "at": "2026-12-09T22:15:10Z",
          "step": \#(step), "tool": "\#(tool)", "label": "\#(label)", "target": \#(targetField),
          \#(askedField) \#(artifactField) "size": \#(sizeField), "action_class": "\#(actionClass)", "outward": false,
-         "decision": "allow", "rule": "made-up-rule",
+         "decision": "\#(decision)", "rule": "made-up-rule",
          "rule_reason": \#(madeUpWords("A made-up rule allows it.")), "state": "\#(state)",
          "read_outside": false, "flagged": false}
         """#

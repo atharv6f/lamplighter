@@ -210,28 +210,17 @@ private func changedItsOwnPages(_ steps: [StepItem]) -> Bool {
 /// How many of the run's changes failed, or nil when none did: those of the
 /// action ledger, and those of artifacts and facts, which are kept beside it.
 /// Blocked steps are not counted: a step blocked with no question has no class
-/// saved, so changes and reads can't be told apart among them.
+/// saved, so changes and reads can't be told apart among them. Nor is a try that
+/// was sent back on the way to one that came through.
 private func failedChanges(_ steps: [StepItem]) -> AppWords? {
-    let changing = withoutThoseMadeGood(steps).filter {
-        $0.actionClass != .read || StepWords.changesBesideTheLedger($0.label)
+    let onTheWay = sentBackOnTheWay(steps) { _ in true }
+    let changing = steps.filter {
+        !onTheWay.contains($0.id)
+            && ($0.actionClass != .read || StepWords.changesBesideTheLedger($0.label))
     }
     let failed = changing.filter { $0.state == .failed }.count
     guard failed > 0 else { return nil }
     return StepWords.failed(failed, of: changing.count, labels: Set(changing.map(\.label)))
-}
-
-/// The steps without each failed change of an artifact that a later one came
-/// through after. The service answers a first try with how to write such a
-/// thing, or with what the chat has already, so a try that failed on the way is
-/// no news.
-private func withoutThoseMadeGood(_ steps: [StepItem]) -> [StepItem] {
-    let through = steps.lastIndex {
-        StepWords.changesAnArtifact($0.label) && $0.state == .done
-    }
-    guard let through else { return steps }
-    return steps[..<through].filter {
-        !(StepWords.changesAnArtifact($0.label) && $0.state == .failed)
-    } + steps[through...]
 }
 
 /// What the run changed, by the ledger's count.

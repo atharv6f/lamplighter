@@ -285,7 +285,8 @@ struct ChatRowsInput: Sendable {
 /// The chat's rows, oldest first: its timeline, then its messages in the
 /// inbox, then the sends on their way. Steps with nothing the owner reads
 /// between them are one row, which holds what the model wrote before each,
-/// unless those words stand in the talk above it. What follows a run (the line
+/// unless those words stand in the talk above it. A try that was only sent back
+/// on the way is in no row. What follows a run (the line
 /// under it, the line that says it is at work) is placed after the run's last
 /// item.
 func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
@@ -299,6 +300,9 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     let thought = thoughtBefore(input.items, runs: input.runs)
     let inTheTalk = wordsInTheTalk(input.items, runs: input.runs)
     let ofRuns = RunItems(input.items)
+    let onTheWay = sentBackOnTheWay(ofRuns.steps.values.flatMap(\.self)) {
+        input.runs[$0]?.state == .ended
+    }
     let kept = keptJobs(in: input.items)
     let needed = appsNeeded(input.items)
     let asked = askedByAnswer(input.items)
@@ -335,7 +339,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         if case .step(let step) = item {
             say(before: step)
             if let last = steps.last, last.run != step.run { endSteps() }
-            steps.append(step)
+            if !onTheWay.contains(step.id) { steps.append(step) }
         } else if !item.saysItsEnding(in: endings), !item.saysOutsideTextWasRead {
             endSteps()
             if case .reply(let reply) = item, reply.replyKind != .notice {
