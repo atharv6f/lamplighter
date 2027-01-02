@@ -711,7 +711,7 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
             "next_jobs": .array([
                 .object([
                     "job": .object([
-                        "job": .string("morning"), "private": .bool(false),
+                        "job": .string("morning"), "kept_here": .bool(false),
                         "rehearsal": .bool(false),
                     ]), "at": .string("2026-12-09T22:35:03Z"),
                 ])
