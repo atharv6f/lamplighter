@@ -24,6 +24,7 @@ from lamplighter.core.artifact_tools import ARTIFACT_TARGET, ARTIFACT_TOOL_NAMES
 from lamplighter.core.attached_sheet import AttachedSheet, attached_of
 from lamplighter.core.authentication import gives_more
 from lamplighter.core.changed_call import may_change, read_may_change, your_version
+from lamplighter.core.claim_check import SHELL
 from lamplighter.core.deletes import deletes_for_good
 from lamplighter.core.effect_step import nothing_to_change, run_change
 from lamplighter.core.event_types import (
@@ -267,9 +268,9 @@ async def _if_it_can_be_undone(
 ) -> Decision:
     # A call that goes ahead only with an undo asks when its plan has none. One the
     # tool refuses goes on to its refusal. A job's run has nobody to ask, so its
-    # command is refused where no copy fits. A coding session works in a copy.
+    # command is refused where no copy fits.
     name, arguments = call.call.name, call.call.arguments
-    alone = is_of_a_job(view, spec) or spec.workspace is not None
+    alone = is_of_a_job(view, spec) or _only_in_its_copy(name, spec)
     needs_one = needs_an_undo(name, decision.rule_id, spec.rules)
     if decision.decision != "allow" or alone or not needs_one:
         return decision
@@ -279,6 +280,12 @@ async def _if_it_can_be_undone(
     if isinstance(planned, Plan) and planned.undo is None:
         return no_undo(name)
     return decision
+
+
+def _only_in_its_copy(name: str, spec: RunSpec) -> bool:
+    # A coding session's commands change a copy of its own, whose wall keeps its git
+    # files. Its jobs and skills are those of every chat.
+    return name == SHELL and spec.workspace is not None
 
 
 def _looks_first(
@@ -911,8 +918,7 @@ async def _run(
         return await _read(session_id, view, call, entry, spec, deps, fields)
     unseen = "approval_id" not in fields
     held = unseen and needs_an_undo(call.call.name, str(fields["rule_id"]), spec.rules)
-    if held and spec.workspace is None:
-        # A coding job's copy has a wall of its own, which keeps its git files.
+    if held and not _only_in_its_copy(call.call.name, spec):
         deps = replace(deps, tools=WithUndoOnly(deps.tools))
     return await run_change(session_id, view, call, entry, spec, deps, fields)
 
