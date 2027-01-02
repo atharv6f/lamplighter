@@ -169,28 +169,28 @@ private func table(_ rows: [[String]]) -> String {
         #expect(said.version == 1 && said.typed.count == 1)
     }
 
-    /// The document took the keyboard back from the chat when it was saved
-    /// together with what somebody else had changed.
-    @Test(.timeLimit(.minutes(1))) func theKeyboardStaysInTheChatWhenOthersChangeTheDocument()
-        async throws
-    {
+    /// The system takes the caret out of a page that loses the keyboard, and puts
+    /// it at the start once it is back.
+    @Test(.timeLimit(.minutes(2)), arguments: [false, true])
+    func oneTypesOnInTheSamePlaceAfterTheChat(othersChangedIt: Bool) async throws {
         let page = try await TypedPage(text("a", "Bring a rope.") + text("b", "And a map."))
         defer { page.close() }
         page.keyboard(goesTo: .document)
         try await page.type(" Blue", at: "[data-part=a]")
         page.keyboard(goesTo: .chat)
         _ = try await page.asks()
-        try await page.fill(3, text("a", "Bring a rope. Blue") + text("b", "And two maps."))
-        try await page.tell("saved", DocumentSaved(version: 3, added: [], holdsMore: true))
-        let both = ["Bring a rope. Blue", "And two maps."]
-        #expect(try await comesTrue { try await page.words() == both })
+        let others = othersChangedIt ? "And two maps." : "And a map."
+        try await page.fill(3, text("a", "Bring a rope. Blue") + text("b", others))
+        try await page.tell(
+            "saved", DocumentSaved(version: 3, added: [], holdsMore: othersChangedIt))
+        #expect(
+            try await comesTrue { try await page.words() == ["Bring a rope. Blue", others] })
         #expect(try await page.chatKeepsTheKeyboard())
 
-        // Back in the document, one types on where one was.
         page.keyboard(goesTo: .document)
         try page.typeKey(7, "x")
-        let more = ["Bring a rope. Bluex", "And two maps."]
-        #expect(try await comesTrue { try await page.words() == more })
+        #expect(
+            try await comesTrue { try await page.words() == ["Bring a rope. Bluex", others] })
     }
 
     @Test(.timeLimit(.minutes(1))) func bothHalvesOfASplitTextKeepWhatIsTypedInThem()
