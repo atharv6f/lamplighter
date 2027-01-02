@@ -303,7 +303,10 @@ def _find() -> ToolSpec:
 def _look() -> JsonObject:
     # The order is the one a person would describe a look in.
     color: JsonObject = {"type": "string", "description": "# and six hex digits."}
-    size: JsonObject = {"type": "integer", "minimum": 1, "maximum": 400}
+    # In points. Larger ones leave no room for the words, and a slide draws each
+    # point twice as large.
+    heading: JsonObject = {"type": "integer", "minimum": 6, "maximum": 120}
+    text: JsonObject = {"type": "integer", "minimum": 6, "maximum": 48}
     fields: dict[str, JsonValue] = {
         "name": _text("What to call the look.", _MOST_TITLE_CHARS),
         "page": color,
@@ -312,8 +315,8 @@ def _look() -> JsonObject:
         "accent": color,
         "heading_font": _text("A font's name.", 64),
         "text_font": _text("A font's name.", 64),
-        "heading_size": size,
-        "text_size": size,
+        "heading_size": heading,
+        "text_size": text,
         "spacing": {"type": "string", "enum": ["tight", "normal", "airy"]},
         "corners": {"type": "integer", "minimum": 0, "maximum": 400},
     }

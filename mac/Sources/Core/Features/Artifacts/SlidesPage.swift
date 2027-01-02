@@ -28,7 +28,8 @@ enum SlidesPage {
         for box in parts where box.parent == part.id {
             guard let html = box.body["html"]?.words else { return nil }
             let place = "<x-place name=\"\(box.settings["place"]?.words ?? "")\"></x-place>"
-            let drawn = named(html, box.id)
+            let mark = SlidesWords.isUntouched(html) ? " data-untouched" : ""
+            let drawn = named(html, box.id, mark)
             if let found = frame.firstRange(of: place) {
                 frame.replaceSubrange(found, with: drawn)
             } else {
@@ -41,11 +42,11 @@ enum SlidesPage {
     private static let end = "</section>"
 
     /// The element with the id of its part, by which a script finds it.
-    private static func named(_ html: String, _ id: String) -> String {
+    private static func named(_ html: String, _ id: String, _ mark: String = "") -> String {
         guard html.hasPrefix("<"),
             let nameEnd = html.firstIndex(where: { $0 == ">" || $0 == " " })
         else { return html }
-        return html[..<nameEnd] + " data-part=\"\(id)\"" + html[nameEnd...]
+        return html[..<nameEnd] + " data-part=\"\(id)\"\(mark)" + html[nameEnd...]
     }
 
     /// The look as the variables every deck may use. A point on a slide is
@@ -70,13 +71,17 @@ enum SlidesPage {
         line-height:1.1;margin:0}\
         h1{font-size:96px}h2{font-size:72px}h3{font-size:44px}p,ul,ol{margin:0}b{font-weight:700}\
         table{border-collapse:collapse}th{text-align:left}\
-        x-chart{display:block;height:480px;color:var(--accent);font-size:30px}
+        x-chart{display:block;height:480px;color:var(--accent);font-size:30px}\
+        [data-untouched]{visibility:var(--untouched,visible)!important}
         """
 
     /// The large slide and the row of small ones. Neither is there until the
     /// app's script makes them, so a page that is measured has only slides.
+    /// Words that wait to be typed over show only there, where you can type:
+    /// not when you present, and not in a file or a picture.
     private static let around = """
         html,body{height:100%;margin:0}\
+        body:not(:has(main)),[data-presents] body{--untouched:hidden}\
         body:has(main){display:flex;flex-direction:column;overflow:hidden}\
         main{flex:1;min-height:0;position:relative;margin:28px 28px 0}\
         main>:first-child{position:absolute;left:50%;top:50%;width:1920px;height:1080px;contain:strict;\

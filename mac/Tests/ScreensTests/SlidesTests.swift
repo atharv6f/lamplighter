@@ -195,6 +195,28 @@ private let wrongSlides: [(String, [String])] = [
         #expect(!window.isVisible)
     }
 
+    /// The words of an added slide wait to be typed over, and only there.
+    @Test(.timeLimit(.minutes(2))) func wordsToTypeOverShowOnlyWhereYouCanType() async throws {
+        let html = "<p class=\"to-type\">Type here</p>"
+        let page = try #require(ArtifactPages.text(of: try deck(["Bread"], beside: html)))
+        let look = """
+            const deck = document.querySelector('[data-slides]').shadowRoot
+            return getComputedStyle(deck.querySelector('.to-type')).visibility
+            """
+        let slides = SlidesShown()
+        slides.page = WalledPage(scripts: slides.scripts)
+        await slides.page.open(page)
+        defer { slides.page.close() }
+        #expect(try await comesTrue { slides.turned != nil })
+        #expect(try await ask(slides.page, look) == "visible")
+        _ = try await slides.page.call("present", of: "stage")
+        #expect(try await ask(slides.page, look) == "hidden")
+
+        let said = try #require(await measured(try deck(["Bread"], beside: html)))
+        let found = try JSONDecoder().decode(Measured.self, from: Data(said.utf8))
+        #expect(found.slides[0].items.compactMap(\.words) == ["Bread"])
+    }
+
     /// The page never gives a key back, so the app must not wait for it.
     @Test(.timeLimit(.minutes(2))) func escapeEndsPresentingWhenThePageIsBusyForGood() async throws
     {
