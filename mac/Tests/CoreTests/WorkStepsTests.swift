@@ -120,6 +120,33 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     #expect(lines(row([step("a", "ran_command", .failed, asked: "ls")])) == ["Ran ls (failed)"])
 }
 
+@Test func undoingAStepLeavesItsLineAndTheCount() {
+    let undone: [(Set<Int>, String)] = [
+        ([], "Made 3 writes"), ([1], "Made 3 writes (1 undone)"),
+        ([0, 2], "Made 3 writes (2 undone)"), ([0, 1, 2], "Made 3 writes (undone)"),
+    ]
+    for (which, line) in undone {
+        let work = row(
+            (0..<3).map {
+                step("\($0)", "wrote_file", which.contains($0) ? .undone : .done, target: "a.txt")
+            })
+        #expect(lines(work) == [line])
+        #expect(work?.summary == WorkSummary(completed: "Completed 1 step", all: true))
+        // Opened, the line says which ones.
+        #expect(
+            work?.groups[0].steps.map { said($0.line) }
+                == (0..<3).map { "Wrote a.txt" + (which.contains($0) ? " (undone)" : "") })
+    }
+    // One that failed did not happen, so it stays apart.
+    let failed = row([step("a", "wrote_file", .undone), step("b", "wrote_file", .failed)])
+    #expect(failed?.groups.count == 2)
+    // A tool with no words here keeps its count beside what was undone.
+    let starred = [StepState.done, .undone].enumerated().map {
+        step("\($0.offset)", "used_tool", tool: "mail__star_message", $0.element)
+    }
+    #expect(lines(row(starred)) == ["Star message (2 times, 1 undone)"])
+}
+
 @Test func aToolWithNoWordsHereSaysHowItWentAfterItsName() {
     for (state, line) in [
         (StepState.refused, "Star message (blocked)"), (.skipped, "Star message (didn't run)"),
