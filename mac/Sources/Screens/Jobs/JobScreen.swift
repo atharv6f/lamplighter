@@ -104,6 +104,8 @@ struct JobScreen: View {
                 page(facts, results: results)
             }
         }
+        // The list of the models it can run on.
+        .pickLists()
         .environment(\.needsYouPresses, needsYou)
         .holdingRead(Calls.jobGet, JobGetParams(job: job), in: loader)
         .holdingList(Calls.jobRuns, runs, in: loader)
