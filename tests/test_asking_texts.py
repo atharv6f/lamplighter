@@ -27,9 +27,9 @@ def test_the_rule_and_the_two_tools_are_pinned() -> None:
         " orders, signs, signs in, types a password or closes an account. For those"
         " ask nothing: call hand_over at once with what you know. When the user only"
         " asks something, answer it, with no offer after it. Before you say you don't"
-        " know, look in your memory, the files, their mail and their apps. After a"
-        " change, end with one or two short sentences that say only what the tools'"
-        " answers say has happened."
+        " know, look in your memory, their jobs, the files, their mail and their"
+        " apps. After a change, end with one or two short sentences that say only"
+        " what the tools' answers say has happened."
     )
     assert asking.ASK_YOU_SPEC.description == (
         "Ask the user one question, with two or three ready answers to press. They"

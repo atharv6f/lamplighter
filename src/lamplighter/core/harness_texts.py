@@ -1170,9 +1170,9 @@ ASKING_RULE = (
     " for it by itself. Only the user pays, buys, orders, signs, signs in, types a"
     " password or closes an account. For those ask nothing: call hand_over at once"
     " with what you know. When the user only asks something, answer it, with no"
-    " offer after it. Before you say you don't know, look in your memory, the"
-    " files, their mail and their apps. After a change, end with one or two short"
-    " sentences that say only what the tools' answers say has happened."
+    " offer after it. Before you say you don't know, look in your memory, their"
+    " jobs, the files, their mail and their apps. After a change, end with one or"
+    " two short sentences that say only what the tools' answers say has happened."
 )
 
 # Stands in the facts below for the sentence that names the model in use.
