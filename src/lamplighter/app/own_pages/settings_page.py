@@ -19,11 +19,11 @@ NO_SETTING = "There is no setting {what}. These are there: {names}."
 # What no chat may change, by the page you do it on.
 _ONLY_THEM = (
     "Only the person can do these, on the page named: keys for models (models), other"
-    " saved keys (privacy), instructions for every chat (general), what needs Touch"
-    " ID, which is the fingerprint check (permissions), always allowed commands and"
-    " opened folders (permissions), the phone (phone), accounts (connections),"
-    " emptying Deleted (deleted). Sending, posting, sharing and deleting for good"
-    " always ask, and no setting changes that."
+    " saved keys (privacy), instructions for every chat (general), Require"
+    " authentication, which is the fingerprint check (permissions), always allowed"
+    " commands and opened folders (permissions), the phone (phone), accounts"
+    " (connections), emptying Deleted (deleted). Sending, posting, sharing and"
+    " deleting for good always ask, and no setting changes that."
 )
 
 
