@@ -459,7 +459,7 @@
               "id": "ses_made_up_5",
               "title": {
                 "text": "Tax papers",
-                "source": "you",
+                "source": "outside",
                 "unseen": [],
                 "cut": false
               }
@@ -469,7 +469,7 @@
               "id": "ses_made_up_6",
               "title": {
                 "text": "Evening notes",
-                "source": "you",
+                "source": "outside",
                 "unseen": [],
                 "cut": false
               }
@@ -479,7 +479,7 @@
               "id": "m-0123456789ab",
               "title": {
                 "text": "The accountant is called Robin",
-                "source": "model",
+                "source": "outside",
                 "unseen": [],
                 "cut": false
               }
