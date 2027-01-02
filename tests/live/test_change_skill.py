@@ -49,7 +49,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.skill_header import SkillFile, read_skill_file
 from lamplighter.app.skill_history import skill_texts
 from lamplighter.app.skill_tools import SkillTools
-from lamplighter.core import TurnEnd, Waiting
+from lamplighter.core import TurnEnd, Waiting, asking_run_spec
 from lamplighter.ports import Failure, Secret, rollout_state
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
@@ -374,6 +374,8 @@ async def one_chat(folder: Path, model: str, ask: Ask, anew: bool) -> dict[str, 
         chat.tooling, tools=JoinedTools(chat.tooling.tools, skills.tools)
     )
     await JobsPlace(chat, worlds).fill()
+    # As in the app: it may ask which of two skills is meant, and is told to.
+    chat.spec = asking_run_spec(chat.spec)
     started = time.monotonic()
     again: bool | None = None
     ended: object = None

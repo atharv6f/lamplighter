@@ -37,25 +37,29 @@ _IMAGE_STARTS = re.compile(rb"\x89PNG|\xff\xd8\xff|GIF8[79]a|RIFF....WEBP", re.D
 _START_BYTES = 12
 
 _HOW_TO_READ = (
-    " A path is relative to the work folder. Use offset to start at a later line"
-    f" and limit to give fewer lines. Gives at most {MOST_LINES} lines, and at most"
-    f" {MOST_LINE_CHARS} characters of a line."
+    f" Text comes as numbered lines, at most {MOST_LINES}, and a last line says how"
+    " to read on."
 )
 
 # With no model that sees images.
 SPEC = ToolSpec(
     name="read_file",
-    description=(
-        "Read a text file or a PDF in the work folder. Gives its lines with their"
-        " numbers, and a last line that says which lines these are and how"
-        f" to read on.{_HOW_TO_READ}"
-    ),
+    description=f"Read a text file or a PDF.{_HOW_TO_READ}",
     arguments_schema={
         "type": "object",
         "properties": {
             "path": {"type": "string", "minLength": 1, "maxLength": 4_096},
-            "offset": {"type": "integer", "minimum": 1},
-            "limit": {"type": "integer", "minimum": 1, "maximum": MOST_LINES},
+            "offset": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The line to start at.",
+            },
+            "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": MOST_LINES,
+                "description": "Fewer lines.",
+            },
         },
         "required": ["path"],
         "additionalProperties": False,
@@ -64,11 +68,7 @@ SPEC = ToolSpec(
 
 SPEC_WITH_IMAGES = replace(
     SPEC,
-    description=(
-        "Read a text file, a PDF or an image in the work folder. Text comes as"
-        " lines with their numbers, and a last line that says which lines these"
-        f" are and how to read on.{_HOW_TO_READ}"
-    ),
+    description=f"Read a text file, a PDF or an image.{_HOW_TO_READ}",
 )
 
 

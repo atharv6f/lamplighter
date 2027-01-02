@@ -1,7 +1,9 @@
 """Translates between message parts and the messages of the chat completions format."""
 
+from dataclasses import replace
 from typing import TypeIs
 
+from lamplighter.adapters.openai_chat.sent_form import with_sent_form
 from lamplighter.adapters.request_images import (
     LoadedImages,
     result_words,
@@ -44,6 +46,7 @@ def prompt(
     model: str, request: ModelRequest, images: LoadedImages
 ) -> dict[str, JsonValue]:
     """Give the prompt of a request to a server on this Mac."""
+    request = replace(request, tools=tuple(map(with_sent_form, request.tools)))
     body = conversation(model, request, images, ADAPTER)
     if request.effort == "none":
         # The chat template reads this per request; Qwen's then writes an

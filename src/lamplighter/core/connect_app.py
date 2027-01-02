@@ -38,10 +38,10 @@ _APPS: list[JsonValue] = list(APP_TITLES)
 CONNECT_APP_SPEC = ToolSpec(
     name=CONNECT_APP,
     description=(
-        "Ask the user to connect an app that the work needs and that you have no"
-        " tools for. Use it only for these apps, and only when the answer or the"
-        " change is in the user's own account there. They sign in themselves, and"
-        " you get the app's tools after that. First do the part that needs no app."
+        "Ask the user to connect an app that the work needs and that you have no tools"
+        " for, when the answer or the change is in their own account there. They sign"
+        " in themselves, and then you get its tools. First do the part that needs no"
+        " app."
     ),
     arguments_schema={
         "type": "object",
@@ -53,7 +53,7 @@ CONNECT_APP_SPEC = ToolSpec(
                 "maxLength": 160,
                 "description": (
                     "What you need it for, in one short sentence. Name a day as they"
-                    " did, such as Friday, with no date."
+                    " did, such as Friday, with no date. At most 160 characters."
                 ),
             },
         },

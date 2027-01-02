@@ -4,47 +4,62 @@ Change one only together with its text here: the words were tried on a local
 model, and a changed one needs a new try.
 """
 
+from typing import cast
+
 from lamplighter.core import asking, asking_checks, asking_tools
 from lamplighter.core import harness_texts as texts
+from lamplighter.ports import ToolSpec
 
 
 def test_the_rule_and_the_two_tools_are_pinned() -> None:
     assert texts.ASKING_RULE == (
-        "Do what the user asks, with your tools, and nothing beside it."
-        " Look up the details you need. Don't ask for what you can look"
-        " up, nor for a small thing the user can change later, such as a"
-        " title or a length: pick one. If a detail is still missing, only"
-        " the user knows it, and a wrong guess would matter, do the part"
-        " that's certain and ask for that one thing with ask_you. When"
-        " others will see it, a wrong guess about what it says, when it is,"
-        " or which person or channel gets it always matters. Never ask"
-        " whether you should do something: a change that needs the user's"
-        " yes asks for it by itself. Only the user pays, buys, orders,"
-        " signs, signs in, types a password or closes an account. For those"
-        " ask nothing: call hand_over at once with what you know. When the"
-        " user only asks something, answer it, with no offer after it. Before"
-        " you say you don't know, look in your memory, the files, their mail"
-        " and their apps. After a change, end with one or two short sentences"
-        " that say only what the tools' answers say has happened."
+        "Do what the user asks, with your tools, and nothing beside it. Look up the"
+        " details you need. Don't ask for what you can look up, nor for a small thing"
+        " the user can change later, such as a title or a length: pick one. If a"
+        " detail is still missing, only the user knows it, and a wrong guess would"
+        " matter, do the part that's certain and ask for that one thing with ask_you."
+        " When others will see it, a wrong guess about what it says, when it is, or"
+        " which person or channel gets it always matters: if they named nobody and no"
+        " channel, ask which, also when you found a likely one. If their words fit"
+        " two jobs, skills or other things of theirs, ask which one, also when one"
+        " seems likelier. Never ask whether you should do something: a change that"
+        " needs the user's yes asks for it by itself. Only the user pays, buys,"
+        " orders, signs, signs in, types a password or closes an account. For those"
+        " ask nothing: call hand_over at once with what you know. When the user only"
+        " asks something, answer it, with no offer after it. Before you say you don't"
+        " know, look in your memory, their jobs, the files, their mail and their"
+        " apps. After a change, end with one or two short sentences that say only"
+        " what the tools' answers say has happened."
     )
     assert asking.ASK_YOU_SPEC.description == (
-        "Ask the user one question, with two or three ready answers they"
-        " can press. They can also type. Use it only for a thing that only"
-        " they know, that you can't look up, and where a wrong guess would"
-        " matter. Your turn ends with it, so first do the part that's"
-        " certain. after_the_answer says what comes next: you_do_it when you"
-        " go on with your tools, or user_pays_signs_or_signs_in when the rest"
-        " is a payment, an order, a signature or a sign-in, which only they"
-        " can do."
+        "Ask the user one question, with two or three ready answers to press. They"
+        " can also type their own. Only for a thing that only they know, that you"
+        " can't look up, and where a wrong guess would matter. Your turn ends with"
+        " it, so do the part that's certain first."
     )
     assert asking.HAND_OVER_SPEC.description == (
-        "Give the user something that only they can finish, such as a"
-        " payment, an order or a form to sign. They get it with a button"
-        " that opens the right page. address is the whole https address,"
-        " and only one the user typed or a page or a search gave you. With"
-        " no such address, leave it out and put words for a web search in"
-        " search. Never make an address up."
+        "Give the user something that only they can finish, such as a payment, an"
+        " order or a form to sign. They get a button that opens the right page."
     )
+
+
+def test_what_decides_their_fields_is_pinned() -> None:
+    assert _said_of(asking.ASK_YOU_SPEC, "after_the_answer") == (
+        "you_do_it: you go on with your tools. user_pays_signs_or_signs_in: what"
+        " is left is a payment, an order, a signature or a sign-in."
+    )
+    assert _said_of(asking.HAND_OVER_SPEC, "address") == (
+        "The whole https address, only one the user typed or a page or a search"
+        " gave you. Never make one up."
+    )
+    assert _said_of(asking.HAND_OVER_SPEC, "search") == (
+        "Words for a web search, when you have no such address."
+    )
+
+
+def _said_of(tool: ToolSpec, field: str) -> object:
+    fields = cast(dict[str, dict[str, object]], tool.arguments_schema["properties"])
+    return fields[field]["description"]
 
 
 def test_what_turns_a_call_or_a_reply_back_is_pinned() -> None:

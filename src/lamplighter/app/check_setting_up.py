@@ -92,7 +92,7 @@ _OUTPUT_CAP = 2_000
 _MOST_ID_CHARS = 36
 _SPEC = ToolSpec(
     SET_UP_CHECK,
-    "Watch for something and tell the person in this chat when it comes: an email from"
+    "Watch for something and tell the user in this chat when it comes: an email from"
     " someone, or a page that changes. Use it for whatever they want to hear of from"
     " now on, also only for a time such as a holiday. Words such as watch, keep an eye"
     " on, tell me when and while I'm away say so, and looking once now is not enough."

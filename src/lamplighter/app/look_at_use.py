@@ -9,7 +9,7 @@ only you and another run kept here are told its name.
 from collections.abc import Callable
 from zoneinfo import ZoneInfo
 
-from lamplighter.core.link.use_answer import MEANS, answer
+from lamplighter.core.link.use_answer import answer
 from lamplighter.core.link.use_names import JobFacts, UseNames
 from lamplighter.core.link.use_question import (
     FITS,
@@ -39,33 +39,52 @@ UNCOUNTED = Failure(
     message="Your use can't be counted now.",
     source=LOOK_AT_USE,
 )
+# How the model is told to choose what to count. What a number means is told with the
+# number, in the answer.
+_COUNTS = {
+    "money": "dollars spent on paid models, for spend, cost, price, paid, expensive.",
+    "work_time": (
+        "how long the work took, not what was spent. By tool, how long each tool took."
+    ),
+    "messages": "what the user sent in chats, and how many got no answer.",
+    "job_runs": "how often jobs ran and failed.",
+    "chats": "chats with a message in these days. Jobs are not chats or messages.",
+    "tool_calls": "every call that ran, and how many failed.",
+    "permission_asks": (
+        "how often the user was asked before something was done, said yes or"
+        " no, and how long that took."
+    ),
+    "tokens": "read new, read again and written.",
+}
 _SPEC = ToolSpec(
     LOOK_AT_USE,
-    "The saved record of all your work for the person, in every past chat and job. It"
-    " counts how often, how long, how much money, which most, and when. These numbers"
-    " are nowhere else: not in files, memory or the text of chats. So for any question"
-    " about your own past work, or about how a job has been going, call this first,"
-    " before you look elsewhere and before you say that you can't know. A question on"
-    " how often web pages, searches or commands fail, or how long they take, is about"
-    " your own calls too, not about the web in general. Nothing about"
-    " the app itself or the Mac is in it. It counts exactly: give its numbers as they"
-    " are, in its units, and never add up or guess any yourself. When it has no such"
-    " count, say that this isn't recorded.",
+    (
+        "The saved record of all your work for the user, in every past chat and job:"
+        " how often, how long, how much money, which most, and when. These numbers are"
+        " nowhere else, so for any question about your own past work, or how a job has"
+        " been going, call this first, before you look elsewhere and before you say"
+        " that you can't know. How often web pages, searches or commands fail, or how"
+        " long they take, is about your own calls too. Give its numbers as they are,"
+        " in its units, and never add up or guess any yourself. Nothing about the app"
+        " itself or the Mac is in it: when it has no such count, say that this isn't"
+        " recorded."
+    ),
     {
         "type": "object",
         "properties": {
             "count": {
                 "type": "string",
                 "enum": list(FITS),
-                "description": " ".join(f"{k}: {v}" for k, v in MEANS.items()),
+                "description": " ".join(f"{k}: {v}" for k, v in _COUNTS.items()),
             },
             "by": {
                 "type": "string",
                 "enum": list(FITS["work_time"]),
-                "description": "One row for each of these, the biggest first. `part`"
-                " splits time into models, tools and waiting. `run` lists single"
-                " runs, the biggest first. `step` lists single steps, the slowest"
-                " first.",
+                "description": (
+                    "One row for each, the biggest first. part splits time into"
+                    " models, tools and waiting. run lists single runs, step single"
+                    " steps."
+                ),
             },
             "when": {
                 "type": "string",
@@ -80,8 +99,10 @@ _SPEC = ToolSpec(
                     "last_30_days",
                     "all",
                 ],
-                "description": "this_week is since Monday. Leave it out when you give"
-                " from and to, or for all days.",
+                "description": (
+                    "this_week is since Monday. Left out with from and to, or for all"
+                    " days."
+                ),
             },
             "from": {"type": "string", "description": "First day, as 2026-12-01."},
             "to": {"type": "string", "description": "Last day, as 2026-12-31."},
@@ -110,7 +131,7 @@ _SPEC = ToolSpec(
                 "type": "integer",
                 "minimum": 1,
                 "maximum": MOST_ROWS,
-                "description": "How many rows at most. 10 if left out.",
+                "description": "At most this many. 10 when left out.",
             },
         },
         "required": ["count", "by"],

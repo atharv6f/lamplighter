@@ -53,13 +53,13 @@ _WRITERS = {
 
 _SPEC = ToolSpec(
     SEARCH_CHATS,
-    "Search the person's past chats with you for what was said. Use it when they"
-    " refer to an earlier chat, or the answer may be in one: recall searches only"
-    " saved facts, and this searches every message and reply. Give the two to four"
-    " words most likely to stand in the text itself, such as names, not a"
-    " question. It gives passages with their date and the id of their chat, newest"
-    " first; read_chat reads on in one. This chat may be among"
-    " them.",
+    (
+        "Search the user's past chats with you, every message and reply. Use it when"
+        " they refer to an earlier chat, or the answer may be in one: recall searches"
+        " only saved facts. It gives passages with their date and the id of their"
+        " chat, newest first, and read_chat reads on in one. This chat may be among"
+        " them."
+    ),
     {
         "type": "object",
         "properties": {
@@ -67,7 +67,10 @@ _SPEC = ToolSpec(
                 "type": "string",
                 "minLength": 1,
                 "maxLength": MOST_QUERY_CHARS,
-                "description": f"1 to {MOST_WORDS} words, with spaces between.",
+                "description": (
+                    "The two to four words most likely to stand in the text"
+                    " itself, such as names, not a question."
+                ),
             }
         },
         "required": ["words"],

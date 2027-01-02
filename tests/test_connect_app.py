@@ -80,9 +80,9 @@ def ending(events: Sequence[Event]) -> object:
 def test_the_words_a_model_reads_are_pinned() -> None:
     assert CONNECT_APP_SPEC.description == (
         "Ask the user to connect an app that the work needs and that you have no"
-        " tools for. Use it only for these apps, and only when the answer or the"
-        " change is in the user's own account there. They sign in themselves, and"
-        " you get the app's tools after that. First do the part that needs no app."
+        " tools for, when the answer or the change is in their own account there."
+        " They sign in themselves, and then you get its tools. First do the part that"
+        " needs no app."
     )
     assert ASKED_IN_CHAT == (
         "Asked. Your turn ends here, and you go on once it's connected."

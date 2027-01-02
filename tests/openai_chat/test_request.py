@@ -11,12 +11,14 @@ from lamplighter.adapters.openai_chat.parts import render_request
 from lamplighter.core import fold_reply
 from lamplighter.ports import (
     CacheHint,
+    JsonObject,
     Message,
     ModelRequest,
     ReasoningPart,
     StopEvent,
     TextPart,
     ToolResultPart,
+    ToolSpec,
 )
 from tests.model_samples import BROKEN_TOOL_CALL, REQUEST, TOOL_CALL, TOOL_RESULT
 from tests.openai_chat.fake_server import answering, client_for
@@ -92,6 +94,64 @@ def test_tools_go_as_functions_in_order() -> None:
             "parameters": REQUEST.tools[0].arguments_schema,
         },
     }
+
+
+def test_a_form_goes_without_what_this_mac_does_anyway_and_in_its_order() -> None:
+    form: JsonObject = {
+        "type": "object",
+        "properties": {
+            # A field may be named like a rule, and is no rule then.
+            "maxLength": {"type": "integer", "minimum": 1},
+            "changes": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "part": {"type": "string", "minLength": 1, "maxLength": 20},
+                        "new": {"type": "string", "maxLength": 400_000},
+                    },
+                    "required": ["part"],
+                    "additionalProperties": False,
+                },
+            },
+            "all": {"type": "array", "maxItems": 1_000, "items": {"type": "string"}},
+        },
+        "required": ["changes"],
+        "additionalProperties": False,
+    }
+    tool = ToolSpec(name="change", description="Change it.", arguments_schema=form)
+    [sent] = body(dataclasses.replace(SMALL, tools=(tool,)))["tools"]
+    # As text, since a model writes the fields of a call in the order they came in.
+    assert json.dumps(sent["function"]["parameters"]) == json.dumps(
+        {
+            "type": "object",
+            "properties": {
+                "maxLength": {"type": "integer", "minimum": 1},
+                "changes": {
+                    "type": "array",
+                    "maxItems": 40,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "part": {"type": "string", "minLength": 1},
+                            "new": {"type": "string"},
+                        },
+                        "required": ["part"],
+                    },
+                },
+                "all": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["changes"],
+        }
+    )
+
+
+def test_a_form_that_takes_more_than_it_names_still_says_so() -> None:
+    form: JsonObject = {"type": "object", "additionalProperties": {"type": "string"}}
+    tool = ToolSpec(name="any", description="Take it.", arguments_schema=form)
+    [sent] = body(dataclasses.replace(SMALL, tools=(tool,)))["tools"]
+    assert sent["function"]["parameters"] == form
 
 
 def test_tool_results_come_before_the_users_text() -> None:

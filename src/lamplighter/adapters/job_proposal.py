@@ -113,8 +113,9 @@ _DAYS: JsonObject = {
 # `change_job` takes both in the same form.
 MORE_TIMES: JsonObject = {
     "type": "array",
-    "description": "Further times on other days, such as 18:00 on fri beside"
-    " 08:30 on every day.",
+    "description": (
+        "Times on other days, such as 18:00 on fri beside 08:30 on every day."
+    ),
     "items": {
         "type": "object",
         "properties": {"times": {"type": "array"}, "days": _DAYS},
@@ -124,27 +125,29 @@ MORE_TIMES: JsonObject = {
 }
 ON_EMAIL: JsonObject = {
     "type": "array",
-    "description": "Starts the job when new email comes, looked for every 5"
-    " minutes. All that is new goes to one run. The account must be one of"
-    " accounts.",
+    "description": (
+        "Starts the job within 5 minutes of new email. All that is new goes to one run."
+    ),
     "items": {
         "type": "object",
         "properties": {
             "account": {
                 "type": "string",
-                "description": "A Gmail account, named as in accounts.",
+                "description": "A Gmail account that is also in accounts.",
             },
             "senders": {
                 "type": "array",
-                "description": "Only email from these: addresses, or domains such"
-                " as larkspur.example. Never guess one: ask. [] for anyone.",
+                "description": (
+                    "Addresses, or domains such as larkspur.example. [] for anyone."
+                    " Never guess one: ask."
+                ),
             },
         },
         "required": ["account", "senders"],
         "additionalProperties": False,
     },
 }
-_SCRIPT_NAME = "1 to 40 of a-z, 0-9 and -, starting with a letter, and not claims."
+_SCRIPT_NAME = "As id, and not claims."
 _SCHEMA: JsonObject = {
     "type": "object",
     "properties": {
@@ -155,20 +158,26 @@ _SCHEMA: JsonObject = {
         },
         "name": {
             "type": "string",
-            "description": "What the person will call it, such as Morning brief,"
-            " at most 60 characters. Left out, it is made from the id.",
+            "description": (
+                "What the user will call it, such as Morning brief, at most 60"
+                " characters."
+            ),
         },
         "times": {
             "type": "array",
-            "description": "Local times HH:MM it runs at, such as 08:30, given"
-            " with days. An hour said with no am or pm is the one when people are"
-            " up: at 1 is 13:00. Give one of times, every_minutes and once, or none"
-            " when only on_email starts it.",
+            "description": (
+                "Local times HH:MM, such as 08:30, given with days. An hour said with"
+                " no am or pm is the one when people are up: at 1 is 13:00. Give one"
+                " of times, every_minutes and once, or none when only on_email starts"
+                " it."
+            ),
         },
         "days": {
             "type": "array",
-            "description": "Needed with times, and only then: days of mon, tue,"
-            " wed, thu, fri, sat, sun. All seven for every day.",
+            "description": (
+                "With times, and only then: mon, tue, wed, thu, fri, sat, sun. All"
+                " seven for every day."
+            ),
         },
         "every_minutes": {**_WHOLE, "description": "Divides 1440, at least 5."},
         "once": {"type": "string", "description": "YYYY-MM-DD HH:MM, local."},
@@ -178,46 +187,55 @@ _SCHEMA: JsonObject = {
             "type": "string",
             # Without the example, one job in eight began with "It is Monday
             # morning.", and that was all its card said.
-            "description": "What the run is to do. It begins with the work, and not"
-            " with the day or the hour, such as: Tell the person which bills are due."
-            " Their card shows that first sentence.",
+            "description": (
+                "What each run is to do. It begins with the work, and not with the day"
+                " or the hour, such as: Tell the person which bills are due. Their"
+                " card shows that first sentence."
+            ),
         },
         # Required, so that a model says none rather than forgets: a job
         # without its account runs, and can't do what it is for.
         _ACCOUNTS: {
             "type": "array",
-            "description": "The connected accounts the brief needs, such as"
-            " gmail for open_gmail, or [] for none. Of two of one app, each has a name,"
-            " such as Gmail: Work. A run can use no other.",
+            "description": (
+                "The connected accounts the brief needs, such as gmail for open_gmail,"
+                " or [] for none: a run can use no other. Of two of one app, each has"
+                " a name, such as Gmail: Work."
+            ),
         },
         _SENDS: send_places_schema(
-            "Places it may send to by itself, only when the person asked for that and"
-            " named the place. Look each place up first, unless it is an email address."
-            " Left out, they are asked about each message."
+            "Places it may send to by itself, only when the user asked for that"
+            " and named the place. Look each up first, unless it is an email"
+            " address. Left out, they are asked about each message."
         ),
         _UNTIL: {
             "type": "string",
-            "description": "What ends the job for good, when the person said so,"
-            " such as: the parcel has arrived. Left out for a job that goes on.",
+            "description": (
+                "What ends the job for good, when the user said so, such as: the"
+                " parcel has arrived."
+            ),
         },
         _SKILL: {
             "type": "string",
-            "description": "The skill each run works by, named as in your list,"
-            " when the job is that skill's work or the person names it. Left"
-            " out for none.",
+            "description": (
+                "The skill each run works by, named as in your list, when the job is"
+                " that skill's work or the user names it."
+            ),
         },
         _PAGE: {
             "type": "string",
-            "description": "The id of the page or sheet you made for this job, a-"
-            " and 12 letters or digits, that each run keeps up to date. Left out"
-            " when the job has none.",
+            "description": (
+                "The id of the page or sheet you made for this job, that each run"
+                " keeps up to date."
+            ),
         },
         "channel": {
             "type": "string",
             "enum": ["telegram"],
-            "description": "telegram only when the person asks for its replies on"
-            " their phone. Otherwise leave it out and don't ask: they come on this"
-            " Mac.",
+            "description": (
+                "Only when the user asks for its replies on their phone. They come on"
+                " this Mac otherwise."
+            ),
         },
         "catch_up_hours": _WHOLE,
         "wait_hours": _WHOLE,
@@ -226,11 +244,10 @@ _SCHEMA: JsonObject = {
         "max_dollars": {"type": "number"},
         "check": {
             "type": "object",
-            "description": "A script that judges each run: exit 0 passes, 1"
-            " fails. Left out, the run is judged by what its tools did.",
+            "description": "A script that judges each run: exit 0 passes, 1 fails.",
             "properties": {
                 "name": {"type": "string", "description": _SCRIPT_NAME},
-                "script": {"type": "string", "description": "A bash script."},
+                "script": {"type": "string", "description": "Bash."},
             },
             "required": ["name", "script"],
             "additionalProperties": False,
@@ -241,7 +258,7 @@ _SCHEMA: JsonObject = {
             " 1 skips it as nothing new. Not with wake_on_change or on_email.",
             "properties": {
                 "name": {"type": "string", "description": _SCRIPT_NAME},
-                "script": {"type": "string", "description": "A bash script."},
+                "script": {"type": "string", "description": "Bash."},
             },
             "required": ["name", "script"],
             "additionalProperties": False,
@@ -257,12 +274,13 @@ _SCHEMA: JsonObject = {
 }
 _SPEC = ToolSpec(
     PROPOSE_JOB,
-    "Set up a job that goes on by itself at the times given, or when new email"
-    " comes, with this brief. First do its work once in this chat, unless it was"
-    " just done here, and write what came of it, so the person sees what they would"
-    " get. Then call this in the same turn. Don't ask about details first: choose"
-    " what is likely and say what you chose. They are asked for a yes, and can"
-    " change it before.",
+    (
+        "Set up a job that goes on by itself at the times given, or when new email"
+        " comes. First do its work once in this chat, unless it was just done here,"
+        " and write what came of it, so the user sees what they would get. Then call"
+        " this in the same turn. Don't ask about details first: choose what is likely"
+        " and say what you chose, since they can change it before they say yes."
+    ),
     _SCHEMA,
 )
 

@@ -18,20 +18,14 @@ from tests.builtin_kit import tools_on
 
 MB8 = 8_388_608
 SHELL_TEXT = (
-    "Run one bash command line in the work folder, in a sandbox: it can write"
-    " only in the work folder, and has no network. A call that uses git to"
-    " change something waits for the person's yes. To look without changing"
-    " anything use read_only_shell. Gives a status line and the output of"
-    " both streams. Nothing is kept between calls: no folder change, no"
-    " variable and no background process. timeout_s is the time limit, 120"
-    " seconds when left out."
+    "Run one bash command line in the work folder. It can write only there. To look"
+    " without changing anything use read_only_shell. Nothing is kept between calls:"
+    " no folder change, no variable and no background process."
 )
 READ_ONLY_TEXT = (
-    "Run one bash command line in the work folder, in a sandbox that can read"
-    " but never write: every write fails, and there is no network. Use it to"
-    " look: list, search, read, or run a check that writes nothing. Gives a"
-    " status line and the output of both streams. Nothing is kept between"
-    " calls. timeout_s is the time limit, 120 seconds when left out."
+    "Run one bash command line in the work folder that can read but never write. Use"
+    " it to look: list, search, read, or run a check that writes nothing. Nothing is"
+    " kept between calls."
 )
 
 

@@ -37,25 +37,22 @@ _MOST_QUERY_CHARS = 500
 _OUTPUT_CAP = 26_000
 
 _REMEMBER_TEXT = (
-    "Save one fact about the person, their work, or how they want you to work,"
-    " for later sessions. One short fact a call, in plain words, with their name"
-    ' or "the person" rather than "you". Give quote: their own words from this'
-    " conversation that the fact rests on, copied exactly. A fact with no quote"
-    " of their words, or one from a session that has read text from outside"
-    " this Mac, waits for their review and is not used until they approve it."
-    " Do not save secrets, what happened in this session, how to do a task, or"
-    " what their standing instructions already say. Say what you saved, or"
-    " that it waits for review."
+    "Save one fact about the user, their work, or how they want you to work, for"
+    " later sessions. Give quote: their own words from this conversation that the"
+    " fact rests on, copied exactly. A fact with no quote, or from a session that has"
+    " read outside text, waits for their review and is not used until they approve"
+    " it. Do not save secrets, what happened in this session, how to do a task, or"
+    " what their standing instructions already say. Which of your actions need a yes"
+    " first, or are off limits, is a setting of Lamplighter and no fact: saved here,"
+    " it changes nothing. Say what you saved, or that it waits."
 )
 _RECALL_TEXT = (
-    "Search the person's saved memories by keyword. Use it when the answer may"
-    " be something they told you in an earlier session and the memory index"
-    " does not have it. Put several words in query, with other words for the"
-    " same thing, since the search matches words, not meaning."
+    "Search the user's saved memories. Use it when the answer may be something they"
+    " told you in an earlier session and the memory index does not have it."
 )
 _FORGET_TEXT = (
-    "Stop using one saved memory, by its id, when the person asks you to forget"
-    " it or says it is wrong. Give reason in a few words."
+    "Stop using one saved memory when the user asks you to forget it or says it is"
+    " wrong."
 )
 
 
@@ -72,16 +69,21 @@ def memory_specs(settings: MemorySettings) -> tuple[ToolSpec, ToolSpec, ToolSpec
         arguments_schema={
             "type": "object",
             "properties": {
-                "text": _text("The fact.", MOST_TEXT_CHARS),
+                "text": _text(
+                    'One short fact in plain words, with their name or "the person"'
+                    f' rather than "you". At most {MOST_TEXT_CHARS} characters.',
+                    MOST_TEXT_CHARS,
+                ),
                 "type": {
                     "type": "string",
                     "enum": list(MEMORY_TYPES),
-                    "description": "feedback (how they want you to work), user"
-                    " (who they are), project (their work and plans), reference"
-                    " (where things are).",
+                    "description": (
+                        "feedback: how they want you to work. user: who they are."
+                        " project: their work and plans. reference: where things are."
+                    ),
                 },
                 "quote": _text(
-                    "Their own words from this conversation, copied exactly.",
+                    "Their own words, copied exactly.",
                     MOST_QUOTE_CHARS,
                 ),
                 "replaces": _text(
@@ -99,12 +101,16 @@ def memory_specs(settings: MemorySettings) -> tuple[ToolSpec, ToolSpec, ToolSpec
         arguments_schema={
             "type": "object",
             "properties": {
-                "query": _text("The words to search for.", _MOST_QUERY_CHARS),
+                "query": _text(
+                    "Several words, with other words for the same thing: the search"
+                    " matches words, not meaning.",
+                    _MOST_QUERY_CHARS,
+                ),
                 "k": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": most,
-                    "description": f"How many to give, 1 to {most},"
+                    "description": "How many to give."
                     f" {min(DEFAULT_RECALL, most)} when left out.",
                 },
             },
@@ -119,9 +125,7 @@ def memory_specs(settings: MemorySettings) -> tuple[ToolSpec, ToolSpec, ToolSpec
             "type": "object",
             "properties": {
                 "id": _text("The id of the memory.", _MOST_ID_CHARS),
-                "reason": _text(
-                    "Why it is forgotten, in a few words.", MOST_FORGET_REASON_CHARS
-                ),
+                "reason": _text("In a few words.", MOST_FORGET_REASON_CHARS),
             },
             "required": ["id", "reason"],
             "additionalProperties": False,

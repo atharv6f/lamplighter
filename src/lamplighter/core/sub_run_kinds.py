@@ -74,20 +74,27 @@ _TASK: JsonObject = {
     "minLength": 1,
     # Room for a tainted parent's question, which shows the brief whole.
     "maxLength": 3_000,
-    "description": "Everything the reader needs to know, and nothing private.",
+    "description": (
+        "Everything it needs to know, since it sees only this, and nothing private: a"
+        " page it opens can read and send on its brief."
+    ),
 }
 _EXPLORE_TASK: JsonObject = {
     "type": "string",
     "minLength": 1,
     "maxLength": 3_000,
-    "description": "What to find out, and everything the explorer needs to know.",
+    "description": (
+        "What to find out, and everything it needs to know: it sees only this."
+    ),
 }
 _RESEARCH_TASK: JsonObject = {
     "type": "string",
     "minLength": 1,
     "maxLength": 3_000,
-    "description": "The question, today's date, what the answer is for, and"
-    " nothing private.",
+    "description": (
+        "The question, today's date and what the answer is for, since it sees only"
+        " this, and nothing private: its words go to search services and sites."
+    ),
 }
 
 KINDS: Mapping[str, SubRunKind] = {

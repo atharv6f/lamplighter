@@ -18,14 +18,17 @@ _PLACE: JsonObject = {"type": "integer", "minimum": 0, "maximum": 1_000}
 SPEC = ToolSpec(
     name=NAME,
     description=(
-        "Look closer at one part of an image, to read small text or detail. image"
-        " is the number in its label. The part's sides go from 0 to 1000 across"
-        " the image and from 0 to 1000 down it."
+        "Look closer at one part of an image, to read small text or detail. The sides"
+        " go from 0 to 1000 across the image and from 0 to 1000 down it."
     ),
     arguments_schema={
         "type": "object",
         "properties": {
-            "image": {"type": "integer", "minimum": 1},
+            "image": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The number in its label.",
+            },
             **{side: _PLACE for side in _SIDES},
         },
         "required": ["image", *_SIDES],

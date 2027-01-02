@@ -18,12 +18,10 @@ MOST_EDIT_BYTES = 1_048_576
 SPEC = ToolSpec(
     name="edit_file",
     description=(
-        "Change a text file in the work folder by replacing old_text with"
-        " new_text. old_text must match the file exactly, with its spaces and"
-        " line breaks, and must occur exactly once: add text around it until"
-        " it does, or give replace_all to change every place it occurs, as for a"
-        " new name. A path is relative to the work folder. Read the file"
-        " first, and copy old_text from it."
+        "Change a text file by replacing old_text with new_text. Read the file first"
+        " and copy old_text from it exactly, with its spaces and line breaks. It must"
+        " occur once: add text around it until it does, or give replace_all to change"
+        " every place, as for a new name."
     ),
     arguments_schema={
         "type": "object",

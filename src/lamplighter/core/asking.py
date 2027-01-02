@@ -50,23 +50,26 @@ _WILL_TYPE = re.compile(
 ASK_YOU_SPEC = ToolSpec(
     name=ASK_YOU,
     description=(
-        "Ask the user one question, with two or three ready answers they can press."
-        " They can also type. Use it only for a thing that only they know, that you"
-        " can't look up, and where a wrong guess would matter. Your turn ends with"
-        " it, so first do the part that's certain. after_the_answer says what comes"
-        " next: you_do_it when you go on with your tools, or"
-        " user_pays_signs_or_signs_in when the rest is a payment, an order, a"
-        " signature or a sign-in, which only they can do."
+        "Ask the user one question, with two or three ready answers to press. They can"
+        " also type their own. Only for a thing that only they know, that you can't"
+        " look up, and where a wrong guess would matter. Your turn ends with it, so do"
+        " the part that's certain first."
     ),
     arguments_schema={
         "type": "object",
         "properties": {
-            "question": {"type": "string", "minLength": 1, "maxLength": 300},
+            "question": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "At most 300 characters.",
+            },
             "answers": {
                 "type": "array",
                 "items": {"type": "string", "minLength": 1, "maxLength": 80},
                 "minItems": 2,
                 "maxItems": 3,
+                "description": "A few words each, at most 80 characters.",
             },
             "several": {
                 "type": "boolean",
@@ -76,14 +79,21 @@ ASK_YOU_SPEC = ToolSpec(
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 3,
-                "description": "How many questions you will ask in all, with those"
-                " just before this one. Left out, only this one.",
+                "description": (
+                    "How many questions in all, with those just before this one. 1"
+                    " when left out."
+                ),
             },
             # The values say what happens. With "finished_by" and "user", a model
             # took it for who answers the question.
             "after_the_answer": {
                 "type": "string",
                 "enum": ["you_do_it", "user_pays_signs_or_signs_in"],
+                "description": (
+                    "you_do_it: you go on with your tools."
+                    " user_pays_signs_or_signs_in: what is left is a payment, an"
+                    " order, a signature or a sign-in."
+                ),
             },
         },
         "required": ["question", "answers", "after_the_answer"],
@@ -94,10 +104,7 @@ HAND_OVER_SPEC = ToolSpec(
     name=HAND_OVER,
     description=(
         "Give the user something that only they can finish, such as a payment, an"
-        " order or a form to sign. They get it with a button that opens the right"
-        " page. address is the whole https address, and only one the user typed or"
-        " a page or a search gave you. With no such address, leave it out and put"
-        " words for a web search in search. Never make an address up."
+        " order or a form to sign. They get a button that opens the right page."
     ),
     arguments_schema={
         "type": "object",
@@ -108,8 +115,23 @@ HAND_OVER_SPEC = ToolSpec(
                 "maxLength": 200,
                 "description": "What they finish, in a few words.",
             },
-            "address": {"type": "string", "minLength": 1, "maxLength": 2000},
-            "search": {"type": "string", "minLength": 1, "maxLength": 200},
+            "address": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": (
+                    "The whole https address, only one the user typed or a page"
+                    " or a search gave you. Never make one up."
+                ),
+            },
+            "search": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": (
+                    "Words for a web search, when you have no such address."
+                ),
+            },
         },
         "required": ["what"],
         "additionalProperties": False,

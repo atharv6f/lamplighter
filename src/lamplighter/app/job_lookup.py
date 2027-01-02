@@ -77,23 +77,30 @@ _OUTPUT_CAP = 14_000
 _INDENT = "   "
 _SPEC = ToolSpec(
     LOOK_AT_JOBS,
-    "Look up the person's jobs, which run on their own. all lists"
-    " every job: its id, when it runs, its accounts, how its last run went and"
-    " what waits for the person. setup gives one job's whole brief and settings;"
-    " look at it before you change the job. results gives what a job's runs"
-    " found, or why one failed.",
+    "Look up the user's jobs, which run on their own.",
     {
         "type": "object",
         "properties": {
-            "show": {"type": "string", "enum": ["all", "setup", "results"]},
+            "show": {
+                "type": "string",
+                "enum": ["all", "setup", "results"],
+                "description": (
+                    "all: every job with its id, when it runs, its accounts, how"
+                    " its last run went and what waits for the user. setup: one"
+                    " job's whole brief and settings. results: what a job's runs"
+                    " found, or why one failed."
+                ),
+            },
             "job": {
                 "type": "string",
-                "description": "The job's id. Needed for setup and results.",
+                "description": "The job's id, for setup and results.",
             },
             "day": {
                 "type": "string",
-                "description": "YYYY-MM-DD, for results: the runs of that day only."
-                " Left out, the newest runs.",
+                "description": (
+                    "YYYY-MM-DD, for results: that day only. The newest runs when left"
+                    " out."
+                ),
             },
         },
         "required": ["show"],

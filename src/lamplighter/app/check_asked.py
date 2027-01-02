@@ -44,7 +44,7 @@ TOO_LONG = (
 # breaks off at the last letter, often with a stray sign. TOO_LONG tells it instead.
 _WORDS = {"type": "string", "minLength": 1}
 _SHORT = f"At most {MOST_WATCH_WORDS} characters."
-_NAMED = "What the person calls it, such as Rosa or the passport office."
+_NAMED = "What the user calls it, such as Rosa or the passport office."
 CHECK_NAME = {
     **_WORDS,
     "description": f"A few words, such as The lease. At most {MOST_NAME_CHARS}"

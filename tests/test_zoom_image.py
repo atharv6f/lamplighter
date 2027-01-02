@@ -114,7 +114,7 @@ def test_read_file_says_it_reads_images_only_when_a_model_sees_them(
         (found,) = [entry for entry in entries if entry.spec.name == "read_file"]
         return found.spec.description
 
-    assert "or an image in the work folder" in said(True)
+    assert "or an image" in said(True)
     assert "image" not in said(False)
 
 

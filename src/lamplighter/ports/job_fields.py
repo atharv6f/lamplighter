@@ -517,7 +517,7 @@ def send_places_schema(description: str) -> JsonObject:
                 },
                 "most": {
                     "type": "integer",
-                    "description": "The most messages in one run. Left out, 1.",
+                    "description": "Messages in one run. 1 when left out.",
                     "minimum": 1,
                     "maximum": MOST_SENDS,
                 },
