@@ -42,6 +42,10 @@ def built_app(clone: Path) -> Path | None:
 
 def app_revision(app: Path) -> str | None:
     """Give the commit an app was built from, or None when it does not say."""
+    return _said(app, "LamplighterRevision")
+
+
+def _said(app: Path, key: str) -> str | None:
     try:
         with (app / "Contents" / "Info.plist").open("rb") as file:
             values: object = plistlib.load(file)
@@ -49,8 +53,8 @@ def app_revision(app: Path) -> str | None:
         return None
     if not isinstance(values, dict):
         return None
-    revision = cast(dict[str, object], values).get("LamplighterRevision")
-    return revision if isinstance(revision, str) else None
+    value = cast(dict[str, object], values).get(key)
+    return value if isinstance(value, str) else None
 
 
 def next_app(mac: Mac, clone: Path, app: Path, revision: str) -> Path | None:
@@ -58,12 +62,17 @@ def next_app(mac: Mac, clone: Path, app: Path, revision: str) -> Path | None:
 
     The commit must be in the clone. The app gets the clone as its checkout,
     since that is where it runs its commands from once it is in place, and
-    the signature of the app it will replace.
+    the id, the name and the signature of the app it will replace.
     """
     tree = clone / NEXT
     if not _checked_out(mac, clone, tree, revision):
         return None
     given = [f"APP_CHECKOUT={clone}", f"APP_REVISION={revision}"]
+    # macOS keeps the app's switches, and what you allowed it, under its id.
+    for word, key in (("APP_ID", "CFBundleIdentifier"), ("APP_NAME", "CFBundleName")):
+        said = _said(app, key)
+        if said is not None:
+            given.append(f"{word}={said}")
     if not ran_well(mac, ["make", "mac-app", *given], tree, BUILD_S):
         return None
     built = tree / APP
