@@ -46,6 +46,37 @@ public struct PlaceInPage: Sendable, Equatable, Decodable {
             min(max(wanted, 0), max(room.height - height, 0))
         )
     }
+
+    /// Where a round button on this place's upper right corner has its own top
+    /// left corner. Half of it is on the place, so that the pointer gets to it
+    /// from inside, and crosses nothing else that would take the button away.
+    func buttonOnCorner(side: Double, in room: (width: Double, height: Double))
+        -> (left: Double, top: Double)
+    {
+        (
+            min(max(right - side / 2, 0), max(room.width - side, 0)),
+            min(max(top - side / 2, 0), max(room.height - side, 0))
+        )
+    }
+
+    /// Where the button has its top left corner when this is the place of marked
+    /// words. It covers none of them: it stands beside their first line, or over
+    /// or under them where there is no room beside them. Only words with no room
+    /// on any side of them have it on their first line.
+    func buttonBesideWords(side: Double, in room: (width: Double, height: Double))
+        -> (left: Double, top: Double)
+    {
+        let lowest = max(room.height - side, 0)
+        if right + side <= room.width {
+            // Level with a line that is lower than the button.
+            let level = top + min(height - side, 0) / 2
+            return (max(right, 0), min(max(level, 0), lowest))
+        }
+        let left = max(min(right, room.width) - side, 0)
+        if top >= side { return (left, min(top - side, lowest)) }
+        if bottom <= lowest { return (left, max(bottom, 0)) }
+        return (left, min(max(top, 0), lowest))
+    }
 }
 
 /// Where the folded comments stand along the page's edge.
