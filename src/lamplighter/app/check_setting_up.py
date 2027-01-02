@@ -73,6 +73,7 @@ ASK_FIRST = (
     " answers where amounts matter. Topics that they didn't name are your guess, and no"
     " answer. If their words do leave something out, ask nothing and send this same"
     " call again."
+    " Take nothing out of it that they did say."
 )
 STARTED = (
     "Started the check {id}. {words} What it finds it tells here. The card shows all"

@@ -119,6 +119,7 @@ class Wish:
     asks: Sequence[int] = (0, 0)
     mails: Sequence[str] = ()
     pages: Sequence[str] = ()
+    calendars: Sequence[str] = ()
     other_tools: bool = False
     never: str = ""
 
@@ -136,7 +137,7 @@ def set_up(folder: Path, wish: Wish) -> dict[str, object]:
 
 async def _set_up(folder: Path, wish: Wish) -> dict[str, object]:
     chat = _chat(folder, wish)
-    worlds = worlds_with(mails_of(wish.mails))
+    worlds = worlds_with(mails_of(wish.mails), shared=wish.calendars)
     connect_with_checks(chat, worlds)
     models = idle_models(chat)
     asked: list[dict[str, object]] = []

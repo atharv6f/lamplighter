@@ -132,7 +132,8 @@ TELLING_FIELDS: JsonObject = {
     "until": {
         "type": "object",
         "description": "What ends it: a last day, or what has to have happened. Left"
-        " out for a thing that comes again and again.",
+        " out for a thing that comes again and again. While I'm away or on holiday ends"
+        " on the day they are back: ask for that day if you can't find it.",
         "properties": {
             "date": {"type": "string", "description": "YYYY-MM-DD, the last day."},
             "words": {

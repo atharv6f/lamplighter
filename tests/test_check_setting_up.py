@@ -262,7 +262,9 @@ def test_each_new_check_is_turned_back_once_to_weigh_a_question(
 
 def test_letters_that_nobody_used_are_turned_back(desk: CheckDesk) -> None:
     slipped = {**LEASE, "tells": [{"about": "the lease,\u9493\u9c7c"}]}
-    assert refusal(desk, slipped) == STRANGE_LETTERS.format(letters="\u9493\u9c7c")
+    told = STRANGE_LETTERS.format(letters="\u9493\u9c7c")
+    # Nor the second time, though the chat holds them in what turned them back.
+    assert refusal(desk, slipped) == told and refusal(desk, slipped) == told
     desk.write("Watch for \u9493\u9c7c too.", calls(SET_UP_CHECK, slipped))
     desk.write("yes", DONE)
     assert len(desk.checks) == 1

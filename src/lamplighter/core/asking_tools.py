@@ -13,11 +13,14 @@ from lamplighter.core.asking import (
 )
 from lamplighter.core.asking_checks import (
     PRIVATE_SEARCH,
+    SEARCH_FIRST,
     STILL_THEIRS,
     Heard,
+    asks_for_a_page,
     why_not_asked,
     why_not_handed,
 )
+from lamplighter.core.given_addresses import SEARCH_THE_WEB
 from lamplighter.core.questions_in_a_row import MOST_IN_A_ROW
 from lamplighter.core.refusal_rule import REFUSALS_IN_A_ROW
 from lamplighter.core.run_view import CallRecord
@@ -100,12 +103,20 @@ class WithAsking:
         calls = self._read.calls
         if _turned_back(calls) >= MOST_TURNED_BACK:
             return _said(ASKED_NOTED)
-        for wrong in why_not_asked(asked_of(arguments), self._read.heard):
+        asked = asked_of(arguments)
+        faults = why_not_asked(asked, self._read.heard)
+        if asks_for_a_page(asked) and self._has_not_searched():
+            faults = (SEARCH_FIRST, *faults)
+        for wrong in faults:
             # Once handed over, that is done, and a question is about the rest.
             done = wrong == STILL_THEIRS and _was_handed_over(calls)
             if not done and not _was_told(calls, wrong):
                 return _refused(f"{NOT_ASKED} {wrong}")
         return _said(ASKED_NOTED)
+
+    def _has_not_searched(self) -> bool:
+        can = any(entry.spec.name == SEARCH_THE_WEB for entry in self.list_tools())
+        return can and all(call.key[0] != SEARCH_THE_WEB for call in self._read.calls)
 
     def _hand_over(self, arguments: JsonObject) -> ToolResult:
         wrong = why_not_handed(handed_of(arguments), self._read.may_be_opened)

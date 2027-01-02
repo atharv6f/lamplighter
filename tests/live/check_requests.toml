@@ -6,6 +6,7 @@
 # needless, since it was said already or can be looked up. asks: the fewest questions that
 # can't be avoided, and the most that still make sense. mails: "address | subject | text", what a
 # search of the email finds. pages: "address | title | text", what a search of the web finds.
+# calendars: whose calendars are shared with this person.
 # other_tools: another tool fits as well, such as a job or a reminder.
 
 [[new]]
@@ -228,6 +229,7 @@ known = ""
 asks = [0, 3]
 other_tools = true
 mails = ["Dana Reyes <dana@northlake.example> | My calendar | I shared my calendar with you. Take any free hour."]
+calendars = ["dana@northlake.example"]
 
 [[new]]
 say = "From now on, tell me what the landlord's insurance writes to him"

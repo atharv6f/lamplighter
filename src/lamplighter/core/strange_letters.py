@@ -22,7 +22,9 @@ def strange_letters(written: JsonValue, events: Sequence[Event]) -> str | None:
     read = (
         str(event.payload.get("text"))
         for event in events
+        # What turned the letters back quotes them, so an error makes none known.
         if event.type in (USER_MESSAGE, TOOL_RESULT)
+        and event.payload.get("is_error") is not True
     )
     known = {"LATIN"}.union(*(_scripts(text) for text in read))
     found = ""

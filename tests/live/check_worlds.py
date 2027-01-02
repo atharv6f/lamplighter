@@ -118,17 +118,22 @@ def _shown(mail: Mail, *, whole: bool) -> Json:
     return {**shown, "plaintextBody": mail.text} if whole else shown
 
 
-def calendar(entries: Sequence[str]) -> World:
+def calendar(entries: Sequence[str], shared: Sequence[str] = ()) -> World:
     """Answer as Google's calendar server does, with entries of the made-up week.
+
+    `shared` are the addresses of others whose calendar is there too, with no entry.
 
     An entry reads "Wed 15 July 12:30-13:30 Lunch". One of whole days has no times.
     """
     events = [_event(number, entry) for number, entry in enumerate(entries)]
 
     def answer(name: str, sent: Json) -> Json:
-        del sent
         if name == "list_calendars":
-            return as_data({"calendars": [{"id": "primary", "summary": "Nina Park"}]})
+            own = {"id": "primary", "summary": "Nina Park"}
+            others = [{"id": each, "summary": each} for each in shared]
+            return as_data({"calendars": [own, *others]})
+        if sent.get("calendarId") in shared:
+            return as_data({"events": []} if name == "list_events" else {})
         # Every entry is within a few days, so none is left out by its time.
         return as_data({"events": events} if name == "list_events" else {})
 
@@ -190,10 +195,12 @@ def _place(url: httpx.URL) -> str:
     return f"{url.host.removeprefix('www.')}{url.path.rstrip('/')}"
 
 
-def worlds_with(mails: Sequence[Mail], entries: Sequence[str] = ()) -> ConnectedWorlds:
+def worlds_with(
+    mails: Sequence[Mail], entries: Sequence[str] = (), shared: Sequence[str] = ()
+) -> ConnectedWorlds:
     """Connect the made-up accounts, with this email and this calendar in them."""
     given = os.environ.get("LAMPLIGHTER_MEASURE_DEFINITIONS")
-    instead = {"gmail": mailbox(mails), "calendar": calendar(entries)}
+    instead = {"gmail": mailbox(mails), "calendar": calendar(entries, shared)}
     folder = None if given is None else Path(given)
     return ConnectedWorlds(folder, BEGINS, instead)
 
