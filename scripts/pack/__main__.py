@@ -5,9 +5,9 @@ It takes the app Xcode built, puts the service in it, and signs it:
     make mac-app
     uv run python -m scripts.pack --version 0.9 --number 9 --sign "-"
 
-`--sign` names the Developer ID to sign with. `-` signs for this Mac alone,
-without the hardened runtime's check of who made each library, so such an app
-is for a try of everything but that.
+`--sign` names the Developer ID to sign with. `-`, or a certificate made on this
+Mac, signs without the hardened runtime's check of who made each library, so
+such an app is for a try of everything but that.
 
 `--updates` and `--key` name the signed list of versions the app reads and the
 public half of the key that signs them. Without them the app never looks for a

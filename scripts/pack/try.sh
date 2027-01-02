@@ -1,63 +1,79 @@
-set -ux
-built=mac/build/installed/Lamplighter.app
+# Temporary: tries the packed app on GitHub's Mac. $1 says which part.
+set -u
 app=/Applications/Lamplighter.app
-ditto "$built" "$app"
 front="$app/Contents/Helpers/lamplighter"
-plain="$app/Contents/Helpers/lamplighter-python"
 state="$HOME/Library/Application Support/Lamplighter"
-log="$HOME/Library/Logs/Lamplighter"
 label=io.github.atharv6f.lamplighter.service
-cat > /tmp/agent.plist <<P
-<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-<key>Label</key><string>$label</string>
-<key>ProgramArguments</key><array><string>$front</string><string>agent</string></array>
-<key>RunAtLoad</key><true/>
-<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-<key>ThrottleInterval</key><integer>10</integer>
-<key>ExitTimeOut</key><integer>30</integer>
-</dict></plist>
-P
-show() { ls -la "$state" "$HOME/.lamplighter"; tail -n 30 "$log"/*.log; head "$state"/[aft]*; }
-up() { launchctl bootstrap "gui/$(id -u)" /tmp/agent.plist; sleep "$1"; "$front" service status --json; show; }
-down() { launchctl bootout "gui/$(id -u)/$label"; sleep 3; }
-echo ==== first start
-up 15; down
-echo ==== a new version that works
-echo 8 > "$state/accepted"; up 15; down
-echo ==== a new version that does not
-echo 8 > "$state/accepted"; cp "$HOME/.lamplighter/state.db" /tmp/keep.db
-mkdir "$HOME/.lamplighter/made-up"; printf 'not a store' > "$HOME/.lamplighter/state.db"
-up 50; down
-echo ==== going back
-echo 9 > "$state/accepted"; echo 9 > "$state/before/made_from"; cp /tmp/keep.db "$state/before/store/state.db"
-up 15; down
-echo ==== the openers, as the settings of an app build them
-cat > /tmp/openers.py <<'P'
-import asyncio, io, struct, zlib
-from lamplighter.app import main
-from lamplighter.app.code_place import CODE
-from lamplighter.app.config import load_config
-from PIL import Image
-config = load_config(CODE.settings_to_read())
-print(CODE.root, config.protected)
-picture = io.BytesIO(); Image.new("RGB", (40, 30), "red").save(picture, "PNG")
-print("image", asyncio.run(main.image_preparer(config).prepare(picture.getvalue())))
-import openpyxl
-book = openpyxl.Workbook(); book.active["A1"] = 3; file = io.BytesIO(); book.save(file)
-reader = main.workbook_reader(config)
-print("workbook", [n for n in dir(reader) if n[0] != "_"])
-print("workbook", str(asyncio.run(reader.read(file.getvalue())))[:300])
-P
-"$plain" /tmp/openers.py
-echo ==== the walls
-uv export -q --frozen --only-dev --no-emit-project > /tmp/dev.txt
-uv pip install -q --target /tmp/dev -r /tmp/dev.txt
-cat > /tmp/walls.py <<P
-import sys
-sys.path += ["$PWD", "/tmp/dev"]
-import pytest
-sys.exit(pytest.main(["-q", "--tb=line", "-m", "sandbox and not crash", "-p", "no:cacheprovider", "tests/test_opener_wall_mac.py", "tests/test_wall.py", "tests/test_server_wall_mac.py"]))
-P
-"$plain" /tmp/walls.py
-codesign --verify --deep --strict "$app" && echo STILL SIGNED
+id=io.github.atharv6f.lamplighter
+say() { echo "==== $(date +%T) $*"; }
+pid() { launchctl print "gui/$(id -u)/$label" 2>/dev/null | awk '$1=="pid"{print $3}'; }
+running() { "$front" service status --json 2>/dev/null | grep -q '"running":true'; }
+wait_for() { # name, tries, command
+  name=$1; n=$2; shift 2
+  while [ "$n" -gt 0 ]; do "$@" && { say "OK $name"; return 0; }; n=$((n-1)); sleep 1; done
+  say "NOT $name"; return 1; }
+new_pid() { now=$(pid); [ -n "$now" ] && [ "$now" != "$1" ]; }
+fails() { say FAILED; tail -n 40 "$HOME/Library/Logs/Lamplighter"/*.log; launchctl print "gui/$(id -u)/$label" | head -40; exit 1; }
+identity() {
+  cd /tmp && cat > c.cnf <<'C'
+[req]
+distinguished_name=d
+x509_extensions=v
+prompt=no
+[d]
+CN=Lamplighter Try
+[v]
+keyUsage=critical,digitalSignature
+extendedKeyUsage=critical,codeSigning
+basicConstraints=critical,CA:false
+C
+  openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 30 -config c.cnf 2>/dev/null
+  openssl pkcs12 -export -legacy -inkey k.pem -in c.pem -out c.p12 -passout pass:try 2>/dev/null || openssl pkcs12 -export -inkey k.pem -in c.pem -out c.p12 -passout pass:try
+  security create-keychain -p try try.keychain
+  security unlock-keychain -p try try.keychain
+  security set-keychain-settings try.keychain
+  security import c.p12 -k try.keychain -P try -T /usr/bin/codesign
+  security set-key-partition-list -S apple-tool:,apple: -s -k try try.keychain >/dev/null
+  security list-keychains -d user -s try.keychain "$(security default-keychain | tr -d ' "')"
+  sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain c.pem
+  security find-identity -v -p codesigning; }
+service() {
+  ditto mac/build/installed/Lamplighter.app "$app"
+  defaults write $id serviceRuns -bool true
+  say first open; open -g "$app"
+  wait_for "the app started its service" 60 running || fails
+  wait_for "the version is written down as working" 60 test -s "$state/accepted" || fails
+  wait_for "a copy of the app is kept" 30 test -d "$state/last-good-app"
+  cat "$state/accepted"; old=$(pid); say kill "$old"; kill -9 "$old"
+  wait_for "macOS started it again" 30 new_pid "$old" || fails
+  wait_for "it serves again" 40 running || fails
+  say quit the app; osascript -e "tell application id \"$id\" to quit" || pkill -x Lamplighter; sleep 3
+  pgrep -lx Lamplighter; running && say "OK the service outlives the app" || fails
+  say stop by the front program; "$front" service stop; "$front" service status --json
+  say open again; open -g "$app"; wait_for "it serves" 40 running
+  say in the Trash; pkill -x Lamplighter; sleep 1
+  mkdir -p "$HOME/.Trash"; mv "$app" "$HOME/.Trash/"; sleep 5
+  launchctl print "gui/$(id -u)/$label" | grep -E "state|pid|program|path|last exit"; old=$(pid)
+  say "serves from the Trash?"; "$HOME/.Trash/Lamplighter.app/Contents/Helpers/lamplighter" service status --json
+  kill -9 "$old"; sleep 20
+  launchctl print "gui/$(id -u)/$label" | grep -E "state|pid|program|path|last exit"
+  say put it back; mv "$HOME/.Trash/Lamplighter.app" "$app"; open -g "$app"
+  wait_for "it serves after it came back" 60 running || fails
+  say dragged over; pkill -x Lamplighter; sleep 1; rm -rf "$app"; ditto mac/build/installed/Lamplighter.app "$app"; sleep 3
+  launchctl print "gui/$(id -u)/$label" | grep -E "state|pid|last exit"
+  open -g "$app"; sleep 5; wait_for "it serves after a copy was dragged over" 60 running || fails
+  pkill -x Lamplighter; launchctl bootout "gui/$(id -u)/$label"; rm -rf "$app" "$state" "$HOME/.lamplighter"; }
+updates() {
+  uv run python scripts/pack/try_updates.py make "$1" || exit 1
+  (cd /tmp/site && python3 -m http.server 8123 --bind 127.0.0.1 >/tmp/server.log 2>&1 &) 
+  rm -rf "$app"; ditto /tmp/first/Lamplighter.app "$app"; defaults write $id serviceRuns -bool true
+  open -g "$app"; last=$((9 + $1)); n=$((60 * $1 + 240))
+  while [ $n -gt 0 ]; do grep -q "^[^ ]* $last still here" "$HOME/update-try.log" 2>/dev/null && [ -s "$state/failed" ] && break
+    n=$((n-5)); sleep 5; done
+  cat "$HOME/update-try.log"; cat /tmp/server.log | tail -50
+  for f in accepted failed trial; do echo "$f: $(cat "$state/$f" 2>/dev/null)"; done
+  plutil -extract CFBundleVersion raw "$app/Contents/Info.plist"; running && say "OK serves at the end"
+  codesign --verify --deep --strict "$app" && say "OK whole"; ls "$state" "$HOME/.lamplighter"
+  log show --last 30m --style compact --predicate 'process == "Autoupdate" OR subsystem CONTAINS "parkle"' | tail -60
+  tail -n 60 "$HOME/Library/Logs/Lamplighter"/*.log; }
+"$@"

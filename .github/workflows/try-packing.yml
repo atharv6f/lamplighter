@@ -11,7 +11,7 @@ permissions:
 jobs:
   pack:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -19,5 +19,12 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked -q
       - run: make mac-app
-      - run: uv run python -m scripts.pack --version 0.9 --number 9
-      - run: sh scripts/pack/try.sh
+      - run: sh scripts/pack/try.sh identity
+      - run: uv run python -m scripts.pack --version 0.9 --number 9 --sign "Lamplighter Try"
+      - run: sh scripts/pack/try.sh service
+      - run: cd mac/Try && swift build --product UpdateTry
+        if: always()
+      - run: |
+          mkdir /tmp/packed-python && tar -xzf "$HOME"/Library/Caches/Lamplighter-pack/*.tar.gz -C /tmp/packed-python
+          PYTHONPATH=. sh scripts/pack/try.sh updates 3
+        if: always()

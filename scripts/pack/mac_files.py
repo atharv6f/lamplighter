@@ -7,12 +7,14 @@ link stays at its old place.
 
 import os
 import plistlib
+import re
 import subprocess
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 ADHOC = "-"
+_TEAM = re.compile(r"\((\w{10})\)$")
 _COMPILED = (".so", ".dylib")
 _HELPERS = ("lamplighter-python", "lamplighter")
 APP_ID = "io.github.atharv6f.lamplighter"
@@ -107,11 +109,12 @@ def build_programs(source: Path, python: Path, contents: Path, number: int) -> N
 
 
 def team_of(identity: str) -> str | None:
-    """Give the team in a Developer ID's name, or None when signing for this Mac."""
-    if identity == ADHOC:
-        return None
-    _, _, last = identity.rpartition("(")
-    return last.rstrip(")")
+    """Give the team in a Developer ID's name, or None for any other identity.
+
+    Only Apple gives teams. A certificate made on one Mac has none.
+    """
+    found = _TEAM.search(identity)
+    return found[1] if found else None
 
 
 def finish_info(
@@ -186,9 +189,9 @@ def _part(helper: str) -> str:
 
 def _sign(code: Path, identity: str, *more: str) -> None:
     # The hardened runtime loads only libraries of the program's own team, and a
-    # signature for this Mac alone names none. Apple's server gives the time,
-    # which Apple's check asks for.
+    # signature with no team would load none. Apple's server gives the time, which
+    # Apple's check asks for.
     words: Sequence[str] = ("--timestamp", "--options", "runtime")
-    if identity == ADHOC:
+    if team_of(identity) is None:
         words = ("--timestamp=none",)
     run("codesign", "--force", *words, *more, "--sign", identity, str(code))

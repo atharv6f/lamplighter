@@ -241,6 +241,25 @@ def test_an_app_looks_for_versions_only_in_a_signed_list(tmp_path: Path) -> None
     }
 
 
+@pytest.mark.parametrize(
+    ("identity", "team"),
+    [(DEVELOPER, "TEAM123456"), ("-", None), ("Made on this Mac", None)],
+)
+def test_only_a_developer_id_has_a_team(identity: str, team: str | None) -> None:
+    assert mac_files.team_of(identity) == team
+
+
+@pytest.mark.parametrize("identity", ["-", "Made on this Mac"])
+def test_a_signature_with_no_team_has_no_hardened_runtime(
+    tmp_path: Path, lines: list[tuple[str, ...]], identity: str
+) -> None:
+    # Under it the program would refuse every library, since none has its team.
+    mac_files.sign(made_app(tmp_path), identity)
+    for line in lines[:-1]:
+        assert line[2] == "--timestamp=none"
+        assert "runtime" not in line
+
+
 def made_app(folder: Path) -> Path:
     contents = folder / "Lamplighter.app" / "Contents"
     sparkle = contents / "Frameworks" / "Sparkle.framework" / "Versions" / "B"

@@ -37,3 +37,4 @@ mac/*.xcodeproj/
 
 # macOS
 .DS_Store
+mac/Try/.build/
