@@ -53,19 +53,11 @@ struct ModelPickRows: View {
         } else {
             ScrollViewReader { scroll in
                 ScrollView {
-                    Group {
-                        if list.isLong {
-                            LazyVStack(alignment: .leading, spacing: 0) { groups }
-                        } else {
-                            // All of it is made at once: the menu counts these
-                            // rows among its entries, for the arrow keys.
-                            VStack(alignment: .leading, spacing: 0) { groups }
-                        }
-                    }
-                    // The stack is an element of its own to VoiceOver; named, it
-                    // is the list that holds the models.
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(Text(verbatim: ModelPickWords.models.text))
+                    LazyVStack(alignment: .leading, spacing: 0) { groups }
+                        // The stack is an element of its own to VoiceOver; named, it
+                        // is the list that holds the models.
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(Text(verbatim: ModelPickWords.models.text))
                 }
                 .frame(height: min(rowsHeight, tallest))
                 .onAppear { scroll.scrollTo(toBeSeen) }

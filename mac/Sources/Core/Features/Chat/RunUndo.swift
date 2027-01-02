@@ -42,7 +42,7 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
         } else if let command = line.command {
             (did, target) = (ChatWords.ranOne, command)
         } else {
-            (did, target) = (ChatWords.changedOne, line.target)
+            (did, target) = (ChatWords.changedOne, nameOfTarget(line.target, of: line.tool))
         }
     }
 }
@@ -111,7 +111,7 @@ public struct RunUndoLine: Sendable, Equatable, Identifiable {
 extension UndoLine {
     /// What names the action: what is so after a change to one of Lamplighter's
     /// own pages, a command as it was run, and what it touched otherwise.
-    var named: MarkedText { ownChange?.line ?? command ?? target }
+    var named: MarkedText { ownChange?.line ?? command ?? nameOfTarget(target, of: tool) }
 }
 
 /// Whether a line says all there is to say of the action: it has a plain way

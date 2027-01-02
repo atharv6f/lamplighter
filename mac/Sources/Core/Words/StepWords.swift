@@ -185,12 +185,27 @@ public enum StepWords {
         "\(countWords(failed)) of " + counted(total, act(labels)) + " didn't happen"
     }
 
+    /// Whether a step of the label changes an artifact or a fact. The service
+    /// gives such a step the class of a read, since it is not in the action
+    /// ledger: every version of an artifact is kept, and facts have a page.
+    static func changesBesideTheLedger(_ label: String) -> Bool {
+        changesAnArtifact(label) || factChanges.contains(label)
+    }
+
+    /// Whether a step of the label makes or changes an artifact.
+    static func changesAnArtifact(_ label: String) -> Bool {
+        artifactPhrases[label]?.kind == .edit
+    }
+
+    private static let factChanges: Set = ["remembered_fact", "held_fact", "forgot_fact"]
+
     /// One act of the labels, one and many: "edit" and "edits" for one
-    /// label the app knows, "change" and "changes" otherwise.
+    /// label the app knows, "change" and "changes" otherwise. An artifact or a
+    /// fact is no act, so a change to one is called a change.
     private static func act(_ labels: Set<String>) -> (one: AppWords, many: AppWords) {
-        guard labels.count == 1, let label = labels.first, let phrase = stepPhrases[label] else {
-            return ("change", "changes")
-        }
+        guard labels.count == 1, let label = labels.first, let phrase = stepPhrases[label],
+            !changesBesideTheLedger(label)
+        else { return ("change", "changes") }
         return phrase.act
     }
 }

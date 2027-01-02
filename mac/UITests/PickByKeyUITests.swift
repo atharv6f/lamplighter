@@ -60,6 +60,16 @@ final class PickByKeyUITests: XCTestCase {
         picture.lifetime = .keepAlways
         add(picture)
         XCTAssertTrue(app.staticTexts["Thinking"].exists, "The rest of the menu stays in view")
+        let second = named("Qwen4 35B", in: app)
+        XCTAssertFalse(second.exists, "The highlight alone picks nothing")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(second.waitForExistence(timeout: drawn), "Return picks it, nothing typed")
+
+        search.typeText("opus 5.6")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(
+            named("Claude Opus 5.6", in: app).waitForExistence(timeout: drawn),
+            "Return picks what was found")
     }
 
     /// The second button with a model's name, there once the model is picked.

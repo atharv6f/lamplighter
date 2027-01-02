@@ -52,6 +52,13 @@ private func plan(_ lines: [String]) throws -> UndoPlanReturns {
     #expect(undo.lines.map(\.target.text) == ["f1.txt", "sips a.png"])
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aChangedJobIsCalledByItsName() async throws {
+    let changed = line(1).replacingOccurrences(of: "edit_file", with: "change_job")
+        .replacingOccurrences(of: "f1.txt", with: "job:tea-notes")
+    let (undo, _) = try await opened([changed])
+    #expect(undo.lines.map(\.target.text) == ["Tea notes"])
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aReminderSaysWhatItRemindsOf() async throws {
     let reminder = #"""
         {"effect": 1, "tool": "set_reminder", "target": \#(madeUpWords("k1")), "command": null,

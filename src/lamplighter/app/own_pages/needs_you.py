@@ -123,7 +123,9 @@ async def asked_already(asking: Asking, shown: PageChange) -> PageLink | None | 
         if isinstance(chat, Failure):
             return chat
         if chat is not None and (asking.knows_kept or not chat.kept_here):
-            return PageLink("chat", chat.title, chat.name.id, shown.line)
+            return PageLink(
+                "chat", chat.title, chat.name.id, shown.line, note_outside=False
+            )
     return None
 
 
@@ -241,7 +243,13 @@ def _row(entry: AttentionEntry, about: Thing | None) -> PageLink:
     line = _first_line(entry)
     if about is None or not about.title:
         return PageLink(PAGE, line)
-    return PageLink(about.name.kind, about.title, about.name.id, line)
+    return PageLink(
+        about.name.kind,
+        about.title,
+        about.name.id,
+        line,
+        note_outside=entry.line.source == "outside",
+    )
 
 
 def _zone(asking: Asking) -> ZoneInfo:
