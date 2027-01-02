@@ -5,9 +5,9 @@ It takes the app Xcode built, puts the service in it, and signs it:
     make mac-app
     uv run python -m scripts.pack --version 0.9 --number 9 --sign "-"
 
-`--sign` names the Developer ID to sign with. `-`, or a certificate made on this
-Mac, signs without the hardened runtime's check of who made each library, so
-such an app is for a try of everything but that.
+`--sign` is the name or the fingerprint of the Developer ID to sign with. `-`, or
+a certificate made on this Mac, signs without the hardened runtime's check of who
+made each library, so such an app is for a try of everything but that.
 
 `--updates` and `--key` name the signed list of versions the app reads and the
 public half of the key that signs them. Without them the app never looks for a
@@ -31,6 +31,7 @@ from scripts.pack.service_folder import (
     lay_out,
     put_licences,
 )
+from scripts.pack.signer import ADHOC, find_signer
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 BUILT = REPOSITORY / "mac" / "build" / "Lamplighter.app"
@@ -43,13 +44,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="scripts.pack")
     parser.add_argument("--version", required=True, help="what people see: 1.5")
     parser.add_argument("--number", required=True, type=int, help="one up each time")
-    parser.add_argument("--sign", default=mac_files.ADHOC, metavar="IDENTITY")
+    parser.add_argument("--sign", default=ADHOC, metavar="IDENTITY")
     parser.add_argument("--updates", metavar="ADDRESS")
     parser.add_argument("--key", metavar="PUBLIC_KEY")
     args = parser.parse_args()
     if (args.updates is None) != (args.key is None):
         parser.error("--updates and --key go together")
     updates = args.updates and mac_files.UpdateList(args.updates, args.key)
+    signer = find_signer(args.sign, mac_files.run)
     version = Version(args.version, args.number, _commit())
     app = INTO / "Lamplighter.app"
     shutil.rmtree(app, ignore_errors=True)
@@ -60,9 +62,9 @@ def main() -> None:
         install_packages(REPOSITORY, packages)
         _fill(app / "Contents", Sources(python, packages, REPOSITORY), version)
     mac_files.finish_info(
-        app / "Contents", args.version, args.number, args.sign, updates or None
+        app / "Contents", args.version, args.number, signer, updates or None
     )
-    mac_files.sign(app, args.sign)
+    mac_files.sign(app, signer)
     print(app)
 
 

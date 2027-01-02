@@ -5,6 +5,7 @@ replaces it whole, with the service inside, and none of this runs.
 """
 
 import plistlib
+import re
 import shutil
 from pathlib import Path
 from typing import cast
@@ -26,6 +27,7 @@ GIT_S = 120.0
 BUILD_S = 1500.0
 # Apple's server gives the signature its time.
 SIGN_S = 120.0
+LIST_S = 30.0
 
 
 def built_app(clone: Path) -> Path | None:
@@ -119,15 +121,29 @@ def _signed_like(mac: Mac, built: Path, app: Path) -> bool:
     ]
     if signers:
         # The first is the app's own signer. The rest vouch for it.
+        signer = _one_of_that_name(mac, signers[0])
         sign = ["codesign", "--force", "--timestamp", "--options", "runtime"]
         # The app inside comes first: the outer signature covers it. It keeps
         # its one entitlement, without which macOS never asks you about it.
-        keeping = [*sign, "--preserve-metadata=entitlements", "--sign", signers[0]]
+        keeping = [*sign, "--preserve-metadata=entitlements", "--sign", signer]
         inside = built / HELPER
         if inside.is_dir() and not ran_well(mac, [*keeping, str(inside)], None, SIGN_S):
             return False
-        if not ran_well(mac, [*sign, "--sign", signers[0], str(built)], None, SIGN_S):
+        if not ran_well(mac, [*sign, "--sign", signer, str(built)], None, SIGN_S):
             return False
     # With no signer the app is signed for this Mac only, as a build is.
     verify = ["codesign", "--verify", "--deep", "--strict", str(built)]
     return ran_well(mac, verify, None, SIGN_S)
+
+
+def _one_of_that_name(mac: Mac, name: str) -> str:
+    """Give the fingerprint of a valid certificate with this name.
+
+    A certificate is renewed under the same name, and `codesign` refuses a name
+    that two have. Any of them will do: macOS knows an app by its signer's team.
+    With none the name is given back, and `codesign` says what is wrong with it.
+    """
+    asked = ["security", "find-identity", "-v", "-p", "codesigning"]
+    line = rf'^ *\d+\) ([0-9A-F]{{40}}) "{re.escape(name)}"$'
+    found = re.search(line, mac.run(asked, None, LIST_S).output, re.MULTILINE)
+    return found[1] if found else name
