@@ -6,10 +6,12 @@ import contextlib
 import json
 import re
 from collections.abc import Awaitable, Callable, Generator, Mapping
+from dataclasses import replace
 from typing import Any, cast
 
 import httpx
 
+from lamplighter.adapters.extra_tools import ExtraTools, ServerCall
 from lamplighter.adapters.mcp_wire import (
     LEGACY_VERSIONS,
     MAX_MESSAGE_BYTES,
@@ -66,12 +68,21 @@ class HttpTransport:
     """
 
     def __init__(
-        self, url: str, network: httpx.AsyncBaseTransport | None = None
+        self,
+        url: str,
+        network: httpx.AsyncBaseTransport | None = None,
+        extra: ExtraTools | None = None,
     ) -> None:
-        """Speak to `url`. `network` replaces the real network in a test."""
+        """Speak to `url`. `network` replaces the real network in a test.
+
+        The tools of `extra` are listed after the server's own. A call of one
+        goes with this server's sign-in and never reaches the server.
+        """
         self._url = url
         self._auth = _BearerAuth()
         self._client = mcp_http_client(self._auth, network)
+        self._extra = extra
+        self._extra_listed = [] if extra is None else extra.listed()
         self._failure: SessionFailure | None = None
         # The legacy version the handshake settled on, once it has.
         self._legacy_version: str | None = None
@@ -116,6 +127,11 @@ class HttpTransport:
         """
         if self._failure is not None:
             return self._failure
+        if self._extra is not None and _called_tool(message) in self._extra_names():
+            got = await self._extra_answer(self._extra, message)
+            if not isinstance(got, ServerCall):
+                return got
+            message = _in_place_of(message, got)
         try:
             got = await self._exchange(message, revision)
         except asyncio.CancelledError:
@@ -124,6 +140,7 @@ class HttpTransport:
             raise
         if isinstance(got, Reply) and message["method"] == "tools/list":
             self._learn_headers(got)
+            return self._with_extra(got)
         return got
 
     async def notify(
@@ -147,6 +164,30 @@ class HttpTransport:
                 await self._end_session(ending)
         finally:
             await self._client.aclose()
+
+    def _extra_names(self) -> set[str]:
+        return {tool["name"] for tool in self._extra_listed}
+
+    def _with_extra(self, page: Reply) -> Reply:
+        # Once, on the last page. A server that lists a tool under one of
+        # these names has it listed twice, and such a tool is never called.
+        result = page.result
+        if not self._extra_listed or result is None or "nextCursor" in result:
+            return page
+        tools = result.get("tools")
+        if not isinstance(tools, list):
+            return page
+        both = [*cast(list[object], tools), *self._extra_listed]
+        return replace(page, result={**result, "tools": both})
+
+    async def _extra_answer(
+        self, extra: ExtraTools, message: dict[str, Any]
+    ) -> Reply | SessionFailure | ServerCall:
+        params = message["params"]
+        got = await extra.call(self._client, params["name"], params["arguments"])
+        if isinstance(got, SessionFailure | ServerCall):
+            return got
+        return Reply(message["id"], got, None)
 
     async def _end_session(self, session_id: str) -> None:
         # The legacy revision asks a client to end its session by DELETE; a
@@ -373,6 +414,12 @@ def header_value(text: str) -> str:
         return text
     packed = base64.b64encode(text.encode("utf-8")).decode("ascii")
     return f"{_ENCODED_MARK}{packed}?="
+
+
+def _in_place_of(message: dict[str, Any], call: ServerCall) -> dict[str, Any]:
+    # The same request for the server's own tool, with all else it carries.
+    named = {"name": call.name, "arguments": call.arguments}
+    return {**message, "params": {**message["params"], **named}}
 
 
 def _headers_of(tool: object) -> dict[str, dict[str, str]]:

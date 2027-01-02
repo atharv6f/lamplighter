@@ -30,19 +30,24 @@ struct JobFormReviewView: View {
         ) {
             JobFormPlantedView(planted: draft.planted.filter(\.wrong), wrong: true)
             JobFormPlantedView(planted: draft.planted.filter { !$0.wrong }, wrong: false)
+            // Over the card, so it stands there before and after the press.
+            if let paid = context.source.loader.sentTo(draft) {
+                AccountLineView(SendingWords.whatTheJobRead(to: paid), role: .note)
+            }
             switch flow.reviewCard(
-                accounts: context.source.loader.ownersAccounts, zone: context.zone)
+                accounts: context.source.loader.ownersAccounts,
+                models: context.source.loader.ownersModels, zone: context.zone)
             {
             case .challenged(let card):
                 if let saving = flow.saving {
                     ChallengeCardView(
-                        card: card, state: saving.state, zone: context.zone,
+                        card: card, state: saving.state,
                         confirm: { Task { await flow.confirm() } },
                         cancel: { flow.backToTheForm() },
                         cancelWords: JobFormReviewWords.backToTheForm)
                 }
-            case .drafted(let lines):
-                draftedCard(lines)
+            case .drafted(let card):
+                draftedCard(card)
             case .none:
                 EmptyView()
             }
@@ -60,6 +65,7 @@ struct JobFormReviewView: View {
                 }
             }
         }
+        .task(id: draft.draftHash) { await flow.readReviewWhole() }
     }
 
     /// What was tried, or only that nothing is in force when no check was.
@@ -70,21 +76,18 @@ struct JobFormReviewView: View {
     }
 
     /// The card as the page draws it before the press, from the draft.
-    private func draftedCard(_ lines: [JobsCardLine]) -> some View {
-        AskCard {
+    private func draftedCard(_ card: JobsCard) -> some View {
+        ApprovalCard {
             Text(
                 JobsLineView.drawn(
                     JobsLine(words.asks)
                         + JobsLine([.record(jobsName(draft.job.id))]) + "?"))
-        } exact: {
+        } content: {
+            // What is not read whole is said where the button is off for it.
             JobsCardView(
-                lines: lines, check: flow.reviewText(.check),
-                firstLook: flow.reviewText(.firstLook), foot: foot
-            ) { which in
-                Task { await flow.showWholeInReview(which) }
-            }
-        } why: {
-            Text(verbatim: words.why.text)
+                card: card,
+                reaches: flow.reviewReaches(accounts: context.source.loader.ownersAccounts),
+                reading: .whole)
         } actions: {
             VStack(alignment: .leading, spacing: Space.blocks) {
                 if let gotWrong = flow.reviewGotWrong { Outcome(.fail, gotWrong) }
@@ -94,7 +97,7 @@ struct JobFormReviewView: View {
                         flow.backToTheForm()
                     }
                     ActButton(
-                        draft.level == .press ? words.saveByPress : words.save,
+                        words.save,
                         kind: flow.reviewGotWrong == nil ? .ink : .line,
                         state: flow.saving?.state == .sending ? .sending : .ready
                     ) {
@@ -110,22 +113,14 @@ struct JobFormReviewView: View {
                             JobFormReviewWords.draftAgain,
                             kind: flow.reviewGotWrong == nil ? .line : .ink, state: .ready
                         ) {
-                            Task { await flow.draftAgain() }
+                            let sendOut = context.source.loader.sentTo(flow.values) != nil
+                            Task { await flow.draftAgain(sendOut: sendOut) }
                         }
                         .off(flow.whyDraftIsOff)
                     }
                 }
             }
         }
-    }
-}
-
-extension JobFormReviewView {
-    /// What a cut text's foot says now.
-    private var foot: JobsCardFoot {
-        if flow.reviewCannotReadWhole { return .notRead }
-        if let reading = flow.reviewReading { return .reading(reading) }
-        return .showAll
     }
 }
 
@@ -169,24 +164,19 @@ struct JobReviewWords {
     let lead: AppWords
     /// The card's question, before the job's name.
     let asks: AppWords
-    let why: AppWords
-    /// The saving button, when saving takes the stronger confirmation.
+    /// The saving button.
     let save: AppWords
-    /// The saving button, when it takes only a press.
-    let saveByPress: AppWords
 
     /// A new job's review.
     static let newJob = JobReviewWords(
         title: JobFormReviewWords.title, back: JobsWords.newJob, lead: JobFormReviewWords.lead,
-        asks: JobFormReviewWords.setUpTheJob, why: JobFormReviewWords.why,
-        save: JobFormReviewWords.setUp, saveByPress: JobFormReviewWords.setUpByPress)
+        asks: JobFormReviewWords.setUpTheJob, save: JobFormReviewWords.setUp)
 
     /// A change's review.
     static let change = JobReviewWords(
         title: JobFormReviewWords.changeTitle, back: JobFormReviewWords.backToTheForm,
         lead: JobFormReviewWords.changeLead, asks: JobFormReviewWords.changeTheJob,
-        why: JobFormReviewWords.changeWhy, save: JobFormReviewWords.save,
-        saveByPress: JobFormReviewWords.saveByPress)
+        save: JobFormReviewWords.save)
 }
 
 /// The review's own words.
@@ -201,21 +191,15 @@ enum JobFormReviewWords {
     static let missed: AppWords = "Missed"
     static let passed: AppWords = "Passed"
     static let failed: AppWords = "Failed"
-    static let setUpTheJob: AppWords = "Set up the job "
-    static let why: AppWords =
-        "A job runs without you, so setting one up needs the stronger confirmation, whether it came from a chat or a form. You can pause or delete it at any time with a press."
+    static let setUpTheJob: AppWords = "Create the job "
     static let backToTheForm: AppWords = "Back to the form"
     static let draftAgain: AppWords = "Draft it again"
-    static let setUp: AppWords = "Set up, with Touch ID"
-    static let setUpByPress: AppWords = "Set up"
+    static let setUp: AppWords = "Create"
     static let changeTitle: AppWords = "Read the change"
     static let changeLead: AppWords =
         "Lamplighter drafted the job as it would be, and tried its new check on planted answers. Nothing changes until you save it."
     static let notSetUpYet: AppWords = "Nothing runs until you set it up."
     static let notSavedYet: AppWords = "Nothing changes until you save it."
-    static let changeTheJob: AppWords = "Change the job "
-    static let changeWhy: AppWords =
-        "A change to what a job does, when, what it reaches, where it replies or its limits takes the stronger confirmation. A change that only takes power away is a press."
-    static let save: AppWords = "Save, with Touch ID"
-    static let saveByPress: AppWords = "Save"
+    static let changeTheJob: AppWords = "Update the job "
+    static let save: AppWords = "Save"
 }

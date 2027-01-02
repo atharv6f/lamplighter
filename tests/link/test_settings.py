@@ -24,11 +24,13 @@ from lamplighter.app.link import (
 from lamplighter.app.link.marks import marks_of
 from lamplighter.app.link.settings import settings_get, settings_mark
 from lamplighter.app.owner import Owner
+from lamplighter.core.harness_texts import AUTHENTICATION_ASKED
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import Failure, SavedAct
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    Authentication,
     Confirm,
     PermissionMode,
     PresenceProof,
@@ -222,9 +224,12 @@ def test_the_mark_moves_with_every_setting() -> None:
             Owner(zone="Europe/Lisbon", default_mode="ask", trace_port=7007),
             Owner(zone="Europe/Lisbon", default_mode="ask", day_follows_zone=True),
             Owner(zone="Europe/Lisbon", default_mode="ask", stay_awake=True),
+            Owner(zone="Europe/Lisbon", default_mode="ask", authentication="all"),
+            Owner(zone="Europe/Lisbon", default_mode="ask", default_thinking="deep"),
+            Owner(zone="Europe/Lisbon", default_mode="ask", default_answers="short"),
         )
     }
-    assert len(marks) == 7
+    assert len(marks) == 10
 
 
 @pytest.mark.parametrize(
@@ -297,6 +302,8 @@ def test_each_change_has_its_own_line(bench: Make) -> None:
     made = bench()
     found = made.set(
         default_mode="auto",
+        default_thinking="deep",
+        default_answers="explain",
         notices_to_phone=False,
         day_follows_zone=True,
         stay_awake=True,
@@ -305,11 +312,26 @@ def test_each_change_has_its_own_line(bench: Make) -> None:
     _, lines = _asked(found, "strong")
     assert lines == [
         "New chats start in Auto rather than Ask.",
+        "Thinking in new chats changes to Deep.",
+        "Answers in new chats change to Explain.",
         "Notices that need you are no longer copied to your phone.",
         "The trace viewer moves from port 6006 to port 7007.",
         "The spending day turns at your midnight.",
         "This Mac does not sleep while it is on power, so jobs run on time.",
     ]
+
+
+def test_how_new_chats_answer_is_set_at_a_press(bench: Make) -> None:
+    made = bench()
+    settings = _answer(made.set(default_thinking="quick", default_answers="short"))
+    assert (settings["default_thinking"], settings["default_answers"]) == (
+        "quick",
+        "short",
+    )
+    assert (made.held().default_thinking, made.held().default_answers) == (
+        "quick",
+        "short",
+    )
 
 
 def test_a_looser_default_mode_asks_for_presence(bench: Make) -> None:
@@ -320,6 +342,34 @@ def test_a_looser_default_mode_asks_for_presence(bench: Make) -> None:
     assert made.held().default_mode == "ask"
     shown = Confirm(challenge=pressed.challenge, proof=PresenceProof(by="touch_id"))
     assert _answer(made.set(shown, default_mode="auto"))["default_mode"] == "auto"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("all", "sensitive"), ("all", "never"), ("sensitive", "never")],
+)
+def test_asking_you_to_authenticate_less_often_takes_your_presence(
+    bench: Make, before: Authentication, after: Authentication
+) -> None:
+    made = bench(Owner(authentication=before))
+    pressed, lines = _asked(made.set(authentication=after), "strong")
+    assert lines == [AUTHENTICATION_ASKED[after]]
+    _refused(made.set(pressed, authentication=after), "proof_refused")
+    assert made.held().authentication == before
+    shown = Confirm(challenge=pressed.challenge, proof=PresenceProof(by="touch_id"))
+    assert _answer(made.set(shown, authentication=after))["authentication"] == after
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("never", "sensitive"), ("never", "all"), ("sensitive", "all")],
+)
+def test_asking_you_to_authenticate_more_often_is_done_at_once(
+    bench: Make, before: Authentication, after: Authentication
+) -> None:
+    made = bench(Owner(authentication=before))
+    assert _answer(made.set(authentication=after))["authentication"] == after
+    assert made.held().authentication == after
 
 
 def test_a_tighter_default_mode_is_done_at_once(bench: Make) -> None:

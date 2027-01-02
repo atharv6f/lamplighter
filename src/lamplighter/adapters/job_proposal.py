@@ -16,6 +16,10 @@ A job names the connected accounts it uses by their names, as `gmail`, or
 The job holds each one's tools as they are at your yes, so a tool the
 account gets later is not the job's until you change the job.
 
+A job may name places it may send to without asking, such as one Slack channel.
+Each is looked up in its account before the question is put and again at your yes,
+so the name you read is the one that place has.
+
 A job may name one skill its runs work by, which must be in use when the
 question is put and still when you say yes.
 """
@@ -29,6 +33,7 @@ from lamplighter.adapters.drive import flush_folder, write_flushed
 from lamplighter.ports import (
     MOST_SCRIPT_BYTES,
     START_FIELDS,
+    ArtifactHead,
     Clock,
     Failure,
     JobPut,
@@ -38,6 +43,7 @@ from lamplighter.ports import (
     OnEmail,
     Plan,
     ScheduledJob,
+    SendLine,
     ToolEntry,
     ToolResult,
     ToolSpec,
@@ -50,7 +56,9 @@ from lamplighter.ports import (
     name_from_id,
     name_of_account,
     run_that_calls,
+    send_places_schema,
     starts_asked,
+    to_plain,
     utc_text,
 )
 
@@ -69,9 +77,6 @@ DAYS_UNSAID = (
 )
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 MAIL_STARTS_IT = "New email from {senders} in {account} starts it."
-PRIVATE_STAYS = (
-    "This chat is private, so its job can only reply on this Mac. Leave out channel."
-)
 SAME_NAME = "The check and the wake test need names of their own."
 _CHECKS_FOLDER = "checks"
 # The two keys whose value is a script, written to the checks folder and
@@ -79,16 +84,18 @@ _CHECKS_FOLDER = "checks"
 _SCRIPT_KEYS = ("check", "wake_test")
 _ACCOUNTS = "accounts"
 _SKILL = "skill"
+_SENDS = "sends"
 _UNTIL = "until"
+_PAGE = "page"
 _PROBE_KIND = "job_saved"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
 # The keys the call gives as the job holds them. The harness puts in
-# `private`, `outside` and `from_chat`, the marks of the session.
+# `kept_here`, `outside` and `from_chat`, the marks of the session.
 _AS_GIVEN = (
     "id",
     "channel",
-    "private",
+    "kept_here",
     "outside",
     "catch_up_hours",
     "wait_hours",
@@ -154,8 +161,9 @@ _SCHEMA: JsonObject = {
         "times": {
             "type": "array",
             "description": "Local times HH:MM it runs at, such as 08:30, given"
-            " with days. Give one of times, every_minutes and once, or none when"
-            " only on_email starts it.",
+            " with days. An hour said with no am or pm is the one when people are"
+            " up: at 1 is 13:00. Give one of times, every_minutes and once, or none"
+            " when only on_email starts it.",
         },
         "days": {
             "type": "array",
@@ -166,7 +174,14 @@ _SCHEMA: JsonObject = {
         "once": {"type": "string", "description": "YYYY-MM-DD HH:MM, local."},
         "more_times": MORE_TIMES,
         "on_email": ON_EMAIL,
-        "brief": {"type": "string", "description": "What the run is to do."},
+        "brief": {
+            "type": "string",
+            # Without the example, one job in eight began with "It is Monday
+            # morning.", and that was all its card said.
+            "description": "What the run is to do. It begins with the work, and not"
+            " with the day or the hour, such as: Tell the person which bills are due."
+            " Their card shows that first sentence.",
+        },
         # Required, so that a model says none rather than forgets: a job
         # without its account runs, and can't do what it is for.
         _ACCOUNTS: {
@@ -175,6 +190,11 @@ _SCHEMA: JsonObject = {
             " gmail for open_gmail, or [] for none. Of two of one app, each has a name,"
             " such as Gmail: Work. A run can use no other.",
         },
+        _SENDS: send_places_schema(
+            "Places it may send to by itself, only when the person asked for that and"
+            " named the place. Look each place up first, unless it is an email address."
+            " Left out, they are asked about each message."
+        ),
         _UNTIL: {
             "type": "string",
             "description": "What ends the job for good, when the person said so,"
@@ -186,11 +206,18 @@ _SCHEMA: JsonObject = {
             " when the job is that skill's work or the person names it. Left"
             " out for none.",
         },
+        _PAGE: {
+            "type": "string",
+            "description": "The id of the page or sheet you made for this job, a-"
+            " and 12 letters or digits, that each run keeps up to date. Left out"
+            " when the job has none.",
+        },
         "channel": {
             "type": "string",
-            "enum": ["telegram", "terminal"],
-            "description": "Where its replies go: telegram is their phone,"
-            " terminal this Mac. Left out, the phone if it can get them.",
+            "enum": ["telegram"],
+            "description": "telegram only when the person asks for its replies on"
+            " their phone. Otherwise leave it out and don't ask: they come on this"
+            " Mac.",
         },
         "catch_up_hours": _WHOLE,
         "wait_hours": _WHOLE,
@@ -230,9 +257,12 @@ _SCHEMA: JsonObject = {
 }
 _SPEC = ToolSpec(
     PROPOSE_JOB,
-    "Set up a job that runs on its own at the times given, or when new email"
-    " comes, with this brief."
-    " The person is asked for a yes first.",
+    "Set up a job that goes on by itself at the times given, or when new email"
+    " comes, with this brief. First do its work once in this chat, unless it was"
+    " just done here, and write what came of it, so the person sees what they would"
+    " get. Then call this in the same turn. Don't ask about details first: choose"
+    " what is likely and say what you chose. They are asked for a yes, and can"
+    " change it before.",
     _SCHEMA,
 )
 
@@ -243,10 +273,14 @@ class JobProposals:
     `store` is the store's folder, which holds the checks folder, and `saved`
     keeps the jobs. `zone` gives the zone a job's times are read in, as you
     set it now, and None means no zone is known. `phone_paired` says whether a
-    job's replies can go to your phone. `account_tools(private)` gives the
-    names of the tools of each account connected now, by what a private chat,
+    job's replies can go to your phone. `account_tools(kept_here)` gives the
+    names of the tools of each account connected now, by what a kept chat,
     or any other, calls the account.
     `skill_problem` says why no job can work by a skill, or None when one can.
+    `page_to_keep(id, kept_here)` gives the artifact that a job is to keep up to
+    date, or says why it can't.
+    `places(asked, accounts)` looks up the places a job may send to by itself, each in
+    one of those accounts, and gives a line for each or why one can't be made.
     """
 
     def __init__(
@@ -257,6 +291,11 @@ class JobProposals:
         phone_paired: Callable[[], bool],
         account_tools: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        page_to_keep: Callable[[str, bool], Awaitable[ArtifactHead | str | Failure]],
+        places: Callable[
+            [JsonValue, Mapping[str, Sequence[str]]],
+            Awaitable[tuple[SendLine, ...] | str | Failure],
+        ],
         clock: Clock,
     ) -> None:
         """Save jobs in `saved`, and their scripts under `store`."""
@@ -267,6 +306,8 @@ class JobProposals:
         self._phone_paired = phone_paired
         self._account_tools = account_tools
         self._skill_problem = skill_problem
+        self._page_to_keep = page_to_keep
+        self._places = places
         self._clock = clock
         # The ids whose apply has started and not ended, which `check`
         # cannot answer for yet.
@@ -322,6 +363,11 @@ class JobProposals:
         job = await self._job_of(arguments)
         if not isinstance(job, ScheduledJob):
             return job
+        page = None
+        if job.keeps is not None:
+            page = await self._page_to_keep(job.keeps, job.kept_here)
+            if not isinstance(page, ArtifactHead):
+                return _refused(page) if isinstance(page, str) else page
         return Plan(
             target=self.target(name, arguments),
             probe={"kind": _PROBE_KIND, "store": str(self._store), "id": job.id},
@@ -332,8 +378,9 @@ class JobProposals:
                 "job": job_json(job),
                 "check": _script_text(arguments, "check"),
                 "first_look": _script_text(arguments, "wake_test"),
+                "page": None if page is None else page.title,
             },
-            said=_mail_words(job, self._account_tools(job.private)),
+            said=_mail_words(job, self._account_tools(job.kept_here)),
         )
 
     def _unfit(self, arguments: JsonObject) -> str | None:
@@ -360,13 +407,11 @@ class JobProposals:
         # Why the job cannot reply on the phone it asks for, or None.
         if arguments.get("channel") != "telegram":
             return None
-        if arguments.get("private") is True:
-            return PRIVATE_STAYS
         return None if self._phone_paired() else NO_PHONE
 
     def _account_problem(self, arguments: JsonObject) -> str | None:
         # Why the job cannot use the accounts it names, or None.
-        connected = self._account_tools(arguments.get("private") is True)
+        connected = self._account_tools(arguments.get("kept_here") is True)
         for name in _accounts_of(arguments):
             if name not in connected:
                 others = ", ".join(sorted(connected)) or "none"
@@ -392,12 +437,21 @@ class JobProposals:
         if unknown is not None:
             return _refused(unknown)
         fields = self._fields_of(arguments, zone)
-        job = fields if isinstance(fields, str) else job_from_fields(fields)
+        if isinstance(fields, str):
+            return _refused(fields)
+        if arguments.get(_SENDS):
+            connected = self._account_tools(arguments.get("kept_here") is True)
+            its_own = {name: connected[name] for name in _accounts_of(arguments)}
+            lines = await self._places(arguments[_SENDS], its_own)
+            if not isinstance(lines, tuple):
+                return _refused(lines) if isinstance(lines, str) else lines
+            fields = {**fields, _SENDS: [to_plain(line) for line in lines]}
+        job = job_from_fields(fields)
         return _refused(job) if isinstance(job, str) else job
 
     def _fields_of(self, arguments: JsonObject, zone: str) -> JsonObject | str:
         # The job as it is saved, or why it has no start or no such limit.
-        connected = self._account_tools(arguments.get("private") is True)
+        connected = self._account_tools(arguments.get("kept_here") is True)
         given = {key: arguments[key] for key in START_FIELDS if key in arguments}
         named_starts = mail_accounts_named(given, connected)
         if isinstance(named_starts, str):
@@ -411,6 +465,8 @@ class JobProposals:
         fields.update(name=named, zone=zone, starts=starts, told=[_line(arguments)])
         if arguments.get(_SKILL):
             fields[_SKILL] = arguments[_SKILL]
+        if arguments.get(_PAGE):
+            fields["keeps"] = arguments[_PAGE]
         if arguments.get(_UNTIL):
             fields[_UNTIL] = {"words": arguments[_UNTIL]}
         if "max_dollars" in arguments:
@@ -426,11 +482,9 @@ class JobProposals:
         tools = {t for name in _accounts_of(arguments) for t in connected[name]}
         if tools:
             fields["connector_tools"] = list[JsonValue](sorted(tools))
-        # A job with no channel replies on the phone, so this Mac is written
-        # down when the phone cannot get its replies.
-        on_this_mac = arguments.get("private") is True or not self._phone_paired()
-        if on_this_mac and "channel" not in fields:
-            fields["channel"] = "terminal"
+        # A saved job with no channel replies on the phone, so this Mac is
+        # written down.
+        fields.setdefault("channel", "terminal")
         return fields
 
     async def apply(

@@ -43,8 +43,8 @@ type _JobMaker = Callable[..., _Job | ToolResult]
 # The probe and the target of each change whose thread has not ended, by
 # the work folder it changes. Every set of tools on one folder shares its
 # list: a change one set left running, as a cut-off call does, still
-# guards the folder when another set works there, as the private tools do
-# once a session turns private. Only the event loop's thread reads it.
+# guards the folder when another set works there, as the kept tools do
+# once a session becomes one. Only the event loop's thread reads it.
 _AT_WORK: dict[str, list[tuple[str, str]]] = {}
 
 # The argument each tool's target comes from. A tool not named here, such
@@ -86,6 +86,7 @@ class BuiltinTools:
         work: WorkFolder,
         copies: FolderCopies | None,
         images: ImageUse | None,
+        pdf_wall: tuple[str, ...],
         never_searched: tuple[str, ...] = (),
     ) -> None:
         """Work as the settings say. Keep old copies and read cut results in `blobs`.
@@ -96,6 +97,7 @@ class BuiltinTools:
         be whole, as in a trial, whose commands write outside the work
         folder in their container. `images` is None where no model can see
         one, and `zoom_image` and `look_at_page` are then not listed.
+        `pdf_wall` goes before the command that opens a PDF, and is empty off a Mac.
         `never_searched` are shell patterns of names a search leaves out.
         """
         if work.root != settings.work_dir:
@@ -111,6 +113,7 @@ class BuiltinTools:
         self._skills = skills
         self._copies = copies
         self._images = images
+        self._pdf_wall = pdf_wall
         self._never_searched = never_searched
         self._entries = builtin_entries(settings, skills, images is not None)
 
@@ -140,11 +143,13 @@ class BuiltinTools:
         """Run a read: a file in a worker thread, and the rest behind the wall."""
         if name == "read_output":
             return await read_output.read_output(self._blobs, arguments)
-        if name == load_skill.NAME and self._skills:
+        if name == load_skill.NAME:
             return load_skill.load_skill(self._skills, arguments)
         if name == "read_file":
             cap = self._settings.output_cap_chars
-            return await read_file.read_file(self._work, arguments, cap, self._images)
+            return await read_file.read_file(
+                self._work, arguments, cap, self._images, self._pdf_wall
+            )
         if name == zoom_image.NAME and self._images is not None:
             return await zoom_image.zoom_image(self._images, arguments)
         if name == look_at_page.NAME and self._images is not None:
@@ -155,7 +160,7 @@ class BuiltinTools:
             )
         if name == "web_fetch":
             return await web_fetch.web_fetch(
-                self._settings, self._web, self._clock, arguments
+                self._settings, self._web, self._clock, arguments, self._pdf_wall
             )
         if name == "web_search":
             return await web_search.web_search(self._web.search, self._clock, arguments)
@@ -170,7 +175,7 @@ class BuiltinTools:
     ) -> Plan | ToolResult | Failure:
         """Say what a change will touch, saving a file's old bytes first."""
         if name == "shell":
-            return shell.SHELL_PLAN
+            return await shell.plan_shell(arguments, self._copies)
         if name == "write_file":
             return await write_file.plan_write(self._work, self._blobs, arguments)
         if name == "edit_file":
@@ -261,8 +266,10 @@ def builtin_entries(
     it, comes from off it. What a built-in tool sends off this machine can be seen by
     others, as a page's owner sees a fetch's address and a search service
     its query, so `seen_by_others` is `outward` for each of them.
-    `load_skill` is one of them only when there is a skill. It reads text
-    from your own folder, so it has no flag, unless a skill there holds words
+    `load_skill` is one of them with no skill too: the tools stand first in every
+    request, so one that came with the first skill would make a model read
+    each chat again from its start. It reads text from your own folder, so it
+    has no flag, unless a skill there holds words
     written after text from outside was read. Then it taints, and says of each
     other skill that it is clean.
     `zoom_image` and `look_at_page` are two, and `read_file` says it reads
@@ -280,9 +287,8 @@ def builtin_entries(
         (web_fetch.SPEC, "read", True, True, True),
         (web_search.SPEC, "read", True, True, True),
     ]
-    if skills:
-        taints = any(skill.outside for skill in skills)
-        kinds.append((load_skill.SPEC, "read", taints, False, False))
+    taints = any(skill.outside for skill in skills)
+    kinds.append((load_skill.SPEC, "read", taints, False, False))
     if sees_images:
         kinds.append((zoom_image.SPEC, "read", True, False, False))
         kinds.append((look_at_page.SPEC, "read", True, False, False))

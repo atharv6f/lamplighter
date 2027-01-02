@@ -634,7 +634,7 @@ def _local_on_the_ladder(requests: str) -> str:
     ).replace("concurrent_requests = 2", f"concurrent_requests = {requests}")
 
 
-def _local_only_when_private() -> str:
+def _local_only_when_kept() -> str:
     return quick_settings()
 
 
@@ -657,7 +657,7 @@ def _local_of_eight() -> str:
 @pytest.mark.parametrize(
     ("settings", "at_once"),
     [
-        (_local_only_when_private, 4),
+        (_local_only_when_kept, 4),
         (_frontier_of_one, 4),
         (_local_of_two, 2),
         (_local_of_eight, 4),
@@ -705,10 +705,10 @@ def test_each_side_names_the_ladders_of_its_own_settings(bench: Bench) -> None:
     ladders = [
         from_plain(RunSet, row.body.run_set).ladders for row in _run_set_rows(bench)
     ]
-    private = ConfigLadder("private", ("local",))
+    kept_here = ConfigLadder("private", ("local",))
     assert ladders == [
-        (private, ConfigLadder("default", ("frontier",))),
-        (private, ConfigLadder("default", ("local", "frontier"))),
+        (kept_here, ConfigLadder("default", ("frontier",))),
+        (kept_here, ConfigLadder("default", ("local", "frontier"))),
     ]
 
 

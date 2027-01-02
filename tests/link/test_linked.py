@@ -3,25 +3,27 @@
 import base64
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
 from lamplighter.app.link import ACTS
 from lamplighter.app.link.files import file_add
-from lamplighter.app.link.linked import GONE, ITSELF, NOT_A_LINK, PRIVATE_THING
+from lamplighter.app.link.linked import GOES_OUT, GONE, ITSELF, NOT_A_LINK
 from lamplighter.core.chat_turns import in_full, turns_of
 from lamplighter.core.session_files import MOST_SHOWN_CHARS
+from lamplighter.core.things import Deleted, Thing, Things
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
+    Asker,
     Failure,
     Inbound,
     NewerTurns,
     SentLink,
+    ThingName,
     inbound_event_id,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.linked_kit import (
@@ -61,9 +63,9 @@ def _send(bench: ChatBench, *links: str, **more: Any) -> object:
     return run(bench.runner(ACTS).run("session.send", params, CLIENT))
 
 
-def _start(bench: ChatBench, *links: str, private: bool = False) -> object:
+def _start(bench: ChatBench, *links: str, **more: Any) -> object:
     params = records.SessionStartParams(
-        text="And now?", private=private, links=links, request_id="req-1"
+        text="And now?", links=links, request_id="req-1", **more
     )
     return run(bench.runner(ACTS).run("session.start", params, CLIENT))
 
@@ -110,9 +112,14 @@ def test_a_linked_artifact_is_saved_with_its_version(bench: ChatBench) -> None:
     assert link == SentLink("artifact", artifact, "Boat trip", "", False, at=1)
 
 
-def test_a_private_artifact_is_not_linked_in_an_ordinary_chat(bench: ChatBench) -> None:
-    link = f"lamplighter://artifact/{artifact_made(bench, 'Boat trip', private=True)}"
-    _refused(bench, _send(bench, link), "private_thing", PRIVATE_THING)
+def test_an_artifact_kept_here_is_linked_elsewhere_only_by_your_yes(
+    bench: ChatBench,
+) -> None:
+    link = f"lamplighter://artifact/{artifact_made(bench, 'Boat trip', kept_here=True)}"
+    _refused(bench, _send(bench, link), "goes_out", GOES_OUT)
+    row = _row(bench, _send(bench, link, send_out=True))
+    # The yes is for the version there is now.
+    assert row.links[0].sent_out == "1" and not row.kept_here
 
 
 @pytest.mark.parametrize("outside", [False, True])
@@ -123,11 +130,14 @@ def test_a_linked_job_is_saved_with_its_name(bench: ChatBench, outside: bool) ->
     assert link == SentLink("job", "prices", "Trip prices", "Trip prices", outside)
 
 
-def test_a_private_job_is_linked_only_in_private(bench: ChatBench) -> None:
-    prices = replace(job("prices", channel="terminal"), private=True)
+def test_a_job_kept_here_is_linked_elsewhere_only_by_your_yes(
+    bench: ChatBench,
+) -> None:
+    prices = replace(job("prices"), kept_here=True)
     set_up(bench, prices, "2026-11-26T07:00:00.000Z")
-    _refused(bench, _send(bench, JOB_LINK), "private_thing", PRIVATE_THING)
-    assert _row(bench, _start(bench, JOB_LINK)).private
+    _refused(bench, _send(bench, JOB_LINK), "goes_out", GOES_OUT)
+    row = _row(bench, _start(bench, JOB_LINK, send_out=True))
+    assert row.links[0].sent_out is not None and not row.kept_here
 
 
 def test_each_thing_is_linked_once_whichever_part_of_it_the_link_names(
@@ -200,33 +210,61 @@ def test_a_chat_is_not_linked_in_itself(bench: ChatBench) -> None:
     _refused(bench, _send(bench, link), "bad_request", ITSELF)
 
 
-def test_a_private_chat_makes_a_new_chat_private_and_is_refused_in_an_ordinary_one(
+def test_a_chat_kept_here_is_linked_elsewhere_only_by_your_yes(
     bench: ChatBench,
 ) -> None:
-    answered(bench, "sess-p", "A secret.", "Kept.", private=True)
-    # Private once is private for good, whatever its last run was.
+    answered(bench, "sess-p", "A secret.", "Kept.", kept_here=True)
+    # One run is enough, whatever its last run was.
     answered(bench, "sess-p", "Go on.", "Yes.")
     link = "lamplighter://chat/sess-p"
-    _refused(bench, _send(bench, link), "private_thing", PRIVATE_THING)
-    answer = _start(bench, LINK, link)
-    row = _row(bench, answer)
-    assert row.private and len(row.links) == 2
-    session = cast(JsonObject, cast(JsonObject, answer)["session"])
-    assert session["private"] is True
+    _refused(bench, _send(bench, link), "goes_out", GOES_OUT)
+    _refused(bench, _start(bench, LINK, link), "goes_out", GOES_OUT)
+    trip, kept = _row(bench, _send(bench, LINK, link, send_out=True)).links
+    # The yes is for the chat as it is now, and for no other.
+    assert kept.sent_out == str(bench.events("sess-p")[-1].seq)
+    assert trip.sent_out is None
 
 
-def test_a_private_fact_does_the_same(tmp_path: Path) -> None:
-    private = by_command(FACT_ID, WORDS, private=True)
-    bench = link_bench(chat_bench(tmp_path), private)
+def test_a_turn_that_comes_as_you_press_send_is_not_in_what_you_sent(
+    bench: ChatBench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answered(bench, "sess-p", "A secret.", "Kept.", kept_here=True)
+    seen = str(bench.events("sess-p")[-1].seq)
+    answered(bench, "sess-p", "More.", "A later secret.", kept_here=True)
+    look = Things.look
+
+    # The second turn was saved after the chat was looked at.
+    async def look_before_it(
+        things: Things, name: ThingName, asker: Asker
+    ) -> Thing | Deleted | None | Failure:
+        found = await look(things, name, asker)
+        if name.id != "sess-p" or not isinstance(found, Thing):
+            return found
+        return replace(found, version=seen)
+
+    monkeypatch.setattr(Things, "look", look_before_it)
+    link = "lamplighter://chat/sess-p"
+    (kept,) = _row(bench, _send(bench, link, send_out=True)).links
+    assert (kept.turns, kept.sent_out) == (1, seen)
+    assert "later" not in kept.shown
+
+
+def test_a_fact_kept_here_does_the_same(tmp_path: Path) -> None:
+    kept_here = by_command(FACT_ID, WORDS, kept_here=True)
+    bench = link_bench(chat_bench(tmp_path), kept_here)
     answered(bench, HERE, "Hello.", "Hi.")
-    _refused(bench, _send(bench, FACT_LINK), "private_thing", PRIVATE_THING)
-    assert _row(bench, _start(bench, FACT_LINK)).private
+    _refused(bench, _send(bench, FACT_LINK), "goes_out", GOES_OUT)
+    (link,) = _row(bench, _start(bench, FACT_LINK, send_out=True)).links
+    assert link.sent_out is not None
 
 
-def test_a_private_chat_links_another(bench: ChatBench) -> None:
-    answered(bench, HERE, "Now in private.", "Yes.", private=True)
-    answered(bench, TRIP, "In private too.", "Yes.", private=True)
-    assert [link.id for link in _row(bench, _send(bench, LINK)).links] == [TRIP]
+def test_a_chat_on_this_mac_s_model_links_what_is_kept_here_unasked(
+    bench: ChatBench,
+) -> None:
+    answered(bench, HERE, "Now here.", "Yes.", kept_here=True)
+    answered(bench, TRIP, "Here too.", "Yes.", kept_here=True)
+    (link,) = _row(bench, _send(bench, LINK)).links
+    assert (link.id, link.sent_out) == (TRIP, None)
 
 
 def _linked(bench: ChatBench, *links: SentLink) -> None:
@@ -264,11 +302,11 @@ def test_a_chat_linked_again_is_shown_anew_and_not_told_as_newer(
     assert row.newer == () and row.links[0].turns == 2
 
 
-def test_nothing_is_told_of_a_linked_chat_that_turned_private(
+def test_nothing_is_told_of_a_linked_chat_kept_here_since(
     bench: ChatBench,
 ) -> None:
     _linked(bench, _trip_at(bench, 1))
-    answered(bench, TRIP, "A secret.", "Kept.", private=True)
+    answered(bench, TRIP, "A secret.", "Kept.", kept_here=True)
     assert _row(bench, _send(bench)).newer == ()
 
 
@@ -312,14 +350,14 @@ def test_a_changed_message_that_links_a_chat_no_more_is_told_nothing_of_it(
     assert _row(bench, _send(bench, replaces=replaces)).newer == ()
 
 
-def test_a_changed_message_can_t_link_something_private_either(
+def test_a_changed_message_needs_your_yes_for_a_link_too(
     bench: ChatBench,
 ) -> None:
-    answered(bench, "sess-p", "A secret.", "Kept.", private=True)
+    answered(bench, "sess-p", "A secret.", "Kept.", kept_here=True)
     answered(bench, HERE, "Tea?", "Green.", native_id="m-tea")
     replaces = inbound_event_id("terminal", "m-tea")
     found = _send(bench, "lamplighter://chat/sess-p", replaces=replaces)
-    _refused(bench, found, "private_thing", PRIVATE_THING)
+    _refused(bench, found, "goes_out", GOES_OUT)
 
 
 def test_a_run_done_again_links_the_same_as_before(bench: ChatBench) -> None:

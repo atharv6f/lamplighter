@@ -79,6 +79,7 @@ from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketSer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteFindingStore,
     SqliteFolderStore,
     SqliteJobLedger,
     SqliteJobStore,
@@ -115,7 +116,10 @@ from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_quiet_lanes import wire_quiet_lanes
 from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_reruns import wire_reruns
-from lamplighter.app.link.wire_run_record import wire_idle_folds, wire_run_record
+from lamplighter.app.link.wire_run_record import (
+    wire_attention_sessions,
+    wire_run_record,
+)
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.link.wire_secrets import wire_secrets
 from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
@@ -132,6 +136,7 @@ from lamplighter.app.main import (
 )
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.owner import Owner, write_owner
+from lamplighter.app.readers import ChatReader
 from lamplighter.app.safe_mode import count_start
 from lamplighter.app.service import (
     EXIT_LEFT_SAFE_MODE,
@@ -141,7 +146,6 @@ from lamplighter.app.service import (
 )
 from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     GrantedSet,
@@ -210,6 +214,7 @@ from tests.invariants import (
     open_jobs,
 )
 from tests.kill_kit import Killed, as_the_model_gave
+from tests.link.version_kit import made_up_version
 from tests.lying_tools import Lie, LyingTools
 from tests.made_up_keys import KEY
 from tests.mail_start_kit import READ_MAIL
@@ -226,6 +231,7 @@ from tests.port_counter import (
     CountedConversations,
     CountedCursor,
     CountedExecutor,
+    CountedFindingStore,
     CountedInbox,
     CountedJobs,
     CountedJobStore,
@@ -281,7 +287,7 @@ from tests.service_table.scripted_place import PlaceChanger, change_place
 from tests.service_table.scripted_promote import Promoter, promote_in_the_app
 from tests.service_table.scripted_rerun import FROM_STEP, Rerunner, ask_again
 from tests.service_table.scripted_resume import Resumer, resume, take_back_late
-from tests.service_table.scripted_rules import RulePutter, put_rule
+from tests.service_table.scripted_rules import PermissionSetter, set_permission
 from tests.service_table.scripted_signer import Signer, anchor_your_key, sign_in_the_app
 from tests.service_table.scripted_terminal import TerminalYou, undo_at_terminal
 from tests.service_table.scripted_work import (
@@ -291,7 +297,7 @@ from tests.service_table.scripted_work import (
     ask_for_work,
     made_up_try,
 )
-from tests.sheet_kit import NO_SHEETS
+from tests.sheet_kit import NO_EXCEL, NO_SHEETS
 from tests.short_folder import short_folder
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import (
@@ -346,9 +352,9 @@ class ServiceWorld:
     there, when the scenario has you do so, `placer` you naming your chat
     and moving it there while it asks you, `deleter` you deleting your
     chat there, `resumer` you taking a message back and leaving safe
-    mode there, `putter` you adding a rule there, and `phone` you pairing
-    a second phone there, then unpairing it, `signer` you setting up
-    your key there and saying yes with it, and `rerunner` you asking the
+    mode there, `permission_setter` you setting a permission there, and
+    `phone` you pairing a second phone there, then unpairing it, `signer` you
+    setting up your key there and saying yes with it, and `rerunner` you asking the
     model again at your chat's first step there, or running the run again
     from a step. `held_press` is your
     answer to a question, held until you have tightened the mode, or named
@@ -394,7 +400,7 @@ class ServiceWorld:
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
     changer: ModeChanger | None = None
-    putter: RulePutter | None = None
+    permission_setter: PermissionSetter | None = None
     owed: SkillOwed | None = None
     placer: PlaceChanger | None = None
     deleter: ChatDeleter | None = None
@@ -582,7 +588,7 @@ def is_done(world: ServiceWorld) -> bool:
     play = world.scenario.in_share
     moved = play is None or rollout_done(world.store, play)
     seen_in_use = world.promoter is None or world.promoter.promoted
-    put = world.putter is None or world.putter.done
+    put = world.permission_setter is None or world.permission_setter.done
     placed = world.placer is None or world.placer.done
     deleter = world.deleter
     # An emptied chat goes from the trace store in a pass of its own, which a
@@ -709,7 +715,7 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
         late = scenario.takes_back_at is not None
         world.resumer = Resumer(kept=len(scenario.said), late=late)
     if scenario.puts_rule:
-        world.putter = RulePutter()
+        world.permission_setter = PermissionSetter()
     if scenario.signs:
         world.signer = Signer()
     world.rerunner = _rerunner(scenario)
@@ -975,7 +981,7 @@ def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
         (world.asker, ("checks",)),
         (world.changer, ("modes",)),
         (world.promoter, ("improvement",)),
-        (world.putter, ("rules",)),
+        (world.permission_setter, ("rules",)),
         (world.placer, ("reply_place", "manage_sessions")),
         (world.deleter, ("manage_sessions", "deleted")),
         (world.resumer, ("safe_mode_messages",)),
@@ -1315,19 +1321,21 @@ def _parts(
         operations = CountedOperations(
             operation_store_on(connection, config, world.redaction), counter
         )
+        title_of = ChatReader(told.log, told.deleted).title
         return ServiceStores(
             told,
             conversations,
             jobs,
             saved_jobs,
+            CountedFindingStore(SqliteFindingStore(connection), counter),
             acts,
             operations,
             artifact_stores_on(connection, config, clock, world.redaction),
             flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), "run"),
-            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            ChatSearch(SqliteSessionSearch(connection), "run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "kept_run", title_of),
             SqliteFolderStore(connection),
             OwnUse(told.log),
             artifact_parts(
@@ -1336,6 +1344,7 @@ def _parts(
                 PageLayouts(HexIds()),
                 FakeWorkbookReader(),
                 FakeWordReader(),
+                NO_EXCEL,
             ),
         )
 
@@ -1394,11 +1403,8 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill_problem: _JobsAsked(
-            world, saved, zone, phone, accounts, skill_problem, clock
-        ),
-        skill_tools=SkillProposals(
-            rollout, configs, clock, world.ids, REVISION, str(world.store)
+        job_tools=lambda saved, zone, phone, accounts, skill, page, places: _JobsAsked(
+            world, saved, zone, phone, accounts, skill, page, places, clock
         ),
         clock=clock,
         ids=world.ids,
@@ -1459,7 +1465,7 @@ _CHAT_WIRES = (
     wire_session_shelf,
     wire_folders,
     wire_run_record,
-    wire_idle_folds,
+    wire_attention_sessions,
     wire_quiet_lanes,
     wire_undo,
     wire_coding,
@@ -1478,10 +1484,15 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
     # Changing your jobs in the app wires the checks too, with the bench's
     # book the checks read.
     owed = world.owed
+    version = (
+        made_up_version(world.store / "made-up-version")
+        if owed is None
+        else wire_version
+    )
     promoter = world.promoter
     wires = (
         *_CHAT_WIRES,
-        *(() if owed is None else (wire_version,)),
+        version,
         *(() if world.placer is None else (wire_reply_place,)),
         *(() if world.deleter is None else (wire_manage_sessions, wire_deleted)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
@@ -1660,9 +1671,11 @@ def _users(
             ),
         )
     )
-    putter = world.putter
+    permission_setter = world.permission_setter
     putting: tuple[_Use, ...] = (
-        () if putter is None else (partial(put_rule, owner_link, putter),)
+        ()
+        if permission_setter is None
+        else (partial(set_permission, owner_link, permission_setter),)
     )
     signer = world.signer
     signing: tuple[_Use, ...] = (

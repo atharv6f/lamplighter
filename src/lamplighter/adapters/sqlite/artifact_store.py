@@ -18,6 +18,7 @@ from lamplighter.adapters.sqlite.artifact_going_back import (
     go_back_layout,
     take_back,
 )
+from lamplighter.adapters.sqlite.artifact_look_ups import keep_look_ups
 from lamplighter.adapters.sqlite.artifact_marks import (
     Kept,
     Marks,
@@ -73,9 +74,11 @@ _HELD = (
     "DELETE FROM artifact_comment_lines WHERE comment_id IN"
     " (SELECT comment_id FROM artifact_comments WHERE artifact_id = ?)",
     "DELETE FROM artifact_comments WHERE artifact_id = ?",
+    "DELETE FROM artifact_sends WHERE artifact_id = ?",
     "DELETE FROM artifact_layouts WHERE artifact_id = ?",
     "DELETE FROM artifact_contents WHERE artifact_id = ?",
     "DELETE FROM artifact_looks WHERE artifact_id = ?",
+    "DELETE FROM artifact_look_ups WHERE artifact_id = ?",
     "DELETE FROM artifact_saves WHERE artifact_id = ?",
     "DELETE FROM links WHERE from_kind = 'artifact' AND from_id = ?",
 )
@@ -165,7 +168,7 @@ class SqliteArtifactStore:
 
         def body(c: sqlite3.Connection) -> None | Failure:
             row = c.execute(
-                "SELECT artifact_no, title, private, deleted_at, emptied_at"
+                "SELECT artifact_no, title, kept_here, deleted_at, emptied_at"
                 " FROM artifacts WHERE artifact_id = ?",
                 (artifact_id,),
             ).fetchone()
@@ -192,7 +195,7 @@ def _make(
 ) -> SavedVersion | Failure:
     made_hash = _hash_of(new, new.parts)
     used = c.execute(
-        "SELECT private FROM artifacts WHERE artifact_id = ?", (new.artifact_id,)
+        "SELECT kept_here FROM artifacts WHERE artifact_id = ?", (new.artifact_id,)
     ).fetchone()
     if used is not None:
         # The words are the same whatever the id was used for, so an ordinary
@@ -205,14 +208,14 @@ def _make(
     if isinstance(marks, Failure):
         return marks
     artifact_no = c.execute(
-        "INSERT INTO artifacts (artifact_id, type, title, private, outside, version,"
+        "INSERT INTO artifacts (artifact_id, type, title, kept_here, outside, version,"
         " made_at, changed_at, v) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 1)"
         " RETURNING artifact_no",
         (
             new.artifact_id,
             new.type,
             new.title,
-            marks.private,
+            marks.kept_here,
             marks.outside,
             at,
             at,
@@ -236,18 +239,19 @@ def _make(
 
 
 def _marks_made_with(c: sqlite3.Connection, new: NewArtifact) -> Marks | Failure:
-    # What is made from a private artifact can hold its words, so it has the
+    # What is made from a kept artifact can hold its words, so it has the
     # marks of all it was made from.
-    marks = Marks(new.asker == "private_run", new.outside)
+    marks = Marks(new.asker == "kept_run", new.outside)
     for source in new.made_from:
         if source.kind != "artifact":
             continue
         row = c.execute(
-            "SELECT private, outside FROM artifacts WHERE artifact_id = ?", (source.id,)
+            "SELECT kept_here, outside FROM artifacts WHERE artifact_id = ?",
+            (source.id,),
         ).fetchone()
         if row is None or not may_know(new.asker, bool(row[0])):
             return unknown_artifact(source.id, SOURCE)
-        marks = Marks(marks.private or bool(row[0]), marks.outside or bool(row[1]))
+        marks = Marks(marks.kept_here or bool(row[0]), marks.outside or bool(row[1]))
     return marks
 
 
@@ -296,6 +300,7 @@ def _save(
         title,
         change.line,
     )
+    keep_look_ups(c, artifact_id, change.look_ups)
     if change.comment_line is not None:
         landed_in = version if made_version else None
         wrong = add_comment_line(
@@ -438,8 +443,8 @@ def _note_save(
     after: JsonObject = {}
     if save.title != save.kept.title:
         before, after = {"title": save.kept.title}, {"title": save.title}
-    if marks.private:
-        before, after = {**before, "private": False}, {**after, "private": True}
+    if marks.kept_here:
+        before, after = {**before, "kept_here": False}, {**after, "kept_here": True}
     if marks.outside:
         before, after = {**before, "outside": False}, {**after, "outside": True}
     if version > save.kept.version:

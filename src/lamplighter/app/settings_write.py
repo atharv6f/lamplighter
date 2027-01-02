@@ -5,12 +5,12 @@ takes the old file's place, so a change the settings would not take is
 refused and the file stays as it was.
 """
 
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from lamplighter.adapters import flush_folder, write_flushed
+from lamplighter.adapters import write_flushed
 from lamplighter.app.config import Place, read_place
+from lamplighter.app.settings_file import replace_settings
 from lamplighter.ports import Failure
 
 _SOURCE = "settings_write"
@@ -26,10 +26,10 @@ class NotTaken:
 def write_settings(path: Path, text: str) -> Place | NotTaken | Failure:
     """Make `text` the settings file at `path`, once it reads as a place, and give it.
 
-    The text is written beside the file and forced to the drive, read as
-    the service reads its place, and only then renamed over the file. So a
-    kill leaves the old file or the new one, and a text the settings would
-    not take is never the file. A drive that refuses is `unavailable`.
+    The text is written beside the file and read as the service reads its
+    place, and only then is the file replaced. So a kill leaves the old file
+    or the new one, and a text the settings would not take is never the file.
+    A drive that refuses is `unavailable`.
     """
     fresh = path.with_name(f"{path.name}.new")
     try:
@@ -43,8 +43,8 @@ def write_settings(path: Path, text: str) -> Place | NotTaken | Failure:
         fresh.unlink(missing_ok=True)
         return NotTaken(str(error))
     try:
-        os.replace(fresh, path)
-        flush_folder(path.parent)
+        fresh.unlink()
+        replace_settings(path, text)
     except OSError as error:
         return _drive_failed(path, error)
     return place

@@ -1,8 +1,8 @@
-"""Whether a session is a coding session, and whether its next run is private."""
+"""Whether a session is a coding session, and whether it is kept on this Mac."""
 
 from dataclasses import dataclass
 
-from lamplighter.core import asked_workspace, private_now
+from lamplighter.core import asked_workspace, kept_now
 from lamplighter.ports import EventLog, Failure, Inbox
 
 
@@ -11,11 +11,12 @@ class SessionKind:
     """What a chat that attaches to a session must know of it.
 
     `coding` says its first run, or the line that will start it, asks for
-    a copy. `private` says its runs are private, or its next one will be.
+    a copy. `kept_here` says that it is kept on this Mac, or that its
+    waiting line will make it so.
     """
 
     coding: bool
-    private: bool
+    kept_here: bool
 
 
 async def session_kind(
@@ -34,10 +35,10 @@ async def session_kind(
     events = await log.read(session_id, 0)
     if isinstance(events, Failure):
         return events
-    private = await private_now(session_id, events, log)
-    if isinstance(private, Failure):
-        return private
+    kept_here = await kept_now(session_id, events, log)
+    if isinstance(kept_here, Failure):
+        return kept_here
     return SessionKind(
         coding=asked_workspace(events, rows) is not None,
-        private=private or any(row.inbound.private for row in rows),
+        kept_here=kept_here or any(row.inbound.kept_here for row in rows),
     )

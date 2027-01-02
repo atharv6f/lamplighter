@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 18
+LAYOUT_VERSION = 25
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -490,6 +490,89 @@ SEARCH_LAYOUT = (
     "CREATE INDEX events_privacy ON events (session_id) WHERE type = 'privacy_changed'",
 )
 
+# What layout version 19 added to version 18: the files a model on this Mac
+# wrote, a note of each of its commands that has not ended, and your yeses to
+# send a chat out, which a search reads as it does your turns of Private.
+FILES_KEPT_HERE_LAYOUT = (
+    """CREATE TABLE files_kept_here (
+  path    TEXT    PRIMARY KEY,
+  inode   INTEGER,
+  writer  TEXT,
+  other   INTEGER
+) STRICT""",
+    """CREATE TABLE commands_kept_here (
+  number    INTEGER PRIMARY KEY,
+  writer    TEXT    NOT NULL,
+  since_ns  INTEGER NOT NULL
+) STRICT""",
+    "CREATE INDEX events_sent_out ON events (session_id) WHERE type = 'chat_sent_out'",
+)
+
+# What layout version 20 added to version 19: the copies of your artifacts that
+# you sent to another app, each with the file that was made for it.
+SENDS_LAYOUT = (
+    """CREATE TABLE artifact_sends (
+  send_no      INTEGER PRIMARY KEY AUTOINCREMENT,
+  send_id      TEXT    NOT NULL UNIQUE,
+  artifact_id  TEXT    NOT NULL,
+  version      INTEGER NOT NULL CHECK (version >= 1),
+  place        TEXT    NOT NULL,
+  made_at      TEXT    NOT NULL,
+  session_id   TEXT,
+  file         TEXT,
+  settled      TEXT,
+  v            INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    "CREATE INDEX artifact_sends_of ON artifact_sends (artifact_id)",
+)
+
+# What layout version 21 added to version 20: whether you wrote a comment in the
+# chat or at the part itself. Its answer is read in the same place.
+COMMENT_PLACE_LAYOUT = (
+    """ALTER TABLE artifact_comments ADD COLUMN
+  written_in_chat INTEGER NOT NULL DEFAULT 1 CHECK (written_in_chat IN (0, 1))""",
+)
+
+# What layout version 22 added to version 21: the tab that a copy is of.
+SENT_TAB_LAYOUT = ("ALTER TABLE artifact_sends ADD COLUMN tab TEXT",)
+
+# What layout version 23 added to version 22: the look-ups that filled a sheet,
+# so the app can run them again without a model.
+LOOK_UPS_LAYOUT = (
+    """CREATE TABLE artifact_look_ups (
+  artifact_id  TEXT    NOT NULL,
+  number       INTEGER NOT NULL,
+  look_up      TEXT    NOT NULL,
+  PRIMARY KEY (artifact_id, number)
+) STRICT""",
+)
+
+# What layout version 24 added to version 23: what the looks of your checks found,
+# and how far each came on its way to you.
+FINDINGS_LAYOUT = (
+    """CREATE TABLE findings (
+  finding_id  TEXT    PRIMARY KEY,
+  job_id      TEXT    NOT NULL,
+  found_at    TEXT    NOT NULL,
+  found       TEXT    NOT NULL,
+  due_at      TEXT,
+  counted     INTEGER NOT NULL,
+  told_at     TEXT,
+  dropped_at  TEXT,
+  v           INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    "CREATE INDEX findings_job ON findings (job_id, found_at)",
+    """CREATE INDEX findings_waiting ON findings (found_at)
+  WHERE told_at IS NULL AND dropped_at IS NULL""",
+)
+
+# What layout version 25 added to version 24: `kept_here` as the name of the mark
+# for what stays on this Mac, which was `private`.
+KEPT_HERE_NAME_LAYOUT = (
+    "ALTER TABLE artifacts RENAME COLUMN private TO kept_here",
+    "ALTER TABLE deleted_things RENAME COLUMN private TO kept_here",
+)
+
 # Each setting, the value it is set to, and what reading it back must give.
 # Only journal_mode is kept in the file. The others belong to the connection,
 # so they are set on every open, here and nowhere else.
@@ -744,6 +827,13 @@ _STEPS = (
     MAIL_LAYOUT,
     DISK_FOLDERS_LAYOUT,
     SEARCH_LAYOUT,
+    FILES_KEPT_HERE_LAYOUT,
+    SENDS_LAYOUT,
+    COMMENT_PLACE_LAYOUT,
+    SENT_TAB_LAYOUT,
+    LOOK_UPS_LAYOUT,
+    FINDINGS_LAYOUT,
+    KEPT_HERE_NAME_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

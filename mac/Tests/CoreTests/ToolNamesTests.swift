@@ -13,11 +13,7 @@ import Testing
     #expect(ToolNames.name("shell") == .words("Run a command"))
 }
 
-@Test func lamplightersOwnToolsAreFoundByAnyOfTheirWords() {
-    #expect(ToolNames.ownTools(matching: "PAGE open").map(\.tool) == ["browser_open"])
-    #expect(
-        ToolNames.ownTools(matching: "fact").map(\.tool) == ["remember", "recall", "forget"])
-    #expect(ToolNames.ownTools(matching: "made-up words").isEmpty)
+@Test func anotherProgramsToolHasNoWordsOfTheApps() {
     #expect(ToolNames.ownWords("gmail__send_mail") == nil)
 }
 
@@ -37,19 +33,23 @@ import Testing
 }
 
 @Test func aModelIsNamedByItsLabelOrElseItsNameReadAsWords() {
-    let labelled = Model(name: "local", label: "Made-up Model 7B", onThisMac: true, priced: false)
+    let labelled = Model(
+        name: "local", label: "Made-up Model 7B", onThisMac: true, priced: false, thinking: [])
     #expect(modelName(labelled) == RecordText("Made-up Model 7B"))
     #expect(
-        modelName(Model(name: "local", onThisMac: true, priced: false)) == RecordText("Local"))
+        modelName(Model(name: "local", onThisMac: true, priced: false, thinking: []))
+            == RecordText("Local"))
     #expect(
-        modelName(Model(name: "qwen4", label: "", onThisMac: true, priced: false))
+        modelName(Model(name: "qwen4", label: "", onThisMac: true, priced: false, thinking: []))
             == RecordText("Qwen4"))
 }
 
 @Test func aModelNamedByARecordTakesTheLabelOfTheListedModelOfThatName() {
     let models = [
-        Model(name: "frontier", label: "Made-up Cloud Model", onThisMac: false, priced: true),
-        Model(name: "local", onThisMac: true, priced: false),
+        Model(
+            name: "frontier", label: "Made-up Cloud Model", onThisMac: false, priced: true,
+            thinking: []),
+        Model(name: "local", onThisMac: true, priced: false, thinking: []),
     ]
     #expect(modelName("frontier", among: models) == RecordText("Made-up Cloud Model"))
     #expect(modelName("local", among: models) == RecordText("Local"))
@@ -60,4 +60,5 @@ import Testing
 @Test func anArgumentIsNamedInWords() {
     #expect(ToolNames.argument("new_text") == RecordText("New text"))
     #expect(ToolNames.argument("url") == RecordText("URL"))
+    #expect(ToolNames.argument("channel_id") == RecordText("Channel"))
 }

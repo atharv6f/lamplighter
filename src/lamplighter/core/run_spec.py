@@ -7,6 +7,7 @@ from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
+from lamplighter.core.prompt_front import SkillEntry
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.core.screen_settings import ScreenSettings
 from lamplighter.ports import (
@@ -20,8 +21,9 @@ from lamplighter.ports import (
     WorkspaceAsk,
     WorkspaceHandle,
 )
+from lamplighter.ports.owner_records import Thinking
 
-type RunKind = Literal["chat", "trial", "shadow", "comment"]
+type RunKind = Literal["chat", "trial", "shadow", "comment", "handed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +70,19 @@ class RunSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class LookRules:
+    """What a check's look may give and read.
+
+    `topics` are the things worth telling, in the check's words, which the look
+    names by number. `pages` are the addresses it looks at. A look with none reads
+    its account alone.
+    """
+
+    topics: tuple[str, ...]
+    pages: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class RunSpec:
     """Everything that shapes how a run behaves, built once at start.
 
@@ -85,15 +100,16 @@ class RunSpec:
 
     `models` are the model entries of the settings, each with its profile
     and its prices, and `routes` the rule table, in the order of the file.
-    `private` says the run may use only models whose calls stay on this
-    Mac; it is in the full config id, so a run that was not private is
+    `kept_here` says the run may use only models whose calls stay on this
+    Mac; it is in the full config id, so a run that was not kept here is
     never carried on as one.
 
     `system_texts` are the system texts of the front, in their order: the
     system prompt, the order of authority, a coding run's text about its
     copy, your standing instructions, the skills index and the facts about
-    Lamplighter. `context` is how each prompt is built and kept inside its
-    model's limit.
+    Lamplighter. `skills` are the entries of that index: a chat that is going
+    keeps the index it began with, and is told what is new. `context` is how
+    each prompt is built and kept inside its model's limit.
 
     `portable_config_id` is the id of the stored config's record, which
     names the same behaviour on any machine, without the wall and the
@@ -109,7 +125,8 @@ class RunSpec:
     questions at a chat, or the bench answers them in a trial, or the run
     is a shadow rehearsal of a candidate config, which changes nothing, or
     it works on a comment of yours: its answer goes to the comment, so it
-    puts nothing in the outbox.
+    puts nothing in the outbox, or it makes one call the app handed over, whose
+    end the app shows where you pressed.
 
     In a coding session, `workspace` is the handle of the copy the run
     works in, `asked` the ask it was made from, `frozen` the paths of the
@@ -140,13 +157,25 @@ class RunSpec:
     job's. That one is not in the config id, as it says nothing of how a run
     behaves.
 
+    `look` is set for a job's run that is a check's look: it only reads, asks for
+    nothing, says what it found with a tool of its own, and its reply is sent
+    nowhere. It is None for every other run.
+
     `artifact_types` are the types of artifact the run can make, read and
     change, each written in its form, and none for a run without those tools.
     A child has none: what it finds goes to the run that asked.
 
     `asks_you` is True for a run you talk with, which has the tools that ask
-    you a question and hand you what only you can finish. A job's run, a
+    you a question and hand you what only you can finish, and the one that changes
+    Lamplighter's own pages. A job's run, a
     helper's and a trial's have no one to answer, so theirs is False.
+
+    `go_without` are the apps you told the job to do without, by their names
+    in the code, and empty for any other run. It is in no config id, as it
+    changes only the answer to an ask for one of them.
+
+    `own_job_sent_out` is, for a run of a job that you sent out, the job's id
+    and when you did. It opens what the job's own runs did up to then to it.
 
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, and a sub-run's report is cut to `sub_run_output_cap`
@@ -188,8 +217,11 @@ class RunSpec:
     is not a job's, whose held step waits until you let it go. It is not
     in the config id, as it says nothing of how a run behaves.
 
-    `started_by_mail` says new email started the job's run, which asks before
-    it reads the web, in every mode. It is not in the config id, as the
+    `thinking` is how much the run's model thinks. It is not in the config id,
+    as each message says it for the run it starts.
+
+    `started_by_mail` says new email started the job's run, which reads a web
+    page only when its address was given to it. It is not in the config id, as the
     occurrence fixes it for all its runs.
 
     `reads_off_mac` lets a rehearsal, a run of the kind `shadow`, read the web
@@ -202,8 +234,9 @@ class RunSpec:
     code_revision: str
     models: tuple[NamedModel, ...]
     routes: tuple[Route, ...]
-    private: bool
+    kept_here: bool
     system_texts: tuple[str, ...]
+    skills: tuple[SkillEntry, ...]
     context: ContextSettings
     max_steps: int | None
     max_seconds: int | None
@@ -238,14 +271,18 @@ class RunSpec:
     shows_reply: bool = False
     for_job: bool = False
     leaves_job_briefs: bool = False
+    look: LookRules | None = None
     artifact_types: tuple[ArtifactType, ...] = ()
     asks_you: bool = False
+    go_without: tuple[str, ...] = ()
+    own_job_sent_out: tuple[str, str] | None = None
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None
     hold_lapses_at: str | None = None
     started_by_mail: bool = False
     reads_off_mac: bool = False
+    thinking: Thinking = "normal"
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

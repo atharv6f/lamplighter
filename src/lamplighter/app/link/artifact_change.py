@@ -18,6 +18,7 @@ from lamplighter.core.artifact_edits import edited_parts, with_edits
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.artifact_tools import MOST_CHANGES
+from lamplighter.core.tabbed_form import TabbedForm
 from lamplighter.ports import (
     ArtifactChange,
     ByYou,
@@ -40,7 +41,17 @@ from lamplighter.ports.owner_records import (
 _TOO_MANY = f"changes: from 1 to {MOST_CHANGES}."
 _NO_FORM = "Nothing can be changed in an artifact of this type yet."
 _CHANGED = "It changed since you opened it. Look again."
-_NAMES = ("part", "old", "new", "text", "after", "before", "settings")
+_NAMES = (
+    "part",
+    "old",
+    "new",
+    "text",
+    "after",
+    "before",
+    "settings",
+    "type",
+    "name",
+)
 _OFFERED: Mapping[OfferedLook, Look] = {
     "plain": PLAIN,
     "letter": LETTER,
@@ -73,11 +84,10 @@ async def artifact_change(
         at = await artifact_at(context, params.artifact, params.version)
         if isinstance(at, Refusal | Failure):
             return at
-        form = artifacts.forms.get(at.head.type)
-        if form is None:
+        if at.head.type not in artifacts.forms:
             return refusal("bad_request", _NO_FORM)
         edited = await edits_for(
-            form,
+            artifacts.forms,
             at,
             since(at, at),
             [_asked(change) for change in params.changes],
@@ -123,14 +133,21 @@ async def artifact_look(
 
 
 async def save_yours(
-    artifacts: ArtifactParts, edited: Edited, request_id: str, client: str
+    artifacts: ArtifactParts,
+    edited: Edited,
+    request_id: str,
+    client: str,
+    *,
+    outside: bool = False,
 ) -> int | Refusal | Failure:
     """Save what you changed as the next version, and give its number.
 
-    The same request again gets the store's first answer.
+    The same request again gets the store's first answer. `outside` says that words
+    of others may be in it.
     """
     at = edited.at
     changed = edited_parts(edited.edits)
+    form = TabbedForm(artifacts.forms, at.head.type)
     saved = await artifacts.store.save(
         ArtifactChange(
             artifact_id=at.head.artifact_id,
@@ -138,8 +155,8 @@ async def save_yours(
             edits=edited.edits,
             by=ByYou(client),
             asker="you",
-            outside=False,
-            line=replies.version_line(at, artifacts.forms[at.head.type], changed),
+            outside=outside,
+            line=replies.version_line(at, form, changed),
         )
     )
     return not_saved(saved) if isinstance(saved, Failure) else saved.version

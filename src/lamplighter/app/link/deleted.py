@@ -6,7 +6,7 @@ an artifact in the artifact store. Each kind says here how one of it comes back.
 
 Expected failures, and what each becomes:
 - a thing that isn't in the list, as it was brought back or emptied since:
-  `no_such`;
+  `no_such`, and so is a check whose chat is deleted;
 - a list that changed since you saw it, or a draft that can't take the
   skill: `changed_since_shown`.
 Any other failure of a store is a fault.
@@ -26,6 +26,8 @@ from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.core import brought_back, sessions_brought_back, status_before
+from lamplighter.core.harness_texts import emptied_for_good
+from lamplighter.core.link import marked
 from lamplighter.core.link.session_named import filed_event
 from lamplighter.ports import (
     ActChange,
@@ -49,6 +51,7 @@ _KINDS: Mapping[str, records.DeletedKind] = {
     kind: kind for kind in records.DELETED_KIND_VALUES
 }
 _NOT_THERE = "That isn't in Deleted any more."
+CHAT_IS_GONE = "The chat this check tells you in isn't there, so it can't come back."
 
 
 async def deleted_list(
@@ -59,7 +62,7 @@ async def deleted_list(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    things = await _listed(context, context.own.get(KeptThings))
+    things = await listed_now(context)
     if isinstance(things, Failure):
         return things
     shown = tuple(map(_shown, things))
@@ -90,7 +93,7 @@ async def deleted_empty(
 ) -> Plan | Failure:
     """Plan to empty everything in the list, as you saw it."""
     kept = context.own.get(KeptThings)
-    things = await _listed(context, kept)
+    things = await listed_now(context)
     if isinstance(things, Failure):
         return things
 
@@ -102,7 +105,13 @@ async def deleted_empty(
         return Saved(change, records.DeletedEmptyReturns(emptied=len(things), at_pos=0))
 
     shown = tuple(map(_shown, things))
-    return Plan(Written(write), state=_mark(shown), shown=params.expect)
+    return Plan(
+        Written(write),
+        state=_mark(shown),
+        shown=params.expect,
+        statement=(marked(emptied_for_good(len(things)), "harness"),),
+        why="cannot_undo",
+    )
 
 
 async def clear_emptied(
@@ -160,11 +169,35 @@ async def _bring_back_folder(
 async def _bring_back_job(
     context: LinkContext, thing: DeletedThing, by: ByYou
 ) -> Plan | Refusal | Failure:
+    if "chat" in thing.kept:
+        head = await context.log.head()
+        if isinstance(head, Failure):
+            return head
+        chat = await session_now(context, str(thing.kept["chat"]), head)
+        if isinstance(chat, Failure):
+            return chat
+        if chat is None:
+            return refusal("no_such", CHAT_IS_GONE)
     # It is on or paused as it was. The times it was due while it was deleted
     # are not made up for: the next look at the jobs starts from that moment.
     at, after = utc_text(context.clock.now()), {"name": thing.title}
     line = ThingChange(thing.name, "brought_back", at, by, None, after)
-    return _saved(ActChange(restore=(thing.name,), changes=(line,)))
+    back = _saved(ActChange(restore=(thing.name,), changes=(line,)))
+    page = thing.kept.get("page")
+    if not isinstance(page, str):
+        return back
+    store, way = context.own.get(KeptThings).artifacts.store, back.way
+    assert isinstance(way, Saved)
+
+    async def write() -> Saved | Failure:
+        # The page goes first, so a kill between the two leaves the job to be brought
+        # back again. One you emptied since is gone for good, and the job isn't.
+        failed = await store.bring_back(page, by, "you")
+        if failed is not None and failed.kind != "invalid_input":
+            return failed
+        return way
+
+    return Plan(Written(write), state="")
 
 
 async def _bring_back_comment(
@@ -254,9 +287,9 @@ _WAYS: Mapping[str, _Way] = {
 }
 
 
-async def _listed(
-    context: LinkContext, kept: KeptThings
-) -> tuple[DeletedThing, ...] | Failure:
+async def listed_now(context: LinkContext) -> tuple[DeletedThing, ...] | Failure:
+    """Give everything that can be brought back now, the newest first."""
+    kept = context.own.get(KeptThings)
     things = await kept.listed()
     if isinstance(things, Failure):
         return things
@@ -290,10 +323,9 @@ def _mark(things: tuple[records.DeletedThing, ...]) -> records.Rev:
 async def _deleted_rev(context: LinkContext) -> records.Rev | Failure:
     # A link with no such parts, such as a test's that does not build them,
     # has nothing deleted.
-    kept = context.own.find(KeptThings)
-    if kept is None:
+    if context.own.find(KeptThings) is None:
         return _mark(())
-    things = await _listed(context, kept)
+    things = await listed_now(context)
     if isinstance(things, Failure):
         return things
     return _mark(tuple(map(_shown, things)))

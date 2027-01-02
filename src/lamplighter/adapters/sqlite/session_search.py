@@ -5,10 +5,13 @@ from collections.abc import Sequence
 from typing import Any
 
 from lamplighter.adapters.sqlite.casefold import add_casefold, holds_every
-from lamplighter.adapters.sqlite.private_sessions import EVER_PRIVATE, PRIVATE_NOW, SET
+from lamplighter.adapters.sqlite.kept_sessions import (
+    YOUR_ACTS,
+    ever_kept,
+    kept_now,
+)
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.core.event_types import (
-    PRIVACY_CHANGED,
     REPLY_READY,
     SESSION_NAMED,
     SESSION_STARTED,
@@ -16,6 +19,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.ports import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     RUN_STARTED,
     USER_MESSAGE,
     Failure,
@@ -82,24 +86,29 @@ _REPLACED = """EXISTS (
 _START = """SELECT 1 FROM events AS s
     WHERE s.session_id = {session} AND s.seq = 1 AND s.type = '{started}'"""
 
-# Not a helper's session, nor a run of a job that is gone. Both outlive what
-# you deleted, and hold its words. A comment's helper has a session you never
-# see: its words are read under the comment.
+# Not a check's look, which is shown nowhere. Not a helper's session, nor a run of
+# a job that is gone: both outlive what you deleted, and hold its words. A comment's
+# helper has a session you never see: its words are read under the comment. Nor do
+# you see a handed call's: what it sent is in the artifact it came from.
 _NOT_LEFT_OVER = f"""AND NOT EXISTS (
   {_START} AND (
     json_type(s.payload, '$.parent') = 'object'
-    OR json_extract(s.payload, '$.channel') = '{{comments}}'
+    OR json_extract(s.payload, '$.channel') IN {{helpers}}
+    OR json_type(s.payload, '$.look') = 'true'
     OR json_type(s.payload, '$.job') = 'text' AND NOT EXISTS (
       SELECT 1 FROM jobs AS j WHERE j.job_id = json_extract(s.payload, '$.job')
     )
   )
 )"""
 
-# The session of a chat of yours: no helper's, no comment's and no run's.
+# The channels whose sessions you never see.
+_HELPERS = f"('{COMMENT_CHANNEL}', '{HANDED_CHANNEL}')"
+
+# The session of a chat of yours: no helper's of any kind and no run's.
 _A_CHAT = f"""AND NOT EXISTS (
   {_START} AND (
     json_type(s.payload, '$.parent') = 'object'
-    OR json_extract(s.payload, '$.channel') = '{{comments}}'
+    OR json_extract(s.payload, '$.channel') IN {{helpers}}
     OR json_type(s.payload, '$.job') = 'text'
   )
 )"""
@@ -107,10 +116,10 @@ _A_CHAT = f"""AND NOT EXISTS (
 # Each side log's newest `session_named` that has a `name` key, the side
 # log's own rows naming their session in the payload.
 _NAMES = (
-    SET
+    YOUR_ACTS
     + """
 SELECT json_extract(e.payload, '$.session'), json_extract(e.payload, '$.name'), e.at,
-  {private}
+  {kept_here}
 FROM events AS e
 WHERE e.type = '{named}' AND json_type(e.payload, '$.name') = 'text'
   AND e.seq = (
@@ -127,28 +136,29 @@ LIMIT ?
 _FOUND = """
 SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type,
   json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'),
-  {pressed}, {private},
+  {pressed}, {kept_here},
   {once}, {may_hold_outside}, {replaced}
 """
 _IS_TEXT = """e.type IN ('{message}', '{reply}')
   AND json_type(e.payload, '$.text') = 'text' {holds}"""
 
-_TEXTS = f"""{SET} {_FOUND} FROM events AS e
-WHERE {_IS_TEXT} {_NOT_LEFT_OVER}
+_TEXTS = f"""{YOUR_ACTS} {_FOUND} FROM events AS e
+WHERE {_IS_TEXT} {_NOT_LEFT_OVER} {{only}}
 ORDER BY e.pos DESC LIMIT ?
 """
 # Read row by row, so a common word is found without going through the whole log.
-_CHATS = f"""{SET} {_FOUND} FROM events AS e
+_CHATS = f"""{YOUR_ACTS} {_FOUND} FROM events AS e
 WHERE {_IS_TEXT} {_A_CHAT}
 ORDER BY e.pos DESC
 """
 # Only the sessions of one job's runs are read.
-_RUNS = f"""{SET} {_FOUND}
+_RUNS = f"""{YOUR_ACTS} {_FOUND}
 FROM occurrences AS o CROSS JOIN events AS e ON e.session_id = o.session_id
 WHERE o.job_id = ? AND {_IS_TEXT}
 ORDER BY e.pos DESC LIMIT 1
 """
-_JOBS = "SELECT job_id FROM jobs ORDER BY made_at DESC, job_id"
+_JOBS = """SELECT job_id FROM jobs WHERE json_extract(setup, '$.watch') IS NULL
+ORDER BY made_at DESC, job_id"""
 
 
 class SqliteSessionSearch:
@@ -164,16 +174,13 @@ class SqliteSessionSearch:
     ) -> tuple[FoundName, ...] | Failure:
         """Give the sessions whose name holds every word, newest name first."""
         sql = _NAMES.format(
-            private=PRIVATE_NOW.format(
-                session="json_extract(e.payload, '$.session')", run=RUN_STARTED
-            ),
+            kept_here=kept_now("json_extract(e.payload, '$.session')"),
             named=SESSION_NAMED,
-            changed=PRIVACY_CHANGED,
             holds=holds_every("json_extract(e.payload, '$.name')", len(words)),
             kept=_NOT_LEFT_OVER.format(
                 session="json_extract(e.payload, '$.session')",
                 started=SESSION_STARTED,
-                comments=COMMENT_CHANNEL,
+                helpers=_HELPERS,
             ),
         )
         rows = read(
@@ -184,15 +191,27 @@ class SqliteSessionSearch:
         if isinstance(rows, Failure):
             return rows
         return tuple(
-            FoundName(session_id=session, name=name, at=at, private=bool(private))
-            for session, name, at, private in rows
+            FoundName(session_id=session, name=name, at=at, kept_here=bool(kept_here))
+            for session, name, at, kept_here in rows
         )
 
     async def texts(
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
         """Give the messages and replies that hold every word, newest first."""
-        sql = _filled(_TEXTS, words)
+        return self._found(_filled(_TEXTS.replace("{only}", ""), words), words, limit)
+
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        """Give as `texts` does, with those that are `once_kept` left out first."""
+        kept = f"{kept_now('e.session_id')} OR {ever_kept('e.session_id')}"
+        sql = _TEXTS.replace("{only}", f"AND NOT ({kept})")
+        return self._found(_filled(sql, words), words, limit)
+
+    def _found(
+        self, sql: str, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
         return read(
             self._connection,
             _SOURCE,
@@ -236,8 +255,8 @@ class SqliteSessionSearch:
 
 def _filled(sql: str, words: Sequence[str]) -> str:
     return sql.format(
-        private=PRIVATE_NOW.format(session="e.session_id", run=RUN_STARTED),
-        once=EVER_PRIVATE.format(session="e.session_id", run=RUN_STARTED),
+        kept_here=kept_now("e.session_id"),
+        once=ever_kept("e.session_id"),
         may_hold_outside=_MAY_HOLD_OUTSIDE.format(
             own=_outside("e"),
             reply=REPLY_READY,
@@ -246,27 +265,26 @@ def _filled(sql: str, words: Sequence[str]) -> str:
         ),
         pressed=_PRESSED,
         replaced=_REPLACED.format(message=USER_MESSAGE),
-        changed=PRIVACY_CHANGED,
         message=USER_MESSAGE,
         reply=REPLY_READY,
         holds=holds_every("json_extract(e.payload, '$.text')", len(words)),
         session="e.session_id",
         started=SESSION_STARTED,
-        comments=COMMENT_CHANNEL,
+        helpers=_HELPERS,
     )
 
 
 def _found_text(row: Sequence[Any]) -> FoundText:
     session, event_id, at, text, kind, outside, reply_kind, *marks = row
-    pressed, private, once, may_hold_outside, replaced = map(bool, marks)
+    pressed, kept_here, once, may_hold_outside, replaced = map(bool, marks)
     return FoundText(
         session_id=session,
         event_id=event_id,
         at=at,
         text=text,
         source=_source_of(kind, outside, reply_kind, pressed),
-        private=private,
-        once_private=private or once,
+        kept_here=kept_here,
+        once_kept=kept_here or once,
         may_hold_outside=may_hold_outside,
         replaced=replaced,
     )

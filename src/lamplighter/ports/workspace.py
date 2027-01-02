@@ -22,7 +22,7 @@ class WorkspaceRequest:
     the base branch fetched with the pull request. `head` is None in code
     mode, where the copy starts at the base. In review mode it is the
     fetched head of pull request `pull`, and `head_is_own` says a branch
-    of the repository itself holds it. `private` says the copy may reach
+    of the repository itself holds it. `kept_here` says the copy may reach
     no model off this Mac, and `job` names the job whose workspace this
     is, or is None.
     """
@@ -32,7 +32,7 @@ class WorkspaceRequest:
     head: str | None
     mode: WorkspaceMode
     pull: int | None
-    private: bool
+    kept_here: bool
     head_is_own: bool
     job: str | None
 
@@ -42,7 +42,7 @@ class WorkspaceHandle:
     """One workspace: its id, its folders, its branch and its commits.
 
     `folder` is the copy and `scratch` its scratch folder, both absolute.
-    `base` and `head` are commits. `tainted` and `private` are the marks
+    `base` and `head` are commits. `tainted` and `kept_here` are the marks
     the record has now, which a later session on the copy takes on.
     `frozen` is the copy's frozen set, worked out from the head's tree when
     the copy was made: what every command in the copy, and the file tools,
@@ -61,7 +61,7 @@ class WorkspaceHandle:
     mode: WorkspaceMode
     pull: int | None
     tainted: bool
-    private: bool
+    kept_here: bool
     head_is_own: bool
     frozen: tuple[FrozenPath, ...]
     accounts: Mapping[str, str] = field(default_factory=dict[str, str])
@@ -121,7 +121,7 @@ class WorkspaceInfo:
     branch_tip: str | None
     created_at: str | None
     tainted: bool
-    private: bool
+    kept_here: bool
     job: str | None
     request: WorkspaceRequest | None
 
@@ -139,7 +139,7 @@ class Workspace(Protocol):
       A create of an id whose record was made under other test rules
       gives `conflict`, since its frozen set no longer fits them.
     - `create` with an id that has a `ready` record gives that record's
-      handle, with `tainted` and `private` as the record has them now,
+      handle, with `tainted` and `kept_here` as the record has them now,
       when the request is the same. It gives `conflict` when the request
       differs or the record is `discarded`. A create that was killed part
       way is begun again, once the processes left behind its wall are
@@ -201,8 +201,12 @@ class Workspace(Protocol):
       as a command can leave one that quits its process group. It gives
       None once none is left, and for an id whose wall was never up. It
       gives `unavailable` when some may still run.
-    - `mark_tainted` and `mark_private` mark the record. A second call
-      does nothing. Neither mark is ever taken off.
+    - `mark_tainted` marks the record, and a second call does nothing. That
+      mark is never taken off.
+    - `mark_kept_here` marks the record as worked in by a run kept on this Mac,
+      last at `at`. `send_out` takes that mark off with your yes, given at
+      `said_at`, and gives the handle as it is then. A run kept here that
+      worked in the copy after your yes keeps it marked.
     - Each method that writes holds the workspace's lock and, for the
       stage, the stage's lock, so two processes never write one record,
       one copy's save or one stage at once.
@@ -244,8 +248,14 @@ class Workspace(Protocol):
         """Mark the workspace as read by a run that read text from outside."""
         ...
 
-    async def mark_private(self, workspace_id: str) -> None | Failure:
-        """Mark the workspace as used by a private session."""
+    async def mark_kept_here(self, workspace_id: str, at: str) -> None | Failure:
+        """Mark the workspace as worked in by a run kept on this Mac, last at `at`."""
+        ...
+
+    async def send_out(
+        self, workspace_id: str, said_at: str
+    ) -> WorkspaceHandle | Failure:
+        """Take the kept mark off by your yes, unless it is newer than the yes."""
         ...
 
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:

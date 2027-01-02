@@ -16,8 +16,14 @@ from lamplighter.app.connector_approval import (
     read_copy,
 )
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
-from lamplighter.ports import ConnectorRow, ConnectorServer, definition_hash
-from tests.test_connector_file import HTTP_FILE, limits
+from lamplighter.ports import (
+    HANDED_FILE_SCHEMA,
+    ConnectorRow,
+    ConnectorServer,
+    JsonObject,
+    definition_hash,
+)
+from tests.test_connector_file import HTTP_FILE, SENDS, SHEET_INTO, limits
 
 LIST_NOTES: dict[str, Any] = {
     "name": "list_notes",
@@ -50,6 +56,18 @@ DELETE_NOTE: dict[str, Any] = {
         "required": ["id"],
     },
 }
+BOARD_NAME: dict[str, Any] = {
+    "name": "board_name",
+    "description": "Give a board's name.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {"title": {"type": "string"}, "short": {"type": "boolean"}},
+        "required": ["title"],
+    },
+}
+NAMED_FILE = HTTP_FILE.replace(
+    'target = ["title"]', 'target = ["title"]\nnamed_by = "board_name"'
+)
 TOOLS = {tool["name"]: tool for tool in (LIST_NOTES, CREATE_NOTE, DELETE_NOTE)}
 
 
@@ -571,7 +589,8 @@ def test_a_file_changed_since_its_review_is_held_back(tmp_path: Path) -> None:
     edited = HTTP_FILE.replace("seen_by_others = false", "seen_by_others = true")
     own, store = place(tmp_path, edited, copy_text())
     assert read_connector(own, store, "notes", limits(tmp_path)) == (
-        "notes is held back until you review it: lamplighter connectors review notes"
+        "notes is held back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes"
     )
 
 
@@ -693,3 +712,108 @@ def test_a_gathered_list_must_go_to_a_list_of_the_undo_tool(tmp_path: Path) -> N
         "connectors/notes.toml: tool add_note.undo.from_result_items.id:"
         " delete_note takes no list there."
     )
+
+
+def test_the_tool_that_names_a_target_is_approved_with_the_row(tmp_path: Path) -> None:
+    tools = {**TOOLS, "board_name": BOARD_NAME}
+    server = approved(mapping(tmp_path, NAMED_FILE), tools)
+    assert isinstance(server, ConnectorServer), server
+    assert server.rows[1].named_by == "board_name"
+    assert server.hashes["board_name"] == definition_hash(BOARD_NAME)
+    assert "board_name" not in [row.server_tool for row in server.rows]
+
+
+@pytest.mark.parametrize(
+    ("properties", "required", "wrong"),
+    [
+        ({"id": {}}, [], "title is not an argument of board_name"),
+        ({"title": {}, "id": {}}, ["id"], "nothing gives board_name its id"),
+    ],
+)
+def test_the_tool_that_names_a_target_must_take_it_alone(
+    tmp_path: Path, properties: dict[str, Any], required: list[str], wrong: str
+) -> None:
+    schema = {"type": "object", "properties": properties, "required": required}
+    tools = {**TOOLS, "board_name": {**BOARD_NAME, "inputSchema": schema}}
+    line = f"connectors/notes.toml: tool add_note.named_by: {wrong}."
+    assert approved(mapping(tmp_path, NAMED_FILE), tools) == line
+
+
+def test_a_file_whose_naming_tool_is_not_there_is_refused(tmp_path: Path) -> None:
+    assert approved(mapping(tmp_path, NAMED_FILE), TOOLS) == (
+        "connectors/notes.toml: tool add_note.named_by: the server has no tool"
+        " board_name."
+    )
+
+
+def test_a_renamed_argument_takes_only_the_sending_by_itself_away(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    text = HTTP_FILE + SENDS
+    note = with_property(CREATE_NOTE, "body", {"type": "string"})
+    now = approved(mapping(tmp_path, text), {**TOOLS, "create_note": note})
+    assert isinstance(now, ConnectorServer) and now.rows[1].sends is not None
+    renamed = approved(mapping(tmp_path, text), TOOLS)
+    assert isinstance(renamed, ConnectorServer) and renamed.rows[1].sends is None
+    assert "notes__add_note" in caplog.text
+
+
+def tool_with(*required: str, **properties: JsonObject) -> dict[str, Any]:
+    """Give the tools with a create_note that takes these too."""
+    schema = CREATE_NOTE["inputSchema"]
+    inner = {**schema["properties"], **properties}
+    needed = [*schema["required"], *required]
+    changed = {**schema, "properties": inner, "required": needed}
+    return {**TOOLS, "create_note": {**CREATE_NOTE, "inputSchema": changed}}
+
+
+WITH_A_SHEET = HTTP_FILE.replace('target = ["title"]', SHEET_INTO)
+
+
+def test_a_model_is_asked_for_a_sheet_and_never_for_the_file(tmp_path: Path) -> None:
+    tools = tool_with("file", file=HANDED_FILE_SCHEMA)
+    found = approved(mapping(tmp_path, WITH_A_SHEET), tools)
+    assert isinstance(found, ConnectorServer), found
+    row = found.rows[1]
+    properties: Any = row.arguments_schema["properties"]
+    assert row.sheet_into == "file"
+    assert "file" not in properties and properties["sheet"]["type"] == "string"
+    assert row.arguments_schema["required"] == ["title", "sheet"]
+
+
+@pytest.mark.parametrize(
+    ("tools", "line"),
+    [
+        (TOOLS, "file does not hold a file that the app made"),
+        (
+            tool_with("file", file={"type": "string"}),
+            "file does not hold a file that the app made",
+        ),
+        (tool_with(file=HANDED_FILE_SCHEMA), "file must be required"),
+        (
+            tool_with("file", file=HANDED_FILE_SCHEMA, sheet={"type": "string"}),
+            "the tool has an argument sheet of its own",
+        ),
+    ],
+    ids=[
+        "no such argument",
+        "a server's own",
+        "left out at will",
+        "a sheet of its own",
+    ],
+)
+def test_a_sheet_s_file_goes_only_where_the_app_s_own_tool_takes_one(
+    tmp_path: Path, tools: dict[str, Any], line: str
+) -> None:
+    assert approved(mapping(tmp_path, WITH_A_SHEET), tools) == (
+        f"connectors/notes.toml: tool add_note.sheet_into: {line}."
+    )
+
+
+def test_a_tool_that_lost_one_of_its_texts_sends_nothing_by_itself(
+    tmp_path: Path,
+) -> None:
+    text = HTTP_FILE + SENDS.replace('["body"]', '["body", "footer"]')
+    note = with_property(CREATE_NOTE, "body", {"type": "string"})
+    fitted = approved(mapping(tmp_path, text), {**TOOLS, "create_note": note})
+    assert isinstance(fitted, ConnectorServer) and fitted.rows[1].sends is None

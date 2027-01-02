@@ -20,13 +20,13 @@ private func wanted(_ ids: String..., rev: String) -> PageLayoutWantedReturns {
 
 private let deck = ArtifactGetReturns(
     artifact: Artifact(
-        id: id, type: .slides, title: "Picnic", private: false, outside: false, version: 3),
+        id: id, type: .slides, title: "Picnic", keptHere: false, outside: false, version: 3),
     version: 3,
     look: ArtifactLook(
         name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
         accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia", headingSize: 22,
         textSize: 12, spacing: .normal, corners: 6),
-    parts: "[]", nextOffset: nil, rev: Rev(rawValue: "r1"), atPos: 1)
+    tabs: [], parts: "[]", nextOffset: nil, rev: Rev(rawValue: "r1"), atPos: 1)
 
 /// A desk at work, with a service the test plays.
 @MainActor private final class Desk {

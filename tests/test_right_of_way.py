@@ -20,7 +20,7 @@ from tests.test_background_lane import JOBS_AND_CHATS, SLOW_S, job_put_in, slow_
 from tests.test_job_runs import row_of as job_row
 from tests.test_service_worker import AT_1, Service, chat
 
-HERE = on_this_mac(SPEC, private=False)
+HERE = on_this_mac(SPEC, kept_here=False)
 CHAT = "sess-chat"
 EARLIER = "morning-notes@2026-01-01T00:00:00Z"
 # The job is half way through its first answer when you write.
@@ -30,8 +30,8 @@ HALF_WAY = SLOW_S / 2
 class JobsElsewhere(Service):
     """A service whose jobs call a hosted model, beside chats on one here."""
 
-    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
-        super().job_spec(row, private)
+    def job_spec(self, row: OccurrenceRow, kept_here: bool) -> RunSpec:
+        super().job_spec(row, kept_here)
         return SPEC
 
 
@@ -39,6 +39,13 @@ def one_model_here(max_steps: int | None = None) -> Service:
     """Give a chat's worker and a job's, whose runs share a slow model on this Mac."""
     made = slow_service()
     made.spec = dataclasses.replace(HERE, max_steps=max_steps)
+    return made
+
+
+def jobs_elsewhere() -> JobsElsewhere:
+    """Give chats on a slow model on this Mac, beside jobs on a hosted one."""
+    made = JobsElsewhere(slow_service().loop, spec=HERE, lanes=JOBS_AND_CHATS)
+    made.kept_deps = made.deps
     return made
 
 
@@ -109,7 +116,7 @@ def test_a_dropped_call_is_no_step_of_the_job_s_limit() -> None:
 
 
 def test_a_job_on_a_model_elsewhere_goes_on_beside_a_chat() -> None:
-    made = JobsElsewhere(slow_service().loop, spec=HERE, lanes=JOBS_AND_CHATS)
+    made = jobs_elsewhere()
 
     async def scenario() -> tuple[Event, ...]:
         await both_done(made)
@@ -119,7 +126,7 @@ def test_a_job_on_a_model_elsewhere_goes_on_beside_a_chat() -> None:
 
 
 def test_a_job_on_a_model_elsewhere_asks_it_while_a_chat_has_the_one_here() -> None:
-    made = JobsElsewhere(slow_service().loop, spec=HERE, lanes=JOBS_AND_CHATS)
+    made = jobs_elsewhere()
 
     async def scenario() -> tuple[Event, ...]:
         await made.say(chat("n1", CHAT, "telegram", AT_1))

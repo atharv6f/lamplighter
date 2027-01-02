@@ -4,11 +4,15 @@ from lamplighter.core.event_types import (
     APPROVAL_ASKED,
     CHECK_VERDICT,
     COMPACTION,
+    MEMORY_CANDIDATE,
+    MEMORY_SNAPSHOT,
     MODEL_REQUEST,
     MODEL_RESPONSE,
     REPLY_READY,
+    ROUTE_DECIDED,
     SESSION_DELETED,
     SESSION_STARTED,
+    WORKSPACE_MARKED,
 )
 from lamplighter.ports import (
     APPROVAL_ANSWERED,
@@ -23,7 +27,7 @@ from lamplighter.ports import (
 
 
 def _run_started_from_1(payload: JsonObject, at: str) -> JsonObject:
-    # Every run before private sessions existed was an ordinary one.
+    # Every run before kept sessions existed was an ordinary one.
     del at
     return {**payload, "private": False}
 
@@ -39,6 +43,36 @@ def _run_started_from_3(payload: JsonObject, at: str) -> JsonObject:
     # Before repairs, every run was a first attempt.
     del at
     return {**payload, "attempt": 0}
+
+
+def _run_started_from_4(payload: JsonObject, at: str) -> JsonObject:
+    # A run of a coding chat also holds its copy and what the copy was made
+    # from, and each has the mark of its own.
+    named = _kept_here_from_private(payload, at)
+    copy, asked = named.get("workspace"), named.get("asked")
+    if isinstance(copy, dict):
+        named = {**named, "workspace": _kept_here_from_private(copy, at)}
+    if isinstance(asked, dict) and isinstance(asked["request"], dict):
+        request = _kept_here_from_private(asked["request"], at)
+        named = {**named, "asked": {**asked, "request": request}}
+    return named
+
+
+def _kept_here_from_private(payload: JsonObject, at: str) -> JsonObject:
+    # What is kept on this Mac was called private. The value is the same, so
+    # what was closed to a paid model stays closed.
+    del at
+    return {
+        "kept_here" if key == "private" else key: value
+        for key, value in payload.items()
+    }
+
+
+def _workspace_marked_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # The mark itself was the word.
+    del at
+    mark = payload["mark"]
+    return {**payload, "mark": "kept_here" if mark == "private" else mark}
 
 
 def _user_message_from_1(payload: JsonObject, at: str) -> JsonObject:
@@ -187,6 +221,11 @@ UPCASTERS: Upcasters = {
     (RUN_STARTED, 1): _run_started_from_1,
     (RUN_STARTED, 2): _run_started_from_2,
     (RUN_STARTED, 3): _run_started_from_3,
+    (RUN_STARTED, 4): _run_started_from_4,
+    (ROUTE_DECIDED, 1): _kept_here_from_private,
+    (MEMORY_SNAPSHOT, 1): _kept_here_from_private,
+    (MEMORY_CANDIDATE, 1): _kept_here_from_private,
+    (WORKSPACE_MARKED, 1): _workspace_marked_from_1,
     (USER_MESSAGE, 1): _user_message_from_1,
     (USER_MESSAGE, 2): _user_message_from_2,
     (USER_MESSAGE, 3): _user_message_from_3,

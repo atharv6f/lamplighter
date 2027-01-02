@@ -11,6 +11,7 @@ older reply becomes one once that reply is shown, as you pick what to
 answer when you send it.
 """
 
+import asyncio
 import dataclasses
 import hashlib
 from collections.abc import Callable, Sequence
@@ -21,18 +22,25 @@ from typing import Any, Literal
 
 from lamplighter.adapters import MadeUpWorld
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
+from lamplighter.adapters.sqlite import SqliteEventLog
+from lamplighter.adapters.telegram import conversation_of
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import SAFE_NOTICE
+from lamplighter.core import UPCASTERS
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
+    USER_MESSAGE,
     ApprovalAsk,
     Event,
+    Failure,
     JobResult,
     JsonObject,
     ModelRequest,
+    NewEvent,
     Outbound,
+    TextPart,
     approval_code,
     utc_text,
 )
@@ -46,11 +54,13 @@ from tests.hex_ids import HexIds
 from tests.invariants import Expected, Saved, Seen, SeenRequest, SeenTick
 from tests.job_oracle import due_times
 from tests.model_by_request import Choose
+from tests.run_history import History
 from tests.service_kit import service_config
 from tests.service_table.counted_telegram import sending
 from tests.service_table.scenarios import your_texts
 from tests.service_table.world import is_new, native_id, sessions_by_text
 from tests.sim.call_faults import CallFaults
+from tests.sim.check_work import check_has_work
 from tests.sim.clock import START, SimClock, TrueClock
 from tests.sim.loop import LoopTime
 from tests.sim.stretch import (
@@ -67,6 +77,7 @@ from tests.sim.stretch_model import call_id_of, choose_for
 from tests.sim.time_faults import TimeFaults
 from tests.sim.you_at_terminal import Line, Typed, YouAtTerminal
 from tests.sim_bot_api import Asleep, Offline, Refusal, SimBotApi, Update
+from tests.sqlite.helpers import opened
 from tests.store_reading import (
     read_call,
     read_occurrence,
@@ -76,6 +87,7 @@ from tests.store_reading import (
     read_unfinished,
     read_unsettled,
 )
+from tests.watch_kit import CHAT
 
 # How long each model call takes on the clock, so a run takes time.
 MODEL_S = 2.0
@@ -202,6 +214,8 @@ def new_outside(stretch: Stretch, root: Path) -> Outside:
     store = Path(config.store.dir)
     store.mkdir(mode=0o700, parents=True)
     assert write_owner(store, Owner(OWNER_ID, stretch.zone)) is None
+    if stretch.check is not None:
+        _begin_the_check_s_chat(store)
     write_jobs(store, scheduled(stretch))
     time = LoopTime()
     clock = SimClock(time)
@@ -225,6 +239,33 @@ def new_outside(stretch: Stretch, root: Path) -> Outside:
     )
     _send_all(outside, (*stretch.messages, *stretch.barrier))
     return outside
+
+
+def _begin_the_check_s_chat(store: Path) -> None:
+    # The chat you set the check up in, before the stretch: one run, long over.
+    chat = History(CHAT)
+    yours = conversation_of(OWNER_ID)
+    chat.add("session_started", {"channel": "telegram", "conversation": yours})
+    chat.start("Watch it.", "before", code_revision="made-up")
+    chat.reply(TextPart("I will."))
+    chat.end()
+    events = [
+        NewEvent(
+            type=event.type,
+            v=event.v,
+            payload=event.payload,
+            at=utc_text(START),
+            run_id=event.run_id,
+            step=event.step,
+            event_id=event.event_id if event.type == USER_MESSAGE else None,
+        )
+        for event in chat.events
+    ]
+    connection = opened(store / "state.db")
+    log = SqliteEventLog(connection, UPCASTERS, 100_000)
+    saved = asyncio.run(log.append(CHAT, events, 0))
+    assert not isinstance(saved, Failure), saved
+    connection.close()
 
 
 def put_outside_faults(outside: Outside, faults: Sequence[Fault]) -> None:
@@ -556,7 +597,8 @@ def is_quiet(outside: Outside) -> bool:
     """Say whether nothing is left to do, for the service or for you.
 
     Every update is taken and confirmed, every job's time due by now has
-    a row and every row has ended, nothing waits in the inbox or the
+    a row and every row has ended, the check of your email has nothing to
+    begin, nothing waits in the inbox or the
     outbox, no run is open, and you have nothing left to type. A question
     open holds its run open, since a run waits for its answer and
     supersedes it at its end.
@@ -582,7 +624,13 @@ def is_quiet(outside: Outside) -> bool:
     given = all(native_id(u) in taken for u in kept if not is_new(u))
     confirmed = all(u.update_id < api.confirmed_below for u in kept)
     done = given and confirmed and nothing_left(saved)
-    return done and _ticked_to_now(outside)
+    return (
+        done
+        and _ticked_to_now(outside)
+        and not check_has_work(
+            outside.stretch, outside.store, saved, outside.clock.now()
+        )
+    )
 
 
 def _ticked_to_now(outside: Outside) -> bool:

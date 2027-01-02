@@ -17,8 +17,9 @@ private func shown(
     let session = MadeUp.session(id)
     return Session(
         id: session.id, sessionKind: session.sessionKind, name: name, firstWords: firstWords,
-        beganOn: session.beganOn, replyPlace: session.replyPlace, private: session.private,
-        readOutside: session.readOutside, mode: session.mode, startedAt: session.startedAt,
+        beganOn: session.beganOn, replyPlace: session.replyPlace, keptHere: session.keptHere,
+        thinking: .normal, answers: .normal, readOutside: session.readOutside, mode: session.mode,
+        startedAt: session.startedAt,
         lastAt: session.lastAt, state: session.state)
 }
 

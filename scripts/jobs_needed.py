@@ -88,6 +88,7 @@ APP_TESTS = "tests/owner_link/"
 NEXT_XCODE = (
     "mac/Sources/MacAdapters/",
     "mac/App/",
+    "mac/PagesApp/",
     "mac/RemindersApp/",
     "mac/TrialApp/",
     "mac/Package.swift",

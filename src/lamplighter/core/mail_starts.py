@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from lamplighter.core.job_state import job_state
+from lamplighter.core.look_result import OwedMail, with_owed
 from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
     ArrivedMail,
@@ -66,6 +67,7 @@ def mail_plan(
     busy: Set[str],
     newest_due: Mapping[str, str],
     check_hashes: Mapping[str, str | None],
+    owed: Mapping[str, OwedMail],
 ) -> MailPlan:
     """Give the runs that new email starts at `now`, and every mark that changes.
 
@@ -74,7 +76,8 @@ def mail_plan(
     their mail waits for it. So does a paused job's. A start seen for the first
     time gets its mark at `now`, so no mail from before it counts, and one that
     is gone, or whose job ended, loses its mark. All the new mail of one job
-    starts one run.
+    starts one run. `owed` is the mail that a check's failed looks left, which goes
+    with the new, or starts a run by itself.
     """
     alive = [job for job in jobs if job_state(job, now) != "ended"]
     starts = mail_starts(alive)
@@ -92,6 +95,10 @@ def mail_plan(
             for account, one in found.items()
             if one.ids
         )
+        left = owed.get(job.id)
+        if mail or (left is not None and left.again):
+            accounts = [each for id_, each in starts if id_ == job.id]
+            mail = with_owed(mail, left, accounts)
         if mail:
             facts = facts_of(job, check_hashes, now)
             rows.append(facts.mailed(_free_second(job.id, now, newest_due), mail))

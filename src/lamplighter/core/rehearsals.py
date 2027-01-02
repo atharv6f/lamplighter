@@ -99,7 +99,7 @@ def _on_shadow_channel(
         sent_at=brief.sent_at,
         received_at=brief.received_at,
         outside=brief.outside,
-        private=brief.private,
+        kept_here=brief.kept_here,
         skill=brief.skill,
         before=before,
     )

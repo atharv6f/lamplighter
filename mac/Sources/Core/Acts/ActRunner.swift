@@ -15,9 +15,6 @@ import Ports
     private let log: any EventLog
     let presence: any PresenceCheck
     let signer: any KeySigner
-    /// The turn to wait for a finger on a card. Nil where no card waits, as in
-    /// the trial app: every strong yes there asks through a prompt.
-    let finger: FingerTurn?
     /// Whether an act may be sent now. The app reads it from the source's
     /// state, so with no link nothing is sent and nothing is kept to send.
     let maySend: @MainActor (CallRow) -> Bool
@@ -27,11 +24,14 @@ import Ports
     private var drafts: [SessionId: ChatDraft] = [:]
     /// What the owner wrote on the home page for a new chat and has not sent.
     public private(set) lazy var newChat = NewChatDraft(attachments: attachments())
+    /// The yeses that wait a few seconds before they are sent. They are kept
+    /// here, so one goes on waiting, with its Undo, when its card leaves the page.
+    public let held: HeldSends
 
     /// Makes the runner of the source whose client this is.
     public init(
         client: LinkClient, ids: any IdSource, clock: any Clock, log: any EventLog,
-        presence: any PresenceCheck, signer: any KeySigner, finger: FingerTurn? = nil,
+        presence: any PresenceCheck, signer: any KeySigner,
         maySend: @escaping @MainActor (CallRow) -> Bool
     ) {
         self.client = client
@@ -40,8 +40,8 @@ import Ports
         self.log = log
         self.presence = presence
         self.signer = signer
-        self.finger = finger
         self.maySend = maySend
+        held = HeldSends(clock: clock)
     }
 
     /// The act of one control, which takes one act at a time.
@@ -68,14 +68,16 @@ import Ports
     }
 
     /// Whether the owner wrote a message they have not sent, in a chat or for
-    /// a new one. It is held in memory only, so it goes when the app closes.
+    /// a new one, or said a yes that still waits. It is held in memory only,
+    /// so it goes when the app closes.
     public var holdsUnsent: Bool {
-        newChat.isWritten || drafts.values.contains { $0.isWritten }
+        newChat.isWritten || held.isWaiting || drafts.values.contains { $0.isWritten }
     }
 
     /// The Mac is going to sleep. No act whose last press came before it is
     /// sent again by itself.
     public func macWillSleep() {
+        held.stopAll()
         for weak in controls {
             weak.control?.macWillSleep()
         }
@@ -205,9 +207,11 @@ public final class ActControl<
 
     /// The owner pressed yes on a strong question: the proof comes first,
     /// then the act goes with the proof in its own params. `params` puts the
-    /// proof into the params the page drew.
+    /// proof into the params the page drew. `holding` waits before the act is
+    /// sent, and gives false when it is not to be sent after all.
     public func press(
         proving ask: ProofAsk, until expiresAt: Time,
+        holding: (@MainActor () async -> Bool)? = nil,
         _ params: @escaping @MainActor (Proof) -> Params,
         stillAsShown: @escaping @MainActor () -> Bool = { true }
     ) async {
@@ -223,14 +227,19 @@ public final class ActControl<
         guard let proof = await prove(ask, until: expiresAt, backTo: .ended(.cancelled)) else {
             return
         }
-        await sendProved(params(proof), request: request)
+        await sendProved(params(proof), request: request, holding: holding)
     }
 
-    /// The owner touched the key while their card waited for it, so the proof
-    /// is there and the touch is the press.
+    /// The owner pressed an answer that needs no proof. `holding` is as above, and
+    /// what it waits for ends at `expiresAt` too.
     public func press(
-        proved params: Params, stillAsShown: @escaping @MainActor () -> Bool = { true }
+        _ params: Params, until expiresAt: Time, holding: (@MainActor () async -> Bool)?,
+        stillAsShown: @escaping @MainActor () -> Bool = { true }
     ) async {
+        guard let holding else {
+            await press(params, stillAsShown: stillAsShown)
+            return
+        }
         guard state.isAtAnEnd else { return }
         result = nil
         guard runner.maySend(act.row) else {
@@ -238,16 +247,44 @@ public final class ActControl<
             return
         }
         self.stillAsShown = stillAsShown
+        beforeProving = .ended(.cancelled)
+        provingUntil = expiresAt
+        let request = runner.newRequest()
         newAct()
-        await sendProved(params, request: runner.newRequest())
+        guard await waitedOut(holding) else { return }
+        pressed = PressedAct(params: params, request: request, confirm: nil)
+        firstSentAt = runner.clock.elapsed()
+        // The seconds it waited are no part of the time for a repeat by itself.
+        lastPressAt = firstSentAt
+        await sendOnItsOwn()
     }
 
-    /// Sends an act with a new proof in its own params.
-    private func sendProved(_ params: Params, request: RequestId) async {
+    /// Sends an act with a new proof in its own params, once it has waited out
+    /// the seconds in which the owner can take it back, if it has any.
+    private func sendProved(
+        _ params: Params, request: RequestId, holding: (@MainActor () async -> Bool)?
+    ) async {
+        if let holding {
+            guard await waitedOut(holding) else { return }
+        }
         pressed = PressedAct(params: params, request: request, confirm: nil)
         holdProof(in: .params)
         firstSentAt = runner.clock.elapsed()
         await sendOnItsOwn()
+    }
+
+    /// Waits before the act is sent. False when it is not to be sent after all,
+    /// and the act has then ended.
+    private func waitedOut(_ holding: @MainActor () async -> Bool) async -> Bool {
+        enter(.held)
+        let mayGo = await holding()
+        // It ended meanwhile, as when the link dropped.
+        guard state == .held else { return false }
+        guard mayGo, stillAsShown() else {
+            enter(.ended(mayGo ? .recordChanged : .cancelled))
+            return false
+        }
+        return true
     }
 
     /// The owner pressed the confirming control of a challenge whose level
@@ -301,10 +338,13 @@ public final class ActControl<
     }
 
     /// The record under the card changed. A prompt that is up is taken
-    /// back, and the act ends.
+    /// back, or a yes that waits is dropped, and the act ends.
     public func recordChanged() {
-        guard state == .proving else { return }
-        takeBack(ending: .recordChanged)
+        switch state {
+        case .proving: takeBack(ending: .recordChanged)
+        case .held: enter(.ended(.recordChanged))
+        default: break
+        }
     }
 
     /// The owner pressed "Try again" on an act with no answer. The same act
@@ -374,7 +414,7 @@ public final class ActControl<
     private func startSending(then: @escaping @MainActor () -> Void = {}) {
         // A send that never leaves after a proof goes back to where the
         // proof was asked from.
-        let before = state == .proving ? beforeProving : state
+        let before = state == .proving || state == .held ? beforeProving : state
         enter(.sending)
         sends += 1
         let number = sends
@@ -446,7 +486,7 @@ public final class ActControl<
                 card = newCard(challenge)
             }
             waiting = Task { [weak self] in await self?.runOut(challenge) }
-        case .proving:
+        case .proving, .held:
             let until = provingUntil
             waiting = Task { [weak self] in await self?.watchWhileProving(until) }
         case .notConfirmed:
@@ -507,12 +547,6 @@ public final class ActControl<
         provings += 1
         let number = provings
         enter(.proving)
-        // macOS asks for one finger at a time, so no card waits beside a prompt.
-        await runner.finger?.promptGoesUp()
-        defer { runner.finger?.promptEnded() }
-        // The act may have ended while the card's wait did. Nothing would then
-        // take the prompt back.
-        guard number == provings, state == .proving else { return nil }
         let result = await obtainProof(ask, presence: runner.presence, signer: runner.signer)
         guard number == provings, state == .proving else { return nil }
         switch result {
@@ -527,7 +561,8 @@ public final class ActControl<
         return nil
     }
 
-    /// Takes the prompt back when the link drops or the time runs out.
+    /// Takes the prompt back when the link drops or the time runs out. A yes
+    /// that waits ends the same way, with no prompt to take back.
     private func watchWhileProving(_ until: Time) async {
         let left = until.date.timeIntervalSince(runner.clock.now())
         let row = act.row
@@ -537,8 +572,13 @@ public final class ActControl<
             let allowed = runner.maySend(row)
             return !allowed || !runner.client.isConnected
         }
-        guard state == .proving, !Task.isCancelled else { return }
-        takeBack(ending: dropped ? .linkDropped : .ranOut)
+        guard !Task.isCancelled else { return }
+        let ending: ActEnd = dropped ? .linkDropped : .ranOut
+        switch state {
+        case .proving: takeBack(ending: ending)
+        case .held: enter(.ended(ending))
+        default: break
+        }
     }
 
     private func takeBack(ending: ActEnd) {

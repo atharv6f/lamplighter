@@ -21,7 +21,16 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_wire import to_wire
-from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
+from tests.link.chat_kit import (
+    CLIENT,
+    ChatBench,
+    chat_bench,
+    local_first,
+    rows_kept,
+    run,
+    using,
+)
+from tests.settings_text import with_paid_first
 
 TEXT = "Plan the made-up trip."
 AT = "2026-11-26T07:00:00.000Z"
@@ -37,14 +46,11 @@ def bench(tmp_path: Path) -> ChatBench:
 def _start(
     bench: ChatBench,
     text: str = TEXT,
-    private: bool = False,
     mode: records.PermissionMode | None = "ask",
     request_id: str = "req-1",
     runner: ActRunner | None = None,
 ) -> object:
-    params = records.SessionStartParams(
-        text=text, private=private, mode=mode, request_id=request_id
-    )
+    params = records.SessionStartParams(text=text, mode=mode, request_id=request_id)
     used = runner or bench.runner(ACTS)
     return run(used.run("session.start", params, CLIENT))
 
@@ -82,7 +88,7 @@ def test_a_start_saves_the_first_message_and_the_mode_together(
     assert answer["message"] == inbound_event_id("mac", "req-1")
     assert answer["kept"] is False
     session = _session(answer)
-    assert (session["id"], session["mode"], session["private"]) == (
+    assert (session["id"], session["mode"], session["kept_here"]) == (
         STARTED,
         "ask",
         False,
@@ -106,11 +112,18 @@ def test_with_no_mode_named_the_session_takes_your_default_now(
     assert [mode["to"] for mode in _modes_saved(bench)] == ["read_only"]
 
 
-def test_a_private_start_makes_a_private_message(bench: ChatBench) -> None:
-    assert _session(_start(bench, private=True))["private"] is True
-    pending = run(bench.inbox.pending())
-    assert not isinstance(pending, Failure), pending
-    assert [entry.inbound.private for entry in pending] == [True]
+def test_a_start_on_a_model_on_this_mac_is_kept_here(bench: ChatBench) -> None:
+    local_first(bench)
+    assert _session(_start(bench))["kept_here"] is True
+    # The row says so from the start, so another main model chosen before its
+    # run begins does not send it out.
+    assert rows_kept(bench) == [True]
+
+
+def test_a_start_on_a_model_elsewhere_is_asked_nothing(bench: ChatBench) -> None:
+    using(bench, with_paid_first())
+    assert _session(_start(bench))["kept_here"] is False
+    assert rows_kept(bench) == [False]
 
 
 def test_the_lanes_wake_and_the_watches_hear_a_message_waits(bench: ChatBench) -> None:
@@ -167,16 +180,17 @@ def test_at_the_runs_cap_the_chat_is_saved_and_the_answer_says_so(
     assert bench.service.woken == ["lanes"]
 
 
-def test_a_private_chat_with_the_local_model_down_is_saved_and_told(
+def test_a_chat_kept_here_with_the_local_model_down_is_saved_and_told(
     bench: ChatBench,
 ) -> None:
+    local_first(bench)
     bench.service.local_model_up = False
-    refused = _refused(_start(bench, private=True), "local_model_down")
+    refused = _refused(_start(bench), "local_model_down")
     assert refused.effect == "done" and refused.message.text == LOCAL_MODEL_DOWN
     assert len(bench.rows()) == 1
 
 
-def test_a_chat_that_is_not_private_does_not_need_the_local_model(
+def test_a_chat_on_a_model_elsewhere_does_not_need_the_local_model(
     bench: ChatBench,
 ) -> None:
     bench.service.local_model_up = False
@@ -184,9 +198,7 @@ def test_a_chat_that_is_not_private_does_not_need_the_local_model(
 
 
 def _start_filed(bench: ChatBench, folder: str) -> object:
-    params = records.SessionStartParams(
-        text=TEXT, private=False, folder=folder, request_id="req-1"
-    )
+    params = records.SessionStartParams(text=TEXT, folder=folder, request_id="req-1")
     return run(bench.runner(ACTS).run("session.start", params, CLIENT))
 
 

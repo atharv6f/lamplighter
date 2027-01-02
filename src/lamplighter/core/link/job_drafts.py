@@ -16,17 +16,28 @@ from lamplighter.ports.owner_wire import to_wire
 
 # A job's fields that say nothing it does: which it is, where it was set up,
 # where it stands and when it is due. What it was told is compared as its
-# brief, which is all of it.
+# brief, which is all of it. Whether it is kept on this Mac follows from the
+# rest, and what a save would send out is said by `sends_out`.
 _NOT_COMPARED = frozenset(
-    {"id", "job_hash", "from_chat", "next_due", "told", "standing"}
+    {"id", "job_hash", "from_chat", "next_due", "told", "standing", "kept_here"}
 )
-# The fields whose value is words of the job's own. A line in the harness's
-# words can't hold them, so they get a line of their own.
+# The fields whose value is words of the job's own, or a name others gave a place. A
+# line in the harness's words can't hold them, so they get lines of their own.
 _OWN_WORDS = {
     "name": "Its name changes to:",
     "brief": "What each run of it does changes to:",
     "until.words": "It is over when this holds:",
+    "sends": "It sends to these places by itself. You won't see a message first:",
 }
+# An artifact's id says nothing to you, and only undoing a change gives a job one here.
+_KEEPS_AGAIN = "It keeps the page or sheet it had up to date again."
+_LAID_OUT_AGAIN = "Its page is laid out as it was."
+_NO_MORE = {
+    "until.words": "No words say when it is over any more.",
+    "sends": "It sends nothing by itself any more.",
+    "keeps": "It keeps no page or sheet up to date any more.",
+}
+SENDS_OUT = "What this job has done on this Mac goes to that model."
 _LABELS = {
     "times": "Its times",
     "days": "Its days",
@@ -35,7 +46,6 @@ _LABELS = {
     "starts": "What starts it",
     "zone": "The zone of its times",
     "reply_place": "Where its result goes",
-    "private": "Private",
     "read_outside": "Starts as having read outside text",
     "catch_up_hours": "Hours an occurrence may still run late",
     "wait_hours": "Hours a run waits on a question",
@@ -61,12 +71,15 @@ _LABELS = {
 def job_differences(
     before: records.Job | None, after: records.Job
 ) -> tuple[Difference, ...]:
-    """Give each field the draft changes, or the one difference `job` for a new job.
+    """Give each field the draft changes, or the difference `job` for a new job.
 
-    The brief is compared by its words alone, and each limit on its own.
+    A new job that sends by itself has the difference `sends` too. The brief is
+    compared by its words alone, and each limit on its own.
     """
     if before is None:
-        return (Difference("job", None, after.id),)
+        sends = _fields(after).get("sends")
+        by_itself = (Difference("sends", None, sends),) if sends else ()
+        return (Difference("job", None, after.id), *by_itself)
     old, new = _fields(before), _fields(after)
     return tuple(
         Difference(name, old.get(name), value)
@@ -82,9 +95,16 @@ def changed_names(differences: Sequence[Difference]) -> tuple[str, ...]:
 
 
 def save_lines(
-    before: records.Job | None, after: records.Job, differences: Sequence[Difference]
+    before: records.Job | None,
+    after: records.Job,
+    differences: Sequence[Difference],
+    sends_out: bool,
 ) -> tuple[records.MarkedText, ...]:
-    """Give the lines a save's challenge says: the job set up, or what changes in it."""
+    """Give the lines a save's challenge says: the job set up, or what changes in it.
+
+    With `sends_out`, the last line says that words kept on this Mac go to the
+    job's model.
+    """
     if before is None:
         lines = [
             marked(
@@ -92,6 +112,7 @@ def save_lines(
             ),
             after.brief,
             *_own_words("until.words", after),
+            *_own_words("sends", after),
         ]
         shown = _fields(after)
         lines.extend(
@@ -104,6 +125,13 @@ def save_lines(
     for difference in differences:
         lines.append(_difference_line(difference))
         lines.extend(_own_words(difference.field, after)[1:])
+    changed = set(changed_names(differences))
+    if changed - {"layout"} and "sends" not in changed:
+        # What else changes may change what those people are told. How the job's page
+        # is laid out never does.
+        lines.extend(_own_words("sends", after))
+    if sends_out:
+        lines.append(marked(SENDS_OUT, "harness"))
     return tuple(lines)
 
 
@@ -112,6 +140,7 @@ def job_draft_record(
     drafted: tuple[records.Job, str | None],
     before: records.Job | None,
     check: records.Check | None,
+    sends_out: bool,
 ) -> records.JobDraft:
     """Give the draft as the link shows it, with what saving it will take.
 
@@ -121,7 +150,8 @@ def job_draft_record(
     compared with: when that is not the one it replaces, a save is refused.
     `check` is its drafted check, None until it is drafted and for a
     coding job. Its strength is given only once its planted cases were
-    tried.
+    tried. `sends_out` says that a save sends words kept on this Mac to another
+    model.
     """
     draft_id, draft_hash, made_at = shown
     job, replaces = drafted
@@ -134,11 +164,13 @@ def job_draft_record(
         job=job,
         replaces=replaces,
         changed=() if before is None else changed_names(differences),
+        before=before,
         check_text=None if check is None else check.text,
         first_look_script=None if job.first_look is None else job.first_look.script,
         planted=() if check is None else check.planted,
         strength=check.strength if tried and check is not None else None,
         from_chat=None,
+        sends_out=sends_out or None,
         level=level,
         made_at=made_at,
     )
@@ -176,6 +208,9 @@ def _one_by_clock(starts: Sequence[records.JobStart] | None) -> bool:
 def _own_words(name: str, job: records.Job) -> tuple[records.MarkedText, ...]:
     # The line that says what follows, then the words as the job's own are
     # marked. Nothing for a field that is not words, or that the job has none in.
+    if name == "sends" and job.sends:
+        places = (marked(_place_text(each), "outside") for each in job.sends)
+        return marked(_OWN_WORDS[name], "harness"), *places
     words = {
         "name": job.name,
         "brief": job.brief.text,
@@ -186,12 +221,24 @@ def _own_words(name: str, job: records.Job) -> tuple[records.MarkedText, ...]:
     return marked(_OWN_WORDS[name], "harness"), marked(words, job.brief.source)
 
 
+def _place_text(place: records.JobSend) -> str:
+    # The place's id stands beside its name, since a name can be another's too. An
+    # address has no other name.
+    times = f"at most {place.most} in a run"
+    shown = place.to if place.name == place.to else f"{place.name} ({place.to})"
+    return f"{shown}, with {place.tool}, {times}"
+
+
 def _difference_line(difference: Difference) -> records.MarkedText:
     name = difference.field
     if name in _OWN_WORDS and difference.after is not None:
         return marked(_OWN_WORDS[name], "harness")
-    if name in _OWN_WORDS:
-        return marked("No words say when it is over any more.", "harness")
+    if name == "keeps" and difference.after is not None:
+        return marked(_KEEPS_AGAIN, "harness")
+    if name == "layout":
+        return marked(_LAID_OUT_AGAIN, "harness")
+    if name in _NO_MORE:
+        return marked(_NO_MORE[name], "harness")
     before, after = _text(name, difference.before), _text(name, difference.after)
     return marked(f"{_LABELS[name]}: {before} now, {after} after.", "harness")
 

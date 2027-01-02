@@ -13,13 +13,16 @@ enum ModelsMadeUp {
     static let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "models", "secrets"]))
 
     static let local = Model(
-        name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, up: true)
+        name: "local", label: "Made-Up Local 9B", onThisMac: true, priced: false, up: true,
+        thinking: [])
     static let paid = Model(
-        name: "paid", label: "Made-Up Paid 2", onThisMac: false, priced: true, keySet: true)
+        name: "paid", label: "Made-Up Paid 2", onThisMac: false, priced: true, keySet: true,
+        thinking: [.quick, .normal, .deep, .max])
 
     /// A second model on this Mac.
     static let other = Model(
-        name: "other", label: "Made-Up Other 4B", onThisMac: true, priced: false, up: true)
+        name: "other", label: "Made-Up Other 4B", onThisMac: true, priced: false, up: true,
+        thinking: [])
 
     static func models(
         _ models: [Model], main: String? = nil, backup: String? = nil, forPrivate: String? = nil
@@ -45,14 +48,18 @@ enum ModelsMadeUp {
             name: "chatgpt", label: "ChatGPT plan", keyPage: usagePage, creditPage: usagePage,
             keySet: isSignedIn,
             models: isSignedIn
-                ? [ProviderModel(name: "plan-1", label: "Made-Up Plan 1", model: model)] : [])
+                ? [
+                    ProviderModel(
+                        name: "plan-1", label: "Made-Up Plan 1", window: 200_000, model: model)
+                ] : [])
     }
 
     /// Models named "made-up-1" and on, the newest first.
     static func priced(_ count: Int) -> [ProviderModel] {
         (1...count).map {
             ProviderModel(
-                name: "made-up-\($0)", label: "Made-Up \($0)", inputPrice: 4_000_000,
+                name: "made-up-\($0)", label: "Made-Up \($0)", window: 200_000,
+                inputPrice: 4_000_000,
                 outputPrice: 20_000_000)
         }
     }
@@ -121,7 +128,7 @@ func said(_ line: AccountLine) -> String {
 }
 
 /// A record's text as it is read, where every character can be seen.
-private func characters(_ text: RecordText) -> String {
+func characters(_ text: RecordText) -> String {
     text.drawnPieces.map { piece in
         if case .shown(let shown) = piece { shown } else { "?" }
     }.joined()

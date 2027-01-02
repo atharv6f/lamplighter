@@ -207,24 +207,7 @@ def test_a_tainted_run_marks_its_copy_before_its_model_call(tmp_path: Path) -> N
     marked = one(events, "workspace_marked").payload
     assert marked == {"workspace_id": ONE, "mark": "tainted"}
     assert listed(workspace).tainted
-    assert not listed(workspace).private
-
-
-def test_a_private_run_marks_its_copy_private(tmp_path: Path) -> None:
-    workspace = InMemoryWorkspace(tmp_path, REPOS, {"shop": CODE_RULES})
-    loop, spec = loop_in(workspace)
-    private = dataclasses.replace(spec, private=True)
-
-    async def scenario() -> tuple[Event, ...]:
-        await ask(loop)
-        deps = dataclasses.replace(loop.deps, workspace=workspace)
-        await run_turn(SESSION, private, deps)
-        return await loop.events(SESSION)
-
-    events = asyncio.run(scenario())
-    assert one(events, "workspace_marked").payload["mark"] == "private"
-    assert listed(workspace).private
-    assert not listed(workspace).tainted
+    assert not listed(workspace).kept_here
 
 
 def test_a_mark_that_fails_stops_the_turn_and_is_put_at_the_next(

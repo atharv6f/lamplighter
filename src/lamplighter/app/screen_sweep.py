@@ -1,7 +1,7 @@
-"""The screen's sweep: delete each dataset holding a session deleted or private now.
+"""The screen's sweep: delete each dataset with a session deleted or kept here.
 
 A dataset lists the sessions of yours it holds. When one of them is gone
-from your store, or private now, the dataset goes, and each adapter
+from your store, or kept on this Mac now, the dataset goes, and each adapter
 trained on it is marked stale first, so a kill between the two leaves
 the dataset for the next sweep to find again. Every step can be done
 again, so a kill at any point leaves work the next sweep finishes.
@@ -18,7 +18,7 @@ from typing import cast
 from lamplighter.adapters import flush_folder, write_flushed
 from lamplighter.app.dataset_folder import MANIFEST
 from lamplighter.app.leftovers import remove_entry, remove_leftovers
-from lamplighter.core import session_is_private
+from lamplighter.core import session_is_kept
 from lamplighter.ports import Event, EventLog, Failure, JsonObject, canonical_json
 
 _SOURCE = "screen sweep"
@@ -38,7 +38,7 @@ type OpenStore = Callable[[], SweptStore | Failure]
 
 
 async def sweep_datasets(open_store: OpenStore, home: Path) -> Failure | None:
-    """Delete every dataset that holds a session gone from your store, or private.
+    """Delete every dataset that holds a session gone from your store, or kept here.
 
     Call it only while holding the screen's lock. `tmp/` is emptied too,
     since only a kill leaves anything there, and it may hold copies of a
@@ -129,8 +129,8 @@ def _why_session_doomed(session: str, events: tuple[Event, ...]) -> str | None:
     # The store gives no event of a session it does not have.
     if not events:
         return f"The session {session} is no longer in your store."
-    if session_is_private(events):
-        return f"The session {session} is private now."
+    if session_is_kept(events):
+        return f"The session {session} is kept on this Mac now."
     return None
 
 

@@ -35,6 +35,11 @@ struct ConnectionsScreen: View {
                 if let sites = state.sites {
                     SitesPart(sites: sites, context: context)
                 }
+                if context.opens(.sentAndChanged) {
+                    TextLink(SentWords.title, icon: .sendOut) {
+                        context.navigation.open(.sentAndChanged)
+                    }
+                }
             }
         }
         .holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)
@@ -134,7 +139,7 @@ private struct AppRowView: View {
     }
 }
 
-/// One account, by its stamp and name.
+/// One account, by its stamp, its name and whose it is.
 private struct AccountChip: View {
     let account: ListedAccount
     let context: ScreenContext
@@ -145,11 +150,16 @@ private struct AccountChip: View {
         } label: {
             HStack(spacing: Space.related) {
                 AccountStampView(account.head.stamp, size: .chip)
-                RecordTextView(account.head.name, role: .said)
+                RecordTextView(account.head.short, role: .said).lineLimit(1)
+                if let person = account.head.shortPerson {
+                    RecordTextView(person, role: .itemDetail).lineLimit(1)
+                }
             }
         }
         .buttonStyle(.fixedChip)
         .accessibilityLabel(Text(MemoryLineText.drawn([.record(account.head.whole)])))
+        // Nothing where nobody is known: its name would be said twice.
+        .accessibilityValue(Text(account.head.address.map { RecordTextView.drawn($0) } ?? ""))
     }
 }
 
@@ -187,12 +197,18 @@ struct AccountStampView: View {
     }
 
     var body: some View {
-        Text(RecordTextView.drawn(stamp.letter))
-            .textStyle(size == .title ? .heading : .small.semibold)
-            .foregroundStyle(Palette.white)
-            .frame(width: size.rawValue, height: size.rawValue)
-            .background(Circle().fill(Palette.stamps[stamp.colour]))
-            // Its name is beside it.
-            .accessibilityHidden(true)
+        Group {
+            if let icon = stamp.symbol.flatMap(accountIcon) {
+                IconView(icon, size: size == .title ? .size24 : .size12)
+            } else {
+                Text(RecordTextView.drawn(stamp.letter))
+                    .textStyle(size == .title ? .heading : .small.semibold)
+            }
+        }
+        .foregroundStyle(Palette.white)
+        .frame(width: size.rawValue, height: size.rawValue)
+        .background(Circle().fill(accountGround(stamp.colour)))
+        // Its name is beside it.
+        .accessibilityHidden(true)
     }
 }

@@ -128,7 +128,7 @@ extension ReadLoader {
     /// start-over does, holds it again first.
     private func sendNewestPage(of session: SessionId, _ entry: ReadEntry) async {
         _ = store.openTimeline(of: session)
-        let number = entry.begin(at: clock.elapsed())
+        let number = entry.begin(at: clock.elapsed(), told: entry.toldMark(in: store))
         let answer = await client.read(
             Calls.sessionTimeline, SessionTimelineParams(session: session)
         ) {

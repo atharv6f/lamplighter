@@ -16,24 +16,36 @@ private func field(_ name: String, _ text: String, unseen: [Json] = []) -> Json 
     ])
 }
 
+/// The channel of an id, with its name when it was read.
+private func place(_ id: String, _ name: String?) -> Json {
+    let text = name.map { name -> Json in
+        .object([
+            "text": .string(name), "source": .string("outside"), "unseen": .array([]),
+            "cut": .bool(false),
+        ])
+    }
+    return .object(["id": .string(id), "name": text ?? .null])
+}
+
 /// One more change of the same question.
-private func also(_ fields: [Json], seenByOthers: Bool) -> Json {
+private func also(_ fields: [Json], seenByOthers: Bool, goesTo: Json = .null) -> Json {
     .object([
         "step": .string("made-up-step-2"), "tool": .string("made_up_tool"),
         "action_class": .string("irreversible"), "arguments": .array(fields),
         "can_undo": .bool(false), "outward": .bool(true), "seen_by_others": .bool(seenByOthers),
+        "goes_to": goesTo,
     ])
 }
 
 @MainActor private func whoGets(
     _ fields: [Json], seenByOthers: Bool = true, kind: String = "external_message",
-    also: [Json] = []
+    also: [Json] = [], goesTo: Json = .null
 ) -> WhoGetsIt? {
     let question = MadeUp.question(
         "made-up-question", session: "made-up-session",
         with: [
             "arguments": .array(fields), "action_class": .string(kind),
-            "seen_by_others": .bool(seenByOthers), "also": .array(also),
+            "seen_by_others": .bool(seenByOthers), "also": .array(also), "goes_to": goesTo,
         ])
     let rig = ActRig()
     return QuestionCard(question: question, runner: rig.runner, clock: rig.clock).whoGetsIt
@@ -60,8 +72,34 @@ extension WhoGetsIt {
 @MainActor @Test func aChannelsIDIsSaidToBeOne() {
     let who = whoGets([field("channel_id", "C0MADEUP")])
     #expect(who?.texts == ["C0MADEUP"])
-    #expect(who?.names.map(\.isChannelID) == [true])
-    #expect(whoGets([field("to", "dana@example.org")])?.names.map(\.isChannelID) == [false])
+    #expect(who?.names.first?.note == QuestionWords.onlyChannelID)
+    #expect(whoGets([field("to", "dana@example.org")])?.names.first?.note == nil)
+}
+
+@MainActor @Test func aChannelStandsByTheNameItsServiceGave() {
+    let id = [field("channel_id", "C0MADEUP")]
+    let named = whoGets(id, goesTo: place("C0MADEUP", "#launch"))
+    #expect(named?.texts == ["#launch"])
+    #expect(named?.names.first?.text.source == .outside)
+    #expect(named?.names.first?.note == nil)
+    let notRead = whoGets(id, goesTo: place("C0MADEUP", nil))
+    #expect(notRead?.texts == ["C0MADEUP"])
+    #expect(notRead?.names.first?.note == QuestionWords.onlyChannelID)
+}
+
+@MainActor @Test func aNameNeverStandsForAnotherChannel() {
+    // As when the owner wrote another id on the card.
+    let other = whoGets([field("channel_id", "C0OTHER")], goesTo: place("C0MADEUP", "#launch"))
+    #expect(other?.texts == ["C0OTHER"])
+    #expect(other?.names.first?.note == QuestionWords.onlyChannelID)
+}
+
+@MainActor @Test func twoChannelsOfOneNameAreTwo() {
+    let second = also(
+        [field("channel_id", "C2")], seenByOthers: true, goesTo: place("C2", "#launch"))
+    let who = whoGets(
+        [field("channel_id", "C1")], also: [second], goesTo: place("C1", "#launch"))
+    #expect(who?.texts == ["#launch", "#launch"])
 }
 
 @MainActor @Test func theGuestsOfAnEventAreNamed() {

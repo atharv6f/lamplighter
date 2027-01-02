@@ -9,14 +9,14 @@
     "target": "500"
    },
    {
-    "at": 6929,
+    "at": 6959,
     "kind": "kill",
     "side": "after",
     "size": 5629.787669996781,
     "target": "outbox.enqueue"
    },
    {
-    "at": 7663,
+    "at": 7697,
     "kind": "kill",
     "side": "before",
     "size": 4503.092726194628,
@@ -55,6 +55,7 @@
     "text": "[last-telegram] A made-up last word."
    }
   ],
+  "check": null,
   "days": 2,
   "jobs": [
    {
@@ -64,7 +65,7 @@
     "daily_at": null,
     "every_minutes": 15,
     "job_id": "job-1",
-    "private": false
+    "kept_here": false
    },
    {
     "brief": "[job-2] A made-up chore, number 2.",
@@ -73,7 +74,7 @@
     "daily_at": null,
     "every_minutes": 15,
     "job_id": "job-2",
-    "private": false
+    "kept_here": false
    },
    {
     "brief": "[job-3] A made-up chore, number 3.",
@@ -82,7 +83,7 @@
     "daily_at": null,
     "every_minutes": 15,
     "job_id": "job-3",
-    "private": true
+    "kept_here": true
    }
   ],
   "messages": [

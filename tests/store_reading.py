@@ -16,6 +16,7 @@ from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFindingStore,
     SqliteJobLedger,
 )
 from lamplighter.core import UPCASTERS
@@ -26,8 +27,10 @@ from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
+    MailMark,
     OccurrenceRow,
     Outbound,
+    SavedFinding,
     SessionInfo,
     ThingName,
     ToolCallPart,
@@ -99,6 +102,16 @@ def read_unfinished(folder: Path) -> tuple[SessionInfo, ...]:
     try:
         log = SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES)
         return _found(_at_once(log.sessions("unfinished")))
+    finally:
+        connection.close()
+
+
+def read_mail_marks(folder: Path) -> Mapping[tuple[str, str], MailMark]:
+    """Give up to where each job's mail was looked at, by job and account."""
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        return _found(_at_once(SqliteJobLedger(connection).mail_marks()))
     finally:
         connection.close()
 
@@ -208,7 +221,16 @@ async def _read(connection: sqlite3.Connection) -> Saved:
         outbox=_outbox(connection),
         effects=tuple(effects),
         occurrences=occurrences,
+        findings=await _findings(connection),
     )
+
+
+async def _findings(connection: sqlite3.Connection) -> tuple[SavedFinding, ...]:
+    # Of a deleted check too, whose findings wait with it.
+    checks = connection.execute("SELECT DISTINCT job_id FROM findings").fetchall()
+    store = SqliteFindingStore(connection)
+    found = [_found(await store.of_job(job_id, MOST_ROWS)) for (job_id,) in checks]
+    return tuple(saved for each in found for saved in each)
 
 
 def _deleted(events: dict[str, tuple[Event, ...]]) -> set[str]:

@@ -79,6 +79,16 @@ def text_piece(text: str, place: int = 0, content: int = 0) -> bytes:
     )
 
 
+def summary_piece(text: str, place: int = 0, summary: int = 0) -> bytes:
+    """Write one piece of a summary of the model's thinking."""
+    return event(
+        "response.reasoning_summary_text.delta",
+        output_index=place,
+        summary_index=summary,
+        delta=text,
+    )
+
+
 def usage_fields(usage: Usage) -> dict[str, Any]:
     """Give the counts as the provider sends them, the cached ones in the total."""
     read, written = usage.cache_read or 0, usage.cache_write or 0
@@ -127,7 +137,9 @@ def _part(place: int, part: TextPart | ToolCallPart | ReasoningPart) -> bytes:
             text = b"".join(text_piece(piece, place) for piece in pieces)
             return text + item_done(place, {"type": "message", "status": "completed"})
         case ReasoningPart():
-            return item_done(place, reasoning_item(part.text))
+            pieces = [part.text[i : i + 9] for i in range(0, len(part.text), 9)]
+            text = b"".join(summary_piece(piece, place) for piece in pieces)
+            return text + item_done(place, reasoning_item(part.text))
         case ToolCallPart():
             item = call_item(part)
             half = event("response.function_call_arguments.delta", delta="{")

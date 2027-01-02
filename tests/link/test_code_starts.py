@@ -9,10 +9,12 @@ from typing import cast
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryRepoHost, InMemoryWorkspace
+from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.code_starts import (
     BASE_OF_ONE,
     DISCARDED,
+    FROM_ANOTHER_MODEL,
     HELD,
     HOLDERS_UNKNOWN,
     HOW_MANY_REPOS,
@@ -21,9 +23,7 @@ from lamplighter.app.link.code_starts import (
     NO_PULL,
     NO_REPO,
     NOT_A_BRANCH,
-    NOT_PRIVATE,
     NOT_READ,
-    PRIVATE,
     REVIEW_TEXT,
     UNFINISHED,
 )
@@ -31,18 +31,19 @@ from lamplighter.app.link.coding import ACTS
 from lamplighter.app.link.files import FileParts, file_add
 from lamplighter.app.link.images import IMAGE_NOT_HERE, ImageParts, image_add
 from lamplighter.app.link.link_coding import Copies, LinkCoding
-from lamplighter.app.link.linked import PRIVATE_THING
+from lamplighter.app.link.linked import GOES_OUT
 from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.readers import FactReader
 from lamplighter.core import NoCoding
-from lamplighter.core.event_types import MODE_CHANGED
+from lamplighter.core.event_types import CHAT_SENT_OUT, MODE_CHANGED
 from lamplighter.core.session_model import model_now
 from lamplighter.ports import (
     MOST_TOGETHER,
     Failure,
     HostedRepo,
+    HowToAnswer,
     PullAsk,
     RepoHost,
     WorkspaceAsk,
@@ -57,7 +58,7 @@ from lamplighter.ports import (
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
-from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
+from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, local_first, run
 from tests.link.copies_kit import FIRST, GIT_GONE, THIRD, failing
 from tests.link.memory_link import memory_bench
 from tests.link.version_kit import version_link, version_stores
@@ -101,13 +102,13 @@ class CodeBench:
                 entry.inbound.conversation,
                 entry.inbound.text,
                 entry.inbound.workspace,
-                entry.inbound.private,
+                entry.inbound.kept_here,
             )
             for entry in pending
         ]
 
-    def make(self, workspace_id: str, private: bool = False) -> None:
-        request = dataclasses.replace(code_request(), private=private)
+    def make(self, workspace_id: str, kept_here: bool = False) -> None:
+        request = dataclasses.replace(code_request(), kept_here=kept_here)
         made = run(self.workspace.create(workspace_id, request, "2026-12-01T09:00:00Z"))
         assert not isinstance(made, Failure), made
 
@@ -133,7 +134,8 @@ def bench(tmp_path: Path) -> CodeBench:
     # Coding's parts beside the chat's own, which the new session's plan reads.
     images = chat.context.own.get(ImageParts)
     files = chat.context.own.get(FileParts)
-    own = OwnParts([chat.parts, coding, images, files])
+    version = chat.context.own.get(VersionStores)
+    own = OwnParts([chat.parts, coding, images, files, version])
     chat.context = dataclasses.replace(chat.context, own=own)
     return made
 
@@ -153,23 +155,27 @@ def _start(
     bench: CodeBench,
     repo: str = "shop",
     base: str | None = None,
-    private: bool = False,
+    send_out: bool = False,
     mode: records.PermissionMode | None = "ask",
     images: tuple[str, ...] | None = None,
     files: tuple[str, ...] | None = None,
     links: tuple[str, ...] | None = None,
     model: str | None = None,
+    thinking: records.Thinking | None = None,
+    answers: records.AnswerStyle | None = None,
 ) -> object:
     params = records.CodeStartParams(
         repos=(repo,),
         base=base,
-        private=private,
+        send_out=send_out,
         text=TEXT,
         mode=mode,
         images=images,
         files=files,
         links=links,
         model=model,
+        thinking=thinking,
+        answers=answers,
         request_id="req-1",
     )
     return bench.act("code.start", params)
@@ -185,10 +191,10 @@ def _review(
 
 
 def _carry_on(
-    bench: CodeBench, workspace: str = FIRST, private: bool = False
+    bench: CodeBench, workspace: str = FIRST, send_out: bool = False
 ) -> object:
     params = records.CodeCarryOnParams(
-        workspace=workspace, private=private, text=TEXT, request_id="req-1"
+        workspace=workspace, send_out=send_out, text=TEXT, request_id="req-1"
     )
     return bench.act("code.carry_on", params)
 
@@ -204,7 +210,8 @@ def _modes_saved(bench: CodeBench) -> list[JsonObject]:
 def test_a_coding_start_saves_its_first_message_asking_for_a_new_copy(
     bench: CodeBench,
 ) -> None:
-    answer = _answer(_start(bench, base="discount", private=True))
+    local_first(bench.chat)
+    answer = _answer(_start(bench, base="discount"))
 
     request = WorkspaceRequest(
         repo="shop",
@@ -212,7 +219,7 @@ def test_a_coding_start_saves_its_first_message_asking_for_a_new_copy(
         head=None,
         mode="code",
         pull=None,
-        private=True,
+        kept_here=True,
         head_is_own=True,
         job=None,
     )
@@ -223,6 +230,19 @@ def test_a_coding_start_saves_its_first_message_asking_for_a_new_copy(
     assert isinstance(session, dict)
     assert (session["id"], session["session_kind"]) == (STARTED, "coding")
     assert [mode["to"] for mode in _modes_saved(bench)] == ["ask"]
+
+
+def test_a_coding_start_is_answered_as_you_say_and_else_as_new_chats_are(
+    bench: CodeBench,
+) -> None:
+    held = bench.chat.context.settings.held
+    held.put(dataclasses.replace(held.get(), default_answers="explain"))
+    session = _answer(_start(bench, thinking="deep"))["session"]
+    assert isinstance(session, dict)
+    assert (session["thinking"], session["answers"]) == ("deep", "explain")
+    pending = run(bench.chat.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert pending[0].inbound.how == HowToAnswer(thinking="deep", answers="explain")
 
 
 def test_a_coding_start_with_no_mode_takes_your_default(bench: CodeBench) -> None:
@@ -251,18 +271,20 @@ def test_a_coding_start_carries_the_images_it_names(bench: CodeBench) -> None:
     assert [ask is not None for _, _, ask, _ in bench.asks()] == [True]
 
 
-def _with_facts(bench: CodeBench, private: bool) -> None:
-    fact = by_command("m-0123456789ab", "Tea is green.", private=private)
+def _with_facts(bench: CodeBench, kept_here: bool) -> None:
+    fact = by_command("m-0123456789ab", "Tea is green.", kept_here=kept_here)
     memory = memory_bench(fact).context.own.get(MemoryParts)
     own = bench.chat.context.own
-    kept = [own.get(kind) for kind in (LinkCoding, ImageParts, FileParts)]
+    kept = [
+        own.get(kind) for kind in (LinkCoding, ImageParts, FileParts, VersionStores)
+    ]
     things = things_with({"fact": FactReader(memory.store)})
     parts = OwnParts([bench.chat.parts, *kept, things])
     bench.chat.context = dataclasses.replace(bench.chat.context, own=parts)
 
 
 def test_a_coding_start_carries_what_it_links(bench: CodeBench) -> None:
-    _with_facts(bench, private=False)
+    _with_facts(bench, kept_here=False)
     _answer(_start(bench, links=("lamplighter://fact/m-0123456789ab",)))
     pending = run(bench.chat.inbox.pending())
     assert not isinstance(pending, Failure), pending
@@ -270,13 +292,22 @@ def test_a_coding_start_carries_what_it_links(bench: CodeBench) -> None:
     assert link.shown == "Tea is green."
 
 
-def test_only_a_private_coding_start_links_something_private(bench: CodeBench) -> None:
-    # Its copy is private or not from its start, so it isn't made private.
-    _with_facts(bench, private=True)
+def test_a_coding_start_elsewhere_links_what_is_kept_here_with_your_yes(
+    bench: CodeBench,
+) -> None:
+    _with_facts(bench, kept_here=True)
     links = ("lamplighter://fact/m-0123456789ab",)
-    _refused(_start(bench, links=links), "private_thing", PRIVATE_THING)
+    _refused(_start(bench, links=links), "goes_out", GOES_OUT)
     assert bench.asks() == []
-    _answer(_start(bench, links=links, private=True))
+    _answer(_start(bench, links=links, send_out=True))
+    assert [kept for *_, kept in bench.asks()] == [False]
+
+
+def test_a_coding_start_here_links_what_is_kept_here_unasked(bench: CodeBench) -> None:
+    _with_facts(bench, kept_here=True)
+    local_first(bench.chat)
+    _answer(_start(bench, links=("lamplighter://fact/m-0123456789ab",)))
+    assert [kept for *_, kept in bench.asks()] == [True]
 
 
 def test_a_coding_start_carries_the_files_it_names(bench: CodeBench) -> None:
@@ -354,7 +385,7 @@ def test_a_repository_that_is_not_there_is_refused(bench: CodeBench) -> None:
 
 def test_a_skill_picked_for_the_first_message_goes_with_it(bench: CodeBench) -> None:
     params = records.CodeStartParams(
-        repos=("shop",), private=False, text=TEXT, skill="tidy-up", request_id="req-1"
+        repos=("shop",), text=TEXT, skill="tidy-up", request_id="req-1"
     )
     _answer(bench.act("code.start", params))
 
@@ -367,7 +398,7 @@ def _start_in(
     bench: CodeBench, *repos: str, base: str | None = None, request_id: str = "req-1"
 ) -> object:
     params = records.CodeStartParams(
-        repos=repos, base=base, private=False, text=TEXT, request_id=request_id
+        repos=repos, base=base, text=TEXT, request_id=request_id
     )
     return bench.act("code.start", params)
 
@@ -412,12 +443,13 @@ def test_at_the_cap_the_coding_session_is_saved_and_the_answer_says_so(
     assert refused.effect == "done" and len(bench.asks()) == 1
 
 
-def test_a_private_coding_start_with_the_local_model_down_is_saved_and_told(
+def test_a_coding_start_kept_here_with_the_local_model_down_is_saved_and_told(
     bench: CodeBench,
 ) -> None:
     bench.chat.service.local_model_up = False
 
-    _refused(_start(bench, private=True), "local_model_down", LOCAL_MODEL_DOWN)
+    local_first(bench.chat)
+    _refused(_start(bench), "local_model_down", LOCAL_MODEL_DOWN)
 
     assert len(bench.asks()) == 1
 
@@ -522,17 +554,31 @@ def test_a_new_session_in_a_copy_asks_for_that_copy_as_it_was_made(
     assert answer["message"] == inbound_event_id("mac", "req-1")
 
 
-def test_a_private_copy_is_carried_on_only_in_a_private_session(
+def test_a_copy_kept_here_is_carried_on_elsewhere_only_with_your_yes(
     bench: CodeBench,
 ) -> None:
-    bench.make(FIRST, private=True)
-    bench.make(THIRD)
+    bench.make(FIRST, kept_here=True)
 
-    _refused(_carry_on(bench, FIRST, private=False), "private_stays", PRIVATE)
-    _refused(_carry_on(bench, THIRD, private=True), "private_stays", NOT_PRIVATE)
+    _refused(_carry_on(bench, FIRST), "goes_out", GOES_OUT)
     assert bench.asks() == []
-    _answer(_carry_on(bench, FIRST, private=True))
-    assert [private for *_, private in bench.asks()] == [True]
+    _answer(_carry_on(bench, FIRST, send_out=True))
+    assert [kept for *_, kept in bench.asks()] == [False]
+    side = bench.chat.events(side_log_id(STARTED))
+    assert CHAT_SENT_OUT in [event.type for event in side]
+
+
+def test_a_session_kept_here_carries_on_only_a_copy_kept_here(
+    bench: CodeBench,
+) -> None:
+    bench.make(FIRST, kept_here=True)
+    bench.make(THIRD)
+    local_first(bench.chat)
+
+    refused = _carry_on(bench, THIRD)
+    _refused(refused, "copy_problem", FROM_ANOTHER_MODEL)
+    assert bench.asks() == []
+    _answer(_carry_on(bench, FIRST))
+    assert [kept for *_, kept in bench.asks()] == [True]
 
 
 def test_a_copy_an_open_run_holds_is_refused(bench: CodeBench) -> None:

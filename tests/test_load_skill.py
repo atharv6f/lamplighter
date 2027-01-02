@@ -97,11 +97,12 @@ def provider(work: Path, skills: tuple[LoadableSkill, ...]) -> BuiltinTools:
         skills,
         work=work_folder(settings.work_dir),
         copies=None,
+        pdf_wall=(),
         images=None,
     )
 
 
-def test_the_provider_lists_and_serves_load_skill_only_with_a_skill(
+def test_the_provider_lists_and_serves_load_skill_with_no_skill_too(
     tmp_path: Path,
 ) -> None:
     with_skills = provider(tmp_path, SKILLS)
@@ -109,10 +110,12 @@ def test_the_provider_lists_and_serves_load_skill_only_with_a_skill(
     assert names == sorted(names) and "load_skill" in names
     served = asyncio.run(with_skills.call("load_skill", {"name": "bare"}))
     assert served == load_skill(SKILLS, {"name": "bare"})
+    # The first skill changes no tool, so a chat that is going keeps its start.
     without = provider(tmp_path, ())
-    assert "load_skill" not in [entry.spec.name for entry in without.list_tools()]
-    refused = asyncio.run(without.call("load_skill", {"name": "bare"}))
-    assert isinstance(refused, Failure) and refused.kind == "invalid_input"
+    assert without.list_tools() == with_skills.list_tools()
+    answer = asyncio.run(without.call("load_skill", {"name": "bare"}))
+    assert isinstance(answer, ToolResult) and answer.is_error
+    assert answer.text == "There is no skill named bare. There are no skills yet."
 
 
 def test_only_the_words_of_a_skill_written_after_outside_text_are_not_clean() -> None:
@@ -161,8 +164,10 @@ def test_a_skill_someone_else_wrote_marks_the_result_that_holds_it() -> None:
         "theirs", "Made up.", (("a.md", "A."),), outside=True, by_others=True
     )
     skills = (BARE, theirs)
-    assert load_skill(skills, {"name": "theirs"}).others_skill
-    assert load_skill(skills, {"name": "theirs", "file": "a.md"}).others_skill
-    assert not load_skill(skills, {"name": "bare"}).others_skill
+    assert load_skill(skills, {"name": "theirs"}).others_skill == "theirs"
+    assert (
+        load_skill(skills, {"name": "theirs", "file": "a.md"}).others_skill == "theirs"
+    )
+    assert load_skill(skills, {"name": "bare"}).others_skill is None
     # An answer that holds none of it marks nothing.
     assert not load_skill(skills, {"name": "theirs", "file": "none.md"}).others_skill

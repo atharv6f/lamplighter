@@ -6,6 +6,7 @@ one write. A kill before that loses nothing: the mark has not moved, so the next
 look finds the same mail.
 """
 
+import json
 from collections.abc import Awaitable, Callable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -44,7 +45,6 @@ _PASSES = {
     "daily_cap": timedelta(days=1).total_seconds(),
     "local_model_down": timedelta(minutes=10).total_seconds(),
 }
-_ON_YOUR_MAC = "The reason is on your Mac."
 _NOT_GMAIL = (
     "Its account {account} is not Google's own Gmail, so it can't be asked for new"
     " email."
@@ -243,14 +243,10 @@ class MailWatch:
             each.trouble, each.trouble_from = reason, at
         if at - each.trouble_from < _PASSES.get(reason, 0.0):
             return None
-        # The words may name the job's own check or account, and what is private
-        # stays on this Mac.
-        on_phone = _cannot_look(job, _ON_YOUR_MAC) if job.private else None
         return await self.parts.teller.tell(
             Told(
                 "connector",
                 _cannot_look(job, why),
-                on_phone=on_phone,
                 needs_you=True,
                 about={"job": job.id, "connector": each.start.account},
                 # The mark moves at each look that works, so it names this
@@ -261,11 +257,15 @@ class MailWatch:
 
 
 def _cannot_look(job: ScheduledJob, why: str) -> str:
-    # The notice may be copied to your phone, and a private job's id stays here.
-    who = "A private job" if job.private else f"Job {job.id}"
+    if job.watch is not None:
+        return (
+            f"The check {json.dumps(job.name, ensure_ascii=False)} can't look at new"
+            f" email now. {why} The email that comes meanwhile waits, and the check"
+            " looks at it after that."
+        )
     return (
-        f"{who} can't start on new email now. {why} The email that comes meanwhile"
-        " waits, and the job gets it after that."
+        f"Job {job.id} can't start on new email now. {why} The email that comes"
+        " meanwhile waits, and the job gets it after that."
     )
 
 

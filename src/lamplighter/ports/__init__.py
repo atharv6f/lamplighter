@@ -53,12 +53,22 @@ from lamplighter.ports.artifact_library import (
     ArtifactPart,
     ArtifactVersion,
     FoundArtifact,
+    TakenOutRow,
+    YourHand,
+)
+from lamplighter.ports.artifact_look_up import MOST_LOOK_UPS, FilledColumn, SavedLookUp
+from lamplighter.ports.artifact_sends import (
+    ArtifactSend,
+    ArtifactSends,
+    SendPlace,
+    SettledFile,
 )
 from lamplighter.ports.artifact_store import (
     COLUMN,
     FIRST,
     LAST,
     ROW,
+    TAB,
     AddPart,
     ArtifactChange,
     ArtifactEdit,
@@ -120,6 +130,12 @@ from lamplighter.ports.check import (
     WakeAnswer,
     WakeResult,
 )
+from lamplighter.ports.check_recipe import (
+    CHECKS_SERVER,
+    CheckChanged,
+    check_changed_in,
+    put_check_back,
+)
 from lamplighter.ports.child_tools import ChildStart, ChildTools
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.compensator import Compensated, Compensator
@@ -135,8 +151,10 @@ from lamplighter.ports.connector_server import (
     ConnectorServer,
     ConnectorSet,
     HttpServer,
+    LookUp,
     NoSignIn,
     OAuthSignIn,
+    SendRule,
     ServerTransport,
     SignedInAs,
     SignIn,
@@ -144,6 +162,7 @@ from lamplighter.ports.connector_server import (
     StdioServer,
     UndoRule,
     definition_hash,
+    same_person,
     signed_in_as,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
@@ -152,6 +171,7 @@ from lamplighter.ports.credential_broker import (
     CredentialBroker,
     Freshness,
     FreshnessReport,
+    where_to_review,
     where_to_sign_in,
 )
 from lamplighter.ports.deleted_store import DELETED_KEPT, DeletedStore, DeletedThing
@@ -175,6 +195,7 @@ from lamplighter.ports.derived_ids import (
     out_id_for,
     phone_copy_out_id,
     rehearsal_session_id,
+    send_id_for,
     service_session_id,
     session_id_for,
     session_workspace_id,
@@ -200,10 +221,12 @@ from lamplighter.ports.disk_folder_store import (
 )
 from lamplighter.ports.document_writer import DocumentWriter
 from lamplighter.ports.effect_check import (
+    UNDO_TOOL,
     check_begin,
     check_finish,
     check_resolve,
     check_undone,
+    left_this_mac,
     unknown_effect,
 )
 from lamplighter.ports.effect_ledger import (
@@ -216,6 +239,7 @@ from lamplighter.ports.effect_ledger import (
     EffectState,
     Outcome,
 )
+from lamplighter.ports.effort import EFFORTS, Effort, EffortRange, as_effort, in_order
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
     ANSWER_NOT_TAKEN,
@@ -239,6 +263,8 @@ from lamplighter.ports.executor import (
     ExecResult,
     Executor,
     Profile,
+    closes_more,
+    no_closed_paths,
     refused_command,
 )
 from lamplighter.ports.experiment_ledger import (
@@ -271,7 +297,20 @@ from lamplighter.ports.experiment_ledger import (
     Verdict,
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
+from lamplighter.ports.files_kept_here import FileKeptHere, FilesKeptHere
+from lamplighter.ports.finding_store import (
+    Finding,
+    FindingKind,
+    FindingQuestion,
+    FindingStore,
+    SavedFinding,
+)
 from lamplighter.ports.folder_store import FolderRow, FolderStore
+from lamplighter.ports.handed_file import (
+    HANDED_FILE_SCHEMA,
+    HandedFile,
+    handed_file,
+)
 from lamplighter.ports.health import MODEL_HEALTH_SECONDS, HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
@@ -293,15 +332,20 @@ from lamplighter.ports.image_preparer import (
 )
 from lamplighter.ports.inbound import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     JOBS_CHANNEL,
     MOST_MESSAGE_IMAGES,
     SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
+    AskedAbout,
     CameBefore,
+    ChangedCall,
     CommentedText,
     FollowUp,
+    HandedCall,
+    HowToAnswer,
     Inbound,
     PullAsk,
     RepairOf,
@@ -326,6 +370,17 @@ from lamplighter.ports.job_fields import (
     job_json,
     micro_dollars,
     name_from_id,
+    send_places_schema,
+)
+from lamplighter.ports.job_layout import (
+    JOB_PARTS,
+    MOST_PART_NAME_CHARS,
+    NAMED_PARTS,
+    JobLayout,
+    JobPart,
+    layout_fields,
+    layout_from_fields,
+    layout_problem,
 )
 from lamplighter.ports.job_ledger import (
     CHECKED_ROW_VERSION,
@@ -356,6 +411,7 @@ from lamplighter.ports.job_starts import (
     OnEmail,
     Start,
     Weekday,
+    is_clock_time,
     is_date,
     mail_accounts_named,
     name_of_account,
@@ -442,6 +498,7 @@ from lamplighter.ports.model import (
     Part,
     ReasoningEvent,
     ReasoningPart,
+    ReasoningTextEvent,
     StopEvent,
     StopReason,
     TextEvent,
@@ -486,6 +543,22 @@ from lamplighter.ports.outbox_check import (
     unknown_outbound,
 )
 from lamplighter.ports.output_id import output_id, read_output_id
+from lamplighter.ports.own_recipe import (
+    OWN_SERVER,
+    OwnChange,
+    own_change_of,
+    undo_of,
+)
+from lamplighter.ports.page_change import (
+    OWN_PAGES_SERVER,
+    PageChange,
+    PageStep,
+    WayBack,
+    no_way_back_recipe,
+    page_change_of,
+    put_back_of,
+    put_back_recipe,
+)
 from lamplighter.ports.page_trial import (
     PageErrorName,
     PageFault,
@@ -502,6 +575,7 @@ from lamplighter.ports.pdf_reader import (
     PdfPages,
     PdfReader,
 )
+from lamplighter.ports.place_names import PlaceNamed, PlaceNames
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
@@ -544,6 +618,7 @@ from lamplighter.ports.rollout_ledger import (
     CandidateRow,
     DecisionFacts,
     DecisionWhy,
+    FromChat,
     GateOutcome,
     GatePassedMove,
     GateScreen,
@@ -595,6 +670,7 @@ from lamplighter.ports.scheduled_job import (
     DeliverTo,
     NextStep,
     ScheduledJob,
+    SendLine,
     Standing,
     ToldLine,
     Until,
@@ -632,6 +708,7 @@ from lamplighter.ports.secret_store import (
     SecretStore,
     is_missing,
 )
+from lamplighter.ports.sent_documents import SentDocument, SentDocuments
 from lamplighter.ports.sent_link import (
     LINKED_KINDS,
     MOST_MESSAGE_LINKS,
@@ -658,7 +735,7 @@ from lamplighter.ports.sheet_calculator import (
     WorkedOut,
 )
 from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
-from lamplighter.ports.slides_file import SlidesFile
+from lamplighter.ports.slides_file import SlideSection, SlidesFile
 from lamplighter.ports.slides_layout import (
     Align,
     CellSpot,
@@ -728,6 +805,12 @@ from lamplighter.ports.thing_name import (
     thing_name,
 )
 from lamplighter.ports.tool_provider import (
+    CLOSED_PATHS,
+    UNDO_ONLY,
+    LeftOut,
+    LeftOutKind,
+    PageLink,
+    PageYes,
     Plan,
     ServerQuestion,
     TestsOnTree,
@@ -803,11 +886,24 @@ from lamplighter.ports.verdict import (
 )
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
+from lamplighter.ports.watch import (
+    MOST_TOPICS,
+    MOST_WATCH_WORDS,
+    MOST_WATCHED,
+    NIGHT_RULES,
+    NightRule,
+    Topic,
+    Watch,
+    Watched,
+    is_page_address,
+    watch_fields,
+)
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
 from lamplighter.ports.word_reader import (
     MOST_WORD_BYTES,
     MOST_WORD_CHARS,
     NOT_TEXT,
+    PART_BOOKMARK,
     NotText,
     ReadWordFile,
     WordReader,
@@ -826,6 +922,7 @@ from lamplighter.ports.workbook_reader import (
 from lamplighter.ports.workbook_writer import (
     BookCell,
     BookColumn,
+    BookFilter,
     BookStyle,
     BookTab,
     Workbook,
@@ -868,6 +965,24 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "layout_problem",
+    "layout_from_fields",
+    "layout_fields",
+    "JobPart",
+    "JobLayout",
+    "NAMED_PARTS",
+    "MOST_PART_NAME_CHARS",
+    "JOB_PARTS",
+    "MOST_LOOK_UPS",
+    "SendPlace",
+    "send_id_for",
+    "CLOSED_PATHS",
+    "UNDO_ONLY",
+    "UNDO_TOOL",
+    "left_this_mac",
+    "EFFORTS",
+    "as_effort",
+    "in_order",
     "DiagramLayout",
     "DrawnArrow",
     "DrawnBox",
@@ -885,6 +1000,8 @@ __all__ = [
     "MadeChange",
     "SentLink",
     "NewerTurns",
+    "LeftOut",
+    "LeftOutKind",
     "LinkedKind",
     "LINKED_KINDS",
     "MOST_MESSAGE_LINKS",
@@ -902,6 +1019,8 @@ __all__ = [
     "check_search",
     "ArtifactComment",
     "ArtifactComments",
+    "ArtifactSends",
+    "ArtifactSend",
     "CommentLine",
     "CommentState",
     "MarkedWords",
@@ -922,6 +1041,10 @@ __all__ = [
     "ArtifactAt",
     "ArtifactHead",
     "ArtifactLibrary",
+    "TakenOutRow",
+    "FilledColumn",
+    "SavedLookUp",
+    "YourHand",
     "ArtifactPart",
     "ArtifactVersion",
     "FoundArtifact",
@@ -929,6 +1052,7 @@ __all__ = [
     "FIRST",
     "LAST",
     "ROW",
+    "TAB",
     "AddPart",
     "ArtifactChange",
     "ArtifactEdit",
@@ -955,9 +1079,27 @@ __all__ = [
     "SESSION_ATTRIBUTE",
     "DiskFolder",
     "DiskFolderStore",
+    "FileKeptHere",
+    "FilesKeptHere",
     "FolderAccess",
     "FolderRow",
+    "Finding",
+    "FindingKind",
+    "FindingQuestion",
+    "FindingStore",
     "FolderStore",
+    "MOST_TOPICS",
+    "MOST_WATCHED",
+    "MOST_WATCH_WORDS",
+    "NIGHT_RULES",
+    "NightRule",
+    "SavedFinding",
+    "Topic",
+    "Watch",
+    "Watched",
+    "is_clock_time",
+    "is_page_address",
+    "watch_fields",
     "PutOffRow",
     "PutOffStore",
     "OperationEnd",
@@ -1020,11 +1162,19 @@ __all__ = [
     "PullHeads",
     "HostedRepo",
     "REMINDERS_SERVER",
+    "CHECKS_SERVER",
+    "CheckChanged",
+    "check_changed_in",
+    "put_check_back",
     "Reminder",
     "ReminderSet",
     "Reminders",
     "RepeatEvery",
     "remove_reminder",
+    "OWN_SERVER",
+    "OwnChange",
+    "own_change_of",
+    "undo_of",
     "reminder_of",
     "RepoHost",
     "MOST_NEW_MAIL",
@@ -1032,6 +1182,9 @@ __all__ = [
     "ArrivedMail",
     "MailMark",
     "Mailbox",
+    "SentDocument",
+    "SentDocuments",
+    "SettledFile",
     "NewMail",
     "SavedMailMark",
     "is_arrived",
@@ -1056,6 +1209,7 @@ __all__ = [
     "TestRules",
     "visible_text",
     "visible_within",
+    "where_to_review",
     "where_to_sign_in",
     "ChangedFile",
     "ChangeStatus",
@@ -1095,12 +1249,15 @@ __all__ = [
     "ConnectorSet",
     "Compensated",
     "Compensator",
+    "PlaceNamed",
+    "PlaceNames",
     "CredentialBroker",
     "Freshness",
     "FreshnessReport",
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",
+    "same_person",
     "signed_in_as",
     "ServerTransport",
     "SignIn",
@@ -1113,6 +1270,7 @@ __all__ = [
     "ApprovalKind",
     "CandidateBody",
     "CandidateRow",
+    "FromChat",
     "GateOutcome",
     "GATE_PASS_VERSION",
     "GatePassedMove",
@@ -1223,12 +1381,16 @@ __all__ = [
     "OccurrenceRow",
     "OccurrenceState",
     "ScheduledJob",
+    "SendLine",
+    "LookUp",
+    "SendRule",
     "Weekday",
     "job_from_json",
     "check_job_put",
     "MOST_NAME_CHARS",
     "job_fields",
     "job_from_fields",
+    "send_places_schema",
     "micro_dollars",
     "name_from_id",
     "START_FIELDS",
@@ -1435,6 +1597,8 @@ __all__ = [
     "ServerState",
     "KeyFile",
     "EffectState",
+    "Effort",
+    "EffortRange",
     "ErrorEvent",
     "Event",
     "EventLog",
@@ -1443,10 +1607,18 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
+    "HowToAnswer",
+    "AskedAbout",
     "CameBefore",
     "FollowUp",
+    "HandedCall",
     "Inbound",
+    "ChangedCall",
     "COMMENT_CHANNEL",
+    "HANDED_CHANNEL",
+    "HANDED_FILE_SCHEMA",
+    "HandedFile",
+    "handed_file",
     "CommentedText",
     "SavedProof",
     "JOBS_CHANNEL",
@@ -1473,6 +1645,7 @@ __all__ = [
     "UNDO_PLANNED",
     "EFFECTS_UNDONE",
     "ReasoningEvent",
+    "ReasoningTextEvent",
     "ReasoningPart",
     "RepairOf",
     "Sender",
@@ -1529,6 +1702,8 @@ __all__ = [
     "is_id",
     "is_time_text",
     "read_saved_json",
+    "closes_more",
+    "no_closed_paths",
     "refused_command",
     "json_in_order",
     "saved_json",
@@ -1593,7 +1768,17 @@ __all__ = [
     "MOST_FILE_CHARS",
     "MOST_FILE_NAME",
     "MOST_MESSAGE_FILES",
+    "OWN_PAGES_SERVER",
+    "PageChange",
+    "PageStep",
+    "WayBack",
+    "no_way_back_recipe",
+    "page_change_of",
+    "put_back_of",
+    "put_back_recipe",
+    "PageLink",
     "PagePicture",
+    "PageYes",
     "PageStart",
     "SentFile",
     "KeepImage",
@@ -1616,6 +1801,7 @@ __all__ = [
     "SlideFault",
     "SlideFaultKind",
     "SlideItem",
+    "SlideSection",
     "SlidesFile",
     "SlidesLayout",
     "Spot",
@@ -1633,6 +1819,7 @@ __all__ = [
     "WorkedOut",
     "BookCell",
     "BookColumn",
+    "BookFilter",
     "BookStyle",
     "BookTab",
     "Workbook",
@@ -1651,6 +1838,7 @@ __all__ = [
     "ReadWordFile",
     "NotText",
     "NOT_TEXT",
+    "PART_BOOKMARK",
     "MOST_WORD_BYTES",
     "MOST_WORD_CHARS",
 ]

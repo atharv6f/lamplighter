@@ -155,8 +155,8 @@ private let markedText =
     #"{"source": "harness", "text": "made-up text", "cut": false, "unseen": []}"#
 
 private let sessionBase = #"""
-    {"began_on": "mac", "reply_place": "mac", "private": false, "read_outside": false,
-     "mode": "auto", "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
+    {"began_on": "mac", "reply_place": "mac", "kept_here": false, "read_outside": false,
+     "mode": "auto", "thinking": "normal", "answers": "normal", "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
      "state": "idle"}
     """#
 
@@ -177,7 +177,7 @@ private let messageBase = """
 
 private let runBase = #"""
     {"trigger": "message", "attempt": 1, "started_at": "2026-12-09T22:15:04Z",
-     "differs": false, "private": false, "mode": "auto", "config": "made-up-config",
+     "differs": false, "kept_here": false, "mode": "auto", "answers": "normal", "config": "made-up-config",
      "code_revision": "made-up-revision", "changes": 0, "can_undo": false, "second_look": [],
      "seen": false}
     """#

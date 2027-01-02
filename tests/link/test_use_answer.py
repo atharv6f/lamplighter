@@ -20,7 +20,7 @@ NOW = datetime(2026, 12, 27, 20, 15, tzinfo=UTC)
 TODAY = NOW.date()
 ZONE = ZoneInfo("UTC")
 _DAY_MS = 24 * 3_600_000
-JOB_NAMES = {job: JobFacts(job, private=False, outside=False) for job in JOBS}
+JOB_NAMES = {job: JobFacts(job, kept_here=False, outside=False) for job in JOBS}
 
 
 def tallied(log: MadeUpLog) -> UseTally:
@@ -141,9 +141,7 @@ def test_a_name_the_asker_may_not_know_is_never_given_and_its_numbers_are() -> N
     about: JsonObject = {**asked, "only": {"about": "blood"}}
     hidden = told(log, about, names_of("run")).text
     assert "Nothing fits. No chat, folder or job has blood in its name." in hidden
-    assert (
-        "Blood test [sess-b]: $0.25" in told(log, asked, names_of("private_run")).text
-    )
+    assert "Blood test [sess-b]: $0.25" in told(log, asked, names_of("kept_run")).text
 
 
 def test_a_deleted_chat_s_money_stays_in_the_total_with_no_name() -> None:
@@ -221,3 +219,45 @@ def test_a_day_is_the_one_where_you_are() -> None:
     there = told(log, asked, names_of(), zone=ZoneInfo("America/Los_Angeles")).text
     assert "2026-11-25 Wed: $" in there
     assert "2026-11-26 Thu: $" in told(log, asked, names_of()).text
+
+
+def test_a_model_that_got_another_label_is_counted_as_one() -> None:
+    log = MadeUpLog()
+    for number, label in enumerate(("home", "Garden 35B")):
+        run = log.run("chat-a", f"run-{number}")
+        run.start(at_ms=_DAY_MS)
+        run.request(model="home", label=label, at_ms=_DAY_MS + number)
+        run.reply(cost=10_000, duration_ms=1_000, at_ms=_DAY_MS + number)
+        run.end(at_ms=_DAY_MS + number)
+    by_model = told(log, {"count": "messages", "by": "model"}, names_of()).text
+    assert "Garden 35B: 2 messages" in by_model
+    only: JsonObject = {"model": "garden"}
+    kept = told(log, {"count": "money", "by": "model", "only": only}, names_of()).text
+    assert "Garden 35B: $0.02" in kept
+    assert "home" not in by_model + kept
+
+
+def test_the_time_of_all_tools_together_is_that_of_their_calls() -> None:
+    log = MadeUpLog()
+    run = log.run("chat-a", "run-1")
+    run.start(at_ms=_DAY_MS)
+    shell, page = tool_call("c1", "shell"), tool_call("c2", "web_fetch")
+    run.request(at_ms=_DAY_MS)
+    run.reply(shell, page, reason="tool_calls", duration_ms=0, at_ms=_DAY_MS)
+    for number, call in enumerate((shell, page)):
+        began = _DAY_MS + 60_000 * number
+        run.intent(call, at_ms=began)
+        run.result(call, "Done.", duration_ms=60_000, at_ms=began + 60_000)
+    run.end(at_ms=_DAY_MS + 120_000)
+    said = told(log, {"count": "work_time", "by": "tool"}, names_of()).text
+    assert "All together: 2 min 0 s in 2 calls, 1 min 0 s each" in said
+
+
+def test_a_list_of_runs_says_how_many_there_are() -> None:
+    log = MadeUpLog()
+    for number in range(3):
+        run = log.run("chat-a", f"run-{number}")
+        run.start(at_ms=_DAY_MS + number, job_id="job-a")
+        run.end(at_ms=_DAY_MS + number)
+    said = told(log, {"count": "job_runs", "by": "run", "rows": 2}, names_of()).text
+    assert "All together: 3 job runs" in said

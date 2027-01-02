@@ -24,6 +24,7 @@ from lamplighter.ports import (
     JsonValue,
     ModelRequest,
     SentFile,
+    SentLink,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -33,7 +34,7 @@ from tests.artifact_kit import World, open_world
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound
-from tests.sheet_kit import NO_SHEETS
+from tests.sheet_kit import NO_EXCEL, NO_SHEETS
 
 type Say = Callable[[str], ToolCallPart]
 
@@ -66,6 +67,7 @@ class ArtifactChat:
         *calls: ToolCallPart | Say,
         session: str = SESSION,
         files: Sequence[AttachedFile] = (),
+        links: Sequence[SentLink] = (),
     ) -> list[JsonObject]:
         """Send a message whose run makes these calls, and give their results.
 
@@ -76,6 +78,7 @@ class ArtifactChat:
         self.messages += 1
         sent = inbound(f"m{self.messages}", "Go on.", session)
         sent = replace(sent, files=tuple(SentFile(file, "") for file in files))
+        sent = replace(sent, links=tuple(links))
         accepted = asyncio.run(self.loop.inbox.accept(sent))
         assert not isinstance(accepted, Failure), accepted
         before = len(self.results(session))
@@ -102,14 +105,30 @@ class ArtifactChat:
         turned = asyncio.run(run_turn(session, self.spec, self.loop.deps))
         assert not isinstance(turned, Failure), turned
 
+    def reply_with(self, said: Sequence[ScriptedReply]) -> None:
+        """Send a message that the model answers with exactly these replies."""
+        self.messages += 1
+        sent = inbound(f"m{self.messages}", "Go on.", SESSION)
+        accepted = asyncio.run(self.loop.inbox.accept(sent))
+        assert not isinstance(accepted, Failure), accepted
+        left = iter(said)
+        self.loop.model = ModelByRequest(lambda _: next(left))
+        turned = asyncio.run(run_turn(SESSION, self.spec, self.loop.deps))
+        assert not isinstance(turned, Failure), turned
+
     def results(self, session: str = SESSION) -> list[JsonObject]:
         """Give the payload of every tool result of the session."""
         events = asyncio.run(self.loop.events(session))
         return [event.payload for event in events if event.type == "tool_result"]
 
-    def one(self, asked: ToolCallPart, session: str = SESSION) -> str:
+    def one(
+        self,
+        asked: ToolCallPart,
+        session: str = SESSION,
+        links: Sequence[SentLink] = (),
+    ) -> str:
         """Make one call, and give its text, out of the wrapper for outside text."""
-        (result,) = self.run(asked, session=session)
+        (result,) = self.run(asked, session=session, links=links)
         return plain_text(result)
 
 
@@ -168,5 +187,6 @@ def open_chat(folder: Path, spec: RunSpec = SPEC) -> ArtifactChat:
         FORMS,
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     return ArtifactChat(world, loop, artifact_run_spec(spec, FORMS))

@@ -34,6 +34,7 @@
     "text": "[last-telegram] A made-up last word."
    }
   ],
+  "check": null,
   "days": 2,
   "jobs": [
    {
@@ -43,7 +44,7 @@
     "daily_at": null,
     "every_minutes": 15,
     "job_id": "job-1",
-    "private": false
+    "kept_here": false
    }
   ],
   "messages": [

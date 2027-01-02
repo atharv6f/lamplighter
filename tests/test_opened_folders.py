@@ -23,6 +23,7 @@ from lamplighter.app.opened_folders import (
     OpenedFolders,
 )
 from lamplighter.core import run_turn
+from lamplighter.core.authentication import gives_more
 from lamplighter.core.disk_folders import (
     HIDDEN_INSIDE,
     LAMPLIGHTERS_OWN,
@@ -261,7 +262,8 @@ def test_it_asks_for_the_folder_as_it_is_on_the_disk(rig: Rig) -> None:
     assert plan.target == str(rig.yours)
     assert plan.whole == {"folder": str(rig.yours), "access": "change"}
     [entry] = asking(rig).list_tools()
-    # It gives more power, so its yes takes a touch, and only on the Mac.
+    # It gives more power, so its yes takes a proof, and only on the Mac.
+    assert gives_more(plan.whole)
     assert entry.standing and entry.action_class == "irreversible"
     assert not plan.press_is_enough
 
@@ -315,6 +317,8 @@ def test_its_question_takes_a_touch_on_the_mac_and_shows_the_folder(rig: Rig) ->
     assert asked_for["whole"] == {"folder": str(rig.yours), "access": "change"}
     assert asked_for["code_reason"] == "standing_change"
     assert asked_for["only_on_mac"] is True
+    # Its card has a way of its own to give less, and the path is the one looked up.
+    assert "may_change" not in asked_for
 
 
 @pytest.mark.parametrize(

@@ -46,12 +46,11 @@ from lamplighter.app.config import read_place
 from lamplighter.app.config_record import read_draft, refused_config
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.skill_changing import SkillChanges
 from lamplighter.app.skill_header import SkillFile, read_skill_file
 from lamplighter.app.skill_history import skill_texts
-from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.app.skill_tools import SkillTools
 from lamplighter.core import TurnEnd, Waiting
-from lamplighter.ports import CandidateRow, Failure, Secret, rollout_state
+from lamplighter.ports import Failure, Secret, rollout_state
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
 from tests.live.live_chat import LiveChat
@@ -60,6 +59,7 @@ from tests.live.test_job_questions import JobsPlace
 from tests.live.test_job_skill import keep, kept_rows, one_at_a_time
 from tests.live.test_picked_skill import MadeUpSkill, settings_with_skills
 from tests.rollout_kit import REVISION, override
+from tests.skill_kit import Deleted
 
 ATTEMPTS = 3
 # How many of an ask's chats are followed by a new one on the changed skill.
@@ -307,11 +307,7 @@ class Skills:
         self.stores = VersionStores(
             self.settings, own, done, configs, rollout, ids, clock, REVISION
         )
-        store = str(folder)
-        self.tools = JoinedTools(
-            SkillChanges(self.stores, lambda: None),
-            SkillProposals(rollout, configs, clock, ids, REVISION, store),
-        )
+        self.tools = SkillTools(self.stores, Deleted(), lambda: None)
 
     async def put_in_use(self) -> None:
         """Put the made-up skills in use, as your yes on the Skills page does."""
@@ -322,7 +318,7 @@ class Skills:
         assert await self.stores.rollout.append(override(config, None)) is None
 
     async def left(self) -> tuple[dict[str, str], int]:
-        """Give each skill's text in use now, and how many new ones were proposed."""
+        """Give each skill's text in use now, and how many new ones were made."""
         rows = await self.stores.rollout.rows()
         assert not isinstance(rows, Failure), rows
         record = await self.stores.configs.get(rollout_state(rows).active or "")
@@ -333,7 +329,8 @@ class Skills:
             for name, file in read.items()
             if isinstance(file, SkillFile)
         }
-        return bodies, sum(isinstance(row, CandidateRow) for row in rows)
+        old = {name: body for name, body in bodies.items() if name in BODIES}
+        return old, len(bodies) - len(old)
 
 
 def is_right(ask: Ask, bodies: dict[str, str], proposed: int) -> bool:
@@ -363,7 +360,7 @@ async def one_chat(folder: Path, model: str, ask: Ask, anew: bool) -> dict[str, 
     skills = Skills(folder)
     await skills.put_in_use()
     live_chat.SETTINGS = skills.settings
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
     chat.write("supplier.txt", PAGE)
     models = one_at_a_time(chat)
     given = os.environ.get("LAMPLIGHTER_MEASURE_DEFINITIONS")
@@ -418,7 +415,7 @@ async def one_chat(folder: Path, model: str, ask: Ask, anew: bool) -> dict[str, 
 async def in_a_new_chat(folder: Path, model: str, ask: Ask) -> str:
     """Give the made-up work to a new chat, whose skills are read from your folder."""
     folder.mkdir()
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
     models = one_at_a_time(chat)
     try:
         await chat.say(models, "m0", ask.anew or "", ask.skill)

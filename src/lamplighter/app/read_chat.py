@@ -1,10 +1,12 @@
 """The `read_chat` tool: another of your chats, a few turns at a time."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from lamplighter.app.readers import ChatReader
 from lamplighter.core import Thing
 from lamplighter.core.chat_turns import ChatTurn, in_full, turns_of
+from lamplighter.core.sent_out_things import version_of_yes
 from lamplighter.core.things import UNREADABLE
 from lamplighter.ports import (
     Asker,
@@ -12,6 +14,7 @@ from lamplighter.ports import (
     EventLog,
     Failure,
     JsonObject,
+    LeftOut,
     Plan,
     ToolEntry,
     ToolResult,
@@ -27,8 +30,8 @@ PAGE_CHARS = 12_000
 MOST_FOUND = 12
 MOST_FIND_CHARS = 200
 _OUTPUT_CAP = 14_000
-# A private chat, a deleted one and one that never was read the same, so an
-# ordinary chat can't find out which private ones there are.
+# A chat kept from this model, a deleted one and one that never was read the
+# same, so the model can't find out which are kept from it.
 NO_SUCH_CHAT = "No chat you may read has that id. Copy it from the link."
 STEP_OF_WHICH = "Say which turn the step is in: give turn too."
 _SPEC = ToolSpec(
@@ -91,11 +94,14 @@ class ReadChat:
     ) -> ToolResult | Failure:
         """Give turns of the chat from one on, those with some words, or one step."""
         del name, confirmed
-        turns = await self._turns(str(arguments.get("chat")))
+        turns = await self._turns(str(arguments.get("chat")), version_of_yes(arguments))
         if isinstance(turns, Failure):
             return turns
         if turns is None:
             return _said(NO_SUCH_CHAT)
+        if isinstance(turns, LeftOut):
+            # You are told that it was left out, and the model is not.
+            return replace(_said(NO_SUCH_CHAT), left_out=(turns,))
         turn, step = arguments.get("turn"), arguments.get("step")
         find = arguments.get("find")
         start = turn if isinstance(turn, int) else 1
@@ -105,17 +111,29 @@ class ReadChat:
             return _found(turns[start - 1 :], find)
         return _page(turns, start)
 
-    async def _turns(self, chat_id: str) -> tuple[ChatTurn, ...] | None | Failure:
+    async def _turns(
+        self, chat_id: str, sent_out: str | None
+    ) -> tuple[ChatTurn, ...] | LeftOut | None | Failure:
+        # `sent_out` is the number of the chat's last event when you said to
+        # send it to this session's model, though it is kept on this Mac.
         name = thing_name("chat", chat_id)
         if name is None:
             return None
         chat = await self._reader(name)
         if isinstance(chat, Failure):
             return UNREADABLE
-        if not isinstance(chat, Thing) or not may_know(self._asker, chat.private):
+        if not isinstance(chat, Thing):
             return None
+        allowed = may_know(self._asker, chat.kept_here)
+        if not allowed and sent_out is None:
+            return LeftOut("chat", chat_id, chat.title)
         events = await self._log.read(chat_id, 0)
-        return UNREADABLE if isinstance(events, Failure) else turns_of(events)
+        if isinstance(events, Failure):
+            return UNREADABLE
+        turns = turns_of(events)
+        if allowed or sent_out is None:
+            return turns
+        return tuple(turn for turn in turns if turn.ends_at <= int(sent_out))
 
     async def plan(
         self, name: str, arguments: JsonObject

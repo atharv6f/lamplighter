@@ -17,11 +17,14 @@ from lamplighter.core.harness_texts import (
     IMAGE_WORDS_NOTE,
     about_fact,
     about_job,
+    about_page,
     picked_skill,
+    skills_changed,
 )
 from lamplighter.core.session_files import files_of, shown_files
 from lamplighter.core.session_images import FirstNumbers, shown_images
 from lamplighter.core.session_links import links_of, shown_links
+from lamplighter.core.skill_news import SkillNews, news_in
 from lamplighter.core.worker_queue import CHAT_CHANNELS
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -43,6 +46,7 @@ def user_message_payload(
     inbound: Inbound,
     zone: tzinfo | None = None,
     answered: Sequence[AnsweredComment] = (),
+    news: SkillNews | None = None,
 ) -> JsonObject:
     """Give the payload of the event that saves one arriving message.
 
@@ -61,7 +65,8 @@ def user_message_payload(
     the changes it is about. `zone` is where you are, as
     far as it is known: the time you sent the message is saved in it, as
     the model will be told it. With None, the model is told no time.
-    `answered` are the comments the message tells the model of.
+    `answered` are the comments the message tells the model of, and `news`
+    what it tells of the skills added or taken out since the chat began.
     """
     from_job = inbound.channel in (JOBS_CHANNEL, SHADOW_CHANNEL)
     payload: JsonObject = {
@@ -85,10 +90,14 @@ def user_message_payload(
         payload["occurrence"] = inbound.native_id
     payload = {**payload, **_beside_the_text(inbound)}
     payload = {**payload, **answered_payload(answered)}
+    if news is not None:
+        payload["skill_news"] = to_plain(news)
     if inbound.replaces is not None:
         payload["replaces"] = inbound.replaces
     if inbound.answers is not None:
         payload["answers"] = inbound.answers
+    if inbound.picked:
+        payload["picked"] = list(inbound.picked)
     if zone is not None:
         # Saved as words, and never worked out again, so the message reads
         # the same in every later request, wherever you are by then. A word
@@ -117,6 +126,8 @@ def _beside_the_text(inbound: Inbound) -> JsonObject:
         payload["follow_up"] = to_plain(inbound.follow_up)
     if inbound.commented is not None:
         payload["commented"] = to_plain(inbound.commented)
+    if inbound.how is not None:
+        payload["how"] = to_plain(inbound.how)
     return payload
 
 
@@ -143,6 +154,7 @@ def shown_text(payload: JsonObject) -> str:
         # The key order is fixed, so the note comes before the text it is about.
         wrapper = {"from": "forwarded", "note": FORWARDED_NOTE, "outside_text": text}
         text = json.dumps(wrapper, ensure_ascii=False)
+    text = with_picked(payload, text)
     about = about_of(payload)
     if about is not None:
         text = f"{_about_line(about)}\n{text}"
@@ -155,7 +167,27 @@ def shown_text(payload: JsonObject) -> str:
     skill, told_time = payload.get("skill"), payload.get("told_time")
     if isinstance(skill, str):
         text = f"{picked_skill(skill)}\n{text}"
+    news = news_in(payload)
+    if news is not None:
+        text = f"{_shown_news(news)}\n{text}"
     return f"[{told_time}]\n{text}" if isinstance(told_time, str) else text
+
+
+def picked_in(payload: JsonObject) -> tuple[str, ...]:
+    """Give the answers you pressed where several could hold, or none."""
+    picked = payload.get("picked")
+    return tuple(map(str, picked)) if isinstance(picked, list) else ()
+
+
+def with_picked(payload: JsonObject, text: str) -> str:
+    """Give a message's text after the answers you pressed, each on a line."""
+    return "\n".join((*picked_in(payload), *([text] if text else ())))
+
+
+def _shown_news(news: SkillNews) -> str:
+    # One line for each, as the list in the front has them.
+    now = [f"{skill.name}: {skill.description}" for skill in news.now]
+    return skills_changed(now, news.gone)
 
 
 def _shown_beside(commented: JsonObject) -> str:
@@ -193,6 +225,8 @@ def shown_before(payload: JsonObject) -> tuple[TextPart, ...]:
         found.extend((CAME_BEFORE, in_tags(wrapper)))
     if before.said:
         found.append(before.said)
+    if not found:
+        return ()
     return (TextPart("\n".join(found)),)
 
 
@@ -210,6 +244,8 @@ def _about_line(about: AboutThing) -> str:
     match about.kind:
         case "job":
             return about_job(about.id)
+        case "page":
+            return about_page(about.id)
         case "fact":
             words = about.words or ""
             if about.outside:
@@ -292,9 +328,17 @@ def is_outside(payload: JsonObject) -> bool:
 
 
 def is_typed(payload: JsonObject) -> bool:
-    """Say whether you wrote a message's text: a press or a follow-up has code's."""
-    yours = payload.get("answers") is None and payload.get("follow_up") is None
-    return yours and not is_outside(payload)
+    """Say whether you wrote a message's text.
+
+    A press, a follow-up and the note over what a check found have code's. Where you
+    could press several, what you pressed is kept apart and the text is your own.
+    """
+    by_code = ["follow_up", "found"]
+    if not picked_in(payload):
+        by_code.append("answers")
+    return all(payload.get(name) is None for name in by_code) and not is_outside(
+        payload
+    )
 
 
 def is_forwarded(payload: JsonObject) -> bool:
@@ -303,6 +347,8 @@ def is_forwarded(payload: JsonObject) -> bool:
     A job's brief never is. One written in a chat that had read outside text
     may repeat some of it, so `is_outside` says so and the run's rules are
     the strict ones. But you read the brief and approved it, and a model told
-    that it is not from you would rightly do none of it.
+    that it is not from you would rightly do none of it. The note over what a check
+    found says itself whose words follow it.
     """
-    return is_outside(payload) and payload.get("job_id") is None
+    by_code = payload.get("job_id") is not None or payload.get("found") is not None
+    return is_outside(payload) and not by_code

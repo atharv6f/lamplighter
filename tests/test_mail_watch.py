@@ -26,6 +26,7 @@ from tests.fake_telling import FakeTelling
 from tests.mail_start_kit import mail_job
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import job, paused
+from tests.watch_kit import check_job
 
 HERE = ("post-room", "gmail")
 
@@ -175,6 +176,17 @@ def test_an_account_that_can_t_be_asked_for_good_is_told_at_once() -> None:
     assert watch.teller.asked[1][1].episode == told.episode
 
 
+def test_a_check_that_can_t_be_looked_at_is_told_by_its_name() -> None:
+    watch = Watch(dataclasses.replace(check_job(), id="post-room"))
+    watch.fails("denied", "The Gmail API is off.")
+    watch.look()
+    ((_, told),) = watch.teller.asked
+    assert told.text == (
+        'The check "The lease" can\'t look at new email now. The Gmail API is off. The'
+        " email that comes meanwhile waits, and the check looks at it after that."
+    )
+
+
 def test_a_network_that_is_down_is_told_after_a_day() -> None:
     watch = Watch(mail_job())
     watch.fails("unavailable")
@@ -241,21 +253,13 @@ def test_mail_that_waits_for_the_day_to_turn_is_not_told_of() -> None:
     assert watch.told() == []
 
 
-def test_what_a_private_job_can_t_do_is_said_on_the_mac_alone() -> None:
-    private = dataclasses.replace(mail_job(), private=True, channel="terminal")
-    for watch, on_phone in (
-        (Watch(mail_job()), None),
-        (
-            Watch(private),
-            "A private job can't start on new email now. The reason is on your Mac."
-            " The email that comes meanwhile waits, and the job gets it after that.",
-        ),
-    ):
+def test_what_a_job_kept_on_this_mac_can_t_do_is_told_as_any_other_s() -> None:
+    for each in (mail_job(), dataclasses.replace(mail_job(), kept_here=True)):
+        watch = Watch(each)
         watch.problem = ("check_missing", "its check tidy-letters is gone")
         watch.look()
-        ((_, told),) = watch.teller.asked
-        assert "tidy-letters" in told.text
-        assert told.on_phone == on_phone
+        (told,) = watch.told()
+        assert told.startswith("Job post-room can't start") and "tidy-letters" in told
 
 
 def test_an_ended_sign_in_is_awaited_and_not_told_here() -> None:
@@ -294,14 +298,6 @@ def test_an_account_is_told_by_the_name_you_gave_it() -> None:
     watch.connectors = Connectors(sets=sets)
     watch.look()
     assert "Its account Gmail: Work is not Google's own Gmail" in watch.told()[0]
-
-
-def test_a_private_job_s_id_is_in_no_notice() -> None:
-    watch = Watch(dataclasses.replace(mail_job(), private=True, channel="terminal"))
-    watch.fails("denied")
-    watch.look()
-    (told,) = watch.told()
-    assert told.startswith("A private job can't start") and "post-room" not in told
 
 
 def test_a_store_that_fails_ends_the_watch() -> None:

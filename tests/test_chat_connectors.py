@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import hashlib
 import io
 import os
 import signal
@@ -114,6 +115,19 @@ def test_a_reviewed_server_s_rows_and_sets_join_the_tools(tmp_path: Path) -> Non
     asyncio.run(closed(tooling))
 
 
+def test_a_set_only_a_press_may_use_is_kept_from_a_chat(tmp_path: Path) -> None:
+    about = 'about = "Read your notes, and add ones that nobody else sees."'
+    text = HTTP_FILE.replace(about, about + "\nby_hand = true")
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    config = with_folders(tmp_path, copy_text(file_text=text, file_sha256=digest))
+    mapping_path(str(tmp_path / "own"), "notes").write_text(text)
+    tooling = built(config)
+    assert tooling.connectors.sets == ()
+    [only] = tooling.connectors.by_hand
+    assert only.tools == ("notes__add_note", "notes__list_notes")
+    asyncio.run(closed(tooling))
+
+
 def test_the_end_closes_each_link_and_the_client_and_a_kill_kills_each_link(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -176,14 +190,15 @@ def test_a_server_not_reviewed_is_left_out_and_said(tmp_path: Path) -> None:
     assert not any("__" in e.spec.name for e in tooling.tools.list_tools())
     assert tooling.connectors.sets == ()
     assert tooling.connectors.left_out == (
-        "notes is held back until you review it: lamplighter connectors review notes",
+        "notes is held back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes",
     )
 
 
 def test_the_spec_holds_the_sets_and_its_id_covers_them(tmp_path: Path) -> None:
     config = with_folders(tmp_path, copy_text())
     tooling = built(config)
-    spec = run_spec(config, tooling, REVISION, private=False)
+    spec = run_spec(config, tooling, REVISION, kept_here=False)
     assert spec.connector_sets == tooling.connectors.sets != ()
     # The same tools with no sets to load: only the sets differ.
     plain = dataclasses.replace(tooling, connectors=Connectors())

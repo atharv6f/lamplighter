@@ -1,6 +1,6 @@
-// The privacy page's words and those of "What left this Mac", as the canvas
-// writes them on "SetPrivacy" and "PrivacyLeft", with the app's own for a
-// count of each way out, since the record gives counts and kinds only.
+// The privacy page's words and those of the list of all that left this Mac,
+// with the app's own for a count of each way out, since the record gives
+// counts and kinds only.
 
 import LinkRecords
 import Words
@@ -9,79 +9,67 @@ import Words
 public enum SetPrivacyWords {
     /// The page's title.
     public static let title: AppWords = "Privacy"
-    /// The first group.
-    public static let leaves: AppWords = "What leaves this Mac"
-    /// Its first row.
-    public static let today: AppWords = "Today"
-    /// Today's sum when nothing left.
-    public static let nothingLeft: AppWords = "Nothing left this Mac today."
-    /// The switch's row.
-    public static let keepHere: AppWords = "Keep all work on this Mac"
-    /// Under it while it is off.
-    public static let keepHereOff: AppWords =
-        "Off. No paid-model call, web read, account tool or push while it is on."
-    /// Its value while off.
-    public static let off: AppWords = "Off"
-    /// Its value while on.
-    public static let on: AppWords = "On"
-    /// Under it while it is on.
-    public static func keepHereOn(since: AppWords?, held: Int) -> AppWords {
-        let start: AppWords = since.map { "On since \($0)." } ?? "On."
-        switch held {
-        case 0: return start + " Nothing is waiting."
-        case 1: return start + " 1 piece of work waits."
-        default: return start + " \(countWords(held)) pieces of work wait."
+    /// The switch that keeps everything on this Mac.
+    public static let offline: AppWords = KeepHereWords.title
+    /// The row that says whether approvals are signed with a key of this Mac.
+    public static let signing: AppWords = "Sign approvals with this Mac's key"
+    /// What left today.
+    public static let sentToday: AppWords = "Sent from this Mac today"
+    /// Its one row when nothing did.
+    public static let nothing: AppWords = "Nothing"
+    /// The row that opens every day's.
+    public static let allDays: AppWords = "All days"
+    /// The row that opens the saved keys and passwords.
+    public static let savedKeys: AppWords = "Saved keys"
+
+    /// Under the switch: what waits for it to be switched off, or what it does
+    /// while nothing waits.
+    static func offline(held: Int) -> AppWords {
+        guard held > 0 else { return KeepHereWords.offLine }
+        return held == 1 ? "1 thing is waiting" : "\(countWords(held)) things are waiting"
+    }
+
+    /// A place something went, by the name the owner knows.
+    public static func name(_ place: SetPrivacyPlace) -> ShownValue {
+        switch place {
+        case .model(let provider):
+            companies[provider].map(ShownValue.words) ?? .notKnown(RecordText(provider))
+        case .websites: .words("Websites")
+        case .account(let server):
+            accountEntry(serviceOfAccount(server)).map { .words($0.name) }
+                ?? .notKnown(RecordText(ToolNames.readable(server)))
+        case .phone: .words("Your phone")
+        case .heartbeat: .words("Heartbeat service")
+        case .push: .words("Git")
+        case .other: .words("Other tools")
         }
     }
-    /// The second group.
-    public static let yourData: AppWords = "Your data"
-    /// Its first row.
-    public static let saved: AppWords = "Saved chats and records"
-    /// Under it.
-    public static let savedDetail: AppWords =
-        "On this Mac only. Export or delete a chat from its own menu."
-    /// Its second row.
-    public static let secrets: AppWords = "Secrets"
-    /// Under it.
-    public static let secretsDetail: AppWords =
-        "In your Mac's Keychain, beside the sign-ins of your accounts and web sites. Never "
-        + "shown, and no tool or model sees one."
-    /// The third group.
-    public static let protection: AppWords = "Protection"
-    /// Its row.
-    public static let protected: AppWords = "How you are protected"
-    /// Under it.
-    public static let protectedDetail: AppWords =
-        "What always holds, what catches most cases, and a drill to watch them"
 
-    /// The ways out in the order a sum names them.
-    static let order: [OutwardKind] = [
-        .modelCall, .connectorCall, .pageRead, .webSearch, .phoneMessage, .push, .other,
-        .heartbeat,
+    /// The companies of the paid models, by the name a request is saved with.
+    private static let companies: [String: AppWords] = [
+        "anthropic": "Anthropic", "openai": "OpenAI", "google": "Google",
+        "openrouter": "OpenRouter",
     ]
 
-    /// Today's sum by kind, as one sentence: "41 calls to a paid model, 15
-    /// web pages, and check-ins to your heartbeat service." A kind this app
-    /// does not know is counted as sent by a tool.
-    static func sums(_ sums: [String: Int]) -> AppWords {
-        var counts: [OutwardKind: Int] = [:]
-        for (name, count) in sums where count > 0 {
-            let kind = OutwardKind(rawValue: name)
-            counts[order.contains(kind) ? kind : .other, default: 0] += count
-        }
-        let parts = order.compactMap { kind in counts[kind].map { part(kind, count: $0) } }
-        guard let last = parts.last else { return nothingLeft }
-        let first = parts.dropLast()
-        guard !first.isEmpty else { return last + "." }
-        return first.dropFirst().reduce(first[first.startIndex]) { $0 + ", " + $1 }
-            + ", and \(last)."
+    /// How much went to one place: "15 pages, 2 searches".
+    static func howMuch(_ sums: [OutwardSum]) -> AppWords {
+        let parts = sums.map(part)
+        return parts.dropFirst().reduce(parts.first ?? "") { $0 + ", " + $1 }
     }
 
-    private static func part(_ kind: OutwardKind, count: Int) -> AppWords {
-        // The check-ins carry nothing, so their count is left out.
-        guard kind != .heartbeat else { return "check-ins to your heartbeat service" }
-        if case .words(let words) = what(kind, count: count) { return words }
-        return "\(countWords(count)) sent by a tool"
+    private static func part(_ sum: OutwardSum) -> AppWords {
+        let (one, many): (AppWords, AppWords) =
+            switch sum.outwardKind {
+            case .modelCall, .phoneMessage: ("message", "messages")
+            case .pageRead: ("page", "pages")
+            case .webSearch: ("search", "searches")
+            case .connectorCall:
+                sum.changes ? ("change", "changes") : ("look-up", "look-ups")
+            case .heartbeat: ("check-in", "check-ins")
+            case .push: ("push", "pushes")
+            default: ("time", "times")
+            }
+        return countWords(sum.count) + " " + (sum.count == 1 ? one : many)
     }
 
     /// How many and how they left: "27 calls to a paid model".
@@ -109,10 +97,10 @@ public enum SetPrivacyWords {
     }
 }
 
-/// The words of "What left this Mac".
+/// The words of "Sent from this Mac".
 public enum PrivacyLeftWords {
     /// The page's title.
-    public static let title: AppWords = "What left this Mac"
+    public static let title: AppWords = "Sent from this Mac"
     /// The periods' menu.
     public static let period: [PrivacyLeftPeriod: AppWords] = [
         .today: "Today", .lastSevenDays: "The last 7 days",
@@ -139,5 +127,5 @@ public enum PrivacyLeftWords {
     /// The control that reads the next page.
     public static let more: AppWords = "Show more"
     /// While nothing left in the period.
-    public static let nothing: AppWords = "Nothing left this Mac in this time."
+    public static let nothing: AppWords = "Nothing"
 }

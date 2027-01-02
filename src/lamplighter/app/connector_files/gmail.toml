@@ -6,8 +6,9 @@ v = 1
 [server]
 service = "gmail"
 transport = "http"
-# This address has no tool that sends, replies or forwards: the agent
-# writes drafts, and you send them from Gmail.
+# This address has no tool that sends or deletes. The three rows below that
+# need one name a tool of `google_api`, which this app makes itself on
+# Google's web API with the same sign-in.
 url = "https://gmailmcp.googleapis.com/mcp/v1self"
 
 # Google's server may ask you to confirm a call, a read of your mail
@@ -40,7 +41,13 @@ extra_authorization = { access_type = "offline", prompt = "select_account consen
 
 [[set]]
 name = "gmail"
-about = "Read your mail, write drafts you send yourself, and star messages."
+about = "Read your mail, write drafts, send an email once the user says yes, and star messages."
+
+# No chat or job is given this one: the app sends a file when you press for it.
+[[set]]
+name = "files"
+about = "Send an email with a file that the app made."
+by_hand = true
 
 [[tool]]
 name = "search_threads"
@@ -72,11 +79,48 @@ name = "get_draft"
 class = "read"
 seen_by_others = false
 
-# The server has no tool that deletes a draft, so a draft is not undone.
+# A draft is saved without a question, since it can be deleted again.
+# Without its `undo` it would have to be of class irreversible, and ask.
 [[tool]]
 name = "create_draft"
-class = "irreversible"
+class = "compensable"
 seen_by_others = false
+target = ["to"]
+undo = { tool = "google_api/delete_draft", from_result = { id = "/id", messageId = "/messageId" }, note = "deletes the draft for good, unless you changed it since" }
+
+# The same with a sheet attached: the model names the sheet, and the app makes the
+# Excel file and puts it in `file`.
+[[tool]]
+name = "draft_with_sheet"
+server_tool = "google_api/draft_with_file"
+class = "compensable"
+seen_by_others = false
+target = ["to"]
+sheet_into = "file"
+undo = { tool = "google_api/delete_draft", from_result = { id = "/id", messageId = "/messageId" }, note = "deletes the draft for good, unless you changed it since" }
+
+# An email that went out can't be taken back, so it asks, but for one that a job
+# sends to an address you agreed to when you set the job up.
+[[tool]]
+name = "send_email"
+server_tool = "google_api/send_email"
+class = "external_message"
+seen_by_others = true
+target = ["to"]
+
+# A job may send a new email to one address you agreed to. One with a copy to
+# somebody, or that answers another, still asks.
+[tool.sends]
+to = "to"
+texts = ["subject", "body"]
+
+[[tool]]
+name = "send_file"
+server_tool = "google_api/send_file"
+set = "files"
+class = "external_message"
+seen_by_others = true
+target = ["to"]
 
 [[tool]]
 name = "star"

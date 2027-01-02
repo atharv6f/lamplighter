@@ -26,10 +26,12 @@ private func models(
     return HeldAnswer(method: "model.list", params: [:], answer: .result(json(answer)))
 }
 
-private let paid = Model(name: "paid", onThisMac: false, priced: true, keySet: true)
-private let down = Model(name: "local", onThisMac: true, priced: false, up: false, downSince: since)
+private let paid = Model(name: "paid", onThisMac: false, priced: true, keySet: true, thinking: [])
+private let down = Model(
+    name: "local", onThisMac: true, priced: false, up: false, downSince: since, thinking: [])
 
-private let second = Model(name: "second", onThisMac: true, priced: false, up: true)
+private let second = Model(
+    name: "second", onThisMac: true, priced: false, up: true, thinking: [])
 
 @MainActor private func down(_ answer: HeldAnswer, keptHere: Bool = false) -> ModelDown? {
     let rig = LoaderRig()
@@ -42,8 +44,8 @@ private let second = Model(name: "second", onThisMac: true, priced: false, up: t
 
 @MainActor @Test func aModelOnThisMacThatDoesNotAnswerIsDownSinceItsTime() {
     let withPaid = models(
-        [paid, down], main: "local", backup: "paid", privately: "local", now: "paid")
-    #expect(down(withPaid) == ModelDown(since: since, work: .privateWaits(restOn: .paid)))
+        [paid, down], main: "local", backup: "paid", privately: "local")
+    #expect(down(withPaid) == ModelDown(since: since, work: .waitsOnThisMac))
     let alone = models([down], main: "local", privately: "local")
     #expect(down(alone) == ModelDown(since: since, work: .stops))
 }
@@ -51,7 +53,8 @@ private let second = Model(name: "second", onThisMac: true, priced: false, up: t
 @MainActor @Test func aModelAnAppOfTheOwnersRunsIsTheirsToStart() {
     func ownersApp(of app: ModelApp?) -> ModelApp? {
         let away = Model(
-            name: "local", onThisMac: true, priced: false, up: false, downSince: since, app: app)
+            name: "local", onThisMac: true, priced: false, up: false, downSince: since,
+            thinking: [], app: app)
         return down(models([away], main: "local", privately: "local"))?.ownersApp
     }
     #expect(ownersApp(of: .ollama) == .ollama)
@@ -64,10 +67,12 @@ private let second = Model(name: "second", onThisMac: true, priced: false, up: t
 @MainActor @Test func aModelThatAnswersOrIsNotOnThisMacIsNotDown() {
     #expect(LoaderRig().loader.modelDown == nil)
     // "up" decides, even beside a time left from before.
-    let up = Model(name: "local", onThisMac: true, priced: false, up: true, downSince: since)
+    let up = Model(
+        name: "local", onThisMac: true, priced: false, up: true, downSince: since, thinking: [])
     #expect(down(models([up], main: "local", privately: "local")) == nil)
     // A paid model has no "up"; only one on this Mac is a server here.
-    let offMac = Model(name: "far", onThisMac: false, priced: true, up: false, downSince: since)
+    let offMac = Model(
+        name: "far", onThisMac: false, priced: true, up: false, downSince: since, thinking: [])
     #expect(down(models([offMac], main: "far")) == nil)
 }
 
@@ -82,43 +87,31 @@ private let second = Model(name: "second", onThisMac: true, priced: false, up: t
     #expect(down(onSecond(backup: nil)) == nil)
 }
 
-@MainActor @Test func aDownModelsWorkIsDoneByTheOneThatAnswers() {
+@MainActor @Test func aDownModelsWorkIsDoneByAnotherOnThisMacOrWaits() {
     let all = [down, second, paid]
-    let privateOnly = models(
-        all, main: "second", privately: "local", now: "second")
-    #expect(down(privateOnly)?.work == .privateWaits(restOn: .onThisMac))
-    // Private work has a second model too, so none of it waits.
-    let both = models(
+    // Another model here goes on with what the main one would do.
+    let secondHere = models(
         all, main: "local", backup: "second", privately: "local", now: "second",
         privateNow: "second")
-    #expect(down(both)?.work == .goesTo(.onThisMac))
-    let toPaid = models(
-        all, main: "local", backup: "paid", privately: "second", now: "paid",
-        privateNow: "second")
-    #expect(down(toPaid)?.work == .goesTo(.paid))
-    // The third on the ladder, which is no one's backup by name.
-    let third = models(
-        [down, paid], main: "local", backup: "gone", privately: "local", now: "paid")
-    #expect(down(third)?.work == .privateWaits(restOn: .paid))
-    let noBackup = models(
-        all, main: "local", privately: "second", privateNow: "second")
-    #expect(down(noBackup)?.work == .onlyPrivateRuns)
+    #expect(down(secondHere)?.work == .goesToAnother)
+    // The main model is a paid one, and only what is kept here waits.
+    let paidMain = models(all, main: "paid", privately: "local", now: "paid")
+    #expect(down(paidMain)?.work == .waitsOnThisMac)
+    // What starts here doesn't move to the paid backup by itself, and a chat
+    // set to the paid model goes on.
+    let paidBackup = models([down, paid], main: "local", backup: "paid", privately: "local")
+    #expect(down(paidBackup)?.work == .waitsOnThisMac)
+    let noKey = Model(name: "paid", onThisMac: false, priced: true, keySet: false, thinking: [])
+    let keyless = models([down, noKey], main: "local", backup: "paid", privately: "local")
+    #expect(down(keyless)?.work == .stops)
 }
 
-@MainActor @Test func whileAllWorkIsKeptHereItRunsAsPrivateWorkDoes() {
+@MainActor @Test func whileAllWorkIsKeptHereItStartsWhereAKeptChatDoes() {
     let paidMain = models([down, paid], main: "paid", privately: "local", now: "paid")
-    #expect(down(paidMain)?.work == .privateWaits(restOn: .paid))
+    #expect(down(paidMain)?.work == .waitsOnThisMac)
     #expect(down(paidMain, keptHere: true)?.work == .stops)
-    let secondIsPrivate = models(
-        [down, second, paid], main: "local", backup: "paid", privately: "second", now: "paid",
+    let secondIsKept = models(
+        [down, second, paid], main: "paid", privately: "second", now: "paid",
         privateNow: "second")
-    #expect(down(secondIsPrivate, keptHere: true) == nil)
-}
-
-@MainActor @Test func aPrivateModelAwayForAMomentHidesNoOther() {
-    // It gets its time only once it has not answered for a while.
-    let moment = Model(name: "second", onThisMac: true, priced: false, up: false)
-    let answer = models(
-        [down, moment, paid], main: "local", backup: "paid", privately: "second", now: "paid")
-    #expect(down(answer)?.work == .goesTo(.paid))
+    #expect(down(secondIsKept, keptHere: true) == nil)
 }

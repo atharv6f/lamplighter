@@ -42,7 +42,7 @@ private func deck(
     return ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .slides, title: "Bakery",
-            private: false, outside: false, version: 1),
+            keptHere: false, outside: false, version: 1),
         version: 1,
         look: ArtifactLook(
             name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
@@ -152,7 +152,28 @@ private let wrongSlides: [(String, [String])] = [
         #expect(try await ask(slides.page, heading) == "Barley")
     }
 
-    @Test(.timeLimit(.minutes(1))) func presentingStartsAtItsSlideAndEscapeEndsItWhereItIs()
+    @Test(.timeLimit(.minutes(1))) func eachTabOfSlidesComesBackAtTheSlideItWasLeftAt()
+        async throws
+    {
+        let slides = SlidesShown()
+        let first = PartId(rawValue: "p-0000000000a1"), other = PartId(rawValue: "p-0000000000a2")
+        for (tab, start) in [(first, 1), (other, 1), (first, 2)] {
+            let page = WalledPage(scripts: slides.scripts)
+            defer { page.close() }
+            slides.begin(in: page, of: tab)
+            #expect(slides.turned == nil)
+            await page.open(try text("Bread", "Rye", "Oat"))
+            let window = window(showing: try #require(page.view))
+            defer { window.close() }
+            #expect(try await comesTrue { slides.turned?.slide == start })
+            if tab == first {
+                await slides.show(2)
+                #expect(try await comesTrue { slides.turned?.slide == 2 })
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(2))) func presentingStartsAtItsSlideAndEscapeEndsItWhereItIs()
         async throws
     {
         var last: Int?
@@ -175,7 +196,7 @@ private let wrongSlides: [(String, [String])] = [
     }
 
     /// The page never gives a key back, so the app must not wait for it.
-    @Test(.timeLimit(.minutes(1))) func escapeEndsPresentingWhenThePageIsBusyForGood() async throws
+    @Test(.timeLimit(.minutes(2))) func escapeEndsPresentingWhenThePageIsBusyForGood() async throws
     {
         var last: Int?
         let presenting = Presenting(

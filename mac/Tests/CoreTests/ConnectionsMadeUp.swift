@@ -15,11 +15,13 @@ func madeUpConnector(
     name: String = "Personal", address: String? = "jo@larkspur.example",
     use: AccountUse = .fits, main: Bool = true, tools: Int = 4,
     approved: Time? = memoryDaysAgo(30), signedIn: Time? = memoryDaysAgo(40),
-    ends: Time? = nil, hash: String = "tools-1"
+    ends: Time? = nil, hash: String = "tools-1",
+    symbol: AccountSymbol? = nil, colour: AccountColour? = nil
 ) -> Connector {
     Connector(
         server: server, service: service ?? server, title: "Made-up \(service ?? server)",
-        name: name, address: address, use: use, main: main, state: state, signedInSince: signedIn,
+        name: name, address: address, use: use, main: main,
+        symbol: symbol, colour: colour, state: state, signedInSince: signedIn,
         signInEnds: ends,
         approvedAt: approved, tools: tools, toolsHash: Hash(rawValue: hash))
 }
@@ -84,13 +86,13 @@ func repoList(_ repos: [Repo], connected: Bool = true, problem: MarkedText? = ni
 func madeUpCopy(
     _ id: String, repos: [String] = ["example/site-tools"], forReview: Bool = false,
     heldBy: String? = nil,
-    made: Time? = memoryDaysAgo(2), readOutside: Bool = false, isPrivate: Bool = false,
+    made: Time? = memoryDaysAgo(2), readOutside: Bool = false, isKept: Bool = false,
     state: CopyState = .ready, job: String? = nil, sessions: [String] = []
 ) -> Copy {
     Copy(
         id: WorkspaceId(rawValue: id), repos: repos, state: state, forReview: forReview,
         base: "base-1", tip: "tip-1", createdAt: made, readOutside: readOutside,
-        private: isPrivate, job: job.map { JobId(rawValue: $0) },
+        keptHere: isKept, job: job.map { JobId(rawValue: $0) },
         heldBy: heldBy.map { SessionId(rawValue: $0) },
         sessions: sessions.map { SessionId(rawValue: $0) })
 }
@@ -99,7 +101,8 @@ func madeUpCopy(
 func madeUpChat(_ id: String, _ name: String, last: Time = memoryDaysAgo(1)) -> Session {
     Session(
         id: SessionId(rawValue: id), sessionKind: .coding, name: name, beganOn: .mac,
-        replyPlace: .mac, private: false, readOutside: false, mode: .auto,
+        replyPlace: .mac, keptHere: false, thinking: .normal, answers: .normal, readOutside: false,
+        mode: .auto,
         startedAt: memoryDaysAgo(3), lastAt: last, state: .idle)
 }
 

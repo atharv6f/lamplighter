@@ -11,6 +11,7 @@ instructions.
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import chain
 from typing import cast
 from urllib.parse import unquote_plus
 
@@ -23,8 +24,14 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_links import links_of
+from lamplighter.core.skill_news import skills_told
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
-from lamplighter.core.user_message import about_of, before_of, is_typed
+from lamplighter.core.user_message import (
+    about_of,
+    before_of,
+    is_typed,
+    picked_in,
+)
 from lamplighter.ports import (
     Event,
     Failure,
@@ -46,11 +53,16 @@ class Leaving:
     `held_back` are the details an earlier call of the open run was
     refused for. A second call with one of them is put to you. `unread`
     says why the names in the call could not be looked for, or is None.
+    `carried_over` says what a change takes from one account into an
+    organization's, as `carried_over.py` finds it. `page_given` says that the
+    address it fetches was given to the run, as `page_given.py` finds it.
     """
 
     details: tuple[PrivateDetail, ...] = ()
     held_back: tuple[str, ...] = ()
     unread: Failure | None = None
+    carried_over: str | None = None
+    page_given: bool = False
 
 
 async def leaving(
@@ -123,8 +135,10 @@ class SessionWords:
         match event.type:
             case event_types.USER_MESSAGE:
                 self._read_message(payload)
+                self._read_skills(event)
             case event_types.MEMORY_SNAPSHOT:
                 self._put(False, payload)
+                self._read_skills(event)
             case event_types.APPROVAL_ASKED:
                 self._asked[payload.get("approval_id")] = _details(payload)
             case event_types.TOOL_INTENT:
@@ -140,6 +154,8 @@ class SessionWords:
         # A repair's first message quotes the reply it repairs.
         typed = is_typed(payload) and payload.get("repair") is None
         self._put(typed, payload)
+        # The answers you pressed are a model's words, whatever you typed beside them.
+        self._put(False, {"text": "\n".join(picked_in(payload))})
         about = about_of(payload)
         if about is not None and about.words is not None:
             # A saved fact's words, which you did not type here.
@@ -158,6 +174,13 @@ class SessionWords:
             self._put(False, {"text": f"{before.told}\n{before.said}"})
         for link in links_of(payload):
             self._put(False, {"text": f"{link.title}\n{link.shown}"})
+
+    def _read_skills(self, event: Event) -> None:
+        # One that was taken out since is in none of the run's own system texts.
+        told = skills_told([event])
+        listed = [skills for _, skills in told.at_start.values()]
+        for skill in chain(*listed, *(news.now for _, news in told.news)):
+            self._put(False, {"text": f"{skill.name}\n{skill.description}"})
 
     def _read_result(self, event: Event) -> None:
         intent = self._intents.get(event.cause or "", {})

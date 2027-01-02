@@ -8,7 +8,7 @@ from lamplighter.core.prompt_front import Front, front_texts, texts_for
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.session_front import after_a_switch, shared_texts
 from lamplighter.ports import ModelRequest, TextPart, Usage
-from tests.ladder_kit import DOWN, FRONTIER, LADDER, LOCAL, SteeredHealth, private
+from tests.ladder_kit import DOWN, FRONTIER, LADDER, LOCAL, SteeredHealth, kept_here
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest, ScriptedReply
 from tests.run_history import SESSION, History, inbound
@@ -94,7 +94,7 @@ def test_a_model_on_this_mac_is_told_the_name_a_person_knows_it_by() -> None:
 def test_only_the_facts_change_and_your_own_words_are_sent_as_written() -> None:
     texts = texts_for(NAMED.system_texts, NAMED.models[0])
     assert texts[:-1] == NAMED.system_texts[:-1]
-    assert YOURS in texts[-2]
+    assert YOURS in texts[-3]
     assert "{model_in_use}" not in texts[-1]
 
 
@@ -157,6 +157,6 @@ def test_a_private_message_is_answered_by_a_model_told_it_is_on_this_mac() -> No
         )
         chat = Chat()
         assert told(await chat.says(paid_first)).startswith(AWAY)
-        assert told(await chat.says(private(paid_first))).startswith(HERE)
+        assert told(await chat.says(kept_here(paid_first))).startswith(HERE)
 
     asyncio.run(scenario())

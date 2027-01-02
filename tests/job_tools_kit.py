@@ -8,8 +8,12 @@ from pathlib import Path
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.job_tools_parts import JobToolsParts, skill_not_in_use
+from lamplighter.app.send_places import FindPlaces
 from lamplighter.core.event_types import REPLY_READY, RUN_END, TOOL_RESULT
+from lamplighter.core.kept_artifact import NO_SUCH
+from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import (
+    ArtifactHead,
     Asker,
     Event,
     OccurrenceRow,
@@ -20,14 +24,21 @@ from lamplighter.ports import (
     utc_text,
 )
 from scripts.made_up_jobs import jobs_in, set_jobs
+from tests.any_page import a_page
 from tests.fake_clock import FakeClock
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
+from tests.no_places import no_places
 from tests.saved_jobs_kit import job_saved, jobs_on
 from tests.sqlite.helpers import opened
 
 ZONE = "America/Los_Angeles"
 ACCOUNTS = {"mail": ("mail__draft", "mail__find"), "notes": ("notes__find",)}
+MODELS = (
+    NamedModel("frontier", "Claude Opus 5.6"),
+    NamedModel("quick", "Claude Haiku 5.5"),
+    NamedModel("local", "Qwen4 35B"),
+)
 JOBS = f"""
 zone = "{ZONE}"
 
@@ -47,7 +58,7 @@ brief = "Say when the made-up tide turns."
 id = "old-letters"
 times = ["21:00"]
 brief = "Sort the made-up letters."
-private = true
+kept_here = true
 channel = "mac"
 """
 
@@ -61,9 +72,14 @@ class JobsBench:
     def __init__(self, store: Path, text: str = JOBS) -> None:
         self.store = store
         self.accounts: dict[str, tuple[str, ...]] = dict(ACCOUNTS)
-        # Those only a private job may use.
-        self.private_accounts: dict[str, tuple[str, ...]] = {}
+        # Those only a kept job may use.
+        self.kept_accounts: dict[str, tuple[str, ...]] = {}
+        # The models on this Mac, with None when your main one is.
+        self.here: set[str | None] = set()
+        self.phone_paired = True
         self.skills = {"weekly-report", "trips"}
+        self.pages = {"a-0123456789ab"}
+        self.places: FindPlaces = no_places
         self.clock = FakeClock()
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
@@ -78,15 +94,35 @@ class JobsBench:
             ledger=self.ledger,
             log=self.log,
             clock=self.clock,
-            account_tools=lambda private: (
-                self.accounts | self.private_accounts if private else self.accounts
+            account_tools=lambda kept_here: (
+                self.accounts | self.kept_accounts if kept_here else self.accounts
             ),
             skill_problem=self.skill_problem,
+            page_to_keep=self.page_to_keep,
+            places=self.places,
             asker=asker,
+            starts_here=self.starts_here,
+            models=self.models,
+            phone_paired=lambda: self.phone_paired,
         )
+
+    async def models(self) -> tuple[NamedModel, ...]:
+        """Give the models a job can be given."""
+        return MODELS
+
+    async def starts_here(self, model: str | None) -> bool:
+        """Say whether a job with this model starts on this Mac: `self.here` do."""
+        return model in self.here
 
     async def skill_problem(self, name: str) -> str | None:
         return skill_not_in_use(name, self.skills)
+
+    async def page_to_keep(
+        self, artifact_id: str, kept_here: bool
+    ) -> ArtifactHead | str:
+        if artifact_id in self.pages:
+            return a_page(artifact_id, kept_here)
+        return NO_SUCH.format(id=artifact_id)
 
     def save(self, *jobs: ScheduledJob) -> None:
         """Make these all the jobs there are."""
@@ -131,7 +167,7 @@ class JobsBench:
         text: str,
         trigger: str = "job",
         read_outside: bool = False,
-        private: bool = False,
+        kept_here: bool = False,
         ending: str | None = None,
     ) -> None:
         """Save a run in the row's session that replied `text`.
@@ -140,7 +176,10 @@ class JobsBench:
         """
         assert row.session_id is not None
         log = Log(session=row.session_id)
-        events: list[Event] = [log.started(), log.run(trigger=trigger, private=private)]
+        events: list[Event] = [
+            log.started(),
+            log.run(trigger=trigger, kept_here=kept_here),
+        ]
         if read_outside:
             events.append(log.in_run(TOOL_RESULT, {"tainted": True}))
         events.append(log.in_run(REPLY_READY, {"text": text}))

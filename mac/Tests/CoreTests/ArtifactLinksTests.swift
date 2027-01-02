@@ -51,6 +51,14 @@ private func groups(_ links: ArtifactLink...) -> [ArtifactLinkGroup] {
         ])
 }
 
+@Test func theJobThatKeepsAPageUpToDateIsNamedAndOpens() {
+    let found = groups(
+        link(.usedIn, "trip", kind: .chat), link(.keptBy, "log", kind: .job))
+    #expect(found.map(\.heading.text) == ["Kept up to date by", "Used in"])
+    #expect(found[0].entries.map(\.detail.text) == ["Job"])
+    #expect(found[0].entries.map(\.page) == [.job(JobId(rawValue: "log"))])
+}
+
 @Test func aKindOrAWayThisAppDoesNotKnowIsLeftOut() {
     #expect(groups(link(.madeIn, "x", kind: LinkedKind(rawValue: "star"))).isEmpty)
     #expect(groups(link(ArtifactLinkKind(rawValue: "near"), "x", type: .page)).isEmpty)

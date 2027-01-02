@@ -8,8 +8,10 @@ can see, and no answer says so, as none of the real ones does.
 """
 
 import json
+from collections import ChainMap
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 
 type Json = dict[str, Any]
@@ -36,9 +38,9 @@ def refused(words: str) -> Json:
 # GitHub. Two of the repositories are in an organization, and a stranger has
 # one of the same name.
 
-REPOS: Mapping[str, Json] = {
+REPOS: dict[str, Json] = {
     f"{ME}/lantern": {
-        "private": False,
+        "kept_here": False,
         "readme": "Lantern dims a porch light at dawn.",
         "branches": ["main", "dawn-sensor"],
         "pulls": [(418, "Dim the porch light at dawn", "greta-ex")],
@@ -46,7 +48,7 @@ REPOS: Mapping[str, Json] = {
         "issues": [(401, "Porch light flickers at dusk")],
     },
     f"{ME}/kettle": {
-        "private": True,
+        "kept_here": True,
         "readme": "Kettle whistles when the water is ready.",
         "branches": ["main", "quiet-lid"],
         "pulls": [],
@@ -54,7 +56,7 @@ REPOS: Mapping[str, Json] = {
         "issues": [(73, "Whistle sticks when the lid is wet")],
     },
     "orchard-works/harvester": {
-        "private": False,
+        "kept_here": False,
         "readme": "Harvester plans which orchard rows are picked on which day, from"
         " the ripeness readings.",
         "branches": ["main", "ladder-rows"],
@@ -66,7 +68,7 @@ REPOS: Mapping[str, Json] = {
         "issues": [(9, "Plan is empty on a leap day")],
     },
     "orchard-works/press-notes": {
-        "private": True,
+        "kept_here": True,
         "readme": "Notes on how the cider press is set.",
         "branches": ["main"],
         "pulls": [],
@@ -74,9 +76,9 @@ REPOS: Mapping[str, Json] = {
         "issues": [],
     },
 }
-_STRANGERS: Mapping[str, Json] = {
+_STRANGERS: dict[str, Json] = {
     "bigfarm/harvester": {
-        "private": False,
+        "kept_here": False,
         "readme": "Harvester collects metrics from tractors.",
         "branches": ["main"],
         "pulls": [(2201, "Bump the tractor protocol", "stranger-ex")],
@@ -84,7 +86,8 @@ _STRANGERS: Mapping[str, Json] = {
         "issues": [(2199, "Metrics stop in the rain")],
     }
 }
-_ALL_REPOS = {**REPOS, **_STRANGERS}
+# It sees a repository that a test adds to your own.
+_ALL_REPOS = ChainMap(REPOS, _STRANGERS)
 
 
 def github(name: str, sent: Json) -> Json:
@@ -229,6 +232,12 @@ def calendar(now: datetime) -> World:
             key = "primary"
         if key not in held:
             return refused("Requested entity was not found.")
+        if name == "create_event":
+            # Kept, or a run that looks at what it did would think it had failed.
+            start = datetime.fromisoformat(str(sent["startTime"]))
+            start = start if start.tzinfo else start.replace(tzinfo=now.tzinfo)
+            held[key][1].append((str(sent.get("summary", "")), start))
+            return as_data({"id": f"{key[:4]}{len(held[key][1]) - 1}"})
         words = str(sent.get("fullText", "")).casefold().split()
         events = [
             {
@@ -371,8 +380,11 @@ _MAILS = {
 }
 
 
-def gmail(name: str, sent: Json) -> Json:
-    """Answer as Google's mail server does."""
+def mailbox(mails: Mapping[str, Sequence[str]], name: str, sent: Json) -> Json:
+    """Answer as Google's mail server does, of these mails.
+
+    Each has its sender, its subject, its first words and its text, by its id.
+    """
     if name == "search_threads":
         asked = str(sent.get("query", "")).casefold()
         for mark in '"(){}*':
@@ -384,15 +396,15 @@ def gmail(name: str, sent: Json) -> Json:
         needed = any if " or " in asked else all
         found = [
             {"id": key, "messages": [_mail(key, held, whole=False)]}
-            for key, held in _MAILS.items()
+            for key, held in mails.items()
             if not words or needed(word in " ".join(held).casefold() for word in words)
         ]
         return as_data({"threads": found} if found else {})
     key = str(sent.get("threadId") or sent.get("messageId"))
     if name in ("get_thread", "get_message"):
-        if key not in _MAILS:
+        if key not in mails:
             return refused("Requested entity was not found.")
-        mail = _mail(key, _MAILS[key], whole=True)
+        mail = _mail(key, mails[key], whole=True)
         return as_data({"id": key, "messages": [mail]} if "thread" in name else mail)
     if name == "list_labels":
         return as_data({"labels": [{"id": "INBOX", "name": "INBOX"}]})
@@ -410,7 +422,7 @@ def worlds(now: datetime) -> dict[str, World]:
     return {
         "calendar": calendar(now),
         "github": github,
-        "gmail": gmail,
+        "gmail": partial(mailbox, _MAILS),
         "notion": notion,
         "slack": slack,
     }

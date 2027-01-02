@@ -1,4 +1,4 @@
-// The words of what needs the owner: the group in the side menu, and the card
+// The words of what needs the owner: the list in the side menu, and the card
 // on the page of the chat, the job or the account that waits.
 
 import Foundation
@@ -6,19 +6,19 @@ import Words
 
 /// The words of what needs the owner.
 public enum NeedsYouWords {
-    /// Over the group, and on each card.
+    /// On the list's tab, and on each card.
     public static let needsYou: AppWords = "Needs you"
-    /// Shows the rows past the first five.
-    public static func more(_ count: Int) -> AppWords { countWords(count) + " more" }
+    /// In place of the list while it is empty.
+    public static let nothing: AppWords = "Nothing needs you"
     /// Puts a thing off until tomorrow morning.
-    public static let later: AppWords = "Later"
+    public static let later: AppWords = "Remind me tomorrow"
     /// In place of the card of a thing put off, before the way to bring it
     /// back.
     public static func comesUpAgain(_ at: Date, now: Date, zone: DrawingZone) -> AppWords {
-        "This comes up again " + dueInSentence(at, now: now, in: zone) + ". "
+        "Reminder set for " + dueInSentence(at, now: now, in: zone)
     }
     /// Brings back now a thing that was put off.
-    public static let bringBack: AppWords = "Bring it back"
+    public static let bringBack: AppWords = "Undo"
     /// Takes a run's card away, once the owner has seen to it.
     public static let done: AppWords = "Done"
     /// Starts a chat's failed run again.
@@ -34,6 +34,8 @@ public enum NeedsYouWords {
     static let runFailed: AppWords = "A run failed"
     /// A job whose last run said it couldn't do its work.
     static let runUnfinished: AppWords = "The last run couldn't finish"
+    /// A job whose last run said that the words which end it hold.
+    static let saysItIsFinished: AppWords = "Says it's finished"
     /// An account whose tools are not used until the owner looks at them.
     static let toolsChanged: AppWords = "Look at what changed"
     /// An account whose sign-in ended.

@@ -117,22 +117,22 @@ def test_list_shows_the_items_in_use_in_the_index_order() -> None:
     project = by_command(
         "m-0000000000cc", "Sam's thesis is due in March.", type="project"
     )
-    letter = item("m-0000000000dd", "Sam's scan moved to Monday.", private=True)
+    letter = item("m-0000000000dd", "Sam's scan moved to Monday.", kept_here=True)
     ran = run(["list"], (FISH, project, letter, HELD, OLD))
     # By type, then the newest confirmed, then the id. The held item and the
     # one it would replace are not listed as two facts in use.
     assert ran.out.splitlines() == [
-        f"{OLD.id}  active  user  not private  2026-11-28  {OLD.text}",
-        f"{letter.id}  active  user  private  2026-11-28  {letter.text}",
-        f"{FISH.id}  active  user  not private  2026-11-28  {FISH.text}",
-        f"{project.id}  active  project  not private  2026-11-28  {project.text}",
+        f"{OLD.id}  active  user  every chat  2026-11-28  {OLD.text}",
+        f"{letter.id}  active  user  this Mac only  2026-11-28  {letter.text}",
+        f"{FISH.id}  active  user  every chat  2026-11-28  {FISH.text}",
+        f"{project.id}  active  project  every chat  2026-11-28  {project.text}",
     ]
     assert ran.code == 0
 
 
-def test_list_not_private_leaves_out_each_private_item() -> None:
-    letter = item("m-0000000000dd", "Sam's scan moved to Monday.", private=True)
-    ran = run(["list", "--not-private"], (FISH, letter))
+def test_list_every_chat_leaves_out_each_item_kept_here() -> None:
+    letter = item("m-0000000000dd", "Sam's scan moved to Monday.", kept_here=True)
+    ran = run(["list", "--every-chat"], (FISH, letter))
     assert [line.split()[0] for line in ran.out.splitlines()] == [FISH.id]
 
 
@@ -231,9 +231,9 @@ def test_review_names_only_a_replaced_item_that_is_still_in_use() -> None:
     assert ran.item(HELD.id).status == "active"
 
 
-def test_review_never_retires_a_shared_item_named_by_a_private_one() -> None:
+def test_review_never_retires_a_shared_item_named_by_a_kept_one() -> None:
     # The gate refuses such a correction, but a hand edit can make one.
-    mine = dataclasses.replace(HELD, private=True)
+    mine = dataclasses.replace(HELD, kept_here=True)
     ran = run(["review"], (OLD, mine), typed=["yes"])
     assert "Yes also retires" not in ran.out
     assert ran.item(OLD.id) == OLD
@@ -332,7 +332,7 @@ def test_add_saves_your_fact_and_retires_a_held_copy() -> None:
     ran = run(["add", "user", "Sam", "plays", "the", "cello."], (held,))
     (new_id,) = [key for key in ran.store.by_id if key != held.id]
     new = ran.item(new_id)
-    assert (new.status, new.via, new.reason, new.private) == (
+    assert (new.status, new.via, new.reason, new.kept_here) == (
         "active",
         "command",
         "command",
@@ -349,24 +349,24 @@ def test_add_saves_your_fact_and_retires_a_held_copy() -> None:
     ]
 
 
-def test_add_retires_a_held_copy_from_a_private_session_too() -> None:
+def test_add_retires_a_held_copy_from_a_kept_session_too() -> None:
     held = item(
         "m-0000000000cc",
         "Sam plays the cello.",
         "quarantined",
         source="agent",
-        private=True,
+        kept_here=True,
     )
     ran = run(["add", "user", "Sam plays the cello."], (held,))
     assert ran.item(held.id).status == "replaced"
 
 
-def test_add_of_a_fact_a_private_item_holds_saves_one_every_session_sees() -> None:
-    mine = by_command("m-0000000000cc", "Sam plays the cello.", private=True)
+def test_add_of_a_fact_a_kept_item_holds_saves_one_every_session_sees() -> None:
+    mine = by_command("m-0000000000cc", "Sam plays the cello.", kept_here=True)
     ran = run(["add", "user", "Sam plays the cello."], (mine,))
     (new_id,) = [key for key in ran.store.by_id if key != mine.id]
     new = ran.item(new_id)
-    assert (new.status, new.private) == ("active", False)
+    assert (new.status, new.kept_here) == ("active", False)
     assert ran.item(mine.id) == mine
     assert ran.out.startswith(f"Saved {new_id}.")
 
@@ -497,9 +497,9 @@ class WithSkipped(InMemoryMemoryStore):
         return StoredItems(found.items, ("items/m-0000000000zz.md: bad status",))
 
 
-def test_check_lets_a_private_and_a_shared_copy_of_one_fact_be() -> None:
-    private = by_command("m-0000000000cc", FISH.text, private=True)
-    ran = run(["check"], (FISH, private))
+def test_check_lets_a_kept_and_a_shared_copy_of_one_fact_be() -> None:
+    kept_here = by_command("m-0000000000cc", FISH.text, kept_here=True)
+    ran = run(["check"], (FISH, kept_here))
     assert "The same fact is in use twice" not in ran.out
     assert ran.code == 0
 

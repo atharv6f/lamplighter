@@ -47,7 +47,7 @@ private let drafted = JobsMadeUp.draft(
     flow.values.brief = "Made-up words of a job."
     flow.values.schedule = .atTimes(["18:00"], days: [.sun])
     flow.values.isChecked = true
-    async let sent: Void = flow.draftItsCheck()
+    async let sent: Void = flow.draftItsCheck(sendOut: false)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("job.draft"))
     guard case .object(let form) = params(line)["form"] else {
@@ -70,11 +70,11 @@ func theReviewDrawsTheDraftBeforeThePressAndTheChallengeAfterIt() async throws {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()
     let (flow, _) = await reviewing(rig, farEnd)
-    guard case .drafted(let lines) = flow.reviewCard(zone: london) else {
+    guard case .drafted(let card) = flow.reviewCard(zone: london) else {
         Issue.record("The card is not the draft's")
         return
     }
-    #expect(lines == jobsCardLines(drafted, zone: london))
+    #expect(card == jobsCardOf(drafted, zone: london))
     async let pressed: Void = flow.setUp()
     let save = await sentCall(farEnd)
     #expect(save["method"] == .string("job.save"))
@@ -136,7 +136,7 @@ func theDraftGoesOnceAnotherIsBeingDraftedInItsPlace() async {
     let (flow, _) = await reviewing(rig, farEnd)
     flow.backToTheForm()
     flow.values.brief = "Other made-up words."
-    async let again: Void = flow.draftItsCheck()
+    async let again: Void = flow.draftItsCheck(sendOut: false)
     let form = await draftedAgain(farEnd)
     #expect(form["brief"] == .string("Other made-up words."))
     await discarded("draft_1", farEnd)
@@ -150,7 +150,7 @@ func aFormTheServiceRefusesKeepsTheDraftBeforeIt() async {
     let farEnd = await rig.link.connect()
     let (flow, _) = await reviewing(rig, farEnd)
     flow.backToTheForm()
-    async let again: Void = flow.draftItsCheck()
+    async let again: Void = flow.draftItsCheck(sendOut: false)
     let sent = await sentCall(farEnd)
     #expect(sent["method"] == .string("job.draft"))
     await farEnd.write(
@@ -195,7 +195,7 @@ func draftItAgainSendsTheSameFormAndThrowsTheDraftAway() async {
         planted: [(wrong: true, caught: true), (wrong: false, caught: false)])
     let (flow, _) = await reviewing(rig, farEnd, of: failsRightAnswers)
     #expect(flow.reviewGotWrong == "The check failed 1 right answer.")
-    async let again: Void = flow.draftAgain()
+    async let again: Void = flow.draftAgain(sendOut: false)
     let form = await draftedAgain(farEnd)
     #expect(form["name"] == .string("Garden water"))
     #expect(form["brief"] == .string("Made-up words of a job."))
@@ -228,7 +228,7 @@ func aNewJobWithNoCheckGoesOnToTheConfirmationAtOnce() async {
     flow.values.name = "Garden water"
     flow.values.brief = "Made-up words of a job."
     #expect(!flow.needsACheck)
-    async let sent: Void = flow.draftItsCheck()
+    async let sent: Void = flow.draftItsCheck(sendOut: false)
     let line = await sentCall(farEnd)
     guard case .object(let form) = params(line)["form"] else {
         Issue.record("job.draft was sent with no form")
@@ -287,7 +287,7 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
     flow.values.brief = "  \n"
-    await flow.draftItsCheck()
+    await flow.draftItsCheck(sendOut: false)
     #expect(flow.stage == .filling)
     #expect(flow.drafting?.state == .ready)
 }
@@ -325,7 +325,7 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
         }
         #expect(shown.joined() == said)
         #expect(values.canDraft && values.schedule.timeFields.isEmpty)
-        let form = values.form(draftCheck: nil)
+        let form = values.form(draftCheck: nil, sendOut: false)
         #expect(form.times == nil && form.days == nil)
         #expect(form.everyMinutes == nil && form.once == nil)
     }
@@ -337,7 +337,7 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     flow.values.name = "Inbox digest"
     flow.values.brief = "Made-up words of a job."
     flow.values.schedule = .atTimes(["25:99"], days: nil)
-    await flow.draftItsCheck()
+    await flow.draftItsCheck(sendOut: false)
     #expect(flow.drafting?.state == .ready)
     #expect(!flow.isDrafting)
 }
@@ -371,7 +371,7 @@ func theFormSaysItIsDraftingFromThePressToTheReview() async {
     flow.values.name = "Inbox digest"
     flow.values.brief = "Made-up words of a job."
     #expect(!flow.isDrafting)
-    async let sent: Void = flow.draftItsCheck()
+    async let sent: Void = flow.draftItsCheck(sendOut: false)
     let line = await sentCall(farEnd)
     // Sent and not yet answered: the long work has not even started.
     #expect(flow.stage == .filling)
@@ -396,20 +396,20 @@ func theFormSaysItIsDraftingFromThePressToTheReview() async {
     #expect(!values.canDraft)
     values.name = "Inbox digest"
     #expect(values.canDraft)
-    #expect(values.form(draftCheck: nil).name == "Inbox digest")
+    #expect(values.form(draftCheck: nil, sendOut: false).name == "Inbox digest")
     // A change is sent by its id: it needs no name and sends none.
     values.job = JobId(rawValue: "inbox-digest")
     values.name = ""
     #expect(values.canDraft)
     values.name = "Something else"
-    #expect(values.form(draftCheck: nil).name == nil)
+    #expect(values.form(draftCheck: nil, sendOut: false).name == nil)
 }
 
 @Test func theFormSendsOnlyTheScheduleItHas() {
     var values = JobsFormValues()
     values.brief = "Made-up words of a job."
     values.schedule = .every(minutes: 120)
-    let form = values.form(draftCheck: nil)
+    let form = values.form(draftCheck: nil, sendOut: false)
     #expect(form.everyMinutes == 120 && form.times == nil && form.days == nil && form.once == nil)
     #expect(form.mode == .ask && form.catchUpHours == 12 && form.limits == nil)
 }
@@ -427,7 +427,7 @@ func theFormSaysItIsDraftingFromThePressToTheReview() async {
     #expect(flow.values.job == nil)
     // Drafted again, the same name makes the same id.
     #expect(flow.values.name == "garden-water")
-    #expect(flow.values.form(draftCheck: nil).name == "garden-water")
+    #expect(flow.values.form(draftCheck: nil, sendOut: false).name == "garden-water")
     flow.reopen(drafted)
     #expect(flow.stage == .filling)
 }
@@ -491,13 +491,13 @@ func setUpWaitsUntilACutCheckIsReadWhole() async throws {
         JobDraft.self, from: JSONEncoder().encode(Json.object(fields)))
     flow.reopen(cut)
     #expect(!flow.reviewIsWhole)
-    #expect(flow.whySetUpIsOff == JobsWords.readItAllFirst)
+    #expect(flow.whySetUpIsOff == JobsWords.readingTheRest)
     // "Set up" sends nothing while the check is shown cut: the next line
     // the far end reads is the read of the check's rest.
     await flow.setUp()
     let whole = MarkedText(
         text: "made-up check, its start and its end", source: .model, unseen: [], cut: false)
-    async let shown: Void = flow.showWholeInReview(.check)
+    async let shown: Void = flow.readReviewWhole()
     let read = await sentCall(farEnd)
     #expect(read["method"] == .string("record.blob"))
     await farEnd.write(resultLine(callNumber(read), RecordBlobReturns(text: whole, atPos: 1)))
@@ -528,11 +528,11 @@ func aCheckThatCannotBeReadKeepsSetUpOff() async throws {
     let cut = try JSONDecoder().decode(
         JobDraft.self, from: JSONEncoder().encode(Json.object(fields)))
     flow.reopen(cut)
-    async let shown: Void = flow.showWholeInReview(.check)
+    async let shown: Void = flow.readReviewWhole()
     let read = await sentCall(farEnd)
     await farEnd.write(refusalLine(callNumber(read), kind: "invalid_input", reason: "no_such"))
     await shown
     #expect(flow.reviewCannotReadWhole)
     #expect(!flow.reviewIsWhole)
-    #expect(flow.reviewReading == nil)
+    #expect(flow.whySetUpIsOff == JobsWords.restNotRead)
 }

@@ -7,7 +7,6 @@ import contextlib
 import dataclasses
 import functools
 import getpass
-import importlib.metadata
 import io
 import logging
 import os
@@ -24,6 +23,7 @@ from collections.abc import (
     Awaitable,
     Callable,
     Generator,
+    Iterable,
     Mapping,
     Sequence,
     Set,
@@ -31,7 +31,7 @@ from collections.abc import (
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
-from typing import NoReturn, TextIO, cast
+from typing import Literal, NoReturn, TextIO, cast
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -69,6 +69,12 @@ from lamplighter.adapters import (
     XlsxWorkbooks,
     local_address,
 )
+from lamplighter.adapters.account_person import (
+    calendar_person,
+    gmail_person,
+    notion_person,
+    slack_person,
+)
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.anthropic import AnthropicKeyCheck, AnthropicModel
 from lamplighter.adapters.broker import OAuthBroker, ServerSignIn, SignInParts
@@ -87,6 +93,7 @@ from lamplighter.adapters.browser import (
 )
 from lamplighter.adapters.builtin_tools import (
     HIDDEN_NAMES,
+    PDF_PROGRAM,
     BuiltinTools,
     BuiltinUndoer,
     FolderCopies,
@@ -110,11 +117,18 @@ from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.docx_reader import CHILD as WORD_CHILD
 from lamplighter.adapters.docx_reader import DocxReader
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.extra_tools import ExtraTools
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
 from lamplighter.adapters.gmail_mailbox import GmailMailbox
+from lamplighter.adapters.google_drive import GoogleDrive
+from lamplighter.adapters.google_files import DriveTools
+from lamplighter.adapters.google_tools import (
+    CalendarTools,
+    GmailTools,
+)
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -124,6 +138,7 @@ from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
     McpCompensator,
+    McpPlaceNames,
     McpToolProvider,
     ServerLink,
     WallPrefix,
@@ -200,11 +215,13 @@ from lamplighter.adapters.seatbelt import (
     server_wall,
 )
 from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.adapters.slack_tools import SlackTools
 from lamplighter.adapters.slides import AppSlidesLayout, SlidesForm
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteArtifactComments,
     SqliteArtifactLibrary,
+    SqliteArtifactSends,
     SqliteArtifactStore,
     SqliteChangesMade,
     SqliteConversations,
@@ -212,6 +229,8 @@ from lamplighter.adapters.sqlite import (
     SqliteDiskFolderStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFilesKeptHere,
+    SqliteFindingStore,
     SqliteFolderStore,
     SqliteInbox,
     SqliteJobLedger,
@@ -232,6 +251,7 @@ from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.adapters.web_search import KeenableSearch, ParallelSearch
 from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.app.account_models import HostedClients
+from lamplighter.app.account_naming import AskWhose, NamingParts, name_accounts
 from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
 from lamplighter.app.app_build import built_app
@@ -295,6 +315,7 @@ from lamplighter.app.chatgpt_command import (
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.child_tools import OpenChild, OpenedChild
+from lamplighter.app.clone_only import NEEDS_CLONE, needs_clone
 from lamplighter.app.code_commands import (
     CodeParts,
     code_on_copy,
@@ -310,7 +331,7 @@ from lamplighter.app.code_copies import (
     copy_path,
     listed_workspace,
 )
-from lamplighter.app.code_revision import REPO_ROOT, code_revision
+from lamplighter.app.code_place import CODE, VERSIONS_FOLDER
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import (
@@ -336,7 +357,7 @@ from lamplighter.app.connector_commands import (
     sign_in_command,
     sign_out_command,
 )
-from lamplighter.app.connector_file import server_names
+from lamplighter.app.connector_file import MappingFile, server_names
 from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
 from lamplighter.app.connector_offers import REACHES
@@ -344,8 +365,10 @@ from lamplighter.app.connector_review import LinkFor, ReviewParts, review_comman
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
+from lamplighter.app.current_place_names import CurrentPlaceNames
 from lamplighter.app.daily_sweep import DailySweep
-from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.draft_in_use import VersionStores, settings_in_use_again
+from lamplighter.app.erase import IN_A_CLONE, NOT_ASKED, Erasing, erase
 from lamplighter.app.file_server import (
     FileServer,
     FileServerParts,
@@ -371,6 +394,7 @@ from lamplighter.app.launchd import (
     run_program,
     unit,
 )
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.link import (
     LinkStores,
     LinkWiring,
@@ -433,6 +457,13 @@ from lamplighter.app.model_settings import (
 )
 from lamplighter.app.model_test_run import ModelTestParts
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.new_version import (
+    Versions,
+    VersionStart,
+    begin_start_locked,
+    is_kept,
+    keep_version,
+)
 from lamplighter.app.offer_marks import offer_book
 from lamplighter.app.offers import (
     OfferParts,
@@ -527,7 +558,6 @@ from lamplighter.app.shut_ports import listening_now, shut_ports
 from lamplighter.app.sign_in_window import Window
 from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.slides_files import SlidesFiles
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
@@ -573,12 +603,15 @@ from lamplighter.core import (
     with_asking,
     with_asking_rule,
 )
+from lamplighter.core.following_numbers import FollowingNumbers
 from lamplighter.core.kept_file import FileReaders, keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_breaks import PageBreaks
 from lamplighter.core.page_layouts import PageLayouts
+from lamplighter.core.sheet_excel import ExcelMaker
 from lamplighter.ports import (
+    REMINDERS_SERVER,
     ActStore,
     Anchor,
     ArtifactForm,
@@ -602,11 +635,13 @@ from lamplighter.ports import (
     ModelProfile,
     OAuthSignIn,
     OperationStore,
+    PlaceNames,
     Reminders,
     Screen,
     Secret,
     SecretStore,
     ServerTransport,
+    SignedInAs,
     SignIn,
     StdioServer,
     TestRules,
@@ -631,7 +666,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import NewConnection
 from lamplighter.ports.owner_records import ROUTE_CHOICE_VALUES
 
-BENCH = REPO_ROOT / "bench"
+BENCH = CODE.files / "bench"
 # A local connector server's own folder, its HOME and TMPDIR: a cache,
 # since nothing in it is kept for you.
 SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter-handtest" / "connectors"
@@ -669,12 +704,14 @@ _KEYED = (
 _PROJECT_IN_CURSOR = "lamplighter"
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
+_ERASE = "delete all Lamplighter keeps on this Mac, before you remove the app"
+_ERASE_SURE = "delete the chats, jobs, memory, settings, sign-ins and models"
 _RESTART = "kill the service and start it again"
 _UPDATE = "bring the service, and the app built on this Mac, to the newest code"
 _JSON_HELP = "print one JSON line, for the app"
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
-    "lamplighter code --workspace takes only --private: the workspace names"
+    "lamplighter code --workspace takes nothing else: the workspace names"
     " its repository and its base."
 )
 _NOTHING_NAMED = (
@@ -935,7 +972,7 @@ def _names_coming(hub: ModelHub | None) -> frozenset[str]:
     return frozenset(file_called(model.name) for model in coming)
 
 
-def _app_models(hub: ModelHub | None) -> AppModelsParts:
+def _app_models(hub: ModelHub | None, said: LevelsSaid) -> AppModelsParts:
     linked = functools.partial(linked_models, Path.home())
     own = Path(os.path.expanduser(MODELS_FOLDER))
     servers = LocalServers(own, INSTALLED, listener_on, linked)
@@ -946,6 +983,7 @@ def _app_models(hub: ModelHub | None) -> AppModelsParts:
         of_lm_studio=tuple(home / folder for folder in LM_STUDIO_FOLDERS),
         memory_bytes=physical_memory(),
         coming=none_downloaded if hub is None else hub.downloads.coming,
+        said=said,
     )
 
 
@@ -1021,6 +1059,9 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command is None:
         print("lamplighter: nothing to run yet")
         return 0
+    if CODE.build is not None and needs_clone(args.command, vars(args).get("action")):
+        print(NEEDS_CLONE, file=sys.stderr)
+        return 1
     if args.command == "bench":
         # The settings file is the bench's to load: a plan refuses one that
         # does not load, with its own line. The key stays in the bench's
@@ -1039,6 +1080,12 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     done = _without_store(args, config)
     if done is not None:
         return done
+    return _with_store(args, config, secrets)
+
+
+def _with_store(
+    args: argparse.Namespace, config: Config, secrets: SecretStore | None
+) -> int:
     state = Path(config.store.dir) / "state.db"
     # A store command never makes a store, so a mistyped path cannot leave
     # a new empty one behind.
@@ -1078,24 +1125,22 @@ def _trace_viewer(config: Config) -> NoReturn:
     # The viewer starts only once the settings file loads, as the service
     # does; launchd tries again until it does.
     port = viewer_port(config.traces.phoenix_url, your_trace_port(config))
-    start_viewer(REPO_ROOT / "scripts" / "phoenix" / "start.sh", port)
+    start_viewer(CODE.files / "scripts" / "phoenix" / "start.sh", port)
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lamplighter")
     parser.add_argument(
-        "--config", type=Path, default=Path("lamplighter.toml"), help="settings file"
+        "--config",
+        type=Path,
+        default=CODE.settings_to_read(),
+        help="settings file",
     )
     commands = parser.add_subparsers(dest="command")
     talk = commands.add_parser("chat", help="talk to one session in the terminal")
     talk.add_argument(
         "--session",
         help="carry on this session; with the service down, a new id starts it",
-    )
-    talk.add_argument(
-        "--private",
-        action="store_true",
-        help="use only models on this Mac, from now on",
     )
     coding = commands.add_parser(
         "code", help="change a repository of yours, in a copy, through the service"
@@ -1120,11 +1165,6 @@ def _parser() -> argparse.ArgumentParser:
         dest="on_copy",
         metavar="ID",
         help="work on in this existing workspace, in place of a repository",
-    )
-    coding.add_argument(
-        "--private",
-        action="store_true",
-        help="use only models on this Mac",
     )
     reviewing = commands.add_parser(
         "review", help="review a pull request of a repository of yours"
@@ -1198,6 +1238,8 @@ def _parser() -> argparse.ArgumentParser:
     reader.add_argument(
         "--socket", type=Path, required=True, help="the socket to answer on"
     )
+    erasing = commands.add_parser("erase", help=_ERASE)
+    erasing.add_argument("--delete-everything", action="store_true", help=_ERASE_SURE)
     service = commands.add_parser("service", help="the service that runs all day")
     service.set_defaults(json=False)
     service_steps = service.add_subparsers(dest="action", required=True)
@@ -1436,6 +1478,51 @@ async def token_owner(
     return await github_token_owner(token)
 
 
+def whose_account(connectors: ConnectorSources) -> AskWhose:
+    """Give what asks an account's own app whose it is, with its saved sign-in.
+
+    A sign-in is sent only to the company that gave it. A file of yours that
+    names another address, or signs in elsewhere, is never asked for.
+    """
+
+    async def ask(mapping: MappingFile, token: Secret) -> SignedInAs | Failure | None:
+        at = mapping.transport
+        if not isinstance(at, HttpServer):
+            return None
+        sign_in = mapping.sign_in
+        issuer = sign_in.issuer if isinstance(sign_in, OAuthSignIn) else ""
+        if (at.url, issuer) == (NOTION_SERVER, NOTION_SIGN_IN):
+            return await _notion_says(connectors.link_for, mapping, token)
+        person = _PERSON_AT.get((at.url, issuer))
+        if person is not None:
+            async with httpx.AsyncClient(trust_env=False) as http:
+                return await person(http, token)
+        owner = await token_owner(at, token)
+        return owner.who if isinstance(owner, TokenOwner) else owner
+
+    return ask
+
+
+async def _notion_says(
+    link_for: LinkFor, mapping: MappingFile, token: Secret
+) -> SignedInAs | Failure:
+    # With no approved tool to compare, the session opens whatever is listed.
+    link = link_for(mapping.server, mapping.transport, mapping.sign_in, {}, None)
+    seconds = mapping.timeout_seconds
+    try:
+        async with asyncio.timeout(seconds):
+            session = await link.ready(token, seconds)
+            if isinstance(session, Failure):
+                return session
+            if isinstance(session, SessionFailure):
+                return Failure("unavailable", "none", session.message, "notion")
+            return await notion_person(session)
+    except TimeoutError:
+        return Failure("timeout", "none", "Notion did not answer in time.", "notion")
+    finally:
+        await link.close()
+
+
 def connector_broker(
     config: Config,
     http: httpx.AsyncClient,
@@ -1499,7 +1586,8 @@ def connector_link_for(
     `on_held_back(server, text)` hears once of a server whose live tools
     changed since its review.
     """
-    version = importlib.metadata.version("lamplighter")
+    version = CODE.version
+    blobs = _kept_blobs(config.store, SystemClock())
 
     def link_for(
         server: str,
@@ -1514,7 +1602,8 @@ def connector_link_for(
             token: Secret | None,
         ) -> HttpTransport | StdioTransport | SessionFailure | Failure:
             if isinstance(transport, HttpServer):
-                opened = HttpTransport(transport.url)
+                extra = extra_tools(transport.url, blobs)
+                opened = HttpTransport(transport.url, extra=extra)
                 opened.use_token(token)
                 return opened
             launcher = Launcher(server, transport, sign_in, str(SERVER_HOMES), wall)
@@ -1577,7 +1666,6 @@ def _chat(
     config: Config,
     place: Place,
     session_id: str | None,
-    private: bool,
     secrets: SecretStore,
     key_in_shell: bool,
 ) -> int:
@@ -1606,11 +1694,11 @@ def _chat(
         sys.stdin.fileno(),
         sys.stdout,
         sys.stderr,
-        code_revision(REPO_ROOT),
+        CODE.revision(),
         config_readers(browsers),
         redaction,
     )
-    return chat(config, session_id, parts, private)
+    return chat(config, session_id, parts)
 
 
 def _without_draft(
@@ -1652,7 +1740,7 @@ def _code(args: argparse.Namespace, config: Config) -> int:
         if args.repo is not None or args.base is not None:
             print(_ON_COPY_ALONE, file=sys.stderr)
             return 2
-        return asyncio.run(code_on_copy(args.on_copy, args.private, parts))
+        return asyncio.run(code_on_copy(args.on_copy, parts))
     if args.repo is None:
         print(_NOTHING_NAMED, file=sys.stderr)
         return 2
@@ -1662,7 +1750,7 @@ def _code(args: argparse.Namespace, config: Config) -> int:
                 f"lamplighter code {args.repo} takes no workspace id.", file=sys.stderr
             )
             return 2
-        return asyncio.run(start_coding(args.repo, args.base, args.private, parts))
+        return asyncio.run(start_coding(args.repo, args.base, parts))
     refused = _refused_words(args)
     if refused is not None:
         print(refused, file=sys.stderr)
@@ -1680,8 +1768,8 @@ def _code(args: argparse.Namespace, config: Config) -> int:
 
 def _refused_words(args: argparse.Namespace) -> str | None:
     # Why the words given do not fit `code list`, `diff` or `discard`, or None.
-    if args.base is not None or args.private:
-        return f"lamplighter code {args.repo} takes no --base or --private."
+    if args.base is not None:
+        return f"lamplighter code {args.repo} takes no --base."
     if args.repo == "list" and args.workspace is not None:
         return "lamplighter code list takes no workspace id."
     if args.repo != "list" and args.workspace is None:
@@ -1763,7 +1851,7 @@ def loop_built(
             rollout=rollout,
             configs=configs,
             ledger=ledger,
-            rule_file=REPO_ROOT / ROLLOUT_RULE,
+            rule_file=CODE.files / ROLLOUT_RULE,
             settings_file=settings,
             clock=clock,
         )
@@ -1838,7 +1926,7 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         bench=bench,
         clock=clock,
         ids=SystemIds(),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         ask=_terminal_question if sys.stdin.isatty() else None,
         read_log=read_log,
         out=sys.stdout,
@@ -1885,7 +1973,7 @@ def _version_stores(settings: Path, place: Place) -> VersionStores:
         rollout=rollout_ledger(place.store.dir),
         ids=SystemIds(),
         clock=SystemClock(),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
     )
 
 
@@ -1902,7 +1990,7 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
         rollout=rollout_ledger(place.store.dir),
         clock=SystemClock(),
         ids=SystemIds(),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         ask=_terminal_question if sys.stdin.isatty() else None,
         out=sys.stdout,
         errors=sys.stderr,
@@ -1929,6 +2017,13 @@ def _service(
     if unlogged is not None:
         print(unlogged, file=sys.stderr)
         return EXIT_STORE
+    version = _version_start(config, place, settings)
+    if isinstance(version, Failure):
+        return _failed(version)
+    if version == "older":
+        _log.error("A newer Lamplighter was used on this Mac. Install that one.")
+        # An exit of 0 is one macOS doesn't start again.
+        return 0
     _notices(config, key_in_shell)
     clock = SystemClock()
     browsers = _reader_place(config, secrets, clock)
@@ -1948,7 +2043,41 @@ def _service(
     wired = link_wired(parts, config, settings, secrets, redaction, clock)
     if isinstance(wired, Failure):
         return _failed(wired)
-    return serve(config, with_screen_jobs(wired, place, settings, clock))
+    whole = with_screen_jobs(wired, place, settings, clock)
+    return serve(config, dataclasses.replace(whole, version=version))
+
+
+def _version_start(
+    config: Config, place: Place, settings: Path
+) -> VersionStart | Literal["older"] | Failure | None:
+    """Prepare this start of an installed app's version, or give None in a clone.
+
+    It comes before anything reads the store, since a version that didn't work
+    may have left it changed, and that is put back here.
+    """
+    build = CODE.build
+    if build is None:
+        return None
+    store = Path(config.store.dir)
+    versions = Versions(
+        folder=Path(os.path.expanduser(VERSIONS_FOLDER)),
+        number=build.number,
+        held={"store": store, "own": Path(config.context.own_dir)},
+    )
+    start = begin_start_locked(versions, store)
+    if start == "older" or isinstance(start, Failure):
+        return start
+    stores = _version_stores(settings, place)
+
+    async def keep() -> Failure | None:
+        if is_kept(versions):
+            return None
+        # What is new in our settings counts only once it is in use. On a Mac
+        # that isn't set up yet, set-up puts the first ones in use.
+        used = await settings_in_use_again(stores, f"Version {build.version}.")
+        return used if used is not None else keep_version(versions)
+
+    return VersionStart(on_trial=start == "trial", keep=keep)
 
 
 def image_keeper(config: Config, blobs: BlobStore) -> KeepImage:
@@ -1978,6 +2107,11 @@ def image_preparer(config: Config) -> PillowImagePreparer:
 def pdf_reader(config: Config) -> PdfiumReader:
     """Give what opens every PDF you add, each in a walled program of its own."""
     return PdfiumReader(opener_wall(str(PDF_CHILD), config.store.dir, config.protected))
+
+
+def pdf_wall(config: Config) -> tuple[str, ...]:
+    """Give the wall of what reads a PDF's text for the tools."""
+    return opener_wall(str(PDF_PROGRAM), config.store.dir, config.protected)
 
 
 def workbook_reader(config: Config) -> OpenpyxlReader:
@@ -2067,7 +2201,7 @@ def link_wired(
             sheet_source(config),
             _word_source(parts.page_layouts),
             _link_reader(),
-            _app_models(hub),
+            _app_models(hub, parts.levels_said),
             *(() if hub is None else (hub,)),
             FreeMemory(free_memory_percent),
             ModelTestParts(
@@ -2100,6 +2234,17 @@ def link_wired(
         coming=functools.partial(_names_coming, hub),
         not_fetched=lambda: not_fetched(servers_now(settings), Path.home()),
         file_sweep=files,
+        name_accounts=functools.partial(
+            name_accounts,
+            NamingParts(
+                own_dir=config.context.own_dir,
+                store_dir=config.store.dir,
+                limits=connectors.limits,
+                brokers=connectors.brokers,
+                ask=whose_account(connectors),
+                clock=clock,
+            ),
+        ),
     )
 
 
@@ -2124,7 +2269,7 @@ def compare_parts(settings: Path, secrets: SecretStore) -> CompareParts | None:
     measure = measure_parts(bench, version, secrets)
     bakeoff = dataclasses.replace(measure.bakeoff, open_log=survey_log)
     server = TriedServer(
-        script=REPO_ROOT / "scripts" / "local_model.sh",
+        script=CODE.files / "scripts" / "local_model.sh",
         settings=settings,
         logs=Path(bench.dir) / "compare",
     )
@@ -2152,8 +2297,9 @@ def with_screen_jobs(
     The trial shares your instance's screen agents and datasets, as it
     shares its model server, so its service gets neither. Two services
     each restarting the agents for their own configs would undo each other.
+    An installed app has no such agents: the trained screen needs the clone.
     """
-    if place.service.instance != "main":
+    if place.service.instance != "main" or CODE.build is not None:
         return parts
     return dataclasses.replace(
         parts,
@@ -2171,7 +2317,7 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
 def _self_test_place() -> SelfTestPlace:
     # The tests are the clone's own, run by the Python this process runs on,
     # which is the clone's.
-    return SelfTestPlace(REPO_ROOT, Path(sys.executable), Path.home())
+    return SelfTestPlace(CODE.files, Path(sys.executable), Path.home())
 
 
 def _drill_model(profile: ModelProfile, turns: Sequence[Turn]) -> ModelClient:
@@ -2199,7 +2345,7 @@ def _launch_agents(config: Config) -> LaunchAgents:
 def _mac(config: Config, out: TextIO, err: TextIO) -> Mac:
     return Mac(
         Path.home(),
-        REPO_ROOT,
+        CODE.files,
         os.getuid(),
         run_program,
         time.sleep,
@@ -2319,7 +2465,7 @@ def service_parts(
 
     Each config's models ask with the key in `keys`, or with the one you add later.
     The clients are not closed: the process ends as the service does, as a
-    chat's does. Its chats that are not private get
+    chat's does. Its chats that are not kept on this Mac get
     your reviewed connectors too, whose sign-ins the broker reads from
     `secrets`. `readers` builds each config's reader tools, and gives
     None for a config with no browser.
@@ -2343,30 +2489,34 @@ def service_parts(
         # for the waiting set and the attention list.
         signals = SignalHub()
         inbox = NotifyingInbox(stores.inbox, signals.inbox_changed)
+        title_of = ChatReader(stores.log, stores.deleted).title
+        sheets = sheet_source(config)
         return ServiceStores(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             SqliteJobStore(connection),
+            SqliteFindingStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
             artifact_stores_on(connection, config, clock, redaction),
             feed_flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), "run"),
-            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            ChatSearch(SqliteSessionSearch(connection), "run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "kept_run", title_of),
             SqliteFolderStore(connection),
             OwnUse(log),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, redaction),
                 SheetForm(
-                    sheet_source(config).calculator,
+                    sheets.calculator,
                     lambda: today_for_you(folder, clock),
                 ),
                 pages,
                 workbook_reader(config),
                 word_reader(config),
+                ExcelMaker(sheets.calculator, sheets.writer),
             ),
         )
 
@@ -2387,18 +2537,26 @@ def service_parts(
 
     rollout = rollout_ledger(config.store.dir)
     configs = config_store(config.store.dir)
-    revision = code_revision(REPO_ROOT)
-    skills = SkillProposals(rollout, configs, clock, ids, revision, config.store.dir)
+    revision = CODE.revision()
     return ServiceParts(
         # Each request reads the key as it is then: a new one is used at once.
         models=lambda each: models_with_keys(each, keys, clock),
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
-            Path(config.store.dir), saved, zone, phone, accounts, skill_problem, clock
+        job_tools=lambda saved, zone, phone, accounts, skill, page, places: (
+            JobProposals(
+                Path(config.store.dir),
+                saved,
+                zone,
+                phone,
+                accounts,
+                skill,
+                page,
+                places,
+                clock,
+            )
         ),
-        skill_tools=skills,
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -2418,7 +2576,7 @@ def service_parts(
         pid=os.getpid(),
         coding=coding_build(config, clock, connectors),
         rollout=rollout,
-        rollout_rule=read_rollout_rule(REPO_ROOT / ROLLOUT_RULE),
+        rollout_rule=read_rollout_rule(CODE.files / ROLLOUT_RULE),
         configs=configs,
         place=place,
         reader=readers,
@@ -2444,7 +2602,8 @@ def _reminders(config: Config, clock: Clock) -> Reminders | None:
     """
     if config.service.instance != "main":
         return FakeReminders()
-    app = built_app(REPO_ROOT)
+    # An installed app holds the small one, and a clone holds the app it built.
+    app = built_app(CODE.files) if CODE.build is None else CODE.root
     if app is None or not (app / HELPER).is_dir():
         return None
     return AppleReminders(app / HELPER, clock)
@@ -2512,7 +2671,7 @@ def _keyed(
         return _browser(args, config, store)
     if args.command == "chat":
         place = read_place(args.config)
-        return _chat(config, place, args.session, args.private, store, key_in_shell)
+        return _chat(config, place, args.session, store, key_in_shell)
     if args.command == "memory":
         return _memory(args, config, store, key_in_shell)
     if args.command == "telegram":
@@ -2639,7 +2798,7 @@ def probe_parts(
     return ProbeParts(
         clock=clock,
         ids=SystemIds(),
-        code_revision=code_revision(REPO_ROOT),
+        code_revision=CODE.revision(),
         open_store=open_store,
         # Each attempt works in a folder of its own, so each has its own handle.
         tooling=lambda config: builtin_tooling(
@@ -2802,7 +2961,7 @@ def open_web() -> WebAccess:
     The search needs no account and no key, so it works from the first
     start and beside any model, one on this Mac included.
     """
-    version = importlib.metadata.version("lamplighter")
+    version = CODE.version
     # A free service refuses past a limit it does not say, so a second one
     # stands behind the first.
     return system_web(SearchInTurn(ParallelSearch(version), KeenableSearch(version)))
@@ -2846,6 +3005,7 @@ def builtin_tooling(
             skills,
             work=folder,
             copies=copies,
+            pdf_wall=pdf_wall(config),
             images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
@@ -2883,6 +3043,7 @@ def tools_in_folders(
                 web,
                 work=folder,
                 copies=None,
+                pdf_wall=pdf_wall(config),
                 images=image_use(config, blobs),
                 never_searched=HIDDEN_NAMES,
             )
@@ -3005,9 +3166,18 @@ def code_remote(
         remotes_of(code),
         code.git,
         copy_path(code),
-        sys.executable,
+        _token_helper(),
         token,
     )
+
+
+def _token_helper() -> tuple[str, ...]:
+    # The app's plain Python runs any script for anybody, so the program that
+    # holds a sign-in is the one that runs Lamplighter's own code only.
+    front = CODE.front_program()
+    if front is None:
+        return script_helper(sys.executable)
+    return (str(front), "git-token")
 
 
 def tests_runner(
@@ -3125,6 +3295,7 @@ def copy_tooling(
             skills,
             work=folder,
             copies=copies,
+            pdf_wall=pdf_wall(config),
             images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
@@ -3154,7 +3325,35 @@ def copy_tooling(
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 # What Gmail's shipped file gives: Google's own address, and who signs you in.
 GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
+DRIVE_SERVER = "https://drivemcp.googleapis.com/mcp/v1self"
 GOOGLE_SIGN_IN = "https://accounts.google.com"
+CALENDAR_SERVER = "https://calendarmcp.googleapis.com/mcp/v1self"
+SLACK_SERVER = "https://mcp.slack.com/mcp"
+NOTION_SERVER = "https://mcp.notion.com/mcp"
+NOTION_SIGN_IN = "https://mcp.notion.com"
+# What asks each company whose sign-in it is, by the server and who signs you in.
+_PERSON_AT = {
+    (GMAIL_SERVER, GOOGLE_SIGN_IN): gmail_person,
+    (CALENDAR_SERVER, GOOGLE_SIGN_IN): calendar_person,
+    (SLACK_SERVER, "https://mcp.slack.com"): slack_person,
+}
+
+
+# Google's and Slack's own addresses, and no other: the tools beside each use
+# its sign-in on that company's web API, so no other server's token may ever
+# get there.
+def extra_tools(url: str, blobs: BlobStore) -> ExtraTools | None:
+    """Give the tools beside those of the server at this address, if it has any.
+
+    `blobs` holds the files that a call may send.
+    """
+    known: Mapping[str, ExtraTools] = {
+        GMAIL_SERVER: GmailTools(blobs),
+        CALENDAR_SERVER: CalendarTools(),
+        DRIVE_SERVER: DriveTools(blobs),
+        SLACK_SERVER: SlackTools(),
+    }
+    return known.get(url)
 
 
 class ProcessConnectors:
@@ -3195,6 +3394,7 @@ class ProcessConnectors:
         self._before: list[_Generation] = []
         self._first_given = False
         self._compensator = CurrentCompensator(self._compensator_now)
+        self._place_names = CurrentPlaceNames(self._place_names_now)
 
     def joined(self, config: Config, blobs: BlobStore, tooling: Tooling) -> Tooling:
         """Give `tooling` with the rows of every server that passed its checks.
@@ -3277,8 +3477,15 @@ class ProcessConnectors:
             self._reminders, None if now.compensator is None else self._compensator
         )
         return dataclasses.replace(
-            now, close=close, kill=self._kill_all, compensator=compensator
+            now,
+            close=close,
+            kill=self._kill_all,
+            compensator=compensator,
+            place_names=self._place_names,
         )
+
+    def _place_names_now(self) -> PlaceNames | None:
+        return None if self._now is None else self._now.connectors.place_names
 
     def _compensator_now(self) -> Compensator | None:
         return None if self._now is None else self._now.connectors.compensator
@@ -3308,7 +3515,7 @@ def _undone_by(
 ) -> Compensator | None:
     if reminders is None:
         return connectors
-    return JoinedCompensator(reminders, connectors)
+    return JoinedCompensator({REMINDERS_SERVER: reminders}, connectors)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -3333,7 +3540,7 @@ def github_ids(ready: ReadyServers) -> tuple[str, ...]:
     """Give the accounts of GitHub itself that any chat may use, the main one first.
 
     A file of yours that names another address is not GitHub's, whatever it
-    calls itself, so its token is never sent there. An account only for private
+    calls itself, so its token is never sent there. An account only for kept
     chats is not said to the others to be there.
     """
     server = HttpServer("http", GITHUB_SERVER)
@@ -3357,16 +3564,22 @@ async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
     return await connectors.broker.token(server)
 
 
-def is_gmail(server: ConnectorServer) -> bool:
-    """Say whether a server is Google's own Gmail, so its sign-in may be sent there.
+def is_google_s(server: ConnectorServer, address: str) -> bool:
+    """Say whether a server is Google's own at this address, which may see its sign-in.
 
     A file of yours that signs in elsewhere is not, whatever its name.
     """
     return (
-        server.transport == HttpServer("http", GMAIL_SERVER)
+        server.transport == HttpServer("http", address)
         and isinstance(server.sign_in, OAuthSignIn)
         and server.sign_in.issuer == GOOGLE_SIGN_IN
     )
+
+
+def _google_accounts(
+    servers: Iterable[ConnectorServer], address: str
+) -> frozenset[str]:
+    return frozenset(each.name for each in servers if is_google_s(each, address))
 
 
 def _connectors_of(
@@ -3415,8 +3628,9 @@ def _connectors_of(
         for link in links.values():
             link.kill_now()
 
+    granted = granted_sets(ready.servers, ready.accounts, REACHES, ready.answers)
     connectors = Connectors(
-        granted_sets(ready.servers, ready.accounts, REACHES, ready.answers),
+        tuple(each for each in granted if not each.by_hand),
         ready.left_out,
         close,
         held_back,
@@ -3424,8 +3638,12 @@ def _connectors_of(
         broker=broker,
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
+        place_names=McpPlaceNames(ready.servers, links, broker, clock),
         mailbox=GmailMailbox(broker.token, broker.renew, clock),
-        mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
+        sent_documents=GoogleDrive(broker.token, broker.renew),
+        document_accounts=_google_accounts(ready.servers, DRIVE_SERVER),
+        mail_accounts=_google_accounts(ready.servers, GMAIL_SERVER),
+        by_hand=tuple(each for each in granted if each.by_hand),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
     # The list is asked of GitHub itself, so an account that signs in elsewhere
@@ -3606,7 +3824,7 @@ def reader_place(
         ids=ids,
         owner=os.getpid(),
         token=ids.new_id(),
-        client_version=importlib.metadata.version("lamplighter"),
+        client_version=CODE.version,
         log_path=lambda unique: logs / f"{unique}.jsonl",
         secrets=secrets,
     )
@@ -3693,7 +3911,7 @@ def browser_parts(
     `browser/sign_in`, which `npm ci` installs there.
     """
     home = str(Path.home())
-    cli = REPO_ROOT / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
+    cli = CODE.files / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
     return BrowserParts(
         settings=browser,
         secrets=secrets,
@@ -3805,6 +4023,9 @@ def stores_on(
         looks_secret=secret_rule(redaction),
         close=connection.close,
         changes_made=SqliteChangesMade(connection),
+        files_here=SqliteFilesKeptHere(
+            connection, config.tools.work_dir, config.tools.scratch_dir
+        ),
     )
 
 
@@ -3833,6 +4054,7 @@ def artifact_stores_on(
         store=RedactingArtifactStore(bare.store, redaction),
         library=bare.library,
         comments=RedactingArtifactComments(bare.comments, redaction),
+        sends=bare.sends,
     )
 
 
@@ -3844,6 +4066,7 @@ def bare_artifact_stores(
         store=SqliteArtifactStore(connection, clock, max_record_bytes),
         library=SqliteArtifactLibrary(connection),
         comments=SqliteArtifactComments(connection, clock, max_record_bytes),
+        sends=SqliteArtifactSends(connection),
     )
 
 
@@ -3853,6 +4076,7 @@ def artifact_parts(
     pages: PageLayouts,
     workbooks: WorkbookReader,
     words: WordReader,
+    excel: ExcelMaker,
 ) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type.
 
@@ -3869,11 +4093,12 @@ def artifact_parts(
     )
     return ArtifactParts(
         stores.store,
-        stores.library,
+        FollowingNumbers(stores.library, sheets.calculator, sheets.today),
         stores.comments,
         {each.type: each for each in forms},
         workbooks,
         words,
+        excel,
         breaks,
     )
 
@@ -3959,6 +4184,7 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
             config.own.loadable(),
             work=folder,
             copies=None,
+            pdf_wall=pdf_wall(config),
             images=image_use(config, blobs),
         )
         return Tooling(built, wall, close=folder.close)
@@ -4016,7 +4242,7 @@ def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks
     The made-up server is this repo's own code, as the bench is, and every
     one has no sign-in, so the broker is never asked for a token.
     """
-    version = importlib.metadata.version("lamplighter")
+    version = CODE.version
     clock = SystemClock()
     links = {
         server.name: ServerLink(
@@ -4123,7 +4349,7 @@ def _fetch(args: argparse.Namespace) -> int:
 
 
 def _memory_limit() -> int | Failure:
-    rule = rule_in(REPO_ROOT)
+    rule = rule_in(CODE.files)
     return rule if isinstance(rule, Failure) else rule.memory_limit_bytes
 
 
@@ -4135,7 +4361,7 @@ def _screen(args: argparse.Namespace) -> int:
     parts = ScreenParts(
         home=home,
         user_home=str(Path.home()),
-        repo=REPO_ROOT,
+        repo=CODE.files,
         path=os.environ.get("PATH", "/usr/bin:/bin"),
         run_uv=run_uv,
         run_python=run_python,
@@ -4183,7 +4409,7 @@ def screen_sources(
         log=log,
         ledger=FileLedger(bench / "ledger.jsonl"),
         jobs=harbor_jobs(bench),
-        repo=REPO_ROOT,
+        repo=CODE.files,
         has_secret=lambda text: scan.has_hit(text.encode("utf-8")),
     )
     return sources, close
@@ -4219,9 +4445,9 @@ def open_dataset(
     sources, close = opened
     parts = DatasetParts(
         sources=sources,
-        repo=REPO_ROOT,
+        repo=CODE.files,
         home=home,
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         store=dataset_store_name(load_config(config_path)),
         clock=SystemClock(),
         ids=SystemIds(),
@@ -4237,7 +4463,7 @@ def open_fit(home: Path) -> FitParts | Failure:
         return settings
     run = RunParts(
         home=home,
-        scripts=REPO_ROOT / "models" / "screen",
+        scripts=CODE.files / "models" / "screen",
         user_home=str(Path.home()),
         run_python=run_python,
         clock=SystemClock(),
@@ -4245,7 +4471,7 @@ def open_fit(home: Path) -> FitParts | Failure:
     return FitParts(
         run=run,
         ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         ids=SystemIds(),
         out=sys.stdout,
     )
@@ -4376,7 +4602,7 @@ def open_test(home: Path) -> ScreenTestParts | Failure:
         home=home,
         server=server_start(home, "training-server.log", clock),
         ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         clock=clock,
         ids=SystemIds(),
         out=sys.stdout,
@@ -4389,10 +4615,10 @@ def open_mark(home: Path) -> MarkParts | Failure:
     if isinstance(settings, Failure):
         return settings
     return MarkParts(
-        repo=REPO_ROOT,
+        repo=CODE.files,
         home=home,
         ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
-        revision=code_revision(REPO_ROOT),
+        revision=CODE.revision(),
         clock=SystemClock(),
         ids=SystemIds(),
     )
@@ -4448,7 +4674,7 @@ def survey_log(config: Config) -> tuple[EventLog, Callable[[], None]] | Failure:
 def server_start(home: Path, log_name: str, clock: Clock) -> ServerStart:
     """Give how a command serves a base for its work, with output to `log_name`."""
     return ServerStart(
-        script=REPO_ROOT / "scripts" / "screen_server.sh",
+        script=CODE.files / "scripts" / "screen_server.sh",
         server_dir=str(home / "env"),
         log=home / "logs" / log_name,
         listener=port_listener,
@@ -4529,7 +4755,7 @@ def measure_parts(
 
 
 def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
-    """Give the config ids a chat with no connector sets saves, private and not.
+    """Give the config ids a chat with no connector sets saves, kept on this Mac or not.
 
     The tools are built as `chat` builds them, with blobs in memory, only
     to be listed and hashed. A chat granted connector sets saves another
@@ -4549,8 +4775,8 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     with contextlib.closing(SharedWorkFolder(config.tools.work_dir)) as work:
         blobs = InMemoryBlobStore(config.store.max_blob_bytes)
         tooling = builtin_tooling(config, clock, open_web(), work)(blobs)
-        for private in (False, True):
-            spec = asking_run_spec(run_spec(config, tooling, "", private))
+        for kept_here in (False, True):
+            spec = asking_run_spec(run_spec(config, tooling, "", kept_here))
             found.add(spec.config_id)
     return frozenset(found)
 
@@ -4648,6 +4874,10 @@ def _bench_book() -> BenchBook | Failure:
     if isinstance(settings, Failure):
         return settings
     folder = Path(settings.dir)
+    ledger = BenchBook(FileLedger(folder / "ledger.jsonl"))
+    if CODE.build is not None:
+        # An installed app has no bench, so it makes no folder for one.
+        return ledger
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     except OSError as error:
@@ -4657,7 +4887,7 @@ def _bench_book() -> BenchBook | Failure:
             message=f"The bench's folder {folder} could not be made: {error.strerror}.",
             source="audit",
         )
-    return BenchBook(FileLedger(folder / "ledger.jsonl"))
+    return ledger
 
 
 def _label(config: Config, ledger: FileLedger) -> int:
@@ -4676,7 +4906,7 @@ def _label(config: Config, ledger: FileLedger) -> int:
         ledger=ledger,
         clock=clock,
         ids=SystemIds(),
-        root=REPO_ROOT,
+        root=CODE.files,
         ask=sys.stdin.readline,
         out=sys.stdout,
         errors=sys.stderr,
@@ -4787,7 +5017,7 @@ async def _read_until_closed(
     )
     folder = Path(config.store.dir)
     owner = read_owner(folder)
-    revision = code_revision(REPO_ROOT)
+    revision = CODE.revision()
     # Both files are only read here: a read of either makes nothing.
     rollout = rollout_ledger(config.store.dir)
     facts = ReaderFacts(
@@ -4858,7 +5088,21 @@ async def _read_until_closed(
     )
 
 
+def _erase(args: argparse.Namespace) -> int:
+    # A clone shares its store and its sign-ins with an installed app, and its
+    # owner works on it.
+    if CODE.build is None:
+        print(IN_A_CLONE, file=sys.stderr)
+        return 1
+    if not args.delete_everything:
+        print(NOT_ASKED, file=sys.stderr)
+        return 1
+    place = Erasing(Path.home(), KeychainSecrets(), args.config)
+    return erase(place, sys.stdout, sys.stderr)
+
+
 _NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
+    "erase": _erase,
     "reader": _reader,
     "models": _models,
     "screen": _screen,
@@ -4887,7 +5131,7 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
         ledger=FileLedger(folder / "ledger.jsonl"),
         clock=clock,
         ids=ids,
-        root=REPO_ROOT,
+        root=CODE.files,
         work_dir=config.tools.work_dir,
         ask=sys.stdin.readline,
         out=sys.stdout,
@@ -4944,7 +5188,7 @@ def bench_parts(
         ledger=FileLedger(folder / "ledger.jsonl"),
         clock=SystemClock(),
         ids=SystemIds(),
-        root=REPO_ROOT,
+        root=CODE.files,
         settings=settings,
         harbor_version=version,
         portable_id=settings_portable_id,
@@ -4976,7 +5220,7 @@ def harbor_jobs(bench: Path) -> HarborJobs:
         HarborPaths(
             start_script=harbor / "start.sh",
             bench=bench,
-            checkout=REPO_ROOT,
+            checkout=CODE.files,
             compose=harbor / "no_network.yaml",
             agent_class="harbor_shim.agent:HarnessAgent",
             reference_class="harbor_shim.reference:ReferenceAsCommandUser",
@@ -5009,7 +5253,7 @@ async def bench_trial(request: TrialRequest) -> TrialRecord:
 def _loaded_revision() -> str:
     # Worked out at the first trial and kept: it names the code this process
     # loaded, which a later change to the checkout does not change.
-    return code_revision(REPO_ROOT)
+    return CODE.revision()
 
 
 async def _store_command(
@@ -5137,7 +5381,7 @@ async def _delete(
     chat = ChatToDelete(
         name=name,
         title=found.title,
-        private=found.private,
+        kept_here=found.kept_here,
         folder=filed.get(session_id),
         events=events,
         helpers=helpers,
@@ -5254,9 +5498,9 @@ async def _loop_lines(
         rollout=rollout_ledger(config.store.dir),
         bench_ledger=FileLedger(folder / "ledger.jsonl"),
         bench_jobs=harbor_jobs(folder),
-        root=REPO_ROOT,
+        root=CODE.files,
         settings=read_loop_settings(settings),
-        rule=read_rollout_rule(REPO_ROOT / ROLLOUT_RULE),
+        rule=read_rollout_rule(CODE.files / ROLLOUT_RULE),
         jobs=ledger,
         log=log,
         configs=config_store(config.store.dir),
@@ -5269,6 +5513,9 @@ async def _audit_line(day: str) -> str | None:
     # said in the report, and the rest of the report is still shown. The
     # folder is made as `audit` makes it, so a bench with no ledger yet
     # says the audit is due.
+    if CODE.build is not None:
+        # An installed app has no `audit` to run, so none is ever due.
+        return None
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
         return audit_not_checked(settings.message)

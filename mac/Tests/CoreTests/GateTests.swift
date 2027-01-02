@@ -89,12 +89,17 @@ private let everyRoute = Set(RouteName.allCases)
 
 @Test func eachWayLinesCanBeWrongIsSaid() {
     let twice = RouteLines(
-        routes: [jobsLine, RouteLine(route: .status, screens: ["Jobs"], needs: ["jobs"])],
+        routes: [
+            RouteLine(route: .jobs, screens: ["Jobs"], needs: ["jobs", "artifacts"]),
+            RouteLine(route: .status, screens: ["Jobs"], needs: ["jobs", "artifacts"]),
+        ],
         parts: [])
     #expect(routeLineProblems(twice) == ["Jobs is named by 2 lines"])
     let unknown = RouteLines(
         routes: [
-            RouteLine(route: .jobs, screens: ["Jobs", "MadeUp"], needs: ["jobs", "made_up"])
+            RouteLine(
+                route: .jobs, screens: ["Jobs", "MadeUp"],
+                needs: ["jobs", "artifacts", "made_up"])
         ],
         parts: [])
     #expect(
@@ -112,7 +117,7 @@ private let everyRoute = Set(RouteName.allCases)
 }
 
 @Test func aScreenNamedByAPartIsCoveredByItsRoutesLines() {
-    let chat = RouteLine(route: .chat, screens: ["Chat"], needs: ["sessions", "chat_privacy"])
+    let chat = RouteLine(route: .chat, screens: ["Chat"], needs: ["sessions", "chat_model"])
     let code = PartLine(into: .chat, kind: .cardBody, screens: ["ChatCode"], needs: "coding")
     #expect(routeLineProblems(RouteLines(routes: [chat], parts: [code])).isEmpty)
     let bare = PartLine(into: .chat, kind: .cardBody, screens: ["ChatCode"], needs: "made_up")
@@ -126,6 +131,6 @@ private let everyRoute = Set(RouteName.allCases)
 @Test func onlyTheSideMenusKindsOfPartGoInTheSideMenu() {
     #expect(
         PartKind.allCases.filter(\.isInTheSideMenu) == [
-            .sideChats, .sideFolders, .sideChatsHeading,
+            .sideChats, .sideFolders,
         ])
 }

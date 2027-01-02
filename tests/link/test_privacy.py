@@ -118,7 +118,7 @@ def test_a_job_s_hold_names_the_job_and_when_it_is_given_up(tmp_path: Path) -> N
     )
     link.saved(held_session(JOB_SESSION).events)
     (work,) = read(link).held
-    assert work.job == JobName(job="morning-notes", private=False, rehearsal=False)
+    assert work.job == JobName(job="morning-notes", kept_here=False, rehearsal=False)
     # Due at 07:30, given up when its 12 hours to catch up end.
     assert work.lapses_at == "2026-11-26T19:30:00.000Z"
 
@@ -161,14 +161,14 @@ def test_switching_on_is_a_press_written_and_held_at_once(tmp_path: Path) -> Non
     assert read(link).on
 
 
-def test_switching_off_is_strong_and_names_each_held_piece_of_work(
+def test_switching_off_is_a_press_and_names_each_held_piece_of_work(
     tmp_path: Path,
 ) -> None:
     kept = KeptSettings()
     link = link_on(tmp_path, kept=kept)
     link.saved(held_session("sess-held").events)
     shown = read(link).held_hash
-    confirm, lines = asked(set_keep_here(link, False, held_hash=shown), "strong")
+    confirm, lines = asked(set_keep_here(link, False, held_hash=shown), "press")
     assert lines == [
         "Work may leave this Mac again, and what is held goes on at once: 1 piece"
         " of work. Each still meets its own rules and questions.",
@@ -221,6 +221,6 @@ def test_a_file_that_is_not_written_leaves_the_switch_as_it_was(
 # The levels.
 
 
-def test_switching_on_is_a_press_and_off_strong() -> None:
+def test_switching_either_way_is_a_press() -> None:
     assert keep_here_level(Difference(KEEP_HERE, False, True), {}) == "press"
-    assert keep_here_level(Difference(KEEP_HERE, True, False), {}) == "strong"
+    assert keep_here_level(Difference(KEEP_HERE, True, False), {}) == "press"

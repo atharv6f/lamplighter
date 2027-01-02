@@ -34,6 +34,17 @@ public enum WatcherState: Sendable, Equatable {
     case cannotTalk(CannotTalk)
 }
 
+extension WatcherState {
+    /// Whether the service is on its way, so a read that failed is sent again
+    /// by itself soon.
+    var isOnItsWay: Bool {
+        switch self {
+        case .connecting, .starting, .reconnecting, .catchingUp, .reading: true
+        case .notSetUp, .notRunning, .serving, .safeMode, .notKnown, .cannotTalk: false
+        }
+    }
+}
+
 /// Why the state is "Not set up".
 public enum NotSetUp: Sendable, Equatable {
     /// The checkout's command fails its check.
@@ -96,12 +107,14 @@ private enum Phase: Equatable {
         didSet {
             switch (oldValue, phase) {
             case (.notRunning, .notRunning): break
-            case (_, .notRunning): changeReader { $0.start() }
+            case (_, .notRunning) where !readerStaysOut: changeReader { $0.start() }
             case (.notRunning, _): changeReader { await $0.stop() }
             default: break
             }
         }
     }
+    /// Whether the reader may not start, since it holds the store.
+    private var readerStaysOut = false
     /// The last change to the reader, so each waits for the one before.
     private var readerChange: Task<Void, Never>?
     /// How a failed `service_state` ended, shown under the band while the
@@ -191,6 +204,20 @@ private enum Phase: Equatable {
     public func setUpDone() {
         guard case .notSetUp = phase else { return }
         tryAgain()
+    }
+
+    /// Stops the reader, and starts none until `letReaderIn`. Returns once it has
+    /// let go of the store.
+    func keepReaderOut() async {
+        readerStaysOut = true
+        changeReader { await $0.stop() }
+        await readerChange?.value
+    }
+
+    /// The reader may run again while the service does not.
+    func letReaderIn() {
+        readerStaysOut = false
+        if case .notRunning = phase { changeReader { $0.start() } }
     }
 
     private func changeReader(_ change: @escaping @MainActor (ReaderKeeper) async -> Void) {

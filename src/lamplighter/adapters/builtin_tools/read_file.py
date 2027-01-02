@@ -73,12 +73,17 @@ SPEC_WITH_IMAGES = replace(
 
 
 async def read_file(
-    work: WorkFolder, arguments: JsonObject, cap: int, images: ImageUse | None
+    work: WorkFolder,
+    arguments: JsonObject,
+    cap: int,
+    images: ImageUse | None,
+    pdf_wall: tuple[str, ...],
 ) -> ToolResult:
     """Give the lines the arguments ask for, or an error result.
 
     `cap` is the tool's output cap. A PDF's lines are those of its text. An
-    image is given as itself, unless `images` is None.
+    image is given as itself, unless `images` is None. `pdf_wall` goes before the
+    command that opens a PDF.
     """
     path, offset, limit = (
         arguments.get("path"),
@@ -102,7 +107,7 @@ async def read_file(
     if _IMAGE_STARTS.match(data):
         return await _image(path, data, images)
     if data.startswith(_PDF_START):
-        read = await pdf_text(data, MOST_PDF_CHARS, _PDF_SECONDS)
+        read = await pdf_text(data, MOST_PDF_CHARS, _PDF_SECONDS, pdf_wall)
         if isinstance(read, Failure):
             return _error(f"{path}: {read.message}")
         if not read.text:

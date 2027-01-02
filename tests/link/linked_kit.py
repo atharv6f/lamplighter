@@ -13,6 +13,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.chat_links import ChatLinkParts
+from lamplighter.app.link.configs import VersionStores
 from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.session_shelf import SessionShelf
@@ -67,16 +68,17 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
         SessionShelf(),
         ChatLinkParts(SqliteLinkStore(bench.connection), memory.store, artifacts, jobs),
         things,
+        own.get(VersionStores),
     ]
     bench.context = replace(bench.context, own=OwnParts(parts))
     return bench
 
 
-def artifact_made(bench: ChatBench, title: str, private: bool = False) -> str:
+def artifact_made(bench: ChatBench, title: str, kept_here: bool = False) -> str:
     """Save an artifact with no part in it, and give its id."""
     store = SqliteArtifactStore(bench.connection, bench.clock, 1_000_000)
     artifact_id = f"a-{len(title):012x}"
-    asker = run_asker(private)
+    asker = run_asker(kept_here)
     new = NewArtifact(artifact_id, "document", title, PLAIN, (), YOU, asker, False)
     assert not isinstance(run(store.make(new)), Failure)
     return artifact_id
@@ -93,7 +95,7 @@ def answered(
     chat: str,
     said: str,
     reply: str,
-    private: bool = False,
+    kept_here: bool = False,
     native_id: str | None = None,
 ) -> None:
     """Save one whole turn of the chat, which starts it when it has none."""
@@ -105,7 +107,7 @@ def answered(
         "job_id": None,
         "repair": None,
     }
-    go_on(bench, chat, payload, reply, private, native_id)
+    go_on(bench, chat, payload, reply, kept_here, native_id)
 
 
 def go_on(
@@ -113,7 +115,7 @@ def go_on(
     chat: str,
     message: JsonObject,
     reply: str,
-    private: bool = False,
+    kept_here: bool = False,
     native_id: str | None = None,
 ) -> None:
     """Save one whole turn of the chat whose message has this payload."""
@@ -126,7 +128,7 @@ def go_on(
         "code_revision": "0a1b2c3",
         "trigger": "message",
         "attempt": 0,
-        "private": private,
+        "kept_here": kept_here,
         "check": {"name": "none"},
     }
     bench.save(chat, RUN_STARTED, started, run_id=run_id)

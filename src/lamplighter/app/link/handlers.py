@@ -6,23 +6,29 @@ from this table and the contract's own rows, never kept by hand.
 
 from collections.abc import Mapping
 
+from lamplighter.app.code_place import CODE
 from lamplighter.app.link import (
     account_acts,
+    all_artifacts,
+    app_asks,
     app_models,
     artifact_change,
     artifact_delete,
     artifact_files,
     artifact_links,
+    artifact_rename,
+    artifact_sends,
     artifact_versions,
     artifacts,
     attention,
     audit,
+    came_back,
     candidate_moves,
     candidate_try,
     candidates,
+    chat_answering,
     chat_links,
     chat_model,
-    chat_privacy,
     checks,
     coding,
     comments,
@@ -42,10 +48,15 @@ from lamplighter.app.link import (
     images,
     improvement,
     job_acts,
+    job_apps,
     job_day,
+    job_delete,
     job_draft,
     job_edit,
+    job_newest,
+    job_page,
     job_pause,
+    job_put_back,
     job_rehearse,
     job_runs,
     job_use,
@@ -88,6 +99,7 @@ from lamplighter.app.link import (
     skill_adding,
     skills,
     undo,
+    update_now,
     usage,
 )
 from lamplighter.app.link.act_runner import ActRow
@@ -96,9 +108,12 @@ from lamplighter.core.link import built, listed
 from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {
+    **all_artifacts.READS,
     **artifacts.READS,
     **artifact_files.READS,
     **artifact_versions.READS,
+    **artifact_sends.READS,
+    **came_back.READS,
     **attention.READS,
     **audit.READS,
     **checks.READS,
@@ -119,6 +134,7 @@ READS: Mapping[str, ReadHandler] = {
     **images.READS,
     **improvement.READS,
     **job_day.READS,
+    **job_newest.READS,
     **job_runs.READS,
     **job_use.READS,
     **jobs.READS,
@@ -137,6 +153,7 @@ READS: Mapping[str, ReadHandler] = {
     **operations.READS,
     **page_layouts.READS,
     **pages.READS,
+    **update_now.READS,
     **phone.READS,
     **privacy.READS,
     **privacy_left.READS,
@@ -158,12 +175,16 @@ READS: Mapping[str, ReadHandler] = {
 ACTS: Mapping[str, ActRow] = {
     **artifact_change.ACTS,
     **artifact_delete.ACTS,
+    **artifact_rename.ACTS,
     **artifact_versions.ACTS,
+    **artifact_sends.ACTS,
+    **came_back.ACTS,
     **document_typing.ACTS,
+    **update_now.ACTS,
     **attention.ACTS,
     **audit.ACTS,
     **chat_model.ACTS,
-    **chat_privacy.ACTS,
+    **chat_answering.ACTS,
     **checks.ACTS,
     **candidate_moves.ACTS,
     **candidate_try.ACTS,
@@ -179,9 +200,13 @@ ACTS: Mapping[str, ActRow] = {
     **disk_folders.ACTS,
     **improvement.ACTS,
     **job_acts.ACTS,
+    **job_apps.ACTS,
     **job_draft.ACTS,
     **job_edit.ACTS,
     **job_pause.ACTS,
+    **job_page.ACTS,
+    **job_delete.ACTS,
+    **job_put_back.ACTS,
     **job_rehearse.ACTS,
     **manage_sessions.ACTS,
     **memory.ACTS,
@@ -250,6 +275,7 @@ ATTENTION: tuple[AttentionSource, ...] = (
     *candidates.ATTENTION,
     *connector_attention.ATTENTION,
     run_attention.runs_to_look_at,
+    app_asks.apps_jobs_need,
 )
 
 # The link service answers `link.hello` itself, and each connection opens
@@ -264,10 +290,17 @@ def built_capabilities() -> tuple[str, ...]:
     return tuple(name for name in CAPABILITIES if name in found)
 
 
+# What reads the repository's tests and the bench's book, which an installed
+# app hasn't got. The app shows no page for what the service doesn't list.
+_NEEDS_CLONE = frozenset({"self_tests", "experiments"})
+
+
 def listed_capabilities() -> tuple[str, ...]:
     """Give the built capabilities whose needs are all listed.
 
     This is the list `link.hello` gives, and the one the capability gate holds calls to.
     """
     needs_of = {row.name: row.after for row in CAPABILITIES.values()}
-    return listed(needs_of, built_capabilities())
+    absent = frozenset[str]() if CODE.build is None else _NEEDS_CLONE
+    here = [name for name in built_capabilities() if name not in absent]
+    return listed(needs_of, here)

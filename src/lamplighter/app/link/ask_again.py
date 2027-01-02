@@ -25,7 +25,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.ask_once import Stopped, ask_once
 from lamplighter.core.cost import NO_COUNTS
-from lamplighter.core.event_types import COMPACTION, MODEL_REQUEST, MODEL_RESPONSE
+from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE
 from lamplighter.core.from_step import stays_on_this_mac
 from lamplighter.core.link import Difference, marked, marked_up_to_limit
 from lamplighter.core.link.levels_reruns import MODEL, PAID
@@ -45,6 +45,7 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
     Usage,
+    as_effort,
     from_stored,
     utc_text,
 )
@@ -56,8 +57,8 @@ from lamplighter.ports.owner_wire import to_wire
 BY = "rerun.ask_again"
 GONE = "This step's model, {name}, is not in the settings the service runs on."
 STAYS = (
-    "This run was private, or you keep all work on this Mac, and this step's"
-    " model is paid: it is asked again only on a model on this Mac."
+    "This run is kept on this Mac, or you keep all work there, and this step's"
+    " model isn't on it, so it can't be asked again."
 )
 DOWN = "The model on this Mac, {name}, has not answered for a while."
 CAP = "Today's limit is reached, so no paid model is asked."
@@ -135,17 +136,17 @@ async def _has_client(asker: Asker, entry: ModelEntry) -> bool:
 
 
 async def _held(
-    asker: Asker, entry: ModelEntry, here: bool, private: bool
+    asker: Asker, entry: ModelEntry, here: bool, kept_here: bool
 ) -> Refusal | Failure | None:
-    # What keeps the call from being made now: a private run's step goes
+    # What keeps the call from being made now: the step of a run kept here goes
     # only to this Mac, a model on this Mac must be up, a paid one must
     # be within today's caps.
     if here:
         if entry.name in asker.models_down():
             return refusal("local_model_down", DOWN.format(name=entry.name))
         return None
-    if private or asker.keep_here():
-        return refusal("private_stays", STAYS)
+    if kept_here or asker.keep_here():
+        return refusal("goes_out", STAYS)
     reached = await asker.caps()
     if isinstance(reached, Failure):
         return reached
@@ -187,8 +188,7 @@ def _request(found: StepSent) -> ModelRequest | None:
         deadline_ms=deadline if isinstance(deadline, int) else 120_000,
         # One call: what the model answers to this request, once.
         retries=0,
-        # A summary's request asks for no reasoning, as the run asked.
-        reasoning_allowed=found.asked.type == MODEL_REQUEST,
+        effort=as_effort(asked.get("effort")),
     )
 
 

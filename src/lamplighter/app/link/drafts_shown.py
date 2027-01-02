@@ -20,15 +20,21 @@ from lamplighter.app.job_drafts import (
 )
 from lamplighter.app.link.checks import check_in
 from lamplighter.app.link.checks_parts import ChecksParts
+from lamplighter.core.job_kept import sends_out
 from lamplighter.core.link import job_draft_record, job_record
-from lamplighter.ports import Failure, SavedJob
+from lamplighter.ports import Failure, SavedFinding, SavedJob
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_wire import to_wire
 
 
-def job_shown(folder: Path, saved: SavedJob, now: datetime) -> records.Job:
-    """Give a job as the link shows it, its first look's script read from the store."""
-    return job_record(saved, wake_script(folder, saved.job.wake_test), now)
+def job_shown(
+    folder: Path, saved: SavedJob, now: datetime, found: Sequence[SavedFinding] = ()
+) -> records.Job:
+    """Give a job as the link shows it, its first look's script read from the store.
+
+    `found` is what a check found, the newest first.
+    """
+    return job_record(saved, wake_script(folder, saved.job.wake_test), now, found)
 
 
 def wake_script(folder: Path, name: str | None) -> str | None:
@@ -95,6 +101,7 @@ async def draft_shown(
         (job_shown(folder, drafted, now), draft.replaces),
         before,
         check,
+        current is not None and sends_out(current.job, draft.job),
     )
 
 

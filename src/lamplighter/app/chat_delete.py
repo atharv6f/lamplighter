@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from lamplighter.core import SavedSession, sessions_deleted
-from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_privacy import session_is_kept
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     ActChange,
@@ -47,7 +47,7 @@ class ChatToDelete:
 
     name: ThingName
     title: str
-    private: bool
+    kept_here: bool
     folder: str | None
     events: Sequence[Event]
     helpers: tuple[SavedSession, ...]
@@ -59,12 +59,12 @@ def title_of(session: Session) -> str:
     return session.name or (first.text if first is not None else "")
 
 
-def was_private(session: Session, events: Sequence[Event]) -> bool:
-    """Say whether the chat is private now, or a run of it ever was.
+def was_kept(session: Session, events: Sequence[Event]) -> bool:
+    """Say whether the chat is kept on this Mac now, or a run of it ever was.
 
-    What was said then stays private after you turn Private off.
+    What was said then stays kept from every other chat after you send this one out.
     """
-    return session.private or session_is_private(events)
+    return session.kept_here or session_is_kept(events)
 
 
 def delete_change(chat: ChatToDelete, unshown: Set[str], at: str) -> ActChange:
@@ -74,7 +74,7 @@ def delete_change(chat: ChatToDelete, unshown: Set[str], at: str) -> ActChange:
     """
     helpers = tuple(each.session_id for each in chat.helpers)
     kept: JsonObject = {"folder": chat.folder}
-    thing = DeletedThing(chat.name, chat.title, chat.private, at, kept=kept)
+    thing = DeletedThing(chat.name, chat.title, chat.kept_here, at, kept=kept)
     sessions = (SavedSession(chat.name.id, chat.events), *chat.helpers)
     return ActChange(
         delete=SessionDelete(thing, frozenset(unshown), helpers),

@@ -37,6 +37,7 @@ from lamplighter.core.session_copy import (
     review_stopped,
     session_copy,
 )
+from lamplighter.core.session_privacy import sent_out_at
 from lamplighter.core.turned import PAUSED, Paused
 from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.ports import (
@@ -61,6 +62,10 @@ _log = logging.getLogger(__name__)
 _FINAL_KINDS = ("invalid_input", "conflict", "needs_user")
 NO_CODE_SETTINGS = "The settings have no [code] table, so no copy can be made."
 REVIEW_STOPPED = "You stopped the review before it began."
+COPY_KEPT_HERE = (
+    "A model on this Mac has worked in this copy since, and this chat's model isn't"
+    " on this Mac. Continue the copy in a new chat, or choose a model on this Mac."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +82,7 @@ class CopyParts:
 
     `shown(handle)` gives them for the copy a handle names, its tools
     working there behind the copy's wall, and `private(handle)` the same
-    without the tool that proposes a skill, for a run that is private.
+    without the tool that proposes a skill, for a run that is kept here.
     Each is the config's own, as its tools are, so a run in a copy behaves
     as the config says.
     Each gives `unavailable` when the copy's tools cannot be had, as when
@@ -85,7 +90,7 @@ class CopyParts:
     """
 
     shown: Callable[[WorkspaceHandle], CopyDeps | Failure]
-    private: Callable[[WorkspaceHandle], CopyDeps | Failure]
+    kept_here: Callable[[WorkspaceHandle], CopyDeps | Failure]
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,8 +163,10 @@ class CodingStarts:
     - A session that asks for no copy is no coding session, and its turn
       is not changed.
     - A coding session's turn runs in its copy, on the coding spec, with
-      the ports `CodingParts` gives for that copy: the private ones when
-      the chat or the copy is private. A coding job's turn, whose brief
+      the ports `CodingParts` gives for that copy: the kept ones when
+      the run or the copy is kept on this Mac. The copy of a kept run is marked
+      so before the turn, and your yes to send the chat out takes the mark off,
+      unless a kept run worked in the copy after it. A coding job's turn, whose brief
       asked for the copy, runs on the job's coding spec, judged by the
       repository's tests. A review's turn runs on the review spec, under
       the review's test rules, and its repository must still name its
@@ -337,6 +344,28 @@ class CodingStarts:
         self._failures.pop(asked.session_id)
         return await self._end(asked, STOPPED)
 
+    async def _turn_of_copy(
+        self, asked: _Asked, parts: CodingParts, copy: WorkspaceHandle, now: str
+    ) -> CodingTurn | HeldBack | TurnEnd | Failure:
+        # The turn in a copy that is ready, once its kept mark is as it must be.
+        marked = await _marked_for(asked, parts.workspace, copy, now)
+        if isinstance(marked, Failure):
+            return await self._failed(asked, marked)
+        if marked.kept_here and not asked.spec.kept_here:
+            return await self._refuse(asked, COPY_KEPT_HERE)
+        # The copy was made from this ask, which its first run keeps.
+        ask = asked_workspace(asked.events, asked.rows)
+        spec = replace(asked.spec, asked=ask)
+        turn = _turn_in(parts, marked, spec, asked.copies)
+        if isinstance(turn, Failure):
+            return await self._failed(asked, turn)
+        self._failures.pop(asked.session_id, None)
+        if _has_a_run(asked.view, asked.rows):
+            # The run holds the copy from its turn's start, so the list
+            # of workspaces names the session at work.
+            self._holders[copy.workspace_id] = asked.session_id
+        return turn
+
     async def _in_copy(
         self, asked: _Asked
     ) -> CodingTurn | HeldBack | TurnEnd | Failure:
@@ -361,18 +390,7 @@ class CodingStarts:
             now,
         )
         if isinstance(copy, WorkspaceHandle):
-            # The copy was made from this ask, which its first run keeps.
-            ask = asked_workspace(asked.events, asked.rows)
-            spec = replace(asked.spec, asked=ask)
-            turn = _turn_in(parts, copy, spec, asked.copies)
-            if isinstance(turn, Failure):
-                return await self._failed(asked, turn)
-            self._failures.pop(asked.session_id, None)
-            if _has_a_run(asked.view, asked.rows):
-                # The run holds the copy from its turn's start, so the list
-                # of workspaces names the session at work.
-                self._holders[copy.workspace_id] = asked.session_id
-            return turn
+            return await self._turn_of_copy(asked, parts, copy, now)
         if isinstance(copy, Busy):
             self._waiting_for[asked.session_id] = copy.holder
             return self._dropped(asked.session_id)
@@ -457,6 +475,23 @@ class CodingStarts:
         return HeldBack()
 
 
+async def _marked_for(
+    asked: _Asked, workspace: Workspace, copy: WorkspaceHandle, now: str
+) -> WorkspaceHandle | Failure:
+    # The copy with its kept mark as this turn needs it, before the turn can
+    # read or write the copy. A yes that sent the chat out is for its copy too, up
+    # to what a run kept here did in it later.
+    if asked.spec.kept_here:
+        failed = await workspace.mark_kept_here(copy.workspace_id, now)
+        return failed or replace(copy, kept_here=True)
+    if not copy.kept_here:
+        return copy
+    said_at = await sent_out_at(asked.session_id, asked.deps.log)
+    if said_at is None or isinstance(said_at, Failure):
+        return said_at or copy
+    return await workspace.send_out(copy.workspace_id, said_at)
+
+
 def _turn_in(
     parts: CodingParts,
     handle: WorkspaceHandle,
@@ -465,8 +500,7 @@ def _turn_in(
 ) -> CodingTurn | Failure:
     if copies is None:
         raise ValueError("a coding turn's config gives the ports of a copy")
-    private = spec.private or handle.private
-    ports = copies.private(handle) if private else copies.shown(handle)
+    ports = copies.kept_here(handle) if spec.kept_here else copies.shown(handle)
     if isinstance(ports, Failure):
         return ports
     coding = _spec_in(parts, handle, spec, ports.wall)

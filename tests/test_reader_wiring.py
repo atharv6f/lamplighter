@@ -4,8 +4,8 @@ import asyncio
 import dataclasses
 import io
 import sys
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -36,6 +36,7 @@ from lamplighter.app.config import Config, load_config
 from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.held_secrets import HeldSecrets
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.link import LinkWiring
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_improvement import LoopBuilt
@@ -53,6 +54,7 @@ from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_downloads import ModelHub
 from lamplighter.app.model_keys import KeyChecks, ModelKeys
 from lamplighter.app.model_settings import PROVIDERS, ServerPlace
+from lamplighter.app.new_version import VersionStart
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import Held, SubRunSettings, none_coming
 from lamplighter.core.page_layouts import PageLayouts
@@ -146,8 +148,8 @@ def test_a_chat_spec_carries_the_reader_and_its_browser_is_in_the_config_id(
     plain = read(tmp_path / "plain", GOOD)
     config = dataclasses.replace(plain, browser=browser_of(tmp_path / "browser"))
     tooling = tooling_for(plain, StubTools(SystemClock()))(InMemoryBlobStore(1000))
-    without = run_spec(plain, tooling, REVISION, private=False)
-    spec = run_spec(config, tooling, REVISION, private=False)
+    without = run_spec(plain, tooling, REVISION, kept_here=False)
+    spec = run_spec(config, tooling, REVISION, kept_here=False)
     assert (without.sub_runs, without.site_names) == (("explore", "research_web"), ())
     assert spec.sub_runs == ("explore", "research_web", "read_pages")
     assert spec.site_names == ("docs", "mail")
@@ -155,7 +157,7 @@ def test_a_chat_spec_carries_the_reader_and_its_browser_is_in_the_config_id(
     assert config.browser is not None
     fewer = dataclasses.replace(config.browser, restarts=1)
     other = run_spec(
-        dataclasses.replace(config, browser=fewer), tooling, REVISION, private=False
+        dataclasses.replace(config, browser=fewer), tooling, REVISION, kept_here=False
     )
     assert other.config_id != spec.config_id
 
@@ -461,6 +463,9 @@ class _MadeUpParts:
     not_fetched: Callable[[], frozenset[str]] = frozenset
     file_sweep: FileSweep | None = None
     page_layouts: PageLayouts | None = None
+    levels_said: LevelsSaid = field(default_factory=LevelsSaid)
+    name_accounts: Callable[[], Awaitable[tuple[str, ...]]] | None = None
+    version: VersionStart | None = None
 
 
 @pytest.mark.parametrize(
@@ -546,6 +551,8 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     checks = given.wiring.built.get(KeyChecks)
     assert set(checks.by_provider) == set(PROVIDERS)
     assert given.wiring.built.find(HostedClients) is not None
+    # And what the apps say of their models, which each run goes by.
+    assert given.wiring.built.get(AppModelsParts).said is given.levels_said
     # The rollout's wait is read from the same file at each use: switching
     # it on needs no restart.
     assert not given.loop_waits()

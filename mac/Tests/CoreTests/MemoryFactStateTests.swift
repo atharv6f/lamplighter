@@ -12,18 +12,20 @@ import Words
 /// A made-up chat the facts came from.
 private let porto = Session(
     id: SessionId(rawValue: "ses-porto"), sessionKind: .chat, name: "Flights to Porto",
-    beganOn: .mac, replyPlace: .mac, private: false, readOutside: false, mode: .auto,
+    beganOn: .mac, replyPlace: .mac, keptHere: false, thinking: .normal, answers: .normal,
+    readOutside: false, mode: .auto,
     startedAt: memoryDaysAgo(40), lastAt: memoryDaysAgo(39), state: .idle)
 
 private func page(
     _ fact: Fact, saidIn: String? = nil, chatDeleted: Bool = false, source: MarkedText? = nil,
-    sessions: [SessionId: Session] = [porto.id: porto]
+    sessions: [SessionId: Session] = [porto.id: porto], hasPaidModel: Bool = true
 ) throws -> MemoryFactPage {
     let read = MemoryGetReturns(
         fact: fact, saidIn: saidIn.map { ItemId(rawValue: $0) }, chatDeleted: chatDeleted,
         source: source, usedIn: [], atPos: 3)
     let state = memoryFactState(
-        .loaded(read), sessions: sessions, now: memoryNow, zone: memoryZone)
+        .loaded(read), sessions: sessions, hasPaidModel: hasPaidModel, now: memoryNow,
+        zone: memoryZone)
     guard case .fact(let page) = state else { throw NotAFact() }
     return page
 }
@@ -99,9 +101,14 @@ func aFactFromNoChatSaysWhenItWasTyped(daysAgo: Double, line: AppWords) throws {
     #expect(fact.source == .text(email))
 }
 
-@Test func aPrivateFactSaysWhoSeesIt() throws {
-    let fact = try page(memoryFact("m-private", isPrivate: true))
-    #expect(fact.note == "Only private chats see it.")
+@Test func aFactKeptOnThisMacSaysSoWhereAPaidModelCouldUseIt() throws {
+    let kept = memoryFact("m-kept", isKept: true)
+    let fact = try page(kept)
+    #expect(fact.note == "Only for models on this Mac." && fact.onlyOnThisMac)
+    #expect(try !page(memoryFact("m-other")).onlyOnThisMac)
+    // With no paid model there is nothing to choose, so nothing is said.
+    let alone = try page(kept, hasPaidModel: false)
+    #expect(alone.note == nil && !alone.onlyOnThisMac)
 }
 
 @Test func aFactNoLongerInUseSaysWhyAndAnUnknownStatusIsNotInUse() throws {
@@ -156,10 +163,16 @@ func aFactFromNoChatSaysWhenItWasTyped(daysAgo: Double, line: AppWords) throws {
 
 @Test func theFactsPageIsLoadingOrFailedAsItsReadIs() {
     #expect(
-        memoryFactState(.loading, sessions: [:], now: memoryNow, zone: memoryZone) == .loading)
+        memoryFactState(
+            .loading, sessions: [:], hasPaidModel: false, now: memoryNow, zone: memoryZone)
+            == .loading)
     #expect(
-        memoryFactState(.notAsked, sessions: [:], now: memoryNow, zone: memoryZone) == .loading)
+        memoryFactState(
+            .notAsked, sessions: [:], hasPaidModel: false, now: memoryNow, zone: memoryZone)
+            == .loading)
     #expect(
-        memoryFactState(.failed(.noAnswer), sessions: [:], now: memoryNow, zone: memoryZone)
+        memoryFactState(
+            .failed(.noAnswer), sessions: [:], hasPaidModel: false, now: memoryNow, zone: memoryZone
+        )
             == .failed(.noAnswer))
 }

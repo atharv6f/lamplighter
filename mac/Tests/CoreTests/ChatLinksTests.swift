@@ -1,7 +1,6 @@
 // What a chat shows of its links: the chip of each thing its messages link,
-// the menu at its head, the lines before it is deleted or made ordinary, and
-// the step that read another chat. A private chat is never named in an
-// ordinary one, and a deleted one is named nowhere.
+// the menu at its head, the lines before it is deleted or sent out, and the
+// step that read another chat. A deleted one is named nowhere.
 
 import Foundation
 import LinkRecords
@@ -13,11 +12,11 @@ import Words
 
 private func used(
     _ id: String, _ title: String?, kind: LinkedKind = .chat, state: LinkedState = .there,
-    newer: Int = 0
+    newer: Int = 0, isKept: Bool = false
 ) -> LinkInUse {
     LinkInUse(
         thingKind: kind, id: id, state: state, title: title,
-        at: Time(text: "2026-12-09T09:00:00Z")!, newerTurns: newer)
+        at: Time(text: "2026-12-09T09:00:00Z")!, newerTurns: newer, keptHere: isKept)
 }
 
 private func links(uses: [LinkInUse] = [], usedIn: [LinkInUse] = []) -> LinkListReturns {
@@ -43,8 +42,6 @@ private func said(_ line: JobsLine?) -> String? {
             == .named(RecordText("Trip to Porto"), newer: 2))
     #expect(
         linkChip(link, now: links(uses: [used("trip", nil, state: .deleted)])) == .deleted(.chat))
-    #expect(
-        linkChip(link, now: links(uses: [used("trip", nil, state: .hidden)])) == .hidden(.chat))
     // A fact with the same id is another thing.
     #expect(linkChip(link, now: links(uses: [used("trip", "Tea", kind: .fact)])) == .kind(.chat))
 }
@@ -57,7 +54,7 @@ private let here = SessionId(rawValue: "here")
     let menu = chatLinksMenu(
         links(
             uses: [
-                used("trip", "Trip to Porto"), used("secret", nil, state: .hidden),
+                used("trip", "Trip to Porto"),
                 used("m-0123456789ab", "Tea is green", kind: .fact),
                 used("a-00000000000a", "Boat trip", kind: .artifact),
                 used("prices", "Trip prices", kind: .job),
@@ -95,18 +92,15 @@ private let here = SessionId(rawValue: "here")
     return store
 }
 
-@MainActor @Test func turningPrivateOffNamesThePrivateChatsRead() {
-    let store = store([
-        MadeUp.session("secret", with: ["private": .bool(true)]), MadeUp.session("trip"),
-    ])
+@Test func sendingTheChatOutNamesWhatItReadThatIsKeptOnThisMac() {
     let read = links(uses: [
-        used("secret", "A made-up secret"), used("trip", "Trip"),
-        used("secret", "Tea", kind: .fact),
+        used("papers", "Tax papers", isKept: true), used("trip", "Trip"),
+        used("m-0123456789ab", "Tea is green", kind: .fact, isKept: true),
     ])
     #expect(
-        said(privateChatsRead(read, store: store))
-            == "That includes what it read of A made-up secret.")
-    #expect(privateChatsRead(links(uses: [used("trip", "Trip")]), store: store) == nil)
+        said(keptThingsRead(read)) == "That includes what it read of Tax papers and Tea is green.")
+    #expect(keptThingsRead(links(uses: [used("trip", "Trip")])) == nil)
+    #expect(keptThingsRead(nil) == nil)
 }
 
 @Test func theListSaysWhatEachThingIs() {
@@ -129,12 +123,12 @@ private let here = SessionId(rawValue: "here")
 
 @Test func aThingWithNoNameSaysWhatKindItIs() {
     let said: [LinkedKind: [String]] = [
-        .chat: ["A chat", "A deleted chat", "A private chat"],
-        .fact: ["A saved memory", "A deleted memory", "A private memory"],
-        .job: ["A job", "A deleted job", "A private job"],
+        .chat: ["A chat", "A deleted chat"],
+        .fact: ["A saved memory", "A deleted memory"],
+        .job: ["A job", "A deleted job"],
     ]
     for (kind, words) in said {
-        let lines = [LinksWords.thing(kind), LinksWords.deleted(kind), LinksWords.hidden(kind)]
+        let lines = [LinksWords.thing(kind), LinksWords.deleted(kind)]
         #expect(lines.map(\.text) == words)
     }
 }
@@ -163,23 +157,20 @@ private let here = SessionId(rawValue: "here")
     }
 }
 
-@MainActor @Test func aStepThatReadAChatNamesItUnlessItIsPrivate() throws {
+@MainActor @Test func aStepThatReadAChatNamesIt() throws {
     let trip = MadeUp.session("trip", with: ["name": .string("Trip to Porto")])
-    let secret = MadeUp.session(
-        "secret", with: ["name": .string("A made-up secret"), "private": .bool(true)])
-    let ordinary = MadeUp.session("s1")
-    let named = try stepLines(in: ordinary, reading: "trip", others: [trip, secret])
+    // The owner reads this page, so one kept on this Mac is named too.
+    let kept = MadeUp.session(
+        "papers", with: ["name": .string("Tax papers"), "kept_here": .bool(true)])
+    let open = MadeUp.session("s1")
+    let named = try stepLines(in: open, reading: "trip", others: [trip, kept])
     #expect(named.map(\.target?.text) == ["Trip to Porto"])
     #expect(named.map(\.lead) == [.words("Read")])
-    let hidden = try stepLines(in: ordinary, reading: "secret", others: [trip, secret])
-    #expect(hidden.map(\.target?.text) == [nil])
-    #expect(hidden.map(\.lead) == [.words("Read a past chat")])
-    let gone = try stepLines(in: ordinary, reading: "gone", others: [])
+    let keptOne = try stepLines(in: open, reading: "papers", others: [trip, kept])
+    #expect(keptOne.map(\.target?.text) == ["Tax papers"])
+    let gone = try stepLines(in: open, reading: "gone", others: [])
     #expect(gone.map(\.target?.text) == [nil])
-    let inPrivate = try stepLines(
-        in: MadeUp.session("s1", with: ["private": .bool(true)]), reading: "secret",
-        others: [secret])
-    #expect(inPrivate.map(\.target?.text) == ["A made-up secret"])
+    #expect(gone.map(\.lead) == [.words("Read a past chat")])
 }
 
 @MainActor @Test func aChatsLinksAreReadAgainAfterWhatCanChangeThem() throws {

@@ -23,10 +23,10 @@ let tripJSON = #"""
     "worked":false,"total":{"text":"$101.30"}},
     {"id":"p-00000000000f","name":"Each","type":"money","choices":[],"right":true,"worked":true}],
     "numbers":[{"id":"p-000000000010","name":"Meals","value":{"text":"$54.80"}}],
-    "rows":[{"id":"p-000000000021","cells":[{"text":"Pastries"},{"text":"Meals"},
+    "marks":[],"rows":[{"id":"p-000000000021","mark":null,"own_mark":false,"cells":[{"text":"Pastries"},{"text":"Meals"},
     {"text":"May 2, 2026","day":"2026-05-02"},{"text":"Yes"},{"text":"$54.80"},
     {"text":"Can't divide by zero","wrong":true}]}],
-    "rows_left":1200}]
+    "rows_left":1200,"rows_hidden":0}]
     """#
 
 let sheetLook = ArtifactLook(
@@ -66,10 +66,11 @@ let sheetLook = ArtifactLook(
             == .wrote(row: row, column: "Amount", text: "$60"))
     let share = ShownTable.Column(
         id: "p-0000000000aa", name: "Share", type: "percent", choices: [], right: true,
-        worked: false, total: nil)
+        worked: false, total: nil, filter: nil)
     let shares = ShownTable(
         id: "p-000000000002", name: "", note: "", columns: [share], numbers: [],
-        rows: [.init(id: row, cells: [])], rowsLeft: 0, whyNot: nil)
+        marks: [], rows: [.init(id: row, cells: [], mark: nil, ownMark: false)], rowsLeft: 0,
+        rowsHidden: 0, sort: nil, whyNot: nil)
     for (typed, kept) in [("20", "20%"), ("20%", "20%"), ("", "")] {
         #expect(
             SheetSaid(#"{"part":"\#(row).p-0000000000aa","typed":"\#(typed)"}"#, in: [shares])
@@ -83,6 +84,22 @@ let sheetLook = ArtifactLook(
         #"{"part":"p-000000000099.p-00000000000e","typed":"1"}"#,
         #"{"part":"p-000000000099"}"#, #"{"part":""}"#, #"{"part":"a.b.c"}"#, "no",
     ] { #expect(said(text) == nil, "\(text)") }
+}
+
+@Test func aCardLeadsToTheOtherTabsItsNumberIsFrom() throws {
+    let tabs = [("p-0000000000a1", "Costs"), ("p-0000000000a2", "Trips")].map {
+        ArtifactTab(id: PartId(rawValue: $0), name: $1, type: .sheet)
+    }
+    let found = SheetBehindReturns(
+        name: "Meals", shown: "$54.80", parts: [], cameFrom: [],
+        otherTabs: [tabs[1].id, PartId(rawValue: "p-0000000000a9")], atPos: 1)
+    let card = SheetScript.card("p-000000000010", found, tabs: tabs)
+    let read = try JSONDecoder().decode([String: Json].self, from: Data(card.utf8))
+    #expect(
+        read["tabs"]
+            == .array([
+                .object(["tab": .string("p-0000000000a2"), "words": .string("Open Trips")])
+            ]))
 }
 
 @Test func aCardSaysThePartsTheRowsAndWhereTheyCameFrom() throws {
@@ -99,7 +116,7 @@ let sheetLook = ArtifactLook(
             RowsCameFrom(kind: .email, count: 3, titles: []),
             RowsCameFrom(kind: .file, count: 1, titles: []),
         ],
-        atPos: 1)
+        otherTabs: [], atPos: 1)
     let card = SheetScript.card("p-000000000010", found)
     let read = try JSONDecoder().decode(Json.self, from: Data(card.utf8))
     #expect(
@@ -120,12 +137,13 @@ let sheetLook = ArtifactLook(
                     ]),
                 ]),
                 "from": .array([.string("From 3 emails"), .string("From 1 file")]),
+                "tabs": .array([]),
             ]))
 }
 
 func shownSheet(version: Int) -> ShownArtifact {
     let artifact = Artifact(
-        id: ArtifactId(rawValue: "a-00000000000a"), type: .sheet, title: "Trip", private: false,
+        id: ArtifactId(rawValue: "a-00000000000a"), type: .sheet, title: "Trip", keptHere: false,
         outside: false, version: version)
     return ShownArtifact(
         artifact: artifact, version: version, look: sheetLook, parts: [], tables: shownTrip)
@@ -149,7 +167,9 @@ func shownSheet(version: Int) -> ShownArtifact {
     await farEnd.write(
         resultLine(
             callNumber(call),
-            SheetBehindReturns(name: "Meals", shown: "$54.80", parts: [], cameFrom: [], atPos: 1)))
+            SheetBehindReturns(
+                name: "Meals", shown: "$54.80", parts: [], cameFrom: [], otherTabs: [],
+                atPos: 1)))
     #expect(await told?.function == "behind")
 
     async let refused = sheet.hear(pressed)

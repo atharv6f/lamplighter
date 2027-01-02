@@ -62,9 +62,9 @@
      "Whether outside text came before it. Such a fact stays marked for good: it is never given to a chat at its start, and reading it marks that chat."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
-     "Whether it was made in a private chat. Only private chats see it."
+     "Whether only models on this Mac use it."
     ],
     [
      "session",
@@ -325,11 +325,6 @@
      "What it is about."
     ],
     [
-     "private",
-     "bool",
-     "Whether only private chats see it."
-    ],
-    [
      "replaces",
      "MemoryId?",
      "The fact these are the new words of. It goes out of use in the same act."
@@ -396,6 +391,35 @@
    ],
    "confirm": "none",
    "safe_mode": "works"
+  },
+  "memory.use_in_every_chat": {
+   "kind": "act",
+   "needs": "memory",
+   "doc": "Let every chat use a fact that is kept on this Mac, whatever its model. A shared fact it corrects goes out of use in the same act.",
+   "params": [
+    [
+     "memory",
+     "MemoryId",
+     "The fact."
+    ],
+    [
+     "fact_rev",
+     "Rev",
+     "The mark of the fact as shown."
+    ]
+   ],
+   "result": [
+    [
+     "fact",
+     "Fact",
+     "The fact as it now is."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
   },
   "memory.forget": {
    "kind": "act",

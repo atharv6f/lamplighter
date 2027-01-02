@@ -24,7 +24,7 @@ private func answers() -> [HeldAnswer] {
     let document: Json = .object([
         "artifact": .object([
             "id": .string("a-00000000000a"), "type": .string("document"),
-            "title": .string("Boat trip"), "private": .bool(false), "outside": .bool(false),
+            "title": .string("Boat trip"), "kept_here": .bool(false), "outside": .bool(false),
             "version": .int(1),
         ]),
         "version": .int(1),
@@ -35,9 +35,29 @@ private func answers() -> [HeldAnswer] {
             "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
             "spacing": .string("normal"), "corners": .int(6),
         ]),
-        "parts": .string(parts), "next_offset": .null, "rev": .string("0"), "at_pos": .int(1),
+        "tabs": .array([]), "parts": .string(parts), "next_offset": .null, "rev": .string("0"),
+        "at_pos": .int(1),
     ])
     return [HeldAnswer(method: "artifact.get", params: [:], answer: .result(document))]
+}
+
+/// The same document as the panel shows it.
+private func shownDocument() throws -> ShownArtifact {
+    ShownArtifact(
+        artifact: Artifact(
+            id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Boat trip",
+            keptHere: false, outside: false, version: 1),
+        version: 1,
+        look: ArtifactLook(
+            name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
+            accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia",
+            headingSize: 22, textSize: 12, spacing: .normal, corners: 6),
+        parts: try JSONDecoder().decode([ArtifactPart].self, from: Data(parts.utf8)))
+}
+
+/// Keeps all other work of the app waiting, as a busy Mac does.
+@MainActor private func holdTheMainThread(for seconds: Double) {
+    Thread.sleep(forTimeInterval: seconds)
 }
 
 @Suite(.serialized) @MainActor struct DocumentViewTests {
@@ -76,6 +96,51 @@ private func answers() -> [HeldAnswer] {
         #expect(await asked(page, words) == "Bring a rope. And a map.")
         // Who types in it says nothing about it.
         #expect(try await comesTrue { await asked(page, marked) == "" })
+    }
+
+    /// The page is told its marks a little after they change. What is pressed
+    /// and let go in that time is never drawn, so it must not be told either:
+    /// nothing would tell the page that it is over.
+    @Test(.timeLimit(.minutes(2))) func aPartPressedAndLetGoAtOnceIsNotLeftMarked() async throws {
+        let context = ShellWindow.picture(of: try artifactFrame(answers())).context
+        let shown = try shownDocument()
+        let comments = ChatComments(
+            session: SessionId(rawValue: "made-up"), acts: context.acts,
+            loader: context.source.loader, unsent: ChatDraft(text: "", attachments: nil))
+        let window = window(
+            of: ArtifactPanel(
+                artifact: shown.artifact.id, comments: comments, context: context,
+                chat: ChatBeside(
+                    ask: { _ in }, begin: { _ in }, write: { _, _ in }, make: { _, _ in }),
+                end: .close {}))
+        defer { window.close() }
+        let press = SaidPress(
+            part: "p-000000000002", label: "Bring a rope.", words: "", before: "", after: "")
+        let marked = "return document.querySelector('[data-lamplighter]')?.textContent ?? 'none'"
+        // Whether a drawing falls in between is luck, so it is tried five times.
+        for _ in 1...5 {
+            comments.press(press, in: shown)
+            #expect(
+                try await comesTrue {
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    return await asked(artifactPage(in: window.contentView), marked)
+                        == "Bring a rope."
+                })
+            comments.letGo()
+            // The view is drawn, and waits before it tells the page.
+            try await Task.sleep(for: .milliseconds(20))
+            // The wait ends while the main thread is held, so the press, the
+            // word to the page and the letting go come one right after another,
+            // with no drawing between them.
+            Task { comments.press(press, in: shown) }
+            holdTheMainThread(for: 0.1)
+            await Task.yield()
+            comments.letGo()
+            #expect(
+                try await comesTrue {
+                    await asked(artifactPage(in: window.contentView), marked) == "none"
+                })
+        }
     }
 
     @Test(.timeLimit(.minutes(2))) func aLongPageIsLaidOutOnSheetsOfPaper() async throws {
@@ -135,8 +200,9 @@ private func words(_ text: String) -> [String: Json] {
     }
 }
 
-/// Wherever on the sheet it would begin.
-@MainActor @Test(.timeLimit(.minutes(3)), arguments: [0, 6, 12, 15, 18, 21])
+/// Wherever on the sheet it would begin. One after another, since a slow Mac
+/// can't lay out many files at once within the time one has.
+@MainActor @Test(.serialized, .timeLimit(.minutes(3)), arguments: [0, 6, 12, 15, 18, 21])
 func aTallDiagramIsOnOneSheetWithItsHeading(linesAbove: Int) async throws {
     let boxes: [Json] = (1...12).map {
         .object(["id": .string("b\($0)"), "text": .string("Step\($0)")])
@@ -159,7 +225,7 @@ func aTallDiagramIsOnOneSheetWithItsHeading(linesAbove: Int) async throws {
     #expect(Set(found).count == 1, "\(found)")
 }
 
-@MainActor @Test(.timeLimit(.minutes(3)), arguments: 14...24)
+@MainActor @Test(.serialized, .timeLimit(.minutes(3)), arguments: 14...24)
 func aHeadingIsNeverTheLastThingOnASheet(linesAbove: Int) async throws {
     let above = (0..<linesAbove).map { part($0, "paragraph", words("Line \($0) of the trip.")) }
     let heading = part(98, "heading", words("The way"), settings: ["level": .int(2)])
@@ -175,7 +241,8 @@ func aHeadingIsNeverTheLastThingOnASheet(linesAbove: Int) async throws {
     let shown = ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Way",
-            private: false, outside: false, version: 1), version: 1, look: plainLook, parts: [part])
+            keptHere: false, outside: false, version: 1), version: 1, look: plainLook, parts: [part]
+    )
     let places = try #require(await measured(shown))
     #expect(places.contains(#""p-000000000001""#) && places.contains("Start"))
     // The start of every PNG, as base64.

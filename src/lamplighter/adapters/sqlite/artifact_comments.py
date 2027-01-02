@@ -36,13 +36,16 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "ArtifactComments/sqlite"
-_COMMENT = "comment_id, artifact_id, part_id, at_version, marked, session_id"
+_COMMENT = (
+    "comment_id, artifact_id, part_id, at_version, marked, session_id, written_in_chat"
+)
 _LINE = "number, at, made_by, state, text, landed_in"
 # Each comment beside its first line and its newest one.
 _FIRST_LINE = "first"
 _NEWEST_LINE = "newest"
 _SELECT = f"""
-SELECT m.comment_id, m.artifact_id, m.part_id, m.at_version, m.marked, m.session_id
+SELECT m.comment_id, m.artifact_id, m.part_id, m.at_version, m.marked, m.session_id,
+  m.written_in_chat
 FROM artifact_comments AS m
 JOIN artifact_comment_lines AS {_FIRST_LINE}
   ON {_FIRST_LINE}.comment_id = m.comment_id AND {_FIRST_LINE}.number = 1
@@ -215,6 +218,7 @@ def _add(c: sqlite3.Connection, comment: NewComment, at: str) -> None | Failure:
         comment.at_version,
         marked,
         comment.session_id,
+        int(comment.written_in_chat),
     )
     saved = c.execute(
         f"SELECT {_COMMENT} FROM artifact_comments WHERE comment_id = ?",
@@ -237,7 +241,8 @@ def _add(c: sqlite3.Connection, comment: NewComment, at: str) -> None | Failure:
         if rows.layout_at(comment.part_id, comment.at_version) is None:
             return _invalid(f"The artifact had no part {comment.part_id} then.")
     c.execute(
-        f"INSERT INTO artifact_comments ({_COMMENT}) VALUES (?, ?, ?, ?, ?, ?)", values
+        f"INSERT INTO artifact_comments ({_COMMENT}) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        values,
     )
     c.execute(
         f"INSERT INTO artifact_comment_lines (comment_id, {_LINE})"
@@ -262,8 +267,8 @@ def _mark(
         return kept
     gained = leave_marks(c, kept, asker, outside)
     after: JsonObject = {}
-    if gained.private:
-        after = {"private": True}
+    if gained.kept_here:
+        after = {"kept_here": True}
     if gained.outside:
         after = {**after, "outside": True}
     if after:
@@ -295,7 +300,7 @@ def _lines_of(c: sqlite3.Connection, comment_id: str) -> tuple[CommentLine, ...]
 def _comment_of(
     row: tuple[object, ...], lines: tuple[CommentLine, ...]
 ) -> ArtifactComment:
-    comment_id, artifact_id, part_id, at_version, marked, session_id = row
+    comment_id, artifact_id, part_id, at_version, marked, session_id, in_chat = row
     return ArtifactComment(
         comment_id=str(comment_id),
         artifact_id=str(artifact_id),
@@ -305,6 +310,7 @@ def _comment_of(
         if marked is None
         else from_stored(MarkedWords, read_saved_json(str(marked))),
         session_id=cast(str | None, session_id),
+        written_in_chat=in_chat == 1,
         lines=lines,
     )
 

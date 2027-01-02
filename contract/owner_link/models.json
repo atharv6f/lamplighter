@@ -1,7 +1,7 @@
 {
  "enum": {
   "RouteChoice": {
-   "doc": "Which model does the work that is not private. Private work always uses only the model on this Mac.",
+   "doc": "Which model does the work. Work kept on this Mac always uses only the model there.",
    "values": {
     "this_mac_only": "Only the model on this Mac.",
     "this_mac_first": "The model on this Mac first, moving up to the paid model when it fails.",
@@ -12,8 +12,7 @@
    "doc": "What a model is used for.",
    "values": {
     "main": "Chats and jobs. Each run starts on it.",
-    "backup": "Takes over a run that the main model cannot finish.",
-    "private": "Private chats. Only a model on this Mac. A main or backup model on this Mac takes this use too when it is set."
+    "backup": "Takes over a run that the main model cannot finish. When the main model is on this Mac and this one isn't, the owner is asked first."
    }
   },
   "ModelApp": {
@@ -158,6 +157,16 @@
      "Whether it sees images."
     ],
     [
+     "window",
+     "int?",
+     "For a model on this Mac, the most tokens it takes in at once. Null for a paid model, whose account says it."
+    ],
+    [
+     "thinking",
+     "[Thinking]",
+     "How much it can be told to think, from the least. Empty for a model with no such choice, or when nothing says which it has."
+    ],
+    [
      "app",
      "ModelApp?",
      "What runs it, for a model on this Mac that the owner put there. Null for any other."
@@ -186,6 +195,11 @@
      "size_bytes",
      "int?",
      "Its size on the disk, if the app says."
+    ],
+    [
+     "window",
+     "int?",
+     "The most tokens it takes in at once, if the app says."
     ],
     [
      "unfit",
@@ -283,9 +297,19 @@
      "The name to show."
     ],
     [
+     "window",
+     "int",
+     "The most tokens it takes in at once."
+    ],
+    [
      "input_price",
      "Money?",
      "What a million tokens it reads cost, when none is cached."
+    ],
+    [
+     "cached_price",
+     "Money?",
+     "What a million tokens it reads cost, when they are cached."
     ],
     [
      "output_price",
@@ -351,6 +375,46 @@
      "unfit",
      "UnfitReason?",
      "Why it cannot be used, when it cannot."
+    ],
+    [
+     "here",
+     "bool",
+     "Whether it is on this Mac already, from an earlier download."
+    ]
+   ]
+  },
+  "SuggestedModel": {
+   "doc": "The model to suggest for this Mac.",
+   "fields": [
+    [
+     "short",
+     "string",
+     "Its name without its size, such as Qwen4."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "repo",
+     "string",
+     "Its repository on Hugging Face, as owner and name."
+    ],
+    [
+     "file",
+     "string",
+     "The path of its first file there."
+    ],
+    [
+     "name",
+     "string",
+     "The path its file has on this Mac once it is here."
+    ],
+    [
+     "size_bytes",
+     "int",
+     "What it takes on the disk."
     ],
     [
      "here",
@@ -611,17 +675,17 @@
     [
      "private",
      "string?",
-     "The name of the model on this Mac that answers private chats, if any."
+     "The name of the model that answers what is kept on this Mac, if any."
     ],
     [
      "answers_now",
      "string?",
-     "The name of the model that work starts on now: the first that can answer, in the order the runs try them. It is `main` unless that one is away. Null when none can. It leaves out private work, and a chat or a job with a model of its own."
+     "The name of the model that work starts on now: the first that can answer, in the order the runs try them. While `main` is on this Mac, only models on this Mac are tried, since what starts here never moves to a paid one by itself. Null when none can. It leaves out a chat or a job with a model of its own."
     ],
     [
      "private_now",
      "string?",
-     "The name of the model on this Mac that private work starts on now, and all work while \"Keep all work on this Mac\" is on. Null when none can answer."
+     "The name of the model on this Mac that what is kept here starts on now, and all work while \"Keep all work on this Mac\" is on. Null when none can answer."
     ],
     [
      "moved_up",
@@ -638,7 +702,7 @@
   "model.choose": {
    "kind": "act",
    "needs": "models",
-   "doc": "Choose which model does the work that is not private. It is a change to the config in use.",
+   "doc": "Choose which model does the work. It is a change to the config in use.",
    "params": [
     [
      "choice",
@@ -819,6 +883,28 @@
     "changed_since_shown",
     "no_key",
     "failed_try"
+   ]
+  },
+  "model.suggest": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The model to suggest for this Mac, by its memory. Nothing leaves this Mac.",
+   "result": [
+    [
+     "memory_bytes",
+     "int",
+     "This Mac's memory."
+    ],
+    [
+     "least_memory_bytes",
+     "int",
+     "The least memory that any model to suggest runs well in."
+    ],
+    [
+     "suggested",
+     "SuggestedModel?",
+     "The model. Null when this Mac has less memory than that, and from a service that downloads no models."
+    ]
    ]
   },
   "model.search": {

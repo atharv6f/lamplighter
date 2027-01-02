@@ -19,9 +19,11 @@ from dataclasses import dataclass
 from datetime import date
 from html import escape
 
-from lamplighter.app.link.artifact_files import StoreFailed
+from lamplighter.app.link.artifact_files import StoreFailed, Zipped
+from lamplighter.app.zipped_files import zipped
+from lamplighter.core.artifact_tabs import held_as
 from lamplighter.core.page_rows import may_hold_rows, rows_told, sheet_named
-from lamplighter.core.sheet import read_sheet
+from lamplighter.core.sheet_beside import tables_of
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactLibrary,
@@ -153,7 +155,7 @@ _SCRIPT = """\
       if (!Object.hasOwn(rows, table)) throw new Error('There is no such table.')
       return structuredClone(rows[table])
     },
-    save: saved, add: saved, remove: saved, ask: saved,
+    save: saved, add: saved, remove: saved, ask: saved, act: saved,
     behind: () => {}, onChange: () => {},
   })
   const found = { value: lamplighter, configurable: true }
@@ -170,8 +172,22 @@ class PageFiles:
 
     async def web_page(
         self, at: ArtifactAt, today: date
+    ) -> bytes | Zipped | StoreFailed | Failure:
+        """Make the file, with the rows as they are now, or a zip of several pages."""
+        files: list[bytes] = []
+        pages = held_as(at, "page")
+        for name, page in pages:
+            made = await self._one(page, name or at.head.title, today)
+            if not isinstance(made, bytes):
+                return made
+            files.append(made)
+        if len(files) == 1:
+            return files[0]
+        return zipped([name for name, _ in pages], files, ".html")
+
+    async def _one(
+        self, at: ArtifactAt, title: str, today: date
     ) -> bytes | StoreFailed | Failure:
-        """Make the file, with the rows as they are now."""
         rows = await self._rows(at, today)
         if isinstance(rows, StoreFailed | Failure):
             return rows
@@ -185,7 +201,7 @@ class PageFiles:
             html=_CLOSED_PART.sub("data-closed", html),
         )
         return _FILE.format(
-            policy=_POLICY, title=escape(at.head.title), page=escape(page)
+            policy=_POLICY, title=escape(title), page=escape(page)
         ).encode("utf-8")
 
     async def _rows(
@@ -195,6 +211,6 @@ class PageFiles:
         sheet = None if named is None else await self.library.get(named)
         if isinstance(sheet, Failure):
             return StoreFailed(sheet)
-        if sheet is None or not may_hold_rows(at.head, sheet.head):
+        if sheet is None or not may_hold_rows(at.head, sheet):
             return {}
-        return await rows_told(self.calculator, read_sheet(sheet.parts), today)
+        return await rows_told(self.calculator, tables_of(sheet), today)

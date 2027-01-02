@@ -16,7 +16,16 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.ports import Clock, Failure, is_time_text, is_zone
 from lamplighter.ports.json_value import JsonValue
-from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES, PermissionMode
+from lamplighter.ports.owner_records import (
+    ANSWER_STYLE_VALUES,
+    AUTHENTICATION_VALUES,
+    PERMISSION_MODE_VALUES,
+    THINKING_VALUES,
+    AnswerStyle,
+    Authentication,
+    PermissionMode,
+    Thinking,
+)
 
 OWNER_FILE = "owner.toml"
 # Telegram's docs say an id fits in 52 bits.
@@ -28,9 +37,16 @@ _KEYS = frozenset(
         "v",
         "zone",
         "default_mode",
+        "default_thinking",
+        "default_answers",
         "notices_to_phone",
         "day_follows_zone",
         "stay_awake",
+        "tell_questions",
+        "tell_job_trouble",
+        "tell_job_news",
+        "tell_long_answers",
+        "authentication",
         "trace_port",
         "keep_here",
         "keep_here_since",
@@ -52,8 +68,12 @@ class Owner:
     `telegram_user_id` is None when no phone is paired. `zone` is None when
     you have not set one, and times are then UTC. `notices_to_phone` says
     a notice that needs you is copied to the paired phone. `default_mode`
-    is the permission mode a new chat starts in. `day_follows_zone` says
-    the spending day turns at your midnight rather than at UTC's.
+    is the permission mode a new chat starts in, `default_thinking` how much
+    its model thinks and `default_answers` how long its answers are.
+    `day_follows_zone` says the spending day turns at your midnight rather
+    than at UTC's.
+    `tell_questions`, `tell_job_trouble`, `tell_job_news` and `tell_long_answers`
+    say what the app shows a notification for.
     `trace_port` is the trace viewer's port on this Mac, or None for the
     one the settings file names. `keep_here` says all work is kept on this
     Mac, and `keep_here_since` is when you switched it on, as a saved time,
@@ -68,8 +88,15 @@ class Owner:
     zone: str | None = None
     notices_to_phone: bool = True
     default_mode: PermissionMode = "auto"
+    default_thinking: Thinking = "normal"
+    default_answers: AnswerStyle = "normal"
     day_follows_zone: bool = False
     stay_awake: bool = False
+    tell_questions: bool = True
+    tell_job_trouble: bool = True
+    tell_job_news: bool = True
+    tell_long_answers: bool = True
+    authentication: Authentication = "sensitive"
     trace_port: int | None = None
     keep_here: bool = False
     keep_here_since: str | None = None
@@ -169,9 +196,14 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
     switches = _switches(path, data)
     if isinstance(switches, Failure):
         return switches
-    default_mode = _default_mode(path, data.get("default_mode", "auto"))
-    if isinstance(default_mode, Failure):
-        return default_mode
+    new_chats = _new_chats(path, data)
+    if isinstance(new_chats, Failure):
+        return new_chats
+    authentication: Authentication | Failure = _one_of(
+        path, data, "authentication", AUTHENTICATION_VALUES, "sensitive"
+    )
+    if isinstance(authentication, Failure):
+        return authentication
     trace_port = _trace_port(path, data.get("trace_port"))
     if isinstance(trace_port, Failure):
         return trace_port
@@ -191,9 +223,16 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
         telegram_user_id=paired[0],
         zone=zone,
         notices_to_phone=switches["notices_to_phone"],
-        default_mode=default_mode,
+        default_mode=new_chats[0],
+        default_thinking=new_chats[1],
+        default_answers=new_chats[2],
         day_follows_zone=switches["day_follows_zone"],
         stay_awake=switches["stay_awake"],
+        tell_questions=switches["tell_questions"],
+        tell_job_trouble=switches["tell_job_trouble"],
+        tell_job_news=switches["tell_job_news"],
+        tell_long_answers=switches["tell_long_answers"],
+        authentication=authentication,
         trace_port=trace_port,
         keep_here=kept[0],
         keep_here_since=kept[1],
@@ -204,7 +243,15 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
 
 def _switches(path: Path, data: dict[str, JsonValue]) -> dict[str, bool] | Failure:
     # Each setting that is on or off, as it is when the file leaves it out.
-    found = {"notices_to_phone": True, "day_follows_zone": False, "stay_awake": False}
+    found = {
+        "notices_to_phone": True,
+        "day_follows_zone": False,
+        "stay_awake": False,
+        "tell_questions": True,
+        "tell_job_trouble": True,
+        "tell_job_news": True,
+        "tell_long_answers": True,
+    }
     for name, unset in found.items():
         on = data.get(name, unset)
         if not isinstance(on, bool):
@@ -279,12 +326,38 @@ def _trace_port(path: Path, found: JsonValue | None) -> int | None | Failure:
     return found
 
 
-def _default_mode(path: Path, found: JsonValue) -> PermissionMode | Failure:
-    for mode in PERMISSION_MODE_VALUES:
-        if found == mode:
-            return mode
-    named = ", ".join(PERMISSION_MODE_VALUES)
-    return _invalid(f"{path} must have default_mode, one of {named}.")
+def _new_chats(
+    path: Path, data: dict[str, JsonValue]
+) -> tuple[PermissionMode, Thinking, AnswerStyle] | Failure:
+    # What a new chat starts with.
+    mode: PermissionMode | Failure = _one_of(
+        path, data, "default_mode", PERMISSION_MODE_VALUES, "auto"
+    )
+    if isinstance(mode, Failure):
+        return mode
+    thinking: Thinking | Failure = _one_of(
+        path, data, "default_thinking", THINKING_VALUES, "normal"
+    )
+    if isinstance(thinking, Failure):
+        return thinking
+    answers: AnswerStyle | Failure = _one_of(
+        path, data, "default_answers", ANSWER_STYLE_VALUES, "normal"
+    )
+    return answers if isinstance(answers, Failure) else (mode, thinking, answers)
+
+
+def _one_of[Word: str](
+    path: Path,
+    data: dict[str, JsonValue],
+    key: str,
+    words: tuple[Word, ...],
+    unset: Word,
+) -> Word | Failure:
+    found = data.get(key, unset)
+    for word in words:
+        if found == word:
+            return word
+    return _invalid(f"{path} must have {key}, one of {', '.join(words)}.")
 
 
 def _user_id(path: Path, found: JsonValue | None) -> int | None | Failure:
@@ -314,9 +387,16 @@ def owner_text(owner: Owner) -> str:
     if owner.zone is not None:
         lines.append(f'zone = "{owner.zone}"')
     lines.append(f'default_mode = "{owner.default_mode}"')
+    lines.append(f'default_thinking = "{owner.default_thinking}"')
+    lines.append(f'default_answers = "{owner.default_answers}"')
     lines.append(f"notices_to_phone = {_toml_bool(owner.notices_to_phone)}")
     lines.append(f"day_follows_zone = {_toml_bool(owner.day_follows_zone)}")
     lines.append(f"stay_awake = {_toml_bool(owner.stay_awake)}")
+    lines.append(f"tell_questions = {_toml_bool(owner.tell_questions)}")
+    lines.append(f"tell_job_trouble = {_toml_bool(owner.tell_job_trouble)}")
+    lines.append(f"tell_job_news = {_toml_bool(owner.tell_job_news)}")
+    lines.append(f"tell_long_answers = {_toml_bool(owner.tell_long_answers)}")
+    lines.append(f'authentication = "{owner.authentication}"')
     if owner.trace_port is not None:
         lines.append(f"trace_port = {owner.trace_port}")
     if owner.keep_here:

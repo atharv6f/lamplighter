@@ -5,6 +5,7 @@
 import AppKit
 import Core
 import Design
+import LinkRecords
 import SwiftUI
 import Testing
 
@@ -14,11 +15,35 @@ import Testing
     let navigation = Navigation(top: .jobs)
     var broughtForward = 0
     let commands = ShellCommands(
-        navigation: { navigation }, bringForward: { broughtForward += 1 },
-        textScale: .constant(1))
+        navigation: { navigation }, needsYouFirst: { nil },
+        bringForward: { broughtForward += 1 }, textScale: .constant(1))
     commands.open(.search)
     #expect(navigation.isSearching)
     #expect(broughtForward == 1)
+}
+
+/// The first thing that needs the owner, which a test puts there.
+@MainActor private final class FirstThing {
+    var page: Route?
+}
+
+@MainActor @Test func theFirstThingThatNeedsYouOpensOnlyWhileThereIsOne() {
+    let navigation = Navigation(top: .memory)
+    let needsYou = FirstThing()
+    var broughtForward = 0
+    let commands = ShellCommands(
+        navigation: { navigation }, needsYouFirst: { needsYou.page },
+        bringForward: { broughtForward += 1 }, textScale: .constant(1))
+    commands.openWhatNeedsYou()
+    #expect(navigation.current == .memory)
+    let window = ChatsInOrderWindow.of(navigation, local: [:])
+    #expect(window.list == .chats)
+    needsYou.page = .job(JobId(rawValue: "j1"))
+    commands.openWhatNeedsYou()
+    #expect(navigation.current == .job(JobId(rawValue: "j1")))
+    #expect(broughtForward == 2)
+    // The rest is listed beside it.
+    #expect(window.list == .needsYou)
 }
 
 @MainActor @Test func biggerTextKeepsItsWordsAndGrowsItsTypeAndLines() throws {

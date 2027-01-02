@@ -1,17 +1,19 @@
-// The box at the foot of a page. On the page of a job, a saved fact or a skill
-// what the owner sends starts a chat on that thing: the app sends only what the
-// thing is and its id, and the service looks up the rest. On a page that lists
-// them it starts a chat like any other. The chat opens once the service saved
-// it, and a draft that did not go stays in the box.
+// The box at the foot of a page. What the owner sends starts a chat that knows
+// where it was typed: on a job, a saved fact or a skill, or on one of
+// Lamplighter's own pages. The app sends only what the thing is and its id, and
+// the service looks up the rest. On most pages the answer comes over the box, so
+// the owner stays where they are, and what they send next goes to the same chat
+// until they close it. On the others the chat opens once the service saved it. A
+// draft that did not go stays in the box.
 
 import LinkRecords
 import Observation
 
 /// The thing whose page is open.
 public enum PageThing: Sendable, Equatable {
-    /// A job. The chat is about it, and private when the job is.
+    /// A job. The chat is about it.
     case job(JobId)
-    /// A saved fact. The chat is about it, and private when the fact is.
+    /// A saved fact. The chat is about it.
     case fact(MemoryId)
     /// A skill, which is loaded for the first message.
     case skill(SkillName)
@@ -34,17 +36,19 @@ public enum PageThing: Sendable, Equatable {
         }
     }
 
-    /// The first message of a chat on the thing.
-    func start(_ text: String) -> SessionStartParams {
-        switch self {
+    /// The first message of a chat on the thing. `sendOut` is the owner's yes to
+    /// send a thing kept on this Mac to a paid model.
+    func start(_ text: String, sendOut: Bool) -> SessionStartParams {
+        let yes: Bool? = sendOut ? true : nil
+        return switch self {
         case .job(let id):
             SessionStartParams(
-                text: text, private: false, about: OpenThing(aboutKind: .job, id: id.rawValue))
+                text: text, about: OpenThing(aboutKind: .job, id: id.rawValue), sendOut: yes)
         case .fact(let id):
             SessionStartParams(
-                text: text, private: false, about: OpenThing(aboutKind: .fact, id: id.rawValue))
+                text: text, about: OpenThing(aboutKind: .fact, id: id.rawValue), sendOut: yes)
         case .skill(let name):
-            SessionStartParams(text: text, private: false, skill: name)
+            SessionStartParams(text: text, skill: name)
         }
     }
 }
@@ -56,21 +60,31 @@ public enum PageThing: Sendable, Equatable {
     /// The thing the chat is on. Nil on a page that lists things, unless one is
     /// open in its place there.
     public var thing: PageThing?
+    /// The chat whose answer stands over the box. Nil while none does.
+    public private(set) var answer: OpenChat?
+    /// The page the box is on, which the chat is about when it is on no thing.
+    private let page: BoxPage?
     /// The folder the chat is filed in, on the page of one.
     private let folder: FolderId?
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     @ObservationIgnored private let navigation: Navigation
+    /// Opens a chat over the box. Nil where the chat opens in its own page.
+    @ObservationIgnored private let answersHere: (@MainActor (SessionId) -> OpenChat)?
     /// The words already in the box, which the owner may change or delete.
     private let beginning: String
 
     /// The box of the page, on the source whose runner this is. It opens with
     /// `beginning` typed in it, so what is sent is always what the owner saw.
+    /// `answersHere` opens the chat for the answer over the box.
     public init(
-        on thing: PageThing?, in folder: FolderId? = nil, beginning: String = "",
-        acts: ActRunner?, navigation: Navigation
+        on thing: PageThing?, page: BoxPage? = nil, in folder: FolderId? = nil,
+        beginning: String = "", acts: ActRunner?, navigation: Navigation,
+        answersHere: (@MainActor (SessionId) -> OpenChat)? = nil
     ) {
         self.thing = thing
+        self.page = page
+        self.answersHere = answersHere
         self.folder = folder
         self.beginning = beginning
         draft = beginning
@@ -85,13 +99,70 @@ public enum PageThing: Sendable, Equatable {
             && draft.filter { !$0.isWhitespace } != beginning.filter { !$0.isWhitespace }
     }
 
-    /// Sends the draft as the first message of a new chat, on the thing if the
-    /// page has one, and opens the chat once the service saved it.
-    public func send() async {
-        guard let control, hasMessage else { return }
-        await control.press(
-            thing?.start(draft) ?? SessionStartParams(text: draft, private: false, folder: folder))
+    /// Whether a press would send: there is a message, and no start is on its
+    /// way.
+    public var maySend: Bool {
+        hasMessage && control?.state.isAtAnEnd == true
+    }
+
+    /// The run a press stops, while the chat over the box works.
+    public var stops: RunId? {
+        guard case .shown(let state)? = answer?.page else { return nil }
+        return state.composer.stops
+    }
+
+    /// Opens with the answer of a chat over the box, as a picture shows it.
+    public func show(_ session: SessionId) {
+        answer = answersHere?(session)
+    }
+
+    /// Sends the draft: to the chat over the box, or to the one the page is about,
+    /// such as that of a job's result, which then stands over the box. Without one
+    /// it is the first message of a new chat, on the thing if the page has one.
+    /// `sendOut` says that the page told the owner that the thing goes to a paid
+    /// model.
+    public func send(sendOut: Bool, to chat: SessionId? = nil) async {
+        guard let control, maySend else { return }
+        if answer == nil, let chat { show(chat) }
+        if let answer { return await goOn(in: answer) }
+        await control.press(firstMessage(sendOut: sendOut))
         openIfStarted()
+    }
+
+    private func firstMessage(sendOut: Bool) -> SessionStartParams {
+        if let thing { return thing.start(draft, sendOut: sendOut) }
+        let about = page.map { OpenThing(aboutKind: .page, id: $0.rawValue) }
+        return SessionStartParams(text: draft, folder: folder, about: about)
+    }
+
+    /// Sends the draft to the chat over the box. A text that saved nothing
+    /// comes back, before what the owner typed meanwhile.
+    private func goOn(in chat: OpenChat) async {
+        let typed = draft
+        draft = ""
+        guard let back = await chat.say(typed) else { return }
+        draft = draft.isEmpty ? back : back + "\n\n" + draft
+    }
+
+    /// The owner closed the answer over the box. Its chat stays in the list.
+    public func closeAnswer() {
+        guard let answer else { return }
+        answer.close()
+        self.answer = nil
+        if draft.isEmpty { draft = beginning }
+    }
+
+    /// The owner pressed "Open as a chat".
+    public func openAnswer() {
+        guard let session = answer?.session else { return }
+        closeAnswer()
+        navigation.open(.chat(session))
+    }
+
+    /// The owner left the page. Nothing more is sent by itself.
+    public func leave() {
+        control?.leave()
+        closeAnswer()
     }
 
     /// The owner pressed the confirming control of the challenge's card.
@@ -108,7 +179,12 @@ public enum PageThing: Sendable, Equatable {
 
     private func openIfStarted() {
         guard let started = control?.result else { return }
-        draft = beginning
-        navigation.open(.chat(started.session.id))
+        guard let answersHere else {
+            draft = beginning
+            navigation.open(.chat(started.session.id))
+            return
+        }
+        draft = ""
+        answer = answersHere(started.session.id)
     }
 }

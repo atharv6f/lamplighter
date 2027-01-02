@@ -1,6 +1,7 @@
 """Your jobs in the store's SQLite file: a row for each, and the one way it changes."""
 
 import sqlite3
+from dataclasses import replace
 from typing import cast
 
 from lamplighter.adapters.sqlite.change_store import insert_changes
@@ -51,6 +52,13 @@ _USED_IDS = (
     " UNION SELECT thing_id FROM changes WHERE kind = 'job'"
 )
 
+# A check lives in its chat, so without that chat it is not there either. Nothing
+# is written for it: the check is back as soon as its chat is.
+_IS_THERE = (
+    "setup ->> '$.watch' IS NULL OR EXISTS ("
+    " SELECT 1 FROM events WHERE events.session_id = setup ->> '$.from_chat')"
+)
+
 
 class SqliteJobStore:
     """Keeps your jobs in the `jobs` table. Satisfies JobStore.
@@ -70,7 +78,7 @@ class SqliteJobStore:
             _SOURCE,
             lambda c: c.execute(
                 "SELECT job_id, made_at, setup, standing FROM jobs"
-                " ORDER BY made_at, job_id"
+                f" WHERE {_IS_THERE} ORDER BY made_at, job_id"
             ).fetchall(),
         )
         if isinstance(rows, Failure):
@@ -104,6 +112,22 @@ class SqliteJobStore:
                 " standing IS NULL OR standing ->> '$.due_at' <= ?)",
                 (standing_json(standing), job_id, standing.due_at),
             )
+
+        return write(self._connection, _SOURCE, body)
+
+    async def keep_here(self, job_id: str, claimed_at: str) -> None | Failure:
+        """Mark the job as kept on this Mac, for a run of it claimed at `claimed_at`."""
+        if not is_time_text(claimed_at):
+            text = f"{claimed_at} is not a time in the saved form."
+            return invalid(text, _SOURCE)
+
+        def body(c: sqlite3.Connection) -> None:
+            setup = _setup_of(c, job_id)
+            job = None if setup is None else job_from_json(setup)
+            if job is None or job.kept_here or claimed_at <= (job.sent_out_at or ""):
+                return
+            kept = job_json(replace(job, kept_here=True))
+            c.execute("UPDATE jobs SET setup = ? WHERE job_id = ?", (kept, job_id))
 
         return write(self._connection, _SOURCE, body)
 
@@ -161,7 +185,11 @@ def remove_job(c: sqlite3.Connection, removal: JobRemoval, at: str) -> Failure |
     if setup is None:
         return None
     job, name = job_from_json(setup), ThingName("job", job_id)
-    set_aside(c, DeletedThing(name, job.name, job.private, at))
+    page: JsonObject = {} if removal.page is None else {"page": removal.page}
+    # A check comes back only while its chat is there.
+    chat: JsonObject = {} if job.watch is None else {"chat": job.from_chat}
+    kept = {**page, **chat}
+    set_aside(c, DeletedThing(name, job.name, job.kept_here, at, kept=kept))
     insert_changes(c, (ThingChange(name, "deleted", at, removal.by, None, None),))
     return None
 

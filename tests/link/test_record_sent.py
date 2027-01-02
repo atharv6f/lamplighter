@@ -211,6 +211,8 @@ def test_each_part_is_marked_with_who_wrote_it() -> None:
         ("system", "harness"),
         ("system", "harness"),
         ("system", "you"),
+        # The list of skills, whose lines other people may have written.
+        ("system", "outside"),
         ("system", "harness"),
         ("user", "you"),
         ("user", "outside"),
@@ -241,6 +243,15 @@ def test_a_job_s_brief_stays_yours_beside_what_its_last_runs_read() -> None:
 def test_an_answer_you_pressed_is_not_marked_as_yours() -> None:
     pressed = dataclasses.replace(inbound("n1", "Sam Ortiz"), answers="s/1/0/asked")
     loop, _ = two_steps(pressed)
+    found = _found(_context(loop), _run_of(loop), 1)
+    assert found.parts[-1].text.source == "outside"
+
+
+def test_a_message_with_answers_you_marked_is_not_marked_as_yours() -> None:
+    marked = dataclasses.replace(
+        inbound("n1", "And Ana."), answers="s/1/0/asked", picked=("Sam Ortiz",)
+    )
+    loop, _ = two_steps(marked)
     found = _found(_context(loop), _run_of(loop), 1)
     assert found.parts[-1].text.source == "outside"
 

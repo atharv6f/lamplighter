@@ -9,16 +9,21 @@ from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.page_form import PageForm
 from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.core.artifact_changes import part_ids
+from lamplighter.core.artifact_tabs import Tab, tab_part, with_first_tab
 from lamplighter.ports import (
+    LAST,
     ArtifactLibrary,
     ArtifactStore,
+    ArtifactType,
     Asker,
+    ChangedBy,
     Failure,
     NewArtifact,
     PageFault,
 )
-from tests.artifact_kit import ARTIFACT, new, part_id
+from tests.artifact_kit import ARTIFACT, YOU, World, change, done, new, part_id
 from tests.sheet_kit import TODAY
+from tests.sqlite.helpers import run
 
 SHEET_ID = "a-00000000000b"
 PAGE_PART, TABLE_PART = part_id(500), part_id(1)
@@ -64,13 +69,15 @@ class MadeUpTrial:
     """A trial that gives the same answer for every page, and keeps what it tried."""
 
     answer: tuple[PageFault, ...] | Failure = ()
-    tried: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
+    tried: list[tuple[str, int, str | None]] = field(
+        default_factory=list[tuple[str, int, str | None]]
+    )
 
     async def try_out(
-        self, artifact_id: str, version: int
+        self, artifact_id: str, version: int, tab: str | None
     ) -> tuple[PageFault, ...] | Failure:
         """Give the answer."""
-        self.tried.append((artifact_id, version))
+        self.tried.append((artifact_id, version, tab))
         return self.answer
 
 
@@ -81,7 +88,7 @@ def page_form(
 ) -> PageForm:
     """Give the form of pages, with nothing wrong unless the test says so."""
     return PageForm(
-        library, trial or MadeUpTrial(), lambda artifact_id, version: tuple(broken)
+        library, trial or MadeUpTrial(), lambda artifact_id, version, tab: tuple(broken)
     )
 
 
@@ -90,6 +97,7 @@ def make_sheet(
     asker: Asker = "you",
     text: str = TRAINING,
     outside: bool = False,
+    by: ChangedBy = YOU,
 ) -> None:
     """Make the sheet the page names."""
     parts = SHEETS.read(text, part_ids(part_id))
@@ -98,7 +106,7 @@ def make_sheet(
     _saved(
         store,
         dataclasses.replace(
-            made, type="sheet", title="Training", asker=asker, outside=outside
+            made, type="sheet", title="Training", asker=asker, outside=outside, by=by
         ),
     )
 
@@ -110,18 +118,35 @@ def make_page(
     asker: Asker = "you",
     outside: bool = False,
     title: str = "Training log",
+    artifact_id: str = ARTIFACT,
+    by: ChangedBy = YOU,
 ) -> None:
     """Make a page with this text."""
     parts = page_form(library).read(html, lambda: PAGE_PART)
     assert isinstance(parts, tuple), parts
-    made = new(*parts, artifact_id=ARTIFACT)
+    made = new(*parts, artifact_id=artifact_id)
     _saved(
         store,
         dataclasses.replace(
-            made, type="page", title=title, asker=asker, outside=outside
+            made, type="page", title=title, asker=asker, outside=outside, by=by
         ),
     )
 
 
 def _saved(store: ArtifactStore, made: NewArtifact) -> None:
     assert not isinstance(asyncio.run(store.make(made)), Failure)
+
+
+def add_a_tab(
+    world: World, artifact_id: str = SHEET_ID, kind: ArtifactType = "document"
+) -> None:
+    """Add a tab with nothing in it, as you do in the app. What was there gets one."""
+    at, ids = world.now(artifact_id), part_ids(lambda count: part_id(900 + count))
+    edits = with_first_tab(at, ids)
+    world.changes += 1
+    made = change(
+        *edits,
+        tab_part(Tab(ids(), "Notes", kind), LAST),
+        change_id=f"tab-{world.changes}",
+    )
+    done(run(world.store.save(dataclasses.replace(made, artifact_id=artifact_id))))

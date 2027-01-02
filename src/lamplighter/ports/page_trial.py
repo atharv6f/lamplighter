@@ -44,7 +44,7 @@ class PageFault:
 
     `line` is the line of the page's text it comes from, from 1 on, or None
     when nobody knows. What an error says is left out: it can hold words of a
-    row, and those may be private or from outside when the page is not.
+    row, and those may be kept here or from outside when the page is not.
     """
 
     kind: PageFaultKind
@@ -59,7 +59,9 @@ def page_error_name(name: object) -> PageErrorName:
 
 
 class PageTrial(Protocol):
-    """Opens one version of an artifact of the type page, where no one sees it.
+    """Opens one version of a page, where no one sees it.
+
+    `tab` is the tab the page is in, or None for an artifact without tabs.
 
     Callers can rely on this:
 
@@ -75,7 +77,7 @@ class PageTrial(Protocol):
     """
 
     async def try_out(
-        self, artifact_id: str, version: int
+        self, artifact_id: str, version: int, tab: str | None
     ) -> tuple[PageFault, ...] | Failure:
         """Give what went wrong, which is empty for a page that works."""
         ...

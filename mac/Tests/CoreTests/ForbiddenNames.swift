@@ -28,16 +28,26 @@ private func word(_ name: String) -> String {
 
 private let processRunner = "Sources/MacAdapters/ProcessRunner.swift"
 private let opener = "Sources/MacAdapters/WorkspaceOpener.swift"
+private let keptVersion = "Sources/MacAdapters/KeptVersionOnDisk.swift"
+private let appPlace = "Sources/MacAdapters/AppPlaceOnDisk.swift"
 private let fileWriters: Set<String> = [
     "Sources/MacAdapters/DiskCopies.swift", "Sources/MacAdapters/DiskFacts.swift",
-    "Sources/MacAdapters/EnclaveKey.swift",
+    "Sources/MacAdapters/EnclaveKey.swift", "Sources/MacAdapters/OpenedDocuments.swift",
     // The Mac prints a PDF only into a file. It is read and deleted at once.
     "Sources/Screens/Artifacts/PaperFile.swift",
+    // The Mac's share menu and its email app take a file, and not its bytes.
+    "Sources/Screens/Artifacts/ShareOut.swift",
     "TrialApp/Walker.swift", "TrialApp/FrameTimesProbe.swift",
     // The trial app's recording of the trial copy's lines, with --record.
     "Sources/TestKit/RecordingTransport.swift",
     // The trial app's count of presses, with --press-count.
     "TrialApp/PressCountProbe.swift",
+    // The last version that worked is a copy of the app, and going back puts it in place.
+    keptVersion,
+    // The app copies itself into Applications, and leaves for the Trash.
+    appPlace,
+    // The small app for Pages writes its answer into the file it is given.
+    "PagesApp/PagesApp.swift",
 ]
 
 private let onlyIn: [Forbidden] =
@@ -52,6 +62,8 @@ private let onlyIn: [Forbidden] =
             allowedIn: [
                 opener, "Sources/MacAdapters/WorkspaceEvents.swift",
                 "Sources/MacAdapters/WorkspaceIcons.swift",
+                "Sources/MacAdapters/OpenedDocuments.swift", appPlace,
+                "Sources/MacAdapters/AppCopies.swift",
             ]),
         Forbidden(
             name: "openURL", pattern: word("openURL"),
@@ -73,9 +85,17 @@ private let onlyIn: [Forbidden] =
                 "Sources/Screens/Artifacts/PaperFile.swift",
                 "Sources/Screens/Artifacts/WalledPage.swift",
             ]),
+        // The small app for Pages has one script of its own, and takes none.
+        Forbidden(
+            name: "NSAppleScript", pattern: word("NSAppleScript"),
+            allowedIn: ["PagesApp/PagesApp.swift"]),
         Forbidden(
             name: "UserDefaults", pattern: word("UserDefaults"),
-            allowedIn: ["Sources/MacAdapters/DefaultsSettings.swift"]),
+            allowedIn: [
+                "Sources/MacAdapters/DefaultsSettings.swift",
+                // Which version gave macOS the service is no choice of the owner's.
+                "Sources/MacAdapters/AgentInApp.swift",
+            ]),
         Forbidden(
             name: "@AppStorage", pattern: "@AppStorage\\b",
             allowedIn: ["Sources/MacAdapters/DefaultsSettings.swift"]),
@@ -97,7 +117,7 @@ private let onlyIn: [Forbidden] =
 /// would have none of an artifact's walls.
 private let nowhere: [Forbidden] =
     [
-        "URLSession", "AsyncImage", "NSAppleScript", "NSUserUnixTask", "WebView", "WebPage",
+        "URLSession", "AsyncImage", "NSUserUnixTask", "WebView", "WebPage",
     ].map { Forbidden(name: $0, pattern: word($0), allowedIn: []) }
     + [
         "Link(", "system(", "popen(", "LocalizedStringKey(", "AttributedString(markdown",
@@ -116,7 +136,11 @@ private let nowhere: [Forbidden] =
 /// environment. The trial app and `TestKit`, which the owner's app never
 /// links, may.
 private let notInTheOwnersApp: [Forbidden] = [
-    Forbidden(name: "CommandLine", pattern: word("CommandLine"), allowedIn: []),
+    // The small app for Pages is told by two paths where its request and its answer
+    // are. It does one thing, which no argument can change.
+    Forbidden(
+        name: "CommandLine", pattern: word("CommandLine"),
+        allowedIn: ["PagesApp/PagesApp.swift"]),
     Forbidden(name: "getenv", pattern: word("getenv"), allowedIn: []),
     Forbidden(
         name: "ProcessInfo's environment or arguments",
@@ -126,7 +150,7 @@ private let notInTheOwnersApp: [Forbidden] = [
 /// Every Swift file of the targets and both apps, as paths from the package.
 private func appSourceFiles() throws -> [String] {
     let targets = try targetFolders().flatMap { swiftFiles(of: $0) }.map { "Sources/" + $0 }
-    let apps = ["App", "RemindersApp", "TrialApp"].flatMap { folder in
+    let apps = ["App", "PagesApp", "RemindersApp", "TrialApp"].flatMap { folder in
         let found =
             FileManager.default.enumerator(
                 atPath: packageFolder.appendingPathComponent(folder).path)?.allObjects ?? []

@@ -52,7 +52,8 @@ NOTES = GrantedSet("notes", "Made-up notes.", ("notes__find",))
 SCHEMA: JsonObject = {"type": "object", "properties": {}}
 HELD_BACK = (
     "notes changed its tools since you approved them, so it is held back until"
-    " you review it: lamplighter connectors review notes"
+    " you review it in the app, under Connections, or with"
+    " lamplighter connectors review notes"
 )
 
 
@@ -121,11 +122,11 @@ def test_a_server_held_back_is_a_notice_and_the_servers_close_at_the_stop(
     assert closed == ["closed"]
 
 
-def test_a_small_private_model_takes_no_account_from_the_other_chats(
+def test_a_small_kept_model_takes_no_account_from_the_other_chats(
     short_tmp: Path,
 ) -> None:
     made = served(short_tmp, loads_then_finds)
-    # The private chats' model can't hold the account's tools, about 20,000
+    # The kept chats' model can't hold the account's tools, about 20,000
     # tokens at the settings' rate. This chat's model can.
     models = tuple(
         dataclasses.replace(

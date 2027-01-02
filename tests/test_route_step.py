@@ -26,7 +26,7 @@ from tests.ladder_kit import (
     LADDER,
     LOCAL,
     SteeredHealth,
-    private,
+    kept_here,
 )
 from tests.loop_kit import MAX_RECORD_BYTES, in_memory
 from tests.model_by_request import ModelByRequest
@@ -112,8 +112,8 @@ class Saved:
         return [dict(e.payload) for e in self.events() if e.type == ROUTE_DECIDED]
 
 
-def started(private_run: bool = False) -> History:
-    return History().start(private=private_run)
+def started(kept_run: bool = False) -> History:
+    return History().start(kept_here=kept_run)
 
 
 def test_a_repair_s_next_call_is_free_when_its_attempt_ran_on_this_mac() -> None:
@@ -122,7 +122,7 @@ def test_a_repair_s_next_call_is_free_when_its_attempt_ran_on_this_mac() -> None
     def free(position: int) -> bool:
         before = LastChoice("default", position)
         view = dataclasses.replace(fresh, repaired_choice=before)
-        return next_call_is_free(view, LADDER, private=False)
+        return next_call_is_free(view, LADDER, kept_here=False)
 
     assert (free(0), free(1)) == (True, False)
 
@@ -139,7 +139,7 @@ def test_a_new_run_asks_each_model_and_saves_its_first_choice() -> None:
     last = events[-1]
     assert (last.type, last.v, last.run_id, last.step) == (
         ROUTE_DECIDED,
-        1,
+        2,
         "run-1",
         None,
     )
@@ -148,7 +148,7 @@ def test_a_new_run_asks_each_model_and_saves_its_first_choice() -> None:
         "model": LOCAL,
         "position": 0,
         "reason": "start",
-        "private": False,
+        "kept_here": False,
         "size": None,
         "health": {LOCAL: "up", FRONTIER: "not_asked"},
     }
@@ -273,40 +273,40 @@ def test_with_a_signal_and_no_model_above_up_the_answer_is_keep_and_unsaved() ->
     assert frontier.asked == 2
 
 
-def test_a_private_run_never_asks_or_picks_a_model_that_leaves_this_mac() -> None:
-    saved = Saved(started(private_run=True))
+def test_a_kept_run_never_asks_or_picks_a_model_that_leaves_this_mac() -> None:
+    saved = Saved(started(kept_run=True))
     frontier = SteeredHealth()
     answer = saved.step(
-        spec=private(), health={LOCAL: SteeredHealth(), FRONTIER: frontier}
+        spec=kept_here(), health={LOCAL: SteeredHealth(), FRONTIER: frontier}
     )
     assert answer == Choice("private", LOCAL, 0, "start")
     assert frontier.asked == 0
-    assert saved.choices()[-1]["private"] is True
+    assert saved.choices()[-1]["kept_here"] is True
     assert saved.choices()[-1]["health"] == {LOCAL: "up"}
 
 
-def test_a_private_run_whose_local_model_is_down_has_no_model() -> None:
-    saved = Saved(started(private_run=True))
+def test_a_kept_run_whose_local_model_is_down_has_no_model() -> None:
+    saved = Saved(started(kept_run=True))
     before = saved.events()
-    answer = saved.step(spec=private(), health={LOCAL: SteeredHealth(DOWN)})
+    answer = saved.step(spec=kept_here(), health={LOCAL: SteeredHealth(DOWN)})
     assert answer == NoModel("private", (LOCAL,))
     assert saved.events() == before
 
 
-def test_a_run_started_private_stays_private_under_a_spec_that_is_not() -> None:
-    saved = Saved(started(private_run=True))
+def test_a_run_started_kept_stays_kept_under_a_spec_that_is_not() -> None:
+    saved = Saved(started(kept_run=True))
     answer = saved.step(health={LOCAL: SteeredHealth(DOWN)})
     assert answer == NoModel("private", (LOCAL,))
 
 
 def test_the_run_after_private_is_turned_off_may_leave_this_mac() -> None:
-    history = started(private_run=True)
+    history = started(kept_run=True)
     history.answered()
-    history.start(native_id="m2", run_id="run-2", private=False)
+    history.start(native_id="m2", run_id="run-2", kept_here=False)
     saved = Saved(history)
     answer = saved.step(health={LOCAL: SteeredHealth(DOWN)})
     assert answer == Choice("default", FRONTIER, 1, "skipped")
-    assert saved.choices()[-1]["private"] is False
+    assert saved.choices()[-1]["kept_here"] is False
 
 
 def test_a_run_kept_on_this_mac_never_asks_or_picks_a_model_that_leaves_it() -> None:
@@ -315,7 +315,7 @@ def test_a_run_kept_on_this_mac_never_asks_or_picks_a_model_that_leaves_it() -> 
     answer = saved.step(health={LOCAL: SteeredHealth(), FRONTIER: frontier})
     assert answer == Choice("private", LOCAL, 0, "start")
     assert frontier.asked == 0
-    assert saved.choices()[-1]["private"] is True
+    assert saved.choices()[-1]["kept_here"] is True
 
 
 def test_the_run_after_one_kept_on_this_mac_may_leave_it_again() -> None:
@@ -342,7 +342,7 @@ def test_a_model_that_is_slow_to_say_it_is_up_is_called_all_the_same() -> None:
     saved = Saved(started())
     # Longer than a look at the models waits.
     slow = BusyHealth(QUICK_HEALTH_SECONDS + 0.2)
-    answer = saved.step(spec=private(), health={LOCAL: slow})
+    answer = saved.step(spec=kept_here(), health={LOCAL: slow})
     assert isinstance(answer, Choice)
     assert answer.model == LOCAL
     assert saved.choices()[-1]["health"] == {LOCAL: "up"}
@@ -354,7 +354,7 @@ def test_a_model_that_is_gone_is_told_at_once_with_the_reason_in_the_log(
     saved = Saved(started())
     began = time.monotonic()
     with caplog.at_level(logging.WARNING):
-        answer = saved.step(spec=private(), health={LOCAL: SteeredHealth(DOWN)})
+        answer = saved.step(spec=kept_here(), health={LOCAL: SteeredHealth(DOWN)})
     assert answer == NoModel("private", (LOCAL,))
     assert time.monotonic() - began < 1.0
     assert caplog.messages == [f"The model {LOCAL} counts as down: unavailable {{}}"]
@@ -448,8 +448,8 @@ def test_a_choice_the_log_refuses_is_given_as_the_failure() -> None:
 
 
 def test_with_no_private_route_the_veto_strikes_the_frontier_from_the_default() -> None:
-    spec = dataclasses.replace(private(), routes=(DEFAULT_ROUTE,))
-    saved = Saved(started(private_run=True))
+    spec = dataclasses.replace(kept_here(), routes=(DEFAULT_ROUTE,))
+    saved = Saved(started(kept_run=True))
     frontier = SteeredHealth()
     answer = saved.step(
         spec=spec, health={LOCAL: SteeredHealth(DOWN), FRONTIER: frontier}
@@ -458,18 +458,18 @@ def test_with_no_private_route_the_veto_strikes_the_frontier_from_the_default() 
     assert frontier.asked == 0
 
 
-def test_a_choice_of_a_run_started_private_is_saved_as_private() -> None:
-    saved = Saved(started(private_run=True))
+def test_a_choice_of_a_run_started_kept_is_saved_as_kept() -> None:
+    saved = Saved(started(kept_run=True))
     assert saved.step(health={LOCAL: SteeredHealth()}) == Choice(
         "private", LOCAL, 0, "start"
     )
-    assert saved.choices()[-1]["private"] is True
+    assert saved.choices()[-1]["kept_here"] is True
 
 
-def test_while_all_work_is_kept_here_a_new_run_is_routed_as_a_private_one() -> None:
+def test_while_all_work_is_kept_here_a_new_run_is_routed_as_a_kept_one() -> None:
     saved = Saved(started())
     assert saved.step(kept_here=True) == Choice("private", LOCAL, 0, "start")
-    assert saved.choices()[-1]["private"] is True
+    assert saved.choices()[-1]["kept_here"] is True
 
 
 def test_a_run_on_a_paid_model_moves_to_this_mac_when_the_hold_goes_on() -> None:
@@ -494,7 +494,7 @@ def test_a_run_moved_here_by_the_hold_goes_back_to_its_route_once_it_is_off() ->
     history.chose(LOCAL, 0, route_id="private")
     saved = Saved(history)
     assert saved.step() == Choice("default", LOCAL, 0, "start")
-    assert saved.choices()[-1]["private"] is False
+    assert saved.choices()[-1]["kept_here"] is False
 
 
 def test_once_the_money_is_spent_only_a_model_on_this_mac_is_chosen() -> None:
@@ -504,7 +504,7 @@ def test_once_the_money_is_spent_only_a_model_on_this_mac_is_chosen() -> None:
     answer = saved.step(free_only=True)
     # The run stays on its route and is not marked private.
     assert answer == Choice("default", LOCAL, 0, "start")
-    assert saved.choices()[-1]["private"] is False
+    assert saved.choices()[-1]["kept_here"] is False
 
 
 def test_with_one_route_the_hold_still_strikes_the_paid_model() -> None:

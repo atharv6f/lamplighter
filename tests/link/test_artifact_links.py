@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.sqlite import SqliteArtifactLibrary, SqliteArtifactStore
+from lamplighter.adapters.sqlite import (
+    SqliteArtifactLibrary,
+    SqliteArtifactStore,
+    SqliteJobStore,
+)
 from lamplighter.app.link.artifact_links import artifact_links
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.chat_links import ChatLinkParts
@@ -20,8 +24,11 @@ from lamplighter.ports import (
     Asker,
     ByRun,
     Failure,
+    JobPut,
     SentLink,
     TakeOutPart,
+    job_hash,
+    job_json,
 )
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
@@ -30,8 +37,9 @@ from lamplighter.ports.owner_records import (
     ArtifactLinksReturns,
 )
 from tests.artifact_kit import ARTIFACT, YOU, new, text
+from tests.job_life_kit import VENUE
 from tests.link.chat_kit import ChatBench, chat_bench, run
-from tests.link.linked_kit import answered, go_on, link_bench
+from tests.link.linked_kit import answered, go_on, link_bench, set_up
 from tests.page_kit import LOG, PAGE_PART, SHEET_ID, make_page, make_sheet
 from tests.run_history import inbound
 
@@ -108,15 +116,19 @@ def test_the_chat_it_was_made_in_comes_first(bench: ChatBench) -> None:
     assert [each.how for each in links(bench)] == ["used_in"]
 
 
-def test_a_private_thing_is_named_beside_a_private_one_alone(bench: ChatBench) -> None:
-    made(bench, page_asker="private_run")
-    # The page is private and the sheet isn't.
-    assert links(bench, SHEET_ID) == ()
+def test_what_is_kept_here_is_named_too_since_you_alone_see_it(
+    bench: ChatBench,
+) -> None:
+    made(bench, page_asker="kept_run")
+    # The page is kept here and the sheet is not.
+    assert [each.id for each in links(bench, SHEET_ID)] == [ARTIFACT]
     assert [each.id for each in links(bench)] == [SHEET_ID]
 
 
-def test_an_open_page_doesn_t_name_its_private_sheet(bench: ChatBench) -> None:
-    made(bench, sheet_asker="private_run")
+def test_a_page_that_has_no_rows_of_a_sheet_kept_here_does_not_name_it(
+    bench: ChatBench,
+) -> None:
+    made(bench, sheet_asker="kept_run")
     assert links(bench) == ()
 
 
@@ -137,3 +149,19 @@ def test_an_id_that_was_never_made_is_refused(bench: ChatBench) -> None:
 
 def test_the_app_can_ask_for_them() -> None:
     assert READS["artifact.links"] is artifact_links
+
+
+def test_a_kept_page_names_the_job_until_the_job_lets_go(bench: ChatBench) -> None:
+    made(bench)
+    keeping = dataclasses.replace(VENUE, keeps=ARTIFACT)
+    set_up(bench, keeping, "2026-12-01T09:00:00.000Z")
+    assert told(links(bench)) == [
+        ("rows_in", SHEET_ID, "Training", "sheet", 2),
+        ("kept_by", "venue", "Venue", None, None),
+    ]
+    let_go = JobPut(VENUE, job_hash(job_json(keeping)), YOU)
+    assert (
+        run(SqliteJobStore(bench.connection).put(let_go, "2026-12-02T09:00:00.000Z"))
+        is None
+    )
+    assert [each.how for each in links(bench)] == ["rows_in"]

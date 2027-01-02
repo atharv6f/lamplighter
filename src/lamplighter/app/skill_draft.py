@@ -11,7 +11,7 @@ from typing import cast
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.own_files import SKILL_FILE, SKILLS
-from lamplighter.ports import Failure, JsonObject
+from lamplighter.ports import DeletedStore, Failure, JsonObject, thing_name
 
 
 def skill_files(record: JsonObject, name: str) -> dict[str, str]:
@@ -52,6 +52,42 @@ async def write_skill_text(
         write_own_file, stores.own_dir, path, old, new, stores.ids
     )
     return written if isinstance(written, Failure) else None
+
+
+async def remove_skill_files(
+    stores: VersionStores, name: str, files: Mapping[str, str]
+) -> Failure | None:
+    """Take the skill's files out of your folder, each where it still holds its text.
+
+    SKILL.md goes last, so a kill part way leaves a skill that still loads, which a
+    repeat finds and removes the rest of.
+    """
+    for path in sorted(files, key=lambda path: path == SKILL_FILE):
+        written = await asyncio.to_thread(
+            write_own_file,
+            stores.own_dir,
+            f"{SKILLS}/{name}/{path}",
+            files[path],
+            None,
+            stores.ids,
+        )
+        if isinstance(written, Failure):
+            return written
+    return None
+
+
+async def name_of_deleted(deleted: DeletedStore, name: str) -> str | None | Failure:
+    """Say why the name can't be a new skill's: a skill you deleted had it.
+
+    A name is a skill's id, and an id is never used for another thing.
+    """
+    skill = thing_name("skill", name)
+    known = None if skill is None else await deleted.get(skill)
+    if known is None or isinstance(known, Failure):
+        return known
+    if known.emptied_at is None:
+        return f"You deleted a skill named {name}. Bring it back, or pick another name."
+    return f"You had a skill named {name}. Pick another name."
 
 
 def _skills_of(record: JsonObject) -> Mapping[str, JsonObject]:

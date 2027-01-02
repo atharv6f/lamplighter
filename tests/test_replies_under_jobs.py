@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import pytest
 
 from lamplighter.core.day_tally import NONE_REACHED
+from lamplighter.core.event_types import CHAT_SENT_OUT
 from lamplighter.core.job_ending import END_JOB, job_run_spec
 from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound
 from lamplighter.core.next_move import Idle, StartRun, WakeTest, next_move
@@ -26,7 +27,9 @@ from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
+    NewEvent,
     OccurrenceRow,
+    side_log_id,
 )
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
@@ -50,9 +53,9 @@ class Jobs(Service):
 
     lanes: tuple[Lane, ...] = (CHAT_LANE, BACKGROUND_LANE)
 
-    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
-        self.job_specs.append((row, private))
-        return JOB
+    def job_spec(self, row: OccurrenceRow, kept_here: bool) -> RunSpec:
+        self.job_specs.append((row, kept_here))
+        return self.kept_or_not(JOB, kept_here)
 
 
 def after_the_job(row: OccurrenceRow) -> tuple[Jobs, Sequence[Event]]:
@@ -140,10 +143,31 @@ def test_only_a_reply_in_a_job_s_own_session_gets_the_job() -> None:
     assert about_when_started(BRIEF, about_another) == another
 
 
-def test_a_reply_under_a_private_job_is_private() -> None:
-    made, _ = after_the_job(row_of("private = true", 'channel = "terminal"'))
-    # The job's own run was not saved as private here, so only the job says so.
+def test_a_reply_under_a_job_kept_here_is_kept_here() -> None:
+    kept = row_of("kept_here = true", 'channel = "terminal"')
+    made, events = after_the_job(kept)
     assert made.specs == [True]
+    assert [each.payload["kept_here"] for each in starts(events)] == [True, True]
+
+
+@pytest.mark.parametrize("sent_out", [False, True])
+def test_a_reply_under_a_job_that_never_ran_is_kept_until_you_send_it_out(
+    sent_out: bool,
+) -> None:
+    kept = row_of("kept_here = true", 'channel = "terminal"')
+    made = Jobs(in_memory(ModelByRequest(in_order(DONE)), JumpingClock()))
+
+    async def scenario() -> None:
+        assert await made.ledger.record_tick((kept,), {}, ()) is None
+        if sent_out:
+            said = NewEvent(CHAT_SENT_OUT, 1, {"session": SESSION}, NOW)
+            side = side_log_id(SESSION)
+            assert not isinstance(await made.loop.log.append(side, [said], 0), Failure)
+        await made.say(REPLY)
+        await made.work_until(lambda: bool(made.specs))
+
+    asyncio.run(scenario())
+    assert made.specs[0] is not sent_out
 
 
 @pytest.mark.parametrize(

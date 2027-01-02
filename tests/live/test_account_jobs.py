@@ -38,6 +38,7 @@ from lamplighter.ports import (
     told_text,
     utc_text,
 )
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
@@ -49,6 +50,7 @@ from tests.live.test_account_questions import (
     settings_with,
     usages,
 )
+from tests.no_places import no_places
 from tests.saved_jobs_kit import day_times, jobs_saved
 from tests.sqlite.helpers import opened
 from tests.test_job_runs import row_of
@@ -127,14 +129,16 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
         SqliteJobStore(opened(Path(chat.config.store.dir) / "state.db")),
         lambda: ZONE,
         lambda: False,
-        lambda private: account_tools(sets, private),
+        lambda kept_here: account_tools(sets, kept_here),
         any_skill,
+        any_page,
+        no_places,
         chat.clock,
     )
     tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
     chat.tooling = dataclasses.replace(chat.tooling, tools=tools, connectors=connectors)
     revision = code_revision(REPO_ROOT)
-    chat.spec = run_spec(chat.config, chat.tooling, revision, private=False)
+    chat.spec = run_spec(chat.config, chat.tooling, revision, kept_here=False)
 
 
 async def one_run(

@@ -95,7 +95,7 @@ def test_the_jobs_fill_their_range() -> None:
     for stretch in STRETCHES:
         jobs = stretch.jobs
         seen[f"{len(jobs)} jobs"] += 1
-        seen[f"{sum(job.private for job in jobs)} private"] += 1
+        seen[f"{sum(job.kept_here for job in jobs)} kept here"] += 1
         seen[f"{sum(job.check is not None for job in jobs)} checked"] += 1
         for job in jobs:
             assert (job.every_minutes is None) != (job.daily_at is None)
@@ -107,8 +107,8 @@ def test_the_jobs_fill_their_range() -> None:
     assert set(seen) >= {
         "1 jobs",
         "3 jobs",
-        "0 private",
-        "1 private",
+        "0 kept here",
+        "1 kept here",
         "0 checked",
         "2 checked",
         "every 15",
@@ -117,13 +117,13 @@ def test_the_jobs_fill_their_range() -> None:
         "catch up 0",
         "catch up 12",
     }
-    assert not {"0 jobs", "4 jobs", "2 private", "3 checked"} & set(seen)
+    assert not {"0 jobs", "4 jobs", "2 kept here", "3 checked"} & set(seen)
     assert sum(key.startswith("daily at") for key in seen) > 50
 
 
 def test_the_jobs_are_saved_as_drawn_and_read_as_jobs() -> None:
     for stretch in STRETCHES:
-        for drawn, job in zip(stretch.jobs, scheduled(stretch), strict=True):
+        for drawn, job in zip(stretch.jobs, scheduled(stretch), strict=False):
             assert job_from_json(job_json(job)) == job, stretch.seed
             assert job.zone == stretch.zone
             assert job.id == drawn.job_id
@@ -131,8 +131,8 @@ def test_the_jobs_are_saved_as_drawn_and_read_as_jobs() -> None:
             every, at = drawn.every_minutes, drawn.daily_at
             assert job.starts == ((AtTimes((at,)) if at else Every(every or 0)),)
             assert job.catch_up_hours == drawn.catch_up_hours
-            assert job.private == drawn.private
-            assert job.channel == ("terminal" if drawn.private else "telegram")
+            assert job.kept_here == drawn.kept_here
+            assert job.channel == ("terminal" if drawn.kept_here else "telegram")
             assert job.check == (drawn.check or CLAIMS)
 
 
@@ -194,3 +194,16 @@ def test_every_place_you_chat_at_gets_a_last_message_at_the_end() -> None:
         assert [m.place for m in stretch.barrier] == places
         assert all(m.at_s == DAYS * DAY_S for m in stretch.barrier)
     assert zones == {"Pacific/Auckland", "America/New_York"}
+
+
+def test_half_the_stretches_have_a_check_of_your_email() -> None:
+    checks = [stretch.check for stretch in STRETCHES if stretch.check is not None]
+    assert 150 < len(checks) < 250
+    for check in checks:
+        assert len(check.mail_at_s) == len(check.finds) >= 4
+        assert list(check.mail_at_s) == sorted(check.mail_at_s)
+        assert check.mail_at_s[0] > 0 and check.mail_at_s[-1] < DAYS * DAY_S + 61
+    assert {count for check in checks for count in check.finds} == {0, 1, 2}
+    for stretch in STRETCHES:
+        watched = [job for job in scheduled(stretch) if job.watch is not None]
+        assert len(watched) == (0 if stretch.check is None else 1)

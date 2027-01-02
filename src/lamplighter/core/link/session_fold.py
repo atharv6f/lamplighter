@@ -4,7 +4,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from lamplighter.core.account_picks import SavedPick
+from lamplighter.core.changed_call import MayChange
 from lamplighter.core.mode_in_force import in_force
+from lamplighter.core.questions_in_a_row import QuestionsInARow
 from lamplighter.ports import Event, ToolCallPart, side_log_id
 from lamplighter.ports import owner_records as records
 
@@ -20,11 +22,13 @@ class Outside:
 
     `job` is the job whose ledger row names the session. `place` is where a
     job's session or a helper's sends: its job's place, or its parent's.
-    Every other session's place follows from the channel it began on.
+    Every other session's place follows from the channel it began on. `look`
+    says that the session is a check's look, which is shown nowhere.
     """
 
     job: records.JobName | None = None
     place: records.Place | None = None
+    look: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,14 +36,26 @@ class NewestReply:
     """The model's newest reply in the session: its seq and its calls, in order.
 
     A question names its call by the reply's seq and the call's place.
-    `said` is what the model wrote beside the calls, or empty. `picks` is the
-    account each call of a connected app was given, by the call's id.
+    `said` is what the model wrote beside the calls, or empty. `last_words` is what a
+    reply without calls says, or empty. `picks` is the account each call of a
+    connected app was given, by the call's id.
     """
 
     seq: int
     calls: tuple[ToolCallPart, ...]
     said: str
+    last_words: str = ""
     picks: Mapping[str, SavedPick] = field(default_factory=dict[str, SavedPick])
+
+
+@dataclass(frozen=True, slots=True)
+class AppWanted:
+    """An app a job's run asked for: its name in the code, why, the run and when."""
+
+    service: str
+    why: records.MarkedText
+    run: records.RunId
+    at: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,13 +70,15 @@ class SessionFold:
 
     The side log's newest name, folder and move are kept the same way,
     in `named`, `filed` and `moved_to`, and the model you set for the chat
-    in `chosen_model`, so a session whose first event comes after them, as
-    one filed when it was started does, begins with them.
+    in `chosen_model`, with how much it thinks and how long its answers are in
+    `chosen_thinking` and `chosen_answers`. So a session whose first event
+    comes after them, as one filed when it was started does, begins with them.
 
     `run` is the session's newest run, open or ended, and `run_events` the
     events of it that its totals are summed from. `question` is the open
     question, and `reply` the model's newest reply, whose calls a question
-    names.
+    names. `may_change` holds the calls of that question you may change first, by
+    the reply's seq and the call's place, each with what a change is held against.
 
     `steps` holds each step of the newest reply by its call's place in the
     reply, and `changed` each step of the session that made a change, by
@@ -80,12 +98,20 @@ class SessionFold:
     `choice` is what a run asked you and nothing has answered yet, and
     `after_choice` the messages you sent since that left it open.
 
+    `wanted` is each app a run of a job asked for here, oldest first. Whether the
+    job still needs it is for the job's own setup to say.
+
     `job_run` is the newest run its job started here that has ended, also when
     a run of yours came after it. `job_asked_at` is when a run its job started
     here last asked you something, also once it is answered.
 
-    `once_private` says that a run of it was private, whatever Private is
-    set to now.
+    `own_run` is its newest run that isn't one telling what a check found, and
+    `found_runs` are those that came since, and left you something to do.
+
+    `in_a_row` counts the questions it asked you one after another.
+
+    `once_kept` says that a run of it was kept here, whatever its
+    newest run is.
     """
 
     session_id: records.SessionId
@@ -98,10 +124,15 @@ class SessionFold:
     filed: records.FolderId | None = None
     moved_to: records.Place | None = None
     chosen_model: str | None = None
+    chosen_thinking: records.Thinking = "normal"
+    chosen_answers: records.AnswerStyle = "normal"
     run: records.Run | None = None
     run_events: tuple[Event, ...] = ()
     question: records.Question | None = None
     reply: NewestReply | None = None
+    may_change: Mapping[tuple[int, int], tuple[ToolCallPart, MayChange]] = field(
+        default_factory=dict[tuple[int, int], tuple[ToolCallPart, MayChange]]
+    )
     steps: Mapping[int, records.StepItem] = field(
         default_factory=dict[int, records.StepItem]
     )
@@ -116,9 +147,13 @@ class SessionFold:
     waiting_press: str | None = None
     choice: records.ChoiceItem | None = None
     after_choice: tuple[records.ItemId, ...] = ()
-    once_private: bool = False
+    wanted: tuple[AppWanted, ...] = ()
+    once_kept: bool = False
     job_run: records.Run | None = None
     job_asked_at: str | None = None
+    own_run: records.Run | None = None
+    found_runs: tuple[records.Run, ...] = ()
+    in_a_row: QuestionsInARow = QuestionsInARow()
 
 
 @dataclass(frozen=True, slots=True)

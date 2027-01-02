@@ -1,10 +1,10 @@
 """The capability `models`: your models, whether each answers, and which work uses each.
 
 The models and routes shown are those of the config in use. Choosing
-which model does the work that is not private, or setting the model of
+which model does your work, or setting the model of
 one use, rewrites the routes in the settings file, and puts the whole
 draft in use, as every act on a part of the version in use does
-(`draft_act.py`). A choice sets each route that is not private to every
+(`draft_act.py`). A choice sets each route but the private one to every
 model of its kind, in the settings' order: a ladder ordered or cut by
 hand is written whole again, also by the choice it already amounts to.
 
@@ -21,25 +21,29 @@ Expected failures, and what each becomes:
 Any other failure of a store is a fault.
 """
 
+import asyncio
 import hashlib
 from collections.abc import Collection, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import cast
 
+from lamplighter.app.app_models import AppModelsParts, servers_here
 from lamplighter.app.chosen_routes import (
     PRIVATE,
     ROUTES,
     assigned_routes,
     chosen_ladder,
     chosen_routes,
+    kept_models_of,
     models_in_use,
     on_this_mac,
-    private_model,
     routes_edit,
 )
 from lamplighter.app.config_record import Draft, why_refused
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
+from lamplighter.app.levels_said import LevelsSaid
 from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged, Written
 from lamplighter.app.link.configs import VERSION_COLLECTIONS, version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
@@ -53,14 +57,17 @@ from lamplighter.app.model_settings import (
     may_be_shown,
     read_model_behaviour,
 )
+from lamplighter.app.thinking_levels import with_efforts
 from lamplighter.core import QUICK_HEALTH_SECONDS, ask_health
 from lamplighter.core.link import marked
 from lamplighter.core.link.moved_up import runs_moved_up
 from lamplighter.core.link.route_choice import route_choice
+from lamplighter.core.thinking import thinking_words
 from lamplighter.ports import (
     EventLog,
     Failure,
     JsonObject,
+    ModelProfile,
     canonical_json,
     owner_wire,
     utc_text,
@@ -85,7 +92,10 @@ from lamplighter.ports.owner_records import (
 
 # How far back the page counts the runs that moved up.
 MOVED_UP_DAYS = 7
-ONLY_HERE = "Only a model on this Mac answers private chats."
+# The app draws no model before this read ends, so a slow app is not waited for
+# long. An app that hangs is given up on after three seconds, and what the other
+# one said is still taken then.
+_LEVELS_S = 4.0
 _NEEDS_THIS_MAC: frozenset[RouteChoice] = frozenset({"this_mac_only", "this_mac_first"})
 _NEEDS_PAID: frozenset[RouteChoice] = frozenset({"this_mac_first", "paid_only"})
 
@@ -107,6 +117,7 @@ async def model_list(
     entries = entries_of(now.active)
     routes = routes_of(now.active)
     in_use = models_in_use(routes)
+    kept = kept_models_of(routes, entries)
     since = utc_text(stores.clock.now() - timedelta(days=MOVED_UP_DAYS))
     paid = frozenset(entry.name for entry in entries if not on_this_mac(entry))
     moved = await _moved_up(context.log, since, paid)
@@ -114,11 +125,13 @@ async def model_list(
         return moved
     health = parts.health()
     watched = [entry.name for entry in entries if entry.name in health]
-    answers = await ask_health(health, watched, QUICK_HEALTH_SECONDS)
+    answers, said = await asyncio.gather(
+        ask_health(health, watched, QUICK_HEALTH_SECONDS), _said(context, entries)
+    )
     down = {name: utc_text(at) for name, at in parts.down().items()}
     absent = parts.not_fetched() | parts.without_file()
     models = tuple(
-        _live(_model(entry, _key_set(entry, parts), now), answers, down, absent)
+        _live(_model(entry, _key_set(entry, parts), now, said), answers, down, absent)
         for entry in entries
     )
     # One on its way passes its check, since work may wait for it. It answers
@@ -129,6 +142,8 @@ async def model_list(
         for entry, model in zip(entries, models, strict=True)
         if entry.profile.model not in coming and _can_answer(model)
     )
+    main = in_use.get("main")
+    kept_now = next((name for name in kept if name in can), None)
     return ModelListReturns(
         models=models,
         choice=_choice(entries, routes),
@@ -136,11 +151,12 @@ async def model_list(
             cast(str, route["id"]): tuple(cast(list[str], route["models"]))
             for route in routes
         },
-        main=in_use.get("main"),
+        main=main,
         backup=in_use.get("backup"),
-        private=private_model(routes, names_here(entries)),
-        answers_now=_first_that_can(routes, can),
-        private_now=private_model(routes, can & names_here(entries)),
+        private=kept[0] if kept else None,
+        # What starts on this Mac never moves to a paid model by itself.
+        answers_now=kept_now if main in kept else _first_that_can(routes, can),
+        private_now=kept_now,
         moved_up=moved,
         rev=_mark(now),
         at_pos=at_pos,
@@ -150,7 +166,7 @@ async def model_list(
 async def model_choose(
     context: LinkContext, params: ModelChooseParams, client: str
 ) -> Plan | Unchanged | Refusal | Failure:
-    """Plan writing the chosen models into the routes not private, then put in use."""
+    """Plan writing the chosen models into the routes, then put in use."""
     del client
     now = await version_now(version_stores(context))
     if isinstance(now, Failure):
@@ -255,7 +271,7 @@ def named_plan(
     entries = entries_of(draft.record)
     main = models_in_use(routes).get("main")
     parts = context.own.get(ModelsParts)
-    refused = _refused_use(use, model, main, entries, parts) or no_private(use, routes)
+    refused = _refused_use(use, model, main, entries, parts)
     if refused is not None:
         return refused
     chosen = assigned_routes(routes, use, model, names_here(entries))
@@ -342,7 +358,8 @@ def models_mark(models: Sequence[Model], routes: Sequence[JsonObject]) -> str:
 
 def _mark(now: VersionNow) -> str:
     return models_mark(
-        [_model(entry, None, now) for entry in entries_of(now.active)],
+        # What an app says now is no choice of yours, so it moves no mark.
+        [_model(entry, None, now, LevelsSaid()) for entry in entries_of(now.active)],
         routes_of(now.active),
     )
 
@@ -370,7 +387,32 @@ def _key_set(entry: ModelEntry, parts: ModelsParts) -> bool | None:
     return None if on_this_mac(entry) else parts.has_key(entry.profile.adapter)
 
 
-def _model(entry: ModelEntry, key_set: bool | None, now: VersionNow) -> Model:
+async def _said(context: LinkContext, entries: Sequence[ModelEntry]) -> LevelsSaid:
+    # An app is asked here only while it has said nothing yet and an entry in
+    # use needs it. Without its answer the models are listed all the same.
+    parts = context.own.find(AppModelsParts)
+    if parts is None:
+        return LevelsSaid()
+    if parts.said.lacks(entries):
+        with suppress(TimeoutError):
+            async with asyncio.timeout(_LEVELS_S):
+                await servers_here(parts)
+    return parts.said
+
+
+def _profile(entry: ModelEntry, now: VersionNow, said: LevelsSaid) -> ModelProfile:
+    # A stored config leaves out where a model on this Mac is kept, which may
+    # be all that tells which model it is. A run has that from your settings,
+    # so what they say of its levels is what a run goes by.
+    levels = said.levels(entry)
+    if not levels.efforts and not isinstance(now.draft, str):
+        levels = now.draft.levels.get(entry.name, levels)
+    return with_efforts(entry.profile, levels)
+
+
+def _model(
+    entry: ModelEntry, key_set: bool | None, now: VersionNow, said: LevelsSaid
+) -> Model:
     # The model as the settings hold it, before its live reading.
     local = entry.local
     return Model(
@@ -382,6 +424,8 @@ def _model(entry: ModelEntry, key_set: bool | None, now: VersionNow) -> Model:
         weights_hash=None if local is None else local.weights_sha256,
         key_set=key_set,
         images=entry.profile.images,
+        window=entry.profile.window if on_this_mac(entry) else None,
+        thinking=thinking_words(_profile(entry, now, said)),
         app=None if entry.yours is None else entry.yours.kind,
     )
 
@@ -407,6 +451,8 @@ def _live(
         weights_hash=model.weights_hash,
         key_set=model.key_set,
         images=model.images,
+        window=model.window,
+        thinking=model.thinking,
         app=model.app,
     )
 
@@ -466,18 +512,9 @@ def _refused_use(
         return refusal("bad_request", "The backup model is your main model already.")
     if on_this_mac(entry):
         return None
-    if use == "private":
-        return refusal("bad_request", ONLY_HERE)
     if not parts.has_key(entry.profile.adapter):
         return refusal("no_key", "There is no API key for that model. Add one first.")
     return None
-
-
-def no_private(use: ModelUse | None, routes: Sequence[JsonObject]) -> Refusal | None:
-    """Refuse a model for private chats when the settings have no route for them."""
-    if use != "private" or any(route["when"] == PRIVATE for route in routes):
-        return None
-    return refusal("bad_request", "Your settings have no route for private chats.")
 
 
 def names_here(entries: Sequence[ModelEntry]) -> frozenset[str]:
@@ -520,12 +557,12 @@ def _choice(
 
 def _choice_line(choice: RouteChoice) -> str:
     said: Mapping[RouteChoice, str] = {
-        "this_mac_only": "Work that is not private uses only the model on this Mac.",
+        "this_mac_only": "Chats and jobs use only the model on this Mac.",
         "this_mac_first": (
-            "Work that is not private uses the model on this Mac first, and"
-            " moves up to the paid model when it fails."
+            "Chats and jobs use the model on this Mac first, and"
+            " can go on with the paid model when it fails."
         ),
-        "paid_only": "Work that is not private uses the paid model.",
+        "paid_only": "Chats and jobs use the paid model.",
     }
     return said[choice]
 
@@ -540,7 +577,6 @@ def use_line(use: ModelUse | None, model: str | None, labels: Mapping[str, str])
     said: Mapping[ModelUse, str] = {
         "main": f"Chats and jobs start on {name}.",
         "backup": f"{name} takes over when your main model cannot finish.",
-        "private": f"{name} answers private chats.",
     }
     return said[use]
 

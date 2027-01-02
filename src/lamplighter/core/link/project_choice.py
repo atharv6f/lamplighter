@@ -1,12 +1,15 @@
-"""The fold's cases for what a run asked you, and for what it handed you.
+"""The fold's cases for what a run asked you, or handed you, and the apps it needs.
 
 Each is made by the result of the call that asked or handed over, beside the
 call's step. The question of a job's run is made by its reply instead. The run
 of a question ends with it, so what closes the question is your next message,
-a newer question, or a change to an earlier message.
+a newer question, or a change to an earlier message. An app a chat needs is
+asked for the same way, and closed by the message the service sends once you
+connect it. A job's run goes on without the app, so its session keeps what it
+asked for and has no open choice for it.
 """
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from urllib.parse import quote_plus
 
 from lamplighter.core.asking import (
@@ -17,15 +20,29 @@ from lamplighter.core.asking import (
     asked_of,
     handed_of,
 )
+from lamplighter.core.connect_app import CONNECT_APP, app_ask_of
 from lamplighter.core.job_ending import JobQuestion
 from lamplighter.core.job_question import as_asked
 from lamplighter.core.link.marked_text import marked
-from lamplighter.core.link.session_fold import Folded, SessionFold
+from lamplighter.core.link.session_fold import AppWanted, Folded, SessionFold
+from lamplighter.core.questions_in_a_row import asks_back
 from lamplighter.ports import Event, ToolCallPart
 from lamplighter.ports import owner_records as records
 
 # Where a search of what you have to finish opens.
 _SEARCH = "https://duckduckgo.com/?q="
+_TOOLS = (ASK_YOU, HAND_OVER, CONNECT_APP)
+
+
+@dataclass(frozen=True, slots=True)
+class _Card:
+    # The question, or why an app is needed, with what the card needs beside it.
+    # `several` and `of` are as the model gave them, and never set for an app.
+    question: str
+    answers: tuple[records.MarkedText, ...] = ()
+    app: records.AppNeeded | None = None
+    several: bool = False
+    of: int | None = None
 
 
 def asked_or_handed(folded: Folded, event: Event) -> Folded:
@@ -38,7 +55,9 @@ def asked_or_handed(folded: Folded, event: Event) -> Folded:
     base = f"{fold.session_id}/{fold.reply.seq if fold.reply else 0}/{place}"
     if call.name == ASK_YOU:
         asked = asked_of(call.arguments or {})
-        return _asked(folded, asked, f"{base}/asked", event)
+        return _asked(folded, f"{base}/asked", event, _told(asked))
+    if call.name == CONNECT_APP:
+        return _needs_an_app(folded, call, f"{base}/asked", event)
     handed = handed_of(call.arguments or {})
     words = handed.search
     item = records.HandedItem(
@@ -56,7 +75,7 @@ def asked_or_handed(folded: Folded, event: Event) -> Folded:
 def job_asked(folded: Folded, question: JobQuestion, event: Event) -> Folded:
     """Add what a job's run asks you, once its reply is saved."""
     item_id = f"{folded.fold.session_id}/{event.seq}/asked"
-    asked = _asked(folded, as_asked(question), item_id, event)
+    asked = _asked(folded, item_id, event, _told(as_asked(question)))
     return replace(asked, fold=replace(asked.fold, job_asked_at=event.at))
 
 
@@ -73,10 +92,13 @@ def after_message(folded: Folded, event: Event) -> Folded:
         return _ended(folded, "replaced", event.at)
     text = str(payload.get("text")).strip()
     if payload.get("answers") == choice.id:
-        return _ended(folded, "skipped" if text == SKIPPED else "answered", event.at)
+        if text == SKIPPED:
+            return _ended(folded, "skipped", event.at)
+        ending = "answered" if choice.app is None else "connected"
+        return _ended(folded, ending, event.at)
     if payload.get("outside") is True or payload.get("job_id") is not None:
         return folded
-    if text.endswith("?"):
+    if asks_back(payload):
         # You asked something back, so the question still waits for you.
         after = (*fold.after_choice, event.event_id)
         return replace(folded, fold=replace(fold, after_choice=after))
@@ -88,24 +110,46 @@ def _call_done(fold: SessionFold, event: Event) -> tuple[int, ToolCallPart] | No
         return None
     for place, call in enumerate(fold.reply.calls):
         if call.id == event.payload.get("call_id"):
-            return (place, call) if call.name in (ASK_YOU, HAND_OVER) else None
+            return (place, call) if call.name in _TOOLS else None
     return None
 
 
-def _asked(folded: Folded, asked: Asked, item_id: str, event: Event) -> Folded:
+def _needs_an_app(
+    folded: Folded, call: ToolCallPart, item_id: str, event: Event
+) -> Folded:
+    fold, ask = folded.fold, app_ask_of(call.arguments or {})
+    run = fold.run
+    if run is None or run.trigger == "message":
+        app = records.AppNeeded(service=ask.app, title=ask.title)
+        return _asked(folded, item_id, event, _Card(ask.why, app=app))
+    wanted = AppWanted(ask.app, marked(ask.why, "model"), run.id, event.at)
+    return replace(folded, fold=replace(fold, wanted=(*fold.wanted, wanted)))
+
+
+def _told(asked: Asked) -> _Card:
+    answers = tuple(marked(answer, "model") for answer in asked.answers)
+    return _Card(asked.question, answers, None, asked.several, asked.of)
+
+
+def _asked(folded: Folded, item_id: str, event: Event, card: _Card) -> Folded:
     if folded.fold.choice is not None:
         folded = _ended(folded, "newer", event.at)
     fold = folded.fold
     session = fold.session
     if session is None or event.run_id is None:
         raise ValueError("a run asks inside a session")
+    number, planned = _place_in_a_row(fold, card)
     choice = records.ChoiceItem(
         id=item_id,
         session=session.id,
         run=event.run_id,
         at=event.at,
-        question=marked(asked.question, "model"),
-        answers=tuple(marked(answer, "model") for answer in asked.answers),
+        question=marked(card.question, "model"),
+        answers=card.answers,
+        app=card.app,
+        several=card.several or None,
+        number=number,
+        of=planned,
     )
     session = replace(session, choice=choice)
     fold = replace(fold, session=session, choice=choice, after_choice=())
@@ -115,6 +159,17 @@ def _asked(folded: Folded, asked: Asked, item_id: str, event: Event) -> Folded:
         records.SessionChange(session=session),
     )
     return Folded(fold, changes, True)
+
+
+def _place_in_a_row(
+    fold: SessionFold, card: _Card
+) -> tuple[int, int] | tuple[None, None]:
+    # Said only when there is more than one. The model may plan fewer than it asks.
+    if card.app is not None:
+        return None, None
+    number = fold.in_a_row.next_number
+    planned = max(card.of or 1, number)
+    return (None, None) if planned == 1 else (number, planned)
 
 
 def _ended(folded: Folded, ending: records.ChoiceEnding, at: str) -> Folded:

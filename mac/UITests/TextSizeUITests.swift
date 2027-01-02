@@ -24,7 +24,7 @@ final class TextSizeUITests: XCTestCase {
         app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         let reply = app.showing("I need to read the release page")
-        // The page's address, in its grey box on the card.
+        // The page's address, on the card.
         let address = app.showing("https://larkspur.example.org/releases")
         XCTAssertTrue(reply.waitForExistence(timeout: drawn))
         // The size is kept between runs, so the test starts from the
@@ -37,7 +37,7 @@ final class TextSizeUITests: XCTestCase {
         waitUntil("the reply's line grows") { reply.frame.width > actual.width * 1.3 }
         keepPicture(of: app, named: "text_bigger")
         let grown = (reply: reply.frame.size, address: address.frame.size)
-        let question = app.showing("Read this web page?")
+        let question = app.showing("Open web page?")
         XCTAssertGreaterThanOrEqual(
             question.frame.minY, reply.frame.maxY, "The card lies below the reply")
 

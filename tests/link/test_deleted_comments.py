@@ -86,6 +86,7 @@ def say(bench: Bench, comment_id: str, words: str) -> None:
         marked=None,
         text=words,
         session=None,
+        written_in_chat=True,
         request_id=bench.request(),
     )
     assert isinstance(bench.act("artifact.comment", params), dict)
@@ -121,6 +122,7 @@ async def add(bench: Bench, comment_id: str, words: str) -> None | Failure:
             at_version=1,
             marked=None,
             session_id=None,
+            written_in_chat=True,
             text=words,
             by=YOU,
             asker="you",
@@ -277,7 +279,7 @@ def test_a_link_to_a_deleted_comment_says_so(bench: Bench) -> None:
     name = ThingName("comment", SHORTER)
     assert isinstance(run(reader(name)), Thing)
     delete(bench)
-    assert run(reader(name)) == Deleted(name, private=False)
+    assert run(reader(name)) == Deleted(name, kept_here=False)
 
 
 def test_a_long_comment_is_listed_by_its_first_words(bench: Bench) -> None:

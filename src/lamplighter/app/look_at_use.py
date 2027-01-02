@@ -2,7 +2,8 @@
 
 The model picks what to count from fixed choices and our code does the
 counting, so it never works out a number. What it is told is counted from the
-same record as the Usage page.
+same record as the Usage page. A chat or a job kept on this Mac is counted, and
+only you and another run kept here are told its name.
 """
 
 from collections.abc import Callable
@@ -44,7 +45,9 @@ _SPEC = ToolSpec(
     " counts how often, how long, how much money, which most, and when. These numbers"
     " are nowhere else: not in files, memory or the text of chats. So for any question"
     " about your own past work, or about how a job has been going, call this first,"
-    " before you look elsewhere and before you say that you can't know. Nothing about"
+    " before you look elsewhere and before you say that you can't know. A question on"
+    " how often web pages, searches or commands fail, or how long they take, is about"
+    " your own calls too, not about the web in general. Nothing about"
     " the app itself or the Mac is in it. It counts exactly: give its numbers as they"
     " are, in its units, and never add up or guess any yourself. When it has no such"
     " count, say that this isn't recorded.",
@@ -155,9 +158,9 @@ class LookAtUse:
         )
 
     def target(self, name: str, arguments: JsonObject) -> str:
-        """Give what is counted and by what, such as `money by chat`."""
-        del name
-        return f"{arguments.get('count')} by {arguments.get('by')}"
+        """Give `.`, for a call that names nothing: the counts have only raw names."""
+        del name, arguments
+        return "."
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
@@ -181,6 +184,7 @@ class LookAtUse:
             effect="none",
             clean=not found.outside,
             use=found.card,
+            left_out=found.left_out,
         )
 
     async def plan(
@@ -214,7 +218,7 @@ async def use_names(
         return rows
     return UseNames(
         jobs={
-            each.job.id: JobFacts(each.job.name, each.job.private, each.job.outside)
+            each.job.id: JobFacts(each.job.name, each.job.kept_here, each.job.outside)
             for each in saved
         },
         folders={row.folder_id: row.name for row in rows},

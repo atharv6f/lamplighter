@@ -8,35 +8,69 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The first answers to what Lamplighter may do in an account.
+/// The page with the first answers to what Lamplighter may do in an account.
 struct AccountChoosePage: View {
     let page: ChoosePage
     let acts: ConnectorActs
     let context: ScreenContext
-    @State private var picked = PickedAnswers()
-    @State private var name: String
-
-    init(page: ChoosePage, acts: ConnectorActs, context: ScreenContext) {
-        self.page = page
-        self.acts = acts
-        self.context = context
-        _name = State(initialValue: page.name)
-    }
+    @State private var disconnecting = false
 
     var body: some View {
         AccountFrame(context: context) {
             PageTitle(AccountWords.whatMayItDo)
+        } action: {
+            DisconnectButton(isAsked: $disconnecting, context: context)
         } content: {
-            if page.notAnswering {
-                AccountNotAnswering(words: AccountWords.notAnswering, acts: acts, context: context)
-            } else {
-                card.disabled(acts.isBusy)
-                if page.tools.lines.isEmpty { Phrase(AccountWords.noTools, .note) }
-                if let limit = page.limit { AccountFoot(limit, icon: .lock) }
-                AllowRow(
-                    shown: page.shown, lines: page.tools.lines, picked: picked, name: name,
-                    acts: acts, context: context)
+            MemoryAfter(control: acts.remove)
+            AccountChooseForm(page: page, acts: acts, context: context) {
+                context.navigation.back()
             }
+        }
+        .asksToDisconnect(
+            page.head, kept: page.kept, isAsked: $disconnecting, acts: acts, context: context)
+    }
+}
+
+/// The first answers to what Lamplighter may do in an account, on its page or
+/// in the card of what asked for the app.
+struct AccountChooseForm: View {
+    let page: ChoosePage
+    let acts: ConnectorActs
+    let context: ScreenContext
+    let cancel: () -> Void
+    @State private var picked = PickedAnswers()
+    @State private var name: String
+    @Environment(\.mostBoxHeight) private var mostBoxHeight
+
+    init(
+        page: ChoosePage, acts: ConnectorActs, context: ScreenContext,
+        cancel: @escaping () -> Void
+    ) {
+        self.page = page
+        self.acts = acts
+        self.context = context
+        self.cancel = cancel
+        _name = State(initialValue: page.name)
+    }
+
+    var body: some View {
+        if page.notAnswering {
+            AccountNotAnswering(words: AccountWords.notAnswering, acts: acts, context: context)
+        } else {
+            // Where room is short the list scrolls, with "Allow" in sight under
+            // it, and gives way to the card of the owner's yes, which says the
+            // same.
+            if mostBoxHeight == nil || acts.approve?.card == nil {
+                TallBox { _, _ in
+                } content: {
+                    card.disabled(acts.isBusy)
+                }
+            }
+            if page.tools.lines.isEmpty { Phrase(AccountWords.noTools, .note) }
+            if let limit = page.limit { AccountFoot(limit, icon: .lock) }
+            AllowRow(
+                shown: page.shown, lines: page.tools.lines, picked: picked, name: name,
+                acts: acts, context: context, cancel: cancel)
         }
     }
 
@@ -70,7 +104,7 @@ struct AccountChoosePage: View {
 extension ConnectorActs {
     /// Whether an approval, or a change to the account, is on its way or
     /// waits for the owner's yes. What is picked meanwhile would not be in it.
-    fileprivate var isBusy: Bool {
+    var isBusy: Bool {
         waits(approve) || waits(setAnswers) || waits(change)
     }
 
@@ -90,6 +124,7 @@ private struct AllowRow: View {
     let name: String?
     let acts: ConnectorActs
     let context: ScreenContext
+    let cancel: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
@@ -103,12 +138,8 @@ private struct AllowRow: View {
         HStack(spacing: Space.related) {
             if let whyOff { Phrase(whyOff, .itemDetail) }
             Spacer(minLength: 0)
-            Button {
-                context.navigation.back()
-            } label: {
-                Text(verbatim: AccountWords.cancel.text)
-            }
-            .buttonStyle(.canvas(.line))
+            Button(action: cancel) { Text(verbatim: AccountWords.cancel.text) }
+                .buttonStyle(.canvas(.line))
             MemoryActButton(
                 AccountWords.allow, kind: .ink,
                 maySend: context.memoryMaySend(Calls.connectorApprove),
@@ -139,7 +170,7 @@ private struct AfterAct<Params: Codable & Sendable, Returns: Codable & Sendable>
 
     var body: some View {
         MemoryAfter(
-            control: control, zone: context.zone,
+            control: control,
             confirm: { if let control { await acts.confirm(control) } })
     }
 }
@@ -159,7 +190,7 @@ private struct AccountNotAnswering: View {
                 maySend: context.memoryMaySend(Calls.connectorCheck), state: acts.check?.state
             ) { Task { await acts.checkIt() } }
         }
-        MemoryAfter(control: acts.check, zone: context.zone)
+        MemoryAfter(control: acts.check)
     }
 }
 
@@ -183,7 +214,11 @@ struct AccountConnectedPage: View {
 
     var body: some View {
         AccountFrame(context: context) {
-            AccountHeading(head: page.head)
+            AccountHeading(
+                head: page.head,
+                mark: AccountIconButton(
+                    head: page.head, acts: acts, mayChange: mayChange,
+                    isOpen: context.local["connections.marking"] == .bool(true)))
         } action: {
             titleActions
         } content: {
@@ -200,14 +235,8 @@ struct AccountConnectedPage: View {
                 parts
             }
         }
-        .holdingJobs(in: context.source.loader)
-        .overlay {
-            if disconnecting {
-                DisconnectQuestion(
-                    head: page.head, kept: page.kept, isAsked: $disconnecting,
-                    acts: acts, context: context)
-            }
-        }
+        .asksToDisconnect(
+            page.head, kept: page.kept, isAsked: $disconnecting, acts: acts, context: context)
     }
 
     private var titleActions: some View {
@@ -226,7 +255,7 @@ struct AccountConnectedPage: View {
     @ViewBuilder private var parts: some View {
         if newName != nil { nameField }
         AfterAct(control: acts.change, acts: acts, context: context)
-        MemoryAfter(control: acts.remove, zone: context.zone)
+        MemoryAfter(control: acts.remove)
         if let trouble = page.trouble {
             AccountNotAnswering(words: trouble, acts: acts, context: context)
         }
@@ -345,7 +374,8 @@ private struct AccountSignInCard: View {
             AccountStandingNotice(standing: standing, signIn: acts.signIn)
             if standing == .waiting {
                 AccountWaitCard(
-                    standing: standing, page: nil, signIn: acts.signIn, now: context.now)
+                    standing: standing, page: page.signInPage, signIn: acts.signIn, now: context.now
+                )
             } else {
                 LinedCard {
                     TileRow {
@@ -363,7 +393,7 @@ private struct AccountSignInCard: View {
                 MarkedTextView(found, role: .note, outsideLabel: ShellWords.fromOutside)
             }
             // An account that does not answer has its lines at the top.
-            if page.trouble == nil { MemoryAfter(control: acts.check, zone: context.zone) }
+            if page.trouble == nil { MemoryAfter(control: acts.check) }
         }
     }
 
@@ -394,8 +424,25 @@ private struct AccountSignInCard: View {
     }
 }
 
+extension View {
+    /// The question "Disconnect" asks over an account's page. Every page of an
+    /// account has it, whatever state the account is in.
+    func asksToDisconnect(
+        _ head: AccountHead, kept: AppWords?, isAsked: Binding<Bool>, acts: ConnectorActs,
+        context: ScreenContext
+    ) -> some View {
+        holdingJobs(in: context.source.loader)
+            .overlay {
+                if isAsked.wrappedValue {
+                    DisconnectQuestion(
+                        head: head, kept: kept, isAsked: isAsked, acts: acts, context: context)
+                }
+            }
+    }
+}
+
 /// "Disconnect", which asks first.
-private struct DisconnectButton: View {
+struct DisconnectButton: View {
     @Binding var isAsked: Bool
     let context: ScreenContext
 
@@ -484,7 +531,7 @@ struct AccountReviewPage: View {
             // the service cannot approve it, as with a tool that is gone.
             DisconnectButton(isAsked: $disconnecting, context: context)
         } content: {
-            MemoryAfter(control: acts.remove, zone: context.zone)
+            MemoryAfter(control: acts.remove)
             Phrase(ConnectionsWords.reviewLead, .lead)
             VStack(alignment: .leading, spacing: Space.cards) {
                 if !page.changed.isEmpty {
@@ -511,16 +558,12 @@ struct AccountReviewPage: View {
             .disabled(acts.isBusy)
             AllowRow(
                 shown: page.shown, lines: stillThere, picked: picked, name: nil,
-                acts: acts, context: context)
+                acts: acts, context: context
+            ) { context.navigation.back() }
         }
-        .holdingJobs(in: context.source.loader)
-        .overlay {
-            if disconnecting {
-                DisconnectQuestion(
-                    head: page.head, kept: page.kept, isAsked: $disconnecting,
-                    acts: acts, context: context)
-            }
-        }
+        .asksToDisconnect(
+            page.head, kept: page.kept, isAsked: $disconnecting, acts: acts, context: context
+        )
         // The tools changed again while the page was open: what was picked
         // for the ones before does not hold for these.
         .onChange(of: page.shown) { picked = PickedAnswers() }

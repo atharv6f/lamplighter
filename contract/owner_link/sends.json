@@ -1,0 +1,396 @@
+{
+ "scalar": {
+  "SendId": {
+   "doc": "The id of a copy of an artifact that was sent out, or of what a page's button proposed.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "SendPlace": {
+   "doc": "Where a copy of an artifact can go, and where a page's button can do something.",
+   "values": {
+    "google_drive": "Google Drive, as a Google document, sheet or slides.",
+    "notion": "Notion, as a page. For a page's button, a new page with its words.",
+    "gmail": "An email from Gmail, with the artifact as a file. For a page's button, an email with its words.",
+    "word": "Word on this Mac, as a file it opens. Nobody is asked, since nothing is sent.",
+    "pages": "Pages on this Mac, in the same way.",
+    "calendar": "Google Calendar, as an event. Only for a page's button.",
+    "slack": "Slack, as a message. Only for a page's button."
+   }
+  },
+  "SendState": {
+   "doc": "How far a copy is.",
+   "values": {
+    "starting": "It is about to be asked about.",
+    "asking": "Its question waits for the owner.",
+    "sending": "The owner said yes, and it is on its way.",
+    "sent": "It is there.",
+    "not_sent": "It did not go out: the owner said no, the question closed, or the app refused it.",
+    "unknown": "Nobody can say whether it went out.",
+    "taken_back": "It was there, and an undo took it away."
+   }
+  },
+  "CameBackSort": {
+   "doc": "What was done to a part of the text in another app.",
+   "values": {
+    "changed": "Its words, or how they are written.",
+    "added": "It is new.",
+    "removed": "It was taken out.",
+    "moved": "It stands somewhere else, and says the same."
+   }
+  }
+ },
+ "record": {
+  "ArtifactSend": {
+   "doc": "A copy of an artifact that the owner pressed to send out. For a page, what a button on it proposed.",
+   "fields": [
+    [
+     "id",
+     "SendId",
+     "Its id."
+    ],
+    [
+     "version",
+     "int",
+     "The version it was made from, or that was made when its changes were last settled."
+    ],
+    [
+     "place",
+     "SendPlace",
+     "Where it was to go."
+    ],
+    [
+     "at",
+     "Time",
+     "When the owner pressed."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The session that asks and sends it. Its open question is the copy's. Null for a copy that an app on this Mac opened."
+    ],
+    [
+     "state",
+     "SendState",
+     "How far it is."
+    ],
+    [
+     "account",
+     "string?",
+     "The id of the account, as `connector.list` gives it. It is the one the owner chose when they changed it. Null before a call names one."
+    ],
+    [
+     "to",
+     "MarkedText?",
+     "Who an email went to."
+    ],
+    [
+     "link",
+     "string?",
+     "The address of the copy, for a browser. It is made from the copy's id in its app, and never taken from the app's words."
+    ],
+    [
+     "effect",
+     "EffectId?",
+     "Its row in the action ledger, which `undo.plan` takes. Null before the yes."
+    ],
+    [
+     "can_undo",
+     "bool",
+     "Whether an undo can be asked for."
+    ],
+    [
+     "why_not",
+     "MarkedText?",
+     "Why it was not sent, when the app said so."
+    ],
+    [
+     "file",
+     "SentFile?",
+     "The file that this Mac and the copy last agreed on. Null for a copy whose changes don't come back."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab it is a copy of. Null when the artifact had no tabs."
+    ]
+   ]
+  },
+  "SentFile": {
+   "doc": "The file of a copy.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name."
+    ],
+    [
+     "blob",
+     "BlobRef",
+     "Its bytes."
+    ],
+    [
+     "settled",
+     "bool",
+     "Whether changes made in it were settled since it went out. It may then hold some that the owner left out, so it isn't what the artifact says."
+    ]
+   ]
+  },
+  "CameBackChange": {
+   "doc": "One change that was made to a copy.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "What `artifact.settle` names it by."
+    ],
+    [
+     "sort",
+     "CameBackSort",
+     "What was done."
+    ],
+    [
+     "old",
+     "MarkedText",
+     "What the artifact says there now. Of a table only the rows that differ. Empty for a new part and a moved one."
+    ],
+    [
+     "new",
+     "MarkedText",
+     "What the copy says there. Empty for a part taken out."
+    ],
+    [
+     "both",
+     "bool",
+     "Whether the same part was changed in the artifact too since the copy went out. Taking this change in undoes that one."
+    ]
+   ]
+  },
+  "CameBack": {
+   "doc": "A copy as it is in its app now, against the artifact.",
+   "fields": [
+    [
+     "blob",
+     "BlobRef",
+     "The file that was compared, which `artifact.settle` names. It is kept only when there are changes to settle."
+    ],
+    [
+     "version",
+     "int",
+     "The version of the artifact that it was compared with."
+    ],
+    [
+     "changed_at",
+     "Time?",
+     "When the copy was last changed. Null when only the owner's Mac can tell."
+    ],
+    [
+     "changes",
+     "[CameBackChange]",
+     "In the order of the text. Empty when nothing was changed."
+    ],
+    [
+     "shown_only",
+     "bool",
+     "Whether a chart or a diagram was changed there. Such a change can't be taken in, and stays in the copy."
+    ]
+   ]
+  }
+ },
+ "reason": {
+  "no_account": {
+   "kind": "needs_user",
+   "doc": "The app has no account connected that this can go to."
+  },
+  "all_kept_here": {
+   "kind": "needs_user",
+   "doc": "All work is kept on this Mac, by the owner's own setting, so nothing is sent."
+  },
+  "not_brought_back": {
+   "kind": "unavailable",
+   "doc": "The copy can't be read, or there is too much in it to show. The message says why, in words for the owner."
+  }
+ },
+ "method": {
+  "artifact.send": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Send a copy of an artifact out. It makes the file and hands the call over, and no model takes part. Nothing leaves this Mac before the owner says yes to the question that its session then asks. For an app on this Mac it only makes the file, which the client then opens there, and asks nobody. `no_such` when an artifact of this type can't go there. For a page it sends no copy: it asks the owner about `what` a button on the page proposes, whose words count as outside ones. `bad_change` when what it proposes isn't whole, and `run_open` while the page's last one waits for an answer.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "version",
+     "int",
+     "The version the owner sees."
+    ],
+    [
+     "place",
+     "SendPlace",
+     "Where to."
+    ],
+    [
+     "account",
+     "string?",
+     "The account it goes to. Left out, the app's main one, and the owner can change it in the question."
+    ],
+    [
+     "people",
+     "[string]?",
+     "Who an email goes to. Only for an email, which needs one at least."
+    ],
+    [
+      "tab",
+      "PartId?",
+      "The tab to send, by its id. An artifact with tabs is sent one tab at a time."
+     ],
+     [
+      "what",
+      "string?",
+      "What a page's button proposes, as the JSON text of an object. Only for a page, which needs it and has no account or people beside it. For `gmail` it has `to`, `subject` and `text`. For `calendar` it has `title`, `start` and `end`, and may have `where` and `notes`. For `notion` it has `title` and `text`, and for `slack` `channel` and `text`."
+    ]
+   ],
+   "result": [
+    [
+     "send",
+     "SendId",
+     "The copy."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The session that asks. Null when nobody is asked."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "refused",
+   "reasons": [
+    "no_account",
+    "all_kept_here",
+    "not_worked_out",
+    "bad_change",
+    "run_open"
+   ]
+  },
+  "artifact.sends": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The copies of an artifact that the owner pressed to send out, newest first, with how far each is.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "sends",
+     "[ArtifactSend]",
+     "Newest first."
+    ]
+   ]
+  },
+  "artifact.came_back": {
+   "kind": "read",
+   "needs": "files",
+   "doc": "What was changed in a copy of a document since it was last settled. It looks into Google Drive for a copy there. For one on this Mac the client adds the file with `file.add` first. Nothing is changed.",
+   "params": [
+    [
+     "send",
+     "SendId",
+     "The copy."
+    ],
+    [
+     "file",
+     "string?",
+     "The id of the file's bytes, as `file.add` gave it. Only for a copy on this Mac."
+    ]
+   ],
+   "result": [
+    [
+     "came",
+     "CameBack",
+     "What came back."
+    ]
+   ],
+   "reasons": [
+    "not_brought_back",
+    "no_account"
+   ]
+  },
+  "artifact.sent_file": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The file of a copy, in pieces small enough for one line each. Ask again with `next_offset`, and join the bytes.",
+   "params": [
+    [
+     "send",
+     "SendId",
+     "The copy."
+    ],
+    [
+     "offset",
+     "int?",
+     "Where the piece starts, in bytes. Left out, at the file's start."
+    ]
+   ],
+   "result": [
+    [
+     "base64",
+     "string",
+     "The piece."
+    ],
+    [
+     "next_offset",
+     "int?",
+     "Where the next piece starts, in bytes. Null at the end."
+    ]
+   ]
+  },
+  "artifact.settle": {
+   "kind": "act",
+   "needs": "files",
+   "doc": "Take changes that were made to a copy into the artifact, as one new version, and let the others go. A change let go is not told of again. The copy itself is never touched.",
+   "params": [
+    [
+     "send",
+     "SendId",
+     "The copy."
+    ],
+    [
+     "file",
+     "string",
+     "The id of the bytes that `artifact.came_back` compared."
+    ],
+    [
+     "version",
+     "int",
+     "The version it compared them with."
+    ],
+    [
+     "take",
+     "[string]",
+     "The ids of the changes to take in. Empty lets all of them go."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The artifact's version now."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown",
+    "bad_change",
+    "not_brought_back"
+   ]
+  }
+ }
+}

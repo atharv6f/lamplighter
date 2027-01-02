@@ -451,9 +451,9 @@
    "doc": "The request or its answer passes a limit given in `link.hello`. Ask for a smaller page.",
    "any_call": true
   },
-  "private_stays": {
+  "goes_out": {
    "kind": "denied",
-   "doc": "This would send something of a private session or a private job off this Mac."
+   "doc": "This would send something kept on this Mac to a model that isn't on it. Where the method takes `send_out`, that is the owner's yes to it."
   },
   "fixed_rule": {
    "kind": "denied",
@@ -467,7 +467,7 @@
   },
   "local_model_down": {
    "kind": "unavailable",
-   "doc": "The work needs the model on this Mac, and it is not answering or none is set up. A private session never falls back to a paid model."
+   "doc": "The work needs the model on this Mac, and it is not answering or none is set up. Work kept on this Mac never moves to another model by itself."
   },
   "cap_reached": {
    "kind": "denied",

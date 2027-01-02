@@ -15,17 +15,23 @@ private let session = SessionId(rawValue: "s1")
 private func line(
     _ effect: Int, _ tool: String, _ heading: String = "will_undo", target: String,
     paths: [String] = [], makesUp: Bool = false, by call: String? = nil, unsure: Bool = false,
-    command: String? = nil
+    command: String? = nil, own: String? = nil
 ) -> String {
     let changed = paths.map { #"{"path": "\#($0)", "before": null, "after": null}"# }
     return #"""
         {"effect": \#(effect), "tool": "\#(tool)", "target": \#(madeUpWords(target)),
          "command": \#(command.map { madeUpWords($0) } ?? "null"),
          "heading": "\#(heading)", "reason": null, "paths": [\#(changed.joined(separator: ","))],
+         "own_change": \#(own.map(ownChange) ?? "null"),
          "makes_up": \#(makesUp), "unsure": \#(unsure),
          "makes_up_by": \#(call.map { madeUpWords($0, source: "outside") } ?? "null"),
          "makes_up_note": \#(call.map { _ in madeUpWords("made-up note", source: "you") } ?? "null")}
         """#
+}
+
+/// What is so after a change to the limits.
+private func ownChange(_ said: String) -> String {
+    #"{"line": \#(madeUpWords(said, source: "harness")), "page": "usage"}"#
 }
 
 private let twoFiles = [
@@ -46,7 +52,7 @@ private func fact(_ id: String, at time: String, in session: String = "s1") -> S
     #"""
     {"id": "\#(id)", "memory_type": "preference", "status": "active",
      "text": \#(madeUpWords("made-up fact " + id)), "said_by": "agent", "read_outside": false,
-     "private": false, "session": "\#(session)", "created_at": "2026-12-09T\#(time)Z",
+     "kept_here": false, "session": "\#(session)", "created_at": "2026-12-09T\#(time)Z",
      "confirmed_at": "2026-12-09T\#(time)Z", "fact_rev": "f"}
     """#
 }
@@ -226,6 +232,25 @@ private let remember = stepJSON(
         ])
     #expect(since.staying[0].thing == .act("Sent 1 Slack message", of: nil))
     #expect(since.staying[2].thing == .target(try chatRecord(madeUpWords("git commit"))))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChangedSettingIsUndoneTooAndNamedByWhatIsSo()
+    async throws
+{
+    let said = "Work may cost up to $5.00 in a day."
+    let since = try await SinceRig([
+        line(1, "change_lamplighter", target: "day_spend_limit", own: said),
+        line(2, "change_lamplighter", "changed_since", target: "time_zone", own: "Made-up."),
+    ]).opened([edit])
+    let changes = try #require(since.changes)
+    #expect(changes.words == "1 change")
+    #expect(
+        changes.rows == [
+            ChangeToUndo(.target(try chatRecord(madeUpWords(said, source: "harness"))))
+        ])
+    #expect(
+        since.staying.map(\.thing)
+            == [.target(try chatRecord(madeUpWords("Made-up.", source: "harness")))])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theChangesShownAreUndoneAndTheFactsForgotten()

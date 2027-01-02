@@ -50,7 +50,7 @@ HANDLE = WorkspaceHandle(
     mode="code",
     pull=None,
     tainted=False,
-    private=False,
+    kept_here=False,
     head_is_own=True,
     frozen=(),
 )
@@ -200,23 +200,10 @@ def test_an_untainted_session_marks_nothing() -> None:
     assert move(history) == CallModel()
 
 
-def test_a_private_run_marks_its_copy_private() -> None:
-    spec = dataclasses.replace(IN_COPY, private=True)
+def test_a_run_kept_here_leaves_the_copy_to_its_turn_s_start() -> None:
+    # The copy is marked before the turn begins, so no step of the run is for it.
+    spec = dataclasses.replace(IN_COPY, kept_here=True)
     history = History().start(config_id=IN_COPY.config_id)
-    assert move(history, spec=spec) == MarkWorkspace("private")
-
-
-def test_a_copy_private_on_its_record_is_not_marked_again() -> None:
-    copy = dataclasses.replace(HANDLE, private=True)
-    spec = dataclasses.replace(IN_COPY, private=True, workspace=copy)
-    history = History().start(config_id=IN_COPY.config_id)
-    assert move(history, spec=spec) == CallModel()
-
-
-def test_a_private_mark_of_the_session_is_not_put_again() -> None:
-    spec = dataclasses.replace(IN_COPY, private=True)
-    history = History().start(config_id=IN_COPY.config_id)
-    marked(history, "private")
     assert move(history, spec=spec) == CallModel()
 
 

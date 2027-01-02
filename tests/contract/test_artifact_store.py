@@ -12,6 +12,7 @@ from lamplighter.ports import (
     FIRST,
     LAST,
     ROW,
+    TAB,
     AddPart,
     ArtifactEdit,
     ArtifactHead,
@@ -344,16 +345,16 @@ def test_a_part_s_id_is_never_used_twice(world: World) -> None:
     assert refusal(world.change(text(1, "Bread"))) == used
 
 
-def test_private_is_never_lost_and_hides_the_artifact_from_other_runs(
+def test_kept_is_never_lost_and_hides_the_artifact_from_other_runs(
     world: World,
 ) -> None:
     world.make(*TEXTS)
     # Writing it is enough, even when nothing else changes.
     same = WritePart(ONE, 1, {"md": "Bread"}, "Bread")
-    private = replace(change(same, change_id="1"), asker="private_run", by=RUN)
-    assert done(run(world.store.save(private))).version == 1
+    kept_here = replace(change(same, change_id="1"), asker="kept_run", by=RUN)
+    assert done(run(world.store.save(kept_here))).version == 1
     world.saved(WritePart(ONE, 1, {"md": "Rolls"}))
-    assert world.now().head.private
+    assert world.now().head.kept_here
     ordinary = replace(change(same, change_id="2"), asker="run", by=RUN)
     never_made = replace(ordinary, artifact_id="a-0000000000ff")
     hidden = refusal(run(world.store.save(ordinary)))
@@ -367,9 +368,9 @@ def test_private_is_never_lost_and_hides_the_artifact_from_other_runs(
 
 
 def test_a_new_artifact_is_marked_as_its_writer_is(world: World) -> None:
-    made = replace(new(*TEXTS), asker="private_run", by=RUN, outside=True)
+    made = replace(new(*TEXTS), asker="kept_run", by=RUN, outside=True)
     done(run(world.store.make(made)))
-    assert (world.now().head.private, world.now().head.outside) == (True, True)
+    assert (world.now().head.kept_here, world.now().head.outside) == (True, True)
 
 
 def test_outside_text_marks_the_artifact_for_good(world: World) -> None:
@@ -449,16 +450,14 @@ def test_an_artifact_can_say_what_it_was_made_from(world: World) -> None:
 SOURCE = "a-0000000000bb"
 
 
-@pytest.mark.parametrize("private", [True, False])
+@pytest.mark.parametrize("kept_here", [True, False])
 @pytest.mark.parametrize("outside", [True, False])
 def test_what_is_made_from_an_artifact_has_its_marks(
-    world: World, private: bool, outside: bool
+    world: World, kept_here: bool, outside: bool
 ) -> None:
     source = replace(new(artifact_id=SOURCE), outside=outside)
     done(
-        run(
-            world.store.make(replace(source, asker="private_run" if private else "you"))
-        )
+        run(world.store.make(replace(source, asker="kept_run" if kept_here else "you")))
     )
     done(
         run(
@@ -466,11 +465,24 @@ def test_what_is_made_from_an_artifact_has_its_marks(
         )
     )
     head = world.now().head
-    assert (head.private, head.outside) == (private, outside)
+    assert (head.kept_here, head.outside) == (kept_here, outside)
+
+
+def test_nothing_is_left_beside_a_tab(world: World) -> None:
+    world.make(text(1, "Bread"))
+    into_a_tab = (AddPart(THREE, TAB, None, FIRST), MovePart(ONE, 1, THREE, LAST))
+    # Added while the writer of the tab still had the first version before it.
+    world.saved(text(2, "Cheese"))
+    assert refusal(world.change(*into_a_tab)) == (*CONFLICT, (TWO,))
+    world.saved(TakeOutPart(TWO, 2))
+    world.saved(*into_a_tab)
+    late = part_id(4)
+    assert refusal(world.change(text(4, "Jam"))) == (*CONFLICT, (late,))
+    world.saved(AddPart(late, "text", THREE, LAST))
 
 
 def test_a_run_makes_nothing_from_an_artifact_it_can_t_know_of(world: World) -> None:
-    done(run(world.store.make(replace(new(artifact_id=SOURCE), asker="private_run"))))
+    done(run(world.store.make(replace(new(artifact_id=SOURCE), asker="kept_run"))))
     for source in (SOURCE, "a-0000000000ff"):
         copy = replace(new(), asker="run", made_from=(ThingName("artifact", source),))
         failure = failure_of(run(world.store.make(copy)))
@@ -484,9 +496,9 @@ def test_a_used_id_says_the_same_whatever_it_was_used_for(world: World) -> None:
     done(run(world.store.make(mine)))
     world.saved(SetTitle("Picnic plan", "Lunch plan"))
     other = failure_of(run(world.store.make(replace(mine, title="Other"))))
-    private = replace(change(change_id="mark"), asker="private_run")
-    done(run(world.store.save(private)))
-    # The run made it, but by now it is private: the answer is no longer given.
+    kept_here = replace(change(change_id="mark"), asker="kept_run")
+    done(run(world.store.save(kept_here)))
+    # The run made it, but by now it is kept here: the answer is no longer given.
     assert failure_of(run(world.store.make(mine))) == other
     run(world.store.delete(ARTIFACT, YOU, "you"))
     run(world.store.empty(ARTIFACT, YOU))

@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import dataclasses
 import hashlib
 import json
 import random
@@ -666,7 +667,7 @@ def test_too_few_usable_cases_are_refused_before_any_call(kit: Proposing) -> Non
 def test_no_config_in_use_is_refused(tmp_path: Path) -> None:
     loop = Loop(tmp_path)
     assert asyncio.run(propose(loop.parts(), TYPE, "skill", "read-first")) == 1
-    assert "No config is in use" in loop.said()
+    assert "No settings are in use yet" in loop.said()
     assert loop.rows() == []
 
 
@@ -806,6 +807,26 @@ def test_nothing_of_a_held_out_task_reaches_the_proposer(kit: Proposing) -> None
     ]
 
 
+def test_what_a_model_here_proposed_is_not_shown_to_one_elsewhere(
+    kit: Proposing,
+) -> None:
+    for name in ("frontier", "local", "a-model-gone-since"):
+        text = SKILL.replace("read-first", f"by-{name}")
+        row = candidate(kit.put(with_skill(kit.record, f"by-{name}", text)), kit.active)
+        body = dataclasses.replace(
+            row.body,
+            target=f"by-{name}",
+            failure_type=TYPE,
+            cases=(),
+            proposer=Proposer("model", name, 1, 1, 1),
+        )
+        kit.append(dataclasses.replace(row, body=body))
+    kit.script(proposal())
+    assert kit.propose() == 0, kit.said()
+    assert "by-frontier" in kit.sent()
+    assert "by-local" not in kit.sent() and "by-a-model" not in kit.sent()
+
+
 def add_earlier_candidates(kit: Proposing) -> None:
     """Add earlier tries of the type, each with a marker that must not be sent."""
     model = Proposer("model", "frontier", 1, 1, 1)
@@ -903,7 +924,7 @@ def test_only_a_command_that_builds_a_model_reads_the_key(
     # With no config in use, it stops before any model is built.
     command = ["loop", "propose", TYPE, "--surface", "skill", "--target", "read-first"]
     assert main(["--config", settings, *command], NeverRead()) == 1
-    assert "No config is in use" in capsys.readouterr().err
+    assert "No settings are in use yet" in capsys.readouterr().err
 
 
 def test_a_proposal_may_change_only_a_skill_or_a_tool_description(

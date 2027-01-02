@@ -4,7 +4,9 @@ from dataclasses import dataclass, field
 
 from lamplighter.core.event_types import (
     APPROVAL_ASKED,
+    CHAT_ANSWERING_SET,
     CHAT_MODEL_SET,
+    CHAT_SENT_OUT,
     MODE_CHANGED,
     MODEL_REQUEST,
     MODEL_RESPONSE,
@@ -74,7 +76,12 @@ class Log:
         }
         return self.side(MODE_CHANGED, payload)
 
-    def private(self, to: bool) -> Event:
+    def sent_out(self) -> Event:
+        """Give a `chat_sent_out` in the side log."""
+        payload: JsonObject = {"session": self.session, "client": "made-up client"}
+        return self.side(CHAT_SENT_OUT, payload)
+
+    def kept_here(self, to: bool) -> Event:
         """Give a `privacy_changed` in the side log."""
         payload: JsonObject = {
             "session": self.session,
@@ -91,6 +98,16 @@ class Log:
             "client": "made-up client",
         }
         return self.side(CHAT_MODEL_SET, payload)
+
+    def answering(self, thinking: JsonValue, answers: JsonValue) -> Event:
+        """Give a `chat_answering_set` in the side log."""
+        payload: JsonObject = {
+            "session": self.session,
+            "thinking": thinking,
+            "answers": answers,
+            "client": "made-up client",
+        }
+        return self.side(CHAT_ANSWERING_SET, payload)
 
     def message(self, text: str, outside: bool = False) -> Event:
         """Give a `user_message` of a run, in the session's own stream."""
@@ -116,7 +133,7 @@ class Log:
             "attempt": 0,
             "check": {"name": "claims", "hash": "h" * 64},
             "wall": {"adapter": "fake"},
-            "private": False,
+            "kept_here": False,
         }
         return self.own(RUN_STARTED, {**payload, **more}, run_id=run_id)
 

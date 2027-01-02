@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.app.code_place import CODE
 from lamplighter.app.config import Config
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.memory_probe import ProbeParts
@@ -17,7 +18,7 @@ _log = logging.getLogger(__name__)
 RESULT_FILE = "test_last.json"
 # The folder in the store each test's throwaway stores are made in.
 SCRATCH_FOLDER = "memory-test"
-# The made-up probe set in the checkout, whose results may keep words.
+# The made-up probe set among our own files, whose results may keep words.
 PROBE_SET = Path("bench") / "memory" / "probes.toml"
 
 
@@ -56,7 +57,7 @@ def wire_memory_test(sources: WireSources) -> MemoryTestParts:
 
     A probe set that cannot be read leaves the service with no tester, so
     `memory.test` is refused and the rest of the service runs: the file is
-    in the checkout, and a broken one is a fault to fix there, not a
+    one of our own, and a broken one is a fault to fix there, not a
     reason to stop.
     """
     memory = sources.folder / "memory"
@@ -64,7 +65,7 @@ def wire_memory_test(sources: WireSources) -> MemoryTestParts:
     running = sources.service
     if running is None or running.parts.memory_probe is None:
         return MemoryTestParts(result_file, None)
-    probe_set = load_probe_set(Path(sources.config.checkout) / PROBE_SET)
+    probe_set = load_probe_set(CODE.files / PROBE_SET)
     if isinstance(probe_set, Failure):
         _log.warning("The memory test is off: %s", probe_set.message)
         return MemoryTestParts(result_file, None)

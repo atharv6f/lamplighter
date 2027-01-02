@@ -21,7 +21,7 @@ struct CopyChangesScreen: View {
             discard: CopyDiscard(copy: copy, acts: context.acts))
         // Pictures of the page open the message box, or ask for the name.
         if context.local["copies.continuing"] == .bool(true) {
-            acts.carryOn.open(onlyPrivate: false)
+            acts.carryOn.open()
         }
         if context.local["copies.deleting"] == .bool(true) { acts.discard.ask() }
         _acts = State(initialValue: acts)
@@ -51,6 +51,7 @@ struct CopyChangesScreen: View {
         .background {
             Color.clear.holdingRead(Calls.copyList, CopyListParams(), in: loader)
         }
+        .holdingModels(in: loader)
         .onChange(of: acts.discard.discard?.state) { _, state in
             if state == .done { context.navigation.back() }
         }
@@ -150,26 +151,27 @@ private struct CopyUseView: View {
                     }
                     .buttonStyle(.canvas(.line))
                 }
-                if case .free(let onlyPrivate) = use, !carryOn.isOpen {
+                if case .free = use, !carryOn.isOpen {
                     MemoryActButton(
                         ConnectionsWords.continueInNewChat, kind: .ink,
                         maySend: context.memoryMaySend(Calls.codeCarryOn), state: nil
-                    ) { carryOn.open(onlyPrivate: onlyPrivate) }
+                    ) { carryOn.open() }
                 }
             }
-            if case .free(let onlyPrivate) = use, carryOn.isOpen {
-                CopyContinueBox(acts: carryOn, onlyPrivate: onlyPrivate, zone: context.zone)
+            if case .free(let isKept) = use, carryOn.isOpen {
+                CopyContinueBox(
+                    acts: carryOn, sentTo: isKept ? context.source.loader.paidModel(own: nil) : nil)
             }
         }
     }
 }
 
-/// The first message of the chat that carries the change on, whether that
-/// chat is private, and "Send" and "Cancel".
+/// The first message of the chat that carries the change on, whom that sends
+/// the copy to, and "Send" and "Cancel".
 private struct CopyContinueBox: View {
     @Bindable var acts: CopyContinue
-    let onlyPrivate: Bool
-    let zone: DrawingZone
+    /// The paid model that reads a copy kept on this Mac so far.
+    let sentTo: PaidModel?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -180,16 +182,9 @@ private struct CopyContinueBox: View {
             .emptyWords(ConnectionsWords.firstMessage, isEmpty: acts.text.isEmpty)
             .accessibilityLabel(Text(verbatim: ConnectionsWords.firstMessage.text))
             HStack(spacing: Space.blocks) {
-                // The switch draws no label of its own, so the words sit
-                // beside it.
-                Toggle(isOn: $acts.isPrivate) {
-                    Text(verbatim: ConnectionsWords.privateChat.text)
+                if let sentTo {
+                    AccountLineView(SendingWords.whatIsInTheCopy(to: sentTo), role: .itemDetail)
                 }
-                .toggleStyle(.canvasSwitch)
-                .disabled(onlyPrivate)
-                Phrase(
-                    onlyPrivate ? ConnectionsWords.privateOnly : ConnectionsWords.privateChat,
-                    .itemDetail)
                 Spacer(minLength: 0)
                 Button {
                     acts.cancel()
@@ -200,10 +195,10 @@ private struct CopyContinueBox: View {
                 ActButton(
                     ConnectionsWords.send, kind: .ink,
                     state: (acts.carryOn?.state.isAtAnEnd ?? true) ? .ready : .sending
-                ) { Task { await acts.send() } }
+                ) { Task { await acts.send(sendOut: sentTo != nil) } }
                 .disabled(!acts.text.contains(where: { !$0.isWhitespace }))
             }
-            MemoryAfter(control: acts.carryOn, zone: zone)
+            MemoryAfter(control: acts.carryOn)
         }
     }
 }
@@ -259,7 +254,7 @@ private struct CopyDeletePart: View {
                     maySend: context.memoryMaySend(Calls.copyDiscard), state: nil
                 ) { discard.ask() }
             }
-            MemoryAfter(control: discard.discard, zone: context.zone)
+            MemoryAfter(control: discard.discard)
         }
     }
 }

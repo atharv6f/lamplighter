@@ -72,7 +72,7 @@ async def context_step(
     named = spec.model(view.route.model)
     output = own_output(named.profile, spec.model_max_output)
     limit = prompt_limit(named.profile.window, output, spec.context.max_prompt_tokens)
-    front = _front(tools, spec, named, events)
+    front = front_of(tools, spec, named, events)
     try:
         repair = repair_shown(events)
     except ValueError:
@@ -155,12 +155,13 @@ async def _shown_blob(
     return (saved,)
 
 
-def _front(
+def front_of(
     tools: tuple[ToolSpec, ...],
     spec: RunSpec,
     model: NamedModel,
     events: Sequence[Event],
 ) -> Front:
+    """Give the tools and system texts `model` is sent in the session of `events`."""
     # With memory on, the front holds the session's memory index, the same
     # one for every run of the session. It comes after the texts all sessions
     # share, so other sessions on this model start with the same texts.

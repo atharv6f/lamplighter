@@ -50,11 +50,11 @@ class _Unchosen(Service):
     chosen: Failure | None = _NO_CONFIG
 
     async def run_parts(
-        self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
+        self, events: Sequence[Event], job: OccurrenceRow | None, kept_here: bool
     ) -> TurnParts | Failure:
         if self.chosen is not None:
             return self.chosen
-        return await super().run_parts(events, job, private)
+        return await super().run_parts(events, job, kept_here)
 
 
 def _service(taken_back: frozenset[str] = frozenset()) -> _Unchosen:

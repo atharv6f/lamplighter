@@ -59,6 +59,7 @@ def comment(
         at_version=1,
         marked=None if marked is None else MarkedWords("", marked, ""),
         session_id=None,
+        written_in_chat=True,
         lines=(first, *more),
     )
 
@@ -176,7 +177,12 @@ def test_the_tool_checks_a_text_and_changes_nothing(tmp_path: Path) -> None:
     assert called(at, "Rolls.") == ToolResult("Kept.", is_error=False, effect="none")
     refused = called(at, UNREADABLE)
     assert refused.is_error and refused.refused
-    assert refused.text == ("That can't be put in.\nA paragraph can't look like a tag.")
+    why = "That can't be put in.\nA paragraph can't look like a tag."
+    assert refused.text == f"{why}\n{words.HOW_IT_GOES}"
+    on_all = CommentTools(CommentChange(FORM, at, FORM.scope(at, None), None, "m"))
+    result = asyncio.run(on_all.call("change", {"text": UNREADABLE}))
+    assert isinstance(result, ToolResult)
+    assert result.text == why
     assert world.now().version == 1
 
 
@@ -186,9 +192,9 @@ def test_a_text_that_changes_nothing_is_said_to(tmp_path: Path) -> None:
     assert (said.text, said.is_error, said.refused) == (words.ALREADY_SO, True, True)
     # After a change it takes that one back, and so it is kept.
     tools = CommentTools(CommentChange(FORM, at, (TWO,), TWO, "m"))
-    for new in ("Rolls.", "Bread."):
+    for new, answer in (("Rolls.", "Kept."), ("Bread.", words.KEPT_INSTEAD)):
         result = asyncio.run(tools.call("change", {"text": new}))
-        assert result == ToolResult("Kept.", is_error=False, effect="none")
+        assert result == ToolResult(answer, is_error=False, effect="none")
 
 
 def test_a_shorter_section_of_a_document_is_kept_at_once(tmp_path: Path) -> None:
@@ -523,6 +529,18 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
     assert words.ALREADY_SO == (
         "Nothing is changed: that is how it reads already. An empty text takes the"
         " part out."
+    )
+    assert words.HOW_IT_GOES == (
+        "Only if they asked for this part to go, send an empty text."
+    )
+    assert words.kept_with_remarks("Kept.", ["The arrow says nothing."]) == (
+        "Kept. This is open now:\nThe arrow says nothing.\nIf your own change forgot"
+        " it, call change again. If it needs something they didn't say, leave it and"
+        " tell them."
+    )
+    assert words.KEPT_INSTEAD == (
+        "Kept, in place of the text you sent before. Only this one is put in, so it"
+        " has to hold all that you change."
     )
     assert words.PART_OUT == "Kept. That part is taken out."
     assert words.others_lost('- row "Alma"', 2) == (

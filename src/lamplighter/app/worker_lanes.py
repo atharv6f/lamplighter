@@ -4,7 +4,15 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 
-from lamplighter.core import CHAT_LANE, CODE_LANE, LANES, Lane, ReadySessions, Worker
+from lamplighter.core import (
+    CHAT_LANE,
+    CODE_LANE,
+    HANDED_LANE,
+    LANES,
+    Lane,
+    ReadySessions,
+    Worker,
+)
 from lamplighter.ports import Failure
 
 
@@ -24,6 +32,11 @@ class WorkerLanes:
     def chat(self) -> Worker:
         """The chat lane's worker."""
         return self.by_lane[CHAT_LANE]
+
+    @property
+    def handed(self) -> Worker:
+        """The worker of the calls the app hands over."""
+        return self.by_lane[HANDED_LANE]
 
     @property
     def code(self) -> Worker:

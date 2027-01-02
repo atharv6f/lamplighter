@@ -58,7 +58,7 @@ async def _started(own: Own) -> str:
     try:
         params: JsonObject = {
             "text": MESSAGE,
-            "private": False,
+            "kept_here": False,
             "request_id": "measure-chat",
         }
         started = await link.act("session.start", params)

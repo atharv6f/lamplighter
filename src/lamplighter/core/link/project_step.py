@@ -17,15 +17,17 @@ from lamplighter.core.accounts import (
     server_of,
     tool_of,
 )
+from lamplighter.core.answered_calls import as_it_ran
 from lamplighter.core.connector_grant import opens_account
 from lamplighter.core.link.artifact_steps import artifact_label, saved_artifact_label
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.own_pages import page_links
 from lamplighter.core.link.project_choice import asked_or_handed
 from lamplighter.core.link.project_use import use_counted
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
 from lamplighter.core.progress_text import steps_in
-from lamplighter.ports import Event
+from lamplighter.ports import Event, LeftOut, ToolCallPart, from_stored
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
 
@@ -49,6 +51,8 @@ LABELS = {
     "web_search": "searched_web",
     "research_web": "researched_web",
     "search_chats": "searched_chats",
+    "look_at_lamplighter": "looked_at_lamplighter",
+    "change_lamplighter": "changed_lamplighter",
     "ask_you": "asked_you",
     "hand_over": "handed_over",
     "read_chat": "read_chat",
@@ -68,6 +72,9 @@ LABELS = {
     "look_at_use": "looked_at_use",
     "propose_job": "proposed_job",
     "change_job": "changed_job",
+    "offer_from_now_on": "offered_from_now_on",
+    "set_up_check": "set_up_check",
+    "change_check": "changed_check",
     "set_reminder": "set_reminder",
     "run_job": "ran_job",
     "propose_skill": "proposed_skill",
@@ -78,11 +85,15 @@ LABELS = {
     "gmail__get_thread": "read_email",
     "gmail__get_message": "read_email",
     "gmail__create_draft": "saved_email_draft",
+    "gmail__draft_with_sheet": "saved_email_draft",
+    "gmail__send_email": "sent_email",
+    "gmail__send_file": "sent_email",
     "gmail__star": "starred_email",
     "calendar__list_events": "checked_calendar",
     "calendar__get_event": "checked_calendar",
     "calendar__suggest_time": "checked_calendar",
     "calendar__add_event": "added_event",
+    "drive__save_copy": "saved_drive_copy",
     "notion__search": "searched_notion",
     "notion__fetch": "read_notion_page",
     "notion__create_page": "added_notion_page",
@@ -108,6 +119,7 @@ _ASKED_FOR = {
     "hand_over": "what",
     "research_web": "task",
     "search_chats": "words",
+    "look_at_lamplighter": "page",
     # A chat's id, which the app turns into its title.
     "read_chat": "chat",
     "browser_press": "element",
@@ -118,11 +130,18 @@ _ASKED_FOR = {
     "recall": "query",
     "look_at_jobs": "job",
     "change_job": "job",
+    "offer_from_now_on": "words",
+    "set_up_check": "name",
+    "change_check": "check",
     "run_job": "job",
     "propose_skill": "name",
     "change_skill": "skill",
     "gmail__search_threads": "query",
     "gmail__create_draft": "subject",
+    "gmail__draft_with_sheet": "subject",
+    "gmail__send_email": "subject",
+    "gmail__send_file": "subject",
+    "drive__save_copy": "title",
     "calendar__add_event": "summary",
     "notion__search": "query",
     "slack__search": "query",
@@ -207,6 +226,8 @@ def tool_intent(fold: SessionFold, event: Event) -> Folded | None:
     step = known or _new_step(
         fold, _step_id(fold, place), call_name, event.at, action_class
     )
+    if payload.get("ran") is not None:
+        step = _as_you_changed_it(fold, place, payload, step)
     step = replace(
         step,
         state="running",
@@ -256,6 +277,8 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         or _label_once_done(step, payload.get("memory")),
         ended_at=event.at,
         read_outside=payload.get("outside") is True or payload.get("tainted") is True,
+        left_out=_left_out(payload.get("left_out")),
+        pages=page_links(payload.get("pages")),
     )
     moved = _with_step(fold, place, step)
     moved = replace(moved, changed=_with_changed(moved.changed, step))
@@ -269,6 +292,21 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         changes.extend(closed.changes)
     folded = asked_or_handed(Folded(moved, tuple(changes), True), event)
     return use_counted(folded, event)
+
+
+def _left_out(saved: JsonValue) -> tuple[records.LeftOutThing, ...] | None:
+    if not isinstance(saved, list):
+        return None
+    things = (from_stored(LeftOut, each) for each in saved)
+    return tuple(
+        records.LeftOutThing(
+            kind=thing.kind,
+            id=thing.id,
+            # A name may have come from outside, whoever gave it.
+            title=marked(thing.title, "outside"),
+        )
+        for thing in things
+    )
 
 
 def screen_result(fold: SessionFold, event: Event) -> Folded | None:
@@ -339,14 +377,15 @@ def _new_step(
     run = fold.run
     if run is None:
         raise ValueError("a step belongs to a run")
+    call = _call_at(fold, step_id)
     return records.StepItem(
         id=step_id,
         run=run.id,
         at=at,
         step=steps_in(fold.run_events),
         tool=tool,
-        label=artifact_label(tool, _arguments(fold, step_id)) or step_label(tool),
-        asked_for=_asked_for(fold, step_id, tool),
+        label=_label(tool, call),
+        asked_for=_asked_for(call),
         action_class=action_class,
         outward=False,
         decision="skipped",
@@ -356,6 +395,22 @@ def _new_step(
         read_outside=False,
         flagged=False,
         said=_said(fold),
+    )
+
+
+def _as_you_changed_it(
+    fold: SessionFold, place: int, intent: JsonObject, step: records.StepItem
+) -> records.StepItem:
+    # You changed the call before your yes, so the step says what ran.
+    if fold.reply is None:
+        raise ValueError("a step belongs to a reply")
+    ran = as_it_ran(fold.reply.calls[place], intent)
+    return replace(
+        step,
+        tool=ran.name,
+        label=_label(ran.name, ran),
+        asked_for=_asked_for(ran),
+        changed=True,
     )
 
 
@@ -448,19 +503,23 @@ def step_target(target: JsonValue) -> records.MarkedText | None:
     return marked(target, "model")
 
 
-def _arguments(fold: SessionFold, step_id: str) -> JsonObject:
+def _call_at(fold: SessionFold, step_id: str) -> ToolCallPart:
     if fold.reply is None:
-        return {}
-    return fold.reply.calls[int(step_id.rsplit("/", 1)[1])].arguments or {}
+        raise ValueError("a step belongs to a reply")
+    return fold.reply.calls[int(step_id.rsplit("/", 1)[1])]
 
 
-def _asked_for(fold: SessionFold, step_id: str, tool: str) -> records.MarkedText | None:
+def _label(tool: str, call: ToolCallPart) -> str:
+    return artifact_label(tool, call.arguments or {}) or step_label(tool)
+
+
+def _asked_for(call: ToolCallPart) -> records.MarkedText | None:
     # The start of the one argument that says what the call asked for. The
     # model wrote it, so it is marked as the model's words.
-    argument = _ASKED_FOR.get(_by_its_app(tool))
+    argument = _ASKED_FOR.get(_by_its_app(call.name))
     if argument is None:
         return None
-    text = _arguments(fold, step_id).get(argument)
+    text = (call.arguments or {}).get(argument)
     if not isinstance(text, str) or not text:
         return None
     return replace(

@@ -145,13 +145,13 @@ class FileMemoryStore:
             return _unavailable(error)
 
     async def recall(
-        self, query: str, k: int, private: bool
+        self, query: str, k: int, kept_here: bool
     ) -> tuple[MemoryItem, ...] | Failure:
         """Give at most `k` items in use that match the query, best by BM25 first."""
         stored = await self.items()
         if isinstance(stored, Failure):
             return stored
-        return rank(query, in_use_items(stored.items, private), k) if k >= 1 else ()
+        return rank(query, in_use_items(stored.items, kept_here), k) if k >= 1 else ()
 
 
 @contextlib.contextmanager

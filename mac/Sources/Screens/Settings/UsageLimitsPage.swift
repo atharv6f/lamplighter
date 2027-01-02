@@ -31,7 +31,7 @@ struct UsageLimitsPage: View {
             change: context.state.maySend(
                 Calls.usageSetLimits.row, offered: context.source.store.facts))
         PlacePage(
-            SetUsageWords.limits,
+            SetUsageWords.limits, width: .settings,
             back: { SettingsBack(page: .usageLimits, navigation: context.navigation) },
             content: {
                 switch state {
@@ -58,7 +58,7 @@ struct UsageLimitsPage: View {
     ) -> some View {
         SettingsGroup(label) {
             ForEach(rows, id: \.limit) { row in
-                UsageLimitRow(row: row, read: read, presses: presses, zone: context.zone)
+                UsageLimitRow(row: row, read: read, presses: presses)
             }
         }
     }
@@ -71,7 +71,6 @@ private struct UsageLimitRow: View {
     let row: SetUsageLimitRow
     let read: UsageLimitsRead
     let presses: SetUsagePresses
-    let zone: DrawingZone
     @State private var typed = ""
     @State private var isOpen = false
     @State private var notAValue = false
@@ -79,11 +78,11 @@ private struct UsageLimitRow: View {
 
     var body: some View {
         SettingsRow(
-            title: { Phrase(SetUsageWords.name(row.limit), .itemTitle) },
+            title: { Phrase(SetUsageWords.name(row.limit), .settingName) },
             detail: {
-                if notAValue { Phrase(SetUsageWords.notAValue(row.limit), .itemDetail) }
+                if notAValue { Phrase(SetUsageWords.notAValue(row.limit), .note) }
                 if presses.pressedLast == row.limit, let control = presses.limits {
-                    SettingsActAfter(control: control, zone: zone) { await control.confirm() }
+                    SettingsActAfter(control: control) { await control.confirm() }
                 }
             },
             control: { if isOpen { field } else { value } })
@@ -95,7 +94,7 @@ private struct UsageLimitRow: View {
             isOpen = true
         } label: {
             HStack(spacing: Space.related) {
-                Phrase(row.words, .said)
+                Phrase(row.words, .settingValue)
                 IconView(.edit, size: .size13).foregroundStyle(Palette.ink3)
             }
             .contentShape(Rectangle())
@@ -124,7 +123,7 @@ private struct UsageLimitRow: View {
             .onChange(of: typing) { if !typing { finish() } }
             .onSubmit { finish() }
             .onExitCommand { close() }
-            if let unit = SetUsageWords.unit(row.limit) { Phrase(unit, .usageAmount) }
+            if let unit = SetUsageWords.unit(row.limit) { Phrase(unit, .settingValue) }
         }
     }
 

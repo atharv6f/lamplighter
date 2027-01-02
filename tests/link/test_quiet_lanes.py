@@ -194,10 +194,11 @@ def test_the_chat_asked_about_is_this_chat(tmp_path: Path, name: str | None) -> 
 
 
 @pytest.mark.parametrize(
-    ("private", "called"), [(False, "the job garden-notes"), (True, "a private job")]
+    ("kept_here", "called"),
+    [(False, "the job garden-notes"), (True, "a job kept on this Mac")],
 )
-def test_a_job_s_run_is_named_by_its_job_unless_it_is_private(
-    tmp_path: Path, private: bool, called: str
+def test_a_job_s_run_is_named_by_its_job_unless_it_is_kept_here(
+    tmp_path: Path, kept_here: bool, called: str
 ) -> None:
     lanes = _lanes(tmp_path, working=(UNNAMED,))
     lanes.bench.started(UNNAMED)
@@ -209,7 +210,7 @@ def test_a_job_s_run_is_named_by_its_job_unless_it_is_private(
     lanes.bench.save(
         UNNAMED, USER_MESSAGE, brief, event_id=inbound_event_id("jobs", "m-1")
     )
-    lanes.bench.save(UNNAMED, RUN_STARTED, {"private": private}, run_id="run-1")
+    lanes.bench.save(UNNAMED, RUN_STARTED, {"kept_here": kept_here}, run_id="run-1")
     told = run(lanes.refused_beside_a_turn(NAMED))
     assert told == GOING_ON.format(chats=called)
 

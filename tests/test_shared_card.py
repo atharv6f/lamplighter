@@ -7,10 +7,10 @@ from typing import cast
 
 import pytest
 
+from lamplighter.adapters import FakePlaceNames
 from lamplighter.core import TurnEnd, Waiting
 from lamplighter.core.action import card_hash
 from lamplighter.core.kind_of_yes import strictest
-from lamplighter.core.link.past_questions import past_questions
 from lamplighter.core.policy import Decision, Rule
 from lamplighter.core.question import MOST_SUMMARY_CHARS
 from lamplighter.core.shared_card import MOST_CHANGES, may_share
@@ -19,6 +19,7 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     JsonObject,
+    PlaceNamed,
     ToolCallPart,
     ToolEntry,
     ToolSpec,
@@ -81,6 +82,7 @@ def test_what_goes_on_working_later_is_asked_about_alone() -> None:
     assert may_share(plain, asked)
     for alone in (
         replace(plain, standing=True),
+        replace(plain, own_pages=True),
         replace(plain, checked_first=True),
         replace(plain, action_class="read"),
     ):
@@ -108,6 +110,52 @@ def test_each_change_of_a_question_keeps_that_others_see_it() -> None:
     (asked,) = of_type(asyncio.run(scenario()), "approval_asked")
     [other] = cast(list[dict[str, bool]], asked.payload["also"])
     assert (asked.payload["seen_by_others"], other["seen_by_others"]) == (True, True)
+
+
+def test_each_change_of_a_question_keeps_the_name_of_where_it_goes() -> None:
+    scene = scene_of(asks(*THREE))
+    scene.loop.place_names = FakePlaceNames({"put": "name"}, {"a": "#launch"})
+    asked = only_asked(scene)
+    also = cast(list[JsonObject], asked["also"])
+    assert [asked["goes_to"], *(each["goes_to"] for each in also)] == [
+        {"id": "a", "name": "#launch"},
+        {"id": "b", "name": None},
+        {"id": "c", "name": None},
+    ]
+
+
+class _AllAtOnce:
+    """Names no place until each of `count` changes has been asked about."""
+
+    def __init__(self, count: int) -> None:
+        self._every_one_asked = asyncio.Barrier(count)
+
+    async def name_of(self, tool: str, arguments: JsonObject) -> PlaceNamed | None:
+        async with asyncio.timeout(5):
+            await self._every_one_asked.wait()
+        return PlaceNamed(str(arguments["name"]), "#launch")
+
+
+def test_the_names_of_one_question_are_read_side_by_side() -> None:
+    scene = scene_of(asks(*THREE))
+    scene.loop.place_names = _AllAtOnce(len(THREE))
+    also = cast(list[JsonObject], only_asked(scene)["also"])
+    assert [each["goes_to"] for each in also] == [
+        {"id": "b", "name": "#launch"},
+        {"id": "c", "name": "#launch"},
+    ]
+
+
+def test_a_question_for_one_change_keeps_the_name_of_where_it_goes() -> None:
+    scene = scene_of(asks(THREE[0]))
+    scene.loop.place_names = FakePlaceNames({"put": "name"}, {"a": "#launch"})
+    assert only_asked(scene)["goes_to"] == {"id": "a", "name": "#launch"}
+
+
+def test_a_change_that_goes_to_no_place_says_none() -> None:
+    scene = scene_of(asks(THREE[0]))
+    scene.loop.place_names = FakePlaceNames({}, {})
+    assert "goes_to" not in only_asked(scene)
 
 
 def test_changes_that_would_each_ask_share_one_question() -> None:
@@ -320,11 +368,3 @@ def test_a_change_with_a_late_yes_of_its_own_joins_no_card() -> None:
     asked = of_type(asyncio.run(scenario()), "approval_asked")
     assert len(asked) == 2
     assert "also" not in asked[1].payload
-
-
-def test_a_rule_is_tried_against_each_change_of_a_card() -> None:
-    events = acted(scene_of(asks(*THREE)), asked_then("no"))
-    found = past_questions(events)
-    assert [each.args["name"] for each in found] == ["a", "b", "c"]
-    assert {each.answer for each in found} == {"no"}
-    assert len({each.id for each in found}) == 1

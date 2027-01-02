@@ -23,7 +23,9 @@ from lamplighter.app.link.artifacts import (
     ArtifactParts,
     artifact_get,
     artifact_list,
+    artifact_of_chat,
 )
+from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.wire_artifacts import wire_artifacts
 from lamplighter.app.link.wiring import WIRES
@@ -51,6 +53,8 @@ from lamplighter.ports.owner_records import (
     ArtifactListParams,
     ArtifactListReturns,
     ArtifactLook,
+    ArtifactOfChatParams,
+    ArtifactOfChatReturns,
 )
 from lamplighter.ports.owner_wire import to_wire
 from tests.artifact_kit import (
@@ -122,7 +126,7 @@ def test_an_artifact_comes_with_its_look_and_its_parts_in_order(world: World) ->
         id=ARTIFACT,
         type="document",
         title="Picnic plan",
-        private=False,
+        kept_here=False,
         outside=False,
         version=1,
     )
@@ -240,17 +244,27 @@ GARDEN = "fold-1"
 NOTES = "a-00000000000b"
 
 
-def listed(world: World, folder: str = GARDEN) -> object:
+def with_links(world: World) -> LinkContext:
     folders = FolderParts(
         SqliteFolderStore(world.connection),
         SqliteLinkStore(world.connection),
         CountingIds(),
     )
-    context = dataclasses.replace(
+    return dataclasses.replace(
         context_of(SqliteEventLog(world.connection, {}, 200_000)),
         own=OwnParts([folders, ArtifactParts(world.library)]),
     )
-    return run(artifact_list(context, ArtifactListParams(folder=folder)))
+
+
+def listed(world: World, folder: str = GARDEN) -> object:
+    return run(artifact_list(with_links(world), ArtifactListParams(folder=folder)))
+
+
+def of_chat(world: World, chat: str) -> list[str]:
+    found = run(artifact_of_chat(with_links(world), ArtifactOfChatParams(session=chat)))
+    assert isinstance(found, ArtifactOfChatReturns), found
+    assert all(each.session == chat for each in found.artifacts)
+    return [each.artifact.id for each in found.artifacts]
 
 
 def shown(world: World, folder: str = GARDEN) -> list[tuple[str, str]]:
@@ -301,15 +315,15 @@ def test_a_folder_lists_what_was_made_in_its_chats_newest_first(world: World) ->
 
 def test_a_folder_shows_you_what_is_private(world: World) -> None:
     folder_with(world, GARDEN, "sess-a")
-    private = dataclasses.replace(
+    kept_here = dataclasses.replace(
         new(text(1, "Bring a rug.")),
         by=ByRun("sess-a", "run-1"),
-        asker="private_run",
+        asker="kept_run",
     )
-    assert not isinstance(run(world.store.make(private)), Failure)
+    assert not isinstance(run(world.store.make(kept_here)), Failure)
     found = listed(world)
     assert isinstance(found, ArtifactListReturns)
-    assert [each.artifact.private for each in found.artifacts] == [True]
+    assert [each.artifact.kept_here for each in found.artifacts] == [True]
 
 
 def test_an_artifact_that_only_uses_a_chat_is_not_in_its_folder(world: World) -> None:
@@ -323,3 +337,17 @@ def test_an_artifact_that_only_uses_a_chat_is_not_in_its_folder(world: World) ->
 def test_a_folder_that_is_not_there_is_refused(world: World) -> None:
     found = listed(world, "fold-9")
     assert isinstance(found, Refusal) and found.reason == "no_such"
+
+
+def test_a_chat_lists_what_was_made_in_it_newest_change_first(world: World) -> None:
+    made_in(world, "sess-a", ARTIFACT)
+    run(world.clock.sleep(1))
+    made_in(world, "sess-a", NOTES)
+    made_in(world, "sess-b", "a-00000000000c")
+    assert of_chat(world, "sess-a") == [NOTES, ARTIFACT]
+    # One that only uses the chat isn't made in it.
+    source, chat = ThingName("artifact", "a-00000000000c"), ThingName("chat", "sess-a")
+    set_links(world.connection, LinksSet(source, "used", (chat,), AT))
+    assert not isinstance(run(world.store.delete(NOTES, YOU, "you")), Failure)
+    assert of_chat(world, "sess-a") == [ARTIFACT]
+    assert of_chat(world, "sess-9") == []

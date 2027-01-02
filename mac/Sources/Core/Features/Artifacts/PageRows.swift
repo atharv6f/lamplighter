@@ -8,7 +8,7 @@ import Words
 
 /// What a page's script asks of the app.
 struct PageAsk: Decodable {
-    /// What to do: `rows`, `add`, `write`, `remove` or `ask`.
+    /// What to do: `rows`, `add`, `write`, `remove`, `ask` or `act`.
     let what: String
     /// The table's name.
     let table: String?
@@ -18,6 +18,10 @@ struct PageAsk: Decodable {
     let cells: String?
     /// The words for the chat.
     let text: String?
+    /// The app that something is to be done in.
+    let place: SendPlace?
+    /// What is to be done there, as the JSON text of an object.
+    let form: String?
 }
 
 /// What the page's script gets back.
@@ -27,6 +31,9 @@ public enum PageAnswer: Sendable, Equatable {
     /// It didn't, and why.
     case refused(String)
 }
+
+/// Asks the owner about what a page proposes, and says whether it was done.
+public typealias PageProposes = @MainActor (SendPlace, String) async -> PageAnswer
 
 /// The rows of one page while it is open.
 @MainActor public final class PageRows {
@@ -42,6 +49,9 @@ public enum PageAnswer: Sendable, Equatable {
     public var changed: @MainActor () -> Void = {}
     /// Puts words in the message box of the chat beside the page.
     public var writes: (@MainActor (String) -> Void)?
+    /// Asks the owner about what the page proposes to do in an account. Nil
+    /// where nothing can be done.
+    public var proposes: PageProposes?
     /// How many asks have no answer yet.
     public private(set) var waiting = 0
     /// Whether the page ever asked for its rows.
@@ -53,6 +63,8 @@ public enum PageAnswer: Sendable, Equatable {
     public let sheet: RowsSheet
 
     private let page: ArtifactId
+    /// The tab the page is in. Nil in an artifact without tabs.
+    private let tab: PartId?
     /// The version of the page, when it isn't the newest.
     private let version: Int?
     private let loader: ReadLoader
@@ -60,7 +72,7 @@ public enum PageAnswer: Sendable, Equatable {
     private let now: @MainActor () -> ContinuousClock.Instant
     private var pressedAt: ContinuousClock.Instant?
     /// Whether the last press of a button hasn't put words in the message box
-    /// yet. One press puts them there once.
+    /// yet, or proposed something. One press does one of them once.
     private var mayWrite = false
     /// The sheet's version the next save is made on: the one the page read,
     /// or a later one that differs from it only by what was saved here.
@@ -73,12 +85,13 @@ public enum PageAnswer: Sendable, Equatable {
     /// The rows of a page, at a version or as it is now, which names `sheet`
     /// for them. A page with no `acts` only reads.
     public init(
-        _ page: ArtifactId, version: Int? = nil, in sheet: ArtifactId? = nil,
+        _ page: ArtifactId, tab: PartId? = nil, version: Int? = nil, in sheet: ArtifactId? = nil,
         loader: ReadLoader, acts: ActRunner?,
         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
         self.sheet = RowsSheet(sheet, loader: loader, acts: acts)
         self.page = page
+        self.tab = tab
         self.version = version
         self.loader = loader
         self.acts = acts
@@ -109,7 +122,7 @@ public enum PageAnswer: Sendable, Equatable {
         // A page that got no rows waits for them.
         guard let shown = known ?? (sheet.trouble == nil ? nil : 0) else { return }
         let newest = await loader.readOnce(
-            Calls.pageRows, PageRowsParams(page: page, pageVersion: version))
+            Calls.pageRows, PageRowsParams(page: page, tab: tab, pageVersion: version))
         if case .refused(let error) = newest { return sheet.wasRefused(error) }
         guard case .answered(let piece) = newest else { return }
         sheet.wasRead()
@@ -132,6 +145,7 @@ public enum PageAnswer: Sendable, Equatable {
             return await rows()
         }
         if ask.what == "ask" { return write(ask.text ?? "") }
+        if ask.what == "act" { return await propose(ask) }
         guard let kind = Self.kinds[ask.what], let table = ask.table else {
             return .refused(MadePageWords.cannotAsk.text)
         }
@@ -168,6 +182,27 @@ public enum PageAnswer: Sendable, Equatable {
         return .done("null")
     }
 
+    /// The apps a page can propose something in.
+    private static let places: Set<SendPlace> = [.gmail, .calendar, .notion, .slack]
+
+    /// Puts what the page proposes to the owner, whose question stands outside
+    /// the page. The page hears only whether it was done.
+    private func propose(_ ask: PageAsk) async -> PageAnswer {
+        guard let proposes, let place = ask.place, Self.places.contains(place),
+            let form = ask.form
+        else { return .refused(MadePageWords.cannotAsk.text) }
+        guard wasJustPressed, mayWrite else {
+            return .refused(MadePageWords.asksAfterAPress.text)
+        }
+        mayWrite = false
+        let answer = await proposes(place, form)
+        // The owner's yes was a press too, so the page may save what came of it.
+        if answer == .done("true") { pressed() }
+        // A press on the page while it waited was about what stood there then.
+        mayWrite = false
+        return answer
+    }
+
     private static let kinds: [String: PageSaveKind] = [
         "add": .add, "write": .write, "remove": .remove,
     ]
@@ -201,7 +236,8 @@ public enum PageAnswer: Sendable, Equatable {
         var offset: Int?
         for _ in 0..<ArtifactPieces.most {
             let params = PageRowsParams(
-                page: page, version: version, offset: offset, pageVersion: self.version)
+                page: page, tab: tab, version: version, offset: offset,
+                pageVersion: self.version)
             switch await loader.readOnce(Calls.pageRows, params) {
             case .answered(let piece):
                 text += piece.tables
@@ -236,7 +272,8 @@ public enum PageAnswer: Sendable, Equatable {
         let control = acts.control(for: Calls.pageSave)
         await control.press(
             PageSaveParams(
-                page: page, version: version, kind: kind, table: table, row: row, cells: cells))
+                page: page, tab: tab, version: version, kind: kind, table: table, row: row,
+                cells: cells))
         reading = nil
         guard case .done = control.state, let saved = control.result else {
             if control.state.screenReadsAgain { changed() }

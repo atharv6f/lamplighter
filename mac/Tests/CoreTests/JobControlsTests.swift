@@ -1,5 +1,6 @@
 // A job's page: off is a press, on carries the mark of the job as the page
-// drew it, and "Run now" runs it once.
+// drew it, "Run now" runs it once, and a result that was shown is said to be
+// seen once.
 
 import Foundation
 import LinkRecords
@@ -41,6 +42,40 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(params(line)["job_hash"] == nil)
     await farEnd.write(resultLine(callNumber(line), JobPauseReturns(atPos: 2)))
     await turned
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func undoingAChangeCarriesTheMarkOfTheJobAsShown() async {
+    let rig = ActRig(capabilities: ["link", "jobs"])
+    let farEnd = await rig.link.connect()
+    let controls = JobControls(job: job, acts: rig.runner)
+    async let undone: Void = controls.putBack(
+        shown: Hash(rawValue: "hash-as-shown"), shownNow: { nil })
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("job.put_back"))
+    #expect(params(line)["job"] == .string("release-watch"))
+    #expect(params(line)["job_hash"] == .string("hash-as-shown"))
+    await farEnd.write(resultLine(callNumber(line), JobPutBackReturns(atPos: 2)))
+    await undone
+    #expect(controls.puttingBack?.state == .done)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aResultThatWasShownIsSaidToBeSeenOnce() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "sessions"])
+    let farEnd = await rig.link.connect()
+    let controls = JobControls(job: job, acts: rig.runner)
+    async let said: Void = controls.saw(RunId(rawValue: "run_1"))
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("run.mark_seen"))
+    #expect(params(line)["runs"] == .array([.string("run_1")]))
+    await farEnd.write(resultLine(callNumber(line), RunMarkSeenReturns(atPos: 2)))
+    await said
+    // The page is drawn again before the read says that the run was seen.
+    await controls.saw(RunId(rawValue: "run_1"))
+    async let next: Void = controls.saw(RunId(rawValue: "run_2"))
+    let after = await sentCall(farEnd)
+    #expect(params(after)["runs"] == .array([.string("run_2")]))
+    await farEnd.write(resultLine(callNumber(after), RunMarkSeenReturns(atPos: 3)))
+    await next
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func runNowRunsTheJobOnce() async {

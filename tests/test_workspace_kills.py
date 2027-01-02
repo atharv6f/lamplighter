@@ -71,7 +71,7 @@ _KILLABLE = {
 # No edit makes a runner file or `pyproject.toml`, so `tests/` is the only
 # protected path a snapshot can change.
 _PROTECTED = "tests/"
-_CALLS = ("create", "save", "mark_tainted", "mark_private", "export", "discard")
+_CALLS = ("create", "save", "mark_tainted", "mark_kept_here", "export", "discard")
 # Half the seeds give the copy a uv environment, from a project with no
 # packages and a stand-in for uv.
 _UV_MAIN = {
@@ -139,7 +139,7 @@ class Shop:
     saved: dict[str, bytes] = field(default_factory=dict[str, bytes])
     commit: str | None = None
     tainted: bool = False
-    private: bool = False
+    kept_here: bool = False
     # How many calls of each name a kill cut off, and how many it missed.
     killed: dict[str, int] = field(default_factory=dict[str, int])
     missed: dict[str, int] = field(default_factory=dict[str, int])
@@ -302,8 +302,8 @@ def wrong_after_call(shop: Shop) -> list[str]:
         return [*wrong, f"the list holds {[i.workspace_id for i in infos]}"]
     if shop.tainted and not infos[0].tainted:
         wrong.append("the taint was lost")
-    if shop.private and not infos[0].private:
-        wrong.append("the private mark was lost")
+    if shop.kept_here and not infos[0].kept_here:
+        wrong.append("the mark of a kept copy was lost")
     return wrong
 
 
@@ -349,14 +349,14 @@ def mark_tainted(shop: Shop) -> list[str]:
     return []
 
 
-def mark_private(shop: Shop) -> list[str]:
+def mark_kept_here(shop: Shop) -> list[str]:
     async def call(workspace: GitWorkspace) -> object:
-        return await workspace.mark_private(ONE)
+        return await workspace.mark_kept_here(ONE, NOW)
 
-    marked = run_killed(shop, "mark_private", call)
+    marked = run_killed(shop, "mark_kept_here", call)
     if marked is not None:
         return [f"mark_private failed after a kill: {marked}"]
-    shop.private = True
+    shop.kept_here = True
     return []
 
 
@@ -446,7 +446,7 @@ def play(shop: Shop) -> list[str]:
 _STEPS: dict[str, Callable[[Shop], list[str]]] = {
     "save": save,
     "mark_tainted": mark_tainted,
-    "mark_private": mark_private,
+    "mark_kept_here": mark_kept_here,
     "export": export,
 }
 
@@ -470,8 +470,8 @@ def lines_of_each_call(folder: Path, uv: bool) -> dict[str, int]:
     async def taint(w: GitWorkspace) -> object:
         return await w.mark_tainted(ONE)
 
-    async def private(w: GitWorkspace) -> object:
-        return await w.mark_private(ONE)
+    async def kept_here(w: GitWorkspace) -> object:
+        return await w.mark_kept_here(ONE, NOW)
 
     counting("create", make)
     edit(shop.copy, random.Random(0), 0)
@@ -488,7 +488,7 @@ def lines_of_each_call(folder: Path, uv: bool) -> dict[str, int]:
 
     for name, call in (
         ("mark_tainted", taint),
-        ("mark_private", private),
+        ("mark_kept_here", kept_here),
         ("export", write),
         ("discard", remove),
     ):

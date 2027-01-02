@@ -210,13 +210,16 @@ def is_date(value: object) -> bool:
     return isinstance(value, str) and _is_real(value, _DATE, "%Y-%m-%d")
 
 
+def is_clock_time(value: object) -> bool:
+    """Say whether a value is a local time of the day written `HH:MM`."""
+    return isinstance(value, str) and _TIME.fullmatch(value) is not None
+
+
 def _at_times(times: object, days: object) -> AtTimes | str:
     if not isinstance(times, list) or not isinstance(days, list):
         return _WRONG_DAYS if isinstance(times, list) else _WRONG_TIMES
     clock = cast(list[object], times)
-    if not _is_set_of(clock, 24) or not all(
-        isinstance(at, str) and _TIME.fullmatch(at) for at in clock
-    ):
+    if not _is_set_of(clock, 24) or not all(map(is_clock_time, clock)):
         return _WRONG_TIMES
     named = cast(list[object], days)
     if not _is_set_of(named, 7) or not all(day in WEEKDAYS for day in named):

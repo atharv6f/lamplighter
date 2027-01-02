@@ -22,6 +22,9 @@ with the same request id, which the service answers as it did the first
 time, so a line is never typed twice. A line refused once saved, as at
 the day's cap, is typed: the chat shows the refusal and goes on.
 
+A watch may end while the connection goes on, as one that a flood of changes has
+overrun does. Then you open the next from the place you had reached, as the app does.
+
 A service in safe mode you leave alone until it is started out of it, as
 its notice asks: you type nothing there, and the safe mode's own notice
 is seen as the Mac app shows it.
@@ -186,27 +189,27 @@ async def _used(link: OwnerLink, clock: Clock, you: YouAtTerminal) -> bool:
     )
     if isinstance(hello, Refusal):
         return False
-    watch = await link.watch(you.after_pos)
-    if isinstance(watch, Refusal):
-        return False
-    snapshot = watch.snapshot
-    assert isinstance(snapshot, WatchOpenReturns)
-    assert not snapshot.start_over, "the service lost the place you had reached"
-    if snapshot.status.safe_mode is not None:
-        return True
-    for question in snapshot.questions:
-        _seen_asked(you, question)
-    if not await _receipts_owed(link, you):
-        return True
-    await _talk(link, watch.stream.next, clock, you)
-    return True
+    used = False
+    # A connection that has ended refuses the next watch.
+    while not isinstance(watch := await link.watch(you.after_pos), Refusal):
+        used = True
+        snapshot = watch.snapshot
+        assert isinstance(snapshot, WatchOpenReturns)
+        assert not snapshot.start_over, "the service lost the place you had reached"
+        if snapshot.status.safe_mode is not None:
+            break
+        for question in snapshot.questions:
+            _seen_asked(you, question)
+        if await _receipts_owed(link, you):
+            await _talk(link, watch.stream.next, clock, you)
+    return used
 
 
 async def _talk(
     link: OwnerLink, next_message: _NextMessage, clock: Clock, you: YouAtTerminal
 ) -> None:
     # Do each thing as it falls due, and apply each message of the stream
-    # as it comes, until the stream ends with the process. The read of the
+    # as it comes, until the stream or the connection ends. The read of the
     # next message is kept while a thing of yours is done, so none is lost.
     reading = asyncio.ensure_future(next_message())
     try:
@@ -275,9 +278,7 @@ async def _typed_line(
     link: OwnerLink, you: YouAtTerminal, session: str | None, line: Line
 ) -> JsonObject | Refusal:
     if session is None and you.session_id is None:
-        params = SessionStartParams(
-            text=line.text, private=False, request_id=line.request_id
-        )
+        params = SessionStartParams(text=line.text, request_id=line.request_id)
         found = await link.act("session.start", owner_wire.to_wire(params))
         # A start the service's end cut off may have saved nothing, so it is
         # sent again as a start, never as a line to a session not there. The

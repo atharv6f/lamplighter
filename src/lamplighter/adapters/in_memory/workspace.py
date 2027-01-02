@@ -61,7 +61,8 @@ class _Record:
     created_at: str
     discarded: bool = False
     tainted: bool = False
-    private: bool = False
+    kept_here: bool = False
+    kept_at: str | None = None
     last_save: str | None = None
     last_problem: str | None = None
     saved: bool = False
@@ -149,7 +150,7 @@ class InMemoryWorkspace:
             mode=request.mode,
             pull=request.pull,
             tainted=False,
-            private=request.private,
+            kept_here=request.kept_here,
             head_is_own=request.head_is_own,
             frozen=frozen_set(
                 _entries(self._commits[head]),
@@ -158,7 +159,13 @@ class InMemoryWorkspace:
                 str(scratch),
             ),
         )
-        made = _Record(request, handle, now, private=request.private)
+        made = _Record(
+            request,
+            handle,
+            now,
+            kept_here=request.kept_here,
+            kept_at=now if request.kept_here else None,
+        )
         self._records[workspace_id] = made
         return self._handle(made)
 
@@ -246,13 +253,25 @@ class InMemoryWorkspace:
         record.tainted = True
         return None
 
-    async def mark_private(self, workspace_id: str) -> None | Failure:
-        """Mark the workspace as used by a private session."""
+    async def mark_kept_here(self, workspace_id: str, at: str) -> None | Failure:
+        """Mark the workspace as worked in by a run kept on this Mac, last at `at`."""
         record = self._records.get(workspace_id)
         if record is None:
             return _conflict(f"Workspace {workspace_id} was not made by the harness.")
-        record.private = True
+        record.kept_here = True
+        record.kept_at = max(at, record.kept_at or "")
         return None
+
+    async def send_out(
+        self, workspace_id: str, said_at: str
+    ) -> WorkspaceHandle | Failure:
+        """Take the kept mark off by your yes, unless it is newer than the yes."""
+        record = self._records.get(workspace_id)
+        if record is None:
+            return _conflict(f"Workspace {workspace_id} was not made by the harness.")
+        if (record.kept_at or "") <= said_at:
+            record.kept_here = False
+        return self._handle(record)
 
     async def end_processes(self, workspace_id: str) -> None | Failure:
         """Note the end, and give `end_failure`: a made-up copy runs nothing."""
@@ -279,13 +298,15 @@ class InMemoryWorkspace:
             branch_tip=None if record.discarded else record.last_save,
             created_at=record.created_at,
             tainted=record.tainted,
-            private=record.private,
+            kept_here=record.kept_here,
             job=record.request.job,
             request=record.request,
         )
 
     def _handle(self, record: _Record) -> WorkspaceHandle:
-        return replace(record.handle, tainted=record.tainted, private=record.private)
+        return replace(
+            record.handle, tainted=record.tainted, kept_here=record.kept_here
+        )
 
     def _folders(self, workspace_id: str) -> tuple[Path, Path]:
         return (
@@ -520,7 +541,7 @@ def _unfinished(workspace_id: str) -> WorkspaceInfo:
         branch_tip=None,
         created_at=None,
         tainted=False,
-        private=False,
+        kept_here=False,
         job=None,
         request=None,
     )

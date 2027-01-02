@@ -1,6 +1,7 @@
 """A job's setup as JSON: each rule of its fields, its defaults, and the older form."""
 
 import dataclasses
+import hashlib
 import json
 
 import pytest
@@ -9,13 +10,17 @@ from lamplighter.ports import (
     WEEKDAYS,
     AtTimes,
     Every,
+    JobLayout,
     JobPut,
     JsonObject,
     JsonValue,
     Once,
     ScheduledJob,
+    SendLine,
     ToldLine,
     Until,
+    canonical_json,
+    job_fields,
     job_from_fields,
     job_from_json,
     job_hash,
@@ -60,6 +65,7 @@ TOOLS_RULE = (
     "connector_tools must be a list of 0 to 512 different connector tool names,"
     " each <server>__<tool>"
 )
+WITHOUT_RULE = "without must be a list of 0 to 32 different apps"
 PAGES_RULE = (
     "wake_on_change must be a list of 1 to 5 different https:// addresses of at"
     " most 2,000 characters"
@@ -69,6 +75,11 @@ WAKE_RULE = "wake_test must be a check's name by the rule of an id, not claims"
 CODE_RULE = "code must be the name of a repository in [[code.repos]]"
 BASE_RULE = "base must be a branch name git takes"
 DOLLARS_RULE = "max_dollars must be a number above 0 and at most 10,000"
+SENDS_RULE = (
+    "sends must be a list of 1 to 10 different places, each a tool, the place, its"
+    " name, and most from 1 to 10"
+)
+SEND: JsonObject = {"tool": "chat__post", "to": "C1", "name": "#shop", "most": 1}
 NOON = "2026-12-17T12:00:00.000Z"
 SURROGATE = "\ud800"
 
@@ -181,7 +192,7 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("told", [{"text": "x" * 2_000}, {"text": "x" * 2_001}], BRIEF_RULE),
         ("channel", "email", "channel must be telegram or terminal"),
         ("channel", ["terminal"], "channel must be telegram or terminal"),
-        ("private", 1, "private must be true or false"),
+        ("kept_here", 1, "kept_here must be true or false"),
         ("outside", "no", "outside must be true or false"),
         (
             "catch_up_hours",
@@ -209,6 +220,9 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("wake_on_change", [f"https://e.com/{n}" for n in range(6)], PAGES_RULE),
         ("wake_on_change", ["https://e.com/" + "x" * 1_987], PAGES_RULE),
         ("wake_on_change", [7], PAGES_RULE),
+        ("without", "slack", WITHOUT_RULE),
+        ("without", ["slack", "slack"], WITHOUT_RULE),
+        ("without", [f"app{n}" for n in range(33)], WITHOUT_RULE),
         ("connector_tools", "x", TOOLS_RULE),
         ("connector_tools", ["notes"], TOOLS_RULE),
         ("connector_tools", ["Notes__find"], TOOLS_RULE),
@@ -253,6 +267,16 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("kept_on", "Two\nlines", KEPT_ON_RULE),
         ("kept_on", "x" * 201, KEPT_ON_RULE),
         ("ended_at", "now", "ended_at must be a time as 2026-12-17T07:30:00.000Z"),
+        ("sends", [], SENDS_RULE),
+        ("sends", [SEND] * 2, SENDS_RULE),
+        ("sends", [{**SEND, "to": f"C{n}"} for n in range(11)], SENDS_RULE),
+        ("sends", [{**SEND, "to": ""}], SENDS_RULE),
+        ("sends", [{**SEND, "name": "#shop\n#other"}], SENDS_RULE),
+        ("sends", [{**SEND, "name": "x" * 201}], SENDS_RULE),
+        ("sends", [{**SEND, "most": 0}], SENDS_RULE),
+        ("sends", [{**SEND, "most": 11}], SENDS_RULE),
+        ("sends", [{**SEND, "most": True}], SENDS_RULE),
+        ("sends", [{"to": "C1"}], SENDS_RULE),
         ("enabled", True, "enabled is not a field of a job"),
         ("brief", "x", "brief is not a field of a job"),
     ],
@@ -268,10 +292,6 @@ def test_each_value_a_field_cannot_hold_is_refused_by_its_rule(
     ("given", "rule"),
     [
         (
-            {"private": True},
-            "a private job replies only on this Mac, so its channel is terminal",
-        ),
-        (
             {"wake_test": "is-new", "wake_on_change": ["https://example.com/"]},
             "wake_test and wake_on_change cannot both be set",
         ),
@@ -284,6 +304,10 @@ def test_each_value_a_field_cannot_hold_is_refused_by_its_rule(
         (
             {"paused_at": NOON, "ended_at": NOON},
             "a job that ended is not paused too",
+        ),
+        (
+            {"sends": [SEND], "connector_tools": ["mail__find"]},
+            "a job sends only with a tool it may use, so sends names one of those",
         ),
     ],
 )
@@ -313,7 +337,7 @@ FULL = ScheduledJob(
     starts=(AtTimes(("07:30", "19:00")), Every(60), Once("2026-12-24 09:00")),
     told=(ToldLine("Tidy up.", "chat-1", 4), ToldLine("Leave the tests.")),
     channel="terminal",
-    private=True,
+    kept_here=True,
     outside=True,
     catch_up_hours=0,
     wait_hours=1,
@@ -332,7 +356,17 @@ FULL = ScheduledJob(
     until=Until("2027-01-04", "The made-up shop closes."),
     paused_at=NOON,
     paused_until="2026-12-20",
+    without=("github", "slack"),
     kept_on="The made-up shop closes.",
+    keeps="a-00000000000a",
+    sends=(SendLine("notes__find", "C1", "#shop", 2),),
+    layout=JobLayout(
+        top=("needs_you", "headline"),
+        left=("coming_up", "result"),
+        right=("done_lately",),
+        off=("page", "what_it_may_do"),
+        names=(("coming_up", "What to watch for"),),
+    ),
 )
 
 
@@ -356,12 +390,14 @@ def test_every_field_of_a_job_is_in_its_json() -> None:
     # A field left out of the writer would be lost at the next save.
     written = json.loads(job_json(FULL))
     unset = {field.name for field in dataclasses.fields(FULL)} - set(written)
-    assert unset == {"ended_at"}
+    # No job has these with the rest: a check has no skill, for one.
+    assert unset == {"ended_at", "sent_out_at", "watch"}
 
 
 def test_a_field_at_its_default_leaves_the_json_as_it_was_before_the_field() -> None:
     later = {"model", "until", "paused_at", "paused_until", "ended_at", "skill"}
-    later |= {"telling", "permission_mode", "connector_tools", "kept_on"}
+    later |= {"watch", "telling", "permission_mode", "connector_tools", "without"}
+    later |= {"kept_on", "sends"}
     assert not later & set(json.loads(job_json(read())))
     assert job_json(read(connector_tools=[], telling="always")) == job_json(read())
 
@@ -522,3 +558,22 @@ def test_a_name_made_from_an_id_is_a_name_a_job_may_have(
 ) -> None:
     assert name_from_id(job_id) == name
     assert read(id=job_id, name=name).name == name
+
+
+@pytest.mark.parametrize("kept", [True, False])
+def test_a_job_saved_before_kept_here_had_its_name_is_the_same_job(kept: bool) -> None:
+    job = read(kept_here=kept)
+    now = job_json(job)
+    saved = canonical_json(
+        {
+            "private" if key == "kept_here" else key: value
+            for key, value in job_fields(job).items()
+        }
+    )
+    assert saved != now and "kept_here" not in saved
+    assert job_from_json(saved) == job
+    # A question or an undo from before holds the old text's hash.
+    assert job_hash(saved) == job_hash(now)
+    assert job_hash(now) == hashlib.sha256(saved.encode()).hexdigest()
+    other = job_json(dataclasses.replace(job, kept_here=not kept))
+    assert job_hash(other) != job_hash(now)

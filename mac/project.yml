@@ -1,4 +1,4 @@
-# The Xcode project for the two apps, the small app inside one of them, and the UI test, as text. XcodeGen
+# The Xcode project for the two apps, the small apps inside one of them, and the UI test, as text. XcodeGen
 # turns it into Lamplighter.xcodeproj, which is not checked in: `make
 # mac-project` makes it. The apps' code lives in the Swift package beside
 # this file. Each app target holds only its `main` file and its Info.plist.
@@ -27,6 +27,11 @@ settings:
     # sandbox's setting is left unset, which is off, so nothing about the
     # sandbox can reach the owner's app's entitlements, which must be empty.
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+  configs:
+    Release:
+      # Leaves out the linker's list for a debugger, which names the folder the
+      # app was built in, and so whose Mac that was.
+      OTHER_LDFLAGS: ["$(inherited)", "-Wl,-S"]
 
 # The apps' code is the Swift package beside this file.
 packages:
@@ -60,6 +65,8 @@ targets:
         product: Screens
       - package: Lamplighter
         product: MacAdapters
+      - package: Lamplighter
+        product: AppUpdating
       # The small app for Reminders goes inside, signed on its own.
       - target: LamplighterReminders
         embed: true
@@ -68,7 +75,34 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+      # So does the small app that asks Pages.
+      - target: LamplighterPages
+        embed: true
+        link: false
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     scheme: {}
+
+  # The small app that asks Pages for an open document. The owner's app has no
+  # entitlement, and an app needs one to ask another. The trial app has none:
+  # a trial never reaches the owner's documents.
+  LamplighterPages:
+    type: application
+    platform: macOS
+    sources: [PagesApp]
+    settings:
+      base:
+        PRODUCT_NAME: Lamplighter Pages
+        PRODUCT_MODULE_NAME: PagesApp
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.handtest.pages
+        INFOPLIST_FILE: PagesApp/Info.plist
+        # Under the hardened runtime macOS asks the owner whether one app may ask
+        # another only for an app with this one entitlement.
+        CODE_SIGN_ENTITLEMENTS: PagesApp/PagesApp.entitlements
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        SKIP_INSTALL: YES
 
   # The small app that puts reminders in the owner's lists. macOS lets an app
   # into Reminders and asks the owner about it by its name, and the service is
@@ -82,7 +116,7 @@ targets:
       base:
         PRODUCT_NAME: Lamplighter Reminders
         PRODUCT_MODULE_NAME: RemindersApp
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.reminders
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.handtest.reminders
         INFOPLIST_FILE: RemindersApp/Info.plist
         # Under the hardened runtime macOS asks the owner for calendars and
         # reminders only for an app with this one entitlement.

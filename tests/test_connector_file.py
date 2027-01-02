@@ -16,8 +16,10 @@ from lamplighter.ports import (
     ConfirmRule,
     ConnectorSet,
     HttpServer,
+    LookUp,
     NoSignIn,
     OAuthSignIn,
+    SendRule,
     StaticSignIn,
     StdioServer,
     UndoRule,
@@ -148,6 +150,7 @@ def test_an_http_file_gives_its_server_its_sign_in_its_sets_and_its_rows(
                 target=(),
                 most_items={},
                 undo=None,
+                sends=None,
             ),
             MappedRow(
                 model_name="notes__add_note",
@@ -161,6 +164,7 @@ def test_an_http_file_gives_its_server_its_sign_in_its_sets_and_its_rows(
                 target=("title",),
                 most_items={},
                 undo=UndoRule("delete_note", {}, {}, {"id": "/id"}, {}, "Made-up."),
+                sends=None,
             ),
         ),
         confirm=None,
@@ -552,6 +556,16 @@ def test_no_sign_in_is_refused_for_any_program_but_the_bench_s_server(
             "tool add_note.fixed.folder: must be a value JSON can hold",
         ),
         (
+            'target = ["title"]',
+            'target = ["title"]\nnamed_by = 7',
+            "tool add_note.named_by: must be a tool's name",
+        ),
+        (
+            'target = ["title"]',
+            'named_by = "board_name"',
+            "tool add_note.named_by: needs a target of one argument",
+        ),
+        (
             'class = "compensable"',
             'class = "irreversible"',
             "tool add_note.undo: is for class compensable only",
@@ -653,6 +667,63 @@ def test_the_sets_and_the_rows_are_checked_by_their_tables(
     tmp_path: Path, old: str, new: str, line: str
 ) -> None:
     assert refused(changed(old, new), tmp_path) == f"connectors/notes.toml: {line}."
+
+
+SENDS = """
+[tool.sends]
+to = "title"
+texts = ["body"]
+look_up = "list_notes"
+query = "words"
+name_line = "Name:"
+place_line = "ID:"
+"""
+
+
+def test_a_tool_may_say_how_a_job_sends_with_it(tmp_path: Path) -> None:
+    found = read(HTTP_FILE + SENDS, tmp_path)
+    assert isinstance(found, MappingFile), found
+    assert found.rows[0].sends is None
+    assert found.rows[1].sends == SendRule(
+        "title", ("body",), LookUp("notes__list_notes", "words", "Name:", "ID:")
+    )
+
+
+def test_a_place_with_no_other_name_has_no_look_up(tmp_path: Path) -> None:
+    alone = SENDS[: SENDS.index("look_up")]
+    found = read(HTTP_FILE + alone, tmp_path)
+    assert isinstance(found, MappingFile), found
+    assert found.rows[1].sends == SendRule("title", ("body",), None)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line"),
+    [
+        (SENDS, SENDS + "more = 1\n", "tool 2.sends: more is not a key of this table"),
+        ('texts = ["body"]\n', "", "tool add_note.sends.texts: must name what is said"),
+        ('query = "words"\n', "", "tool add_note.sends.query: must be a text on a"),
+        (
+            'to = "title"',
+            'to = "body"',
+            "tool add_note.sends.to: must be the tool's one target",
+        ),
+        (
+            'look_up = "list_notes"',
+            'look_up = "add_note"',
+            "tool add_note.sends.look_up: must be the name of a read of this file",
+        ),
+        ('class = "compensable"', 'class = "read"', "tool add_note.sends: a read"),
+    ],
+)
+def test_how_a_job_sends_is_checked_by_its_table(
+    tmp_path: Path, old: str, new: str, line: str
+) -> None:
+    text = HTTP_FILE + SENDS
+    assert old in text
+    if "class" in old:
+        text = text.replace(text[text.index("undo = {") :].splitlines()[0], "")
+    found = read(text.replace(old, new), tmp_path)
+    assert isinstance(found, str) and line in found, found
 
 
 def test_a_model_name_is_at_most_64_characters(tmp_path: Path) -> None:
@@ -973,3 +1044,34 @@ def test_a_largest_confirm_word_is_read(tmp_path: Path) -> None:
     found = read(text, tmp_path)
     assert isinstance(found, MappingFile), found
     assert found.confirm is not None and found.confirm.field == "x" * 64
+
+
+SHEET_INTO = 'target = ["title"]\nsheet_into = "file"'
+
+
+def test_a_tool_may_name_the_argument_that_a_sheet_s_file_goes_into(
+    tmp_path: Path,
+) -> None:
+    found = read(HTTP_FILE.replace('target = ["title"]', SHEET_INTO), tmp_path)
+    assert isinstance(found, MappingFile), found
+    assert [row.sheet_into for row in found.rows] == [None, "file"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line"),
+    [
+        ('sheet_into = "file"', "sheet_into = 3", "must be an argument's name"),
+        ('sheet_into = "file"', 'sheet_into = ""', "must be an argument's name"),
+        ('class = "compensable"', 'class = "read"', "a read attaches no sheet"),
+    ],
+)
+def test_where_a_sheet_s_file_goes_is_checked(
+    tmp_path: Path, old: str, new: str, line: str
+) -> None:
+    text = HTTP_FILE.replace('target = ["title"]', SHEET_INTO)
+    assert old in text
+    if "class" in old:
+        text = text.replace(text[text.index("undo = {") :].splitlines()[0], "")
+    assert read(text.replace(old, new), tmp_path) == (
+        f"connectors/notes.toml: tool add_note.sheet_into: {line}."
+    )

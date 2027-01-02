@@ -15,6 +15,7 @@ from lamplighter.adapters import FakeBroker
 from lamplighter.adapters.mcp import (
     LiveTools,
     McpCompensator,
+    McpPlaceNames,
     McpToolProvider,
     ServerLink,
 )
@@ -148,6 +149,9 @@ class Built:
             [record], {"notes": self.link}, self.broker, KEEP, self.clock
         )
         self.compensator = McpCompensator(
+            [record], {"notes": self.link}, self.broker, self.clock
+        )
+        self.place_names = McpPlaceNames(
             [record], {"notes": self.link}, self.broker, self.clock
         )
 
@@ -426,7 +430,8 @@ def test_a_server_whose_tools_changed_is_held_back_and_told_once() -> None:
     assert (first.kind, first.effect) == ("denied", "none")
     assert first.message == (
         "notes changed its tools since you approved them, so it is held back until"
-        " you review it: lamplighter connectors review notes."
+        " you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes."
     )
     assert len(built.held_back) == 1
     assert built.server.calls == []

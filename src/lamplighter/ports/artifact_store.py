@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from lamplighter.ports.artifact_comments import NewCommentLine
+from lamplighter.ports.artifact_look_up import SavedLookUp
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.read_gate import Asker
@@ -15,11 +16,12 @@ from lamplighter.ports.thing_name import ThingName
 type ArtifactType = Literal["document", "slides", "sheet", "page", "whiteboard"]
 type Spacing = Literal["tight", "normal", "airy"]
 
-# The two kinds of part the store itself knows. A row's body holds its
-# cells, by the id of the column each is in. A row and its columns sit
-# under the same part.
+# The kinds of part the store itself knows. A row's body holds its cells, by the id
+# of the column each is in. A row and its columns sit under the same part. A tab
+# holds an artifact of its own, and stands at the top, where then are only tabs.
 ROW = "row"
 COLUMN = "column"
+TAB = "tab"
 
 # Where a part goes when it is not put right after another one.
 FIRST = "first"
@@ -190,7 +192,7 @@ class NewArtifact:
     """An artifact to make, with its first parts.
 
     `made_from` names what it was made from, such as another artifact, whose
-    private and outside marks it gets. For a thing of another kind the
+    kept and outside marks it gets. For a thing of another kind the
     caller says so itself, with the marks the gate gave for it, in `asker`
     and `outside`, which are as in `ArtifactChange`.
     """
@@ -212,10 +214,11 @@ class ArtifactChange:
     """Edits to save together, or not at all.
 
     `change_id` is the change's own id, such as a tool call's key or a
-    client's request id. `asker` is `private_run` also for what you write
-    beside a private chat. `outside` says that the writer has read text
+    client's request id. `asker` is `kept_run` also for what you write
+    beside a kept chat. `outside` says that the writer has read text
     from outside. `line` is what Earlier versions shows. `comment_line`
-    answers a comment in the same save.
+    answers a comment in the same save. `look_ups` are what filled the tables
+    with these edits, kept so that the same can be looked up again.
     """
 
     artifact_id: str
@@ -226,6 +229,7 @@ class ArtifactChange:
     outside: bool
     line: str = ""
     comment_line: NewCommentLine | None = None
+    look_ups: tuple[SavedLookUp, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +261,9 @@ class ArtifactStore(Protocol):
       `conflict` with `detail["check"]` `part_changed`, and `detail["parts"]`
       names the parts. Cells of a row are compared one by one. Edits of
       other parts never clash. Edits of one save see each other.
+    - At the top are only tabs or none. A save that would leave a tab beside
+      another part is the same `conflict`, and names the parts that would be in
+      no tab: the artifact got its tabs, or the parts, after the writer read it.
     - Taking a part out counts what was changed or added under it since,
       and so does going back for each part it would change. A column that
       goes, or moves to another list, counts the cells written in it since.
@@ -272,10 +279,13 @@ class ArtifactStore(Protocol):
       `invalid_input`. When going back would leave a part under nothing, it
       is `conflict` with `detail["check"]` `part_changed`.
     - A save that leaves everything as it was makes no version.
-    - `private` and `outside` of an artifact are never lost: a save by a
-      private run makes it private, one by a writer that has read outside
+    - The look-ups of a change are kept in the same save, also when it changed
+      nothing else. One takes the place of the same call for the same table, and
+      of all that another run made.
+    - `kept_here` and `outside` of an artifact are never lost: a save by a
+      kept run makes it kept, one by a writer that has read outside
       text marks it so, also when nothing else changed.
-    - To `run`, a private artifact is one that was never made. Its id is
+    - To `run`, a kept artifact is one that was never made. Its id is
       still used, so `make` under it is `conflict`, and says no more.
     - A deleted artifact takes no save: `conflict` with `detail["check"]`
       `deleted`. `bring_back` gives it back whole. `empty` removes all it

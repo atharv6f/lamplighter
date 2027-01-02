@@ -19,8 +19,8 @@ from lamplighter.core.comment_end import last_kept
 from lamplighter.core.comment_texts import NOTHING_CHANGED_YET
 from lamplighter.core.connector_grant import app_opened_by
 from lamplighter.core.day_words import day_names, days_dated, days_named, wrong_weekdays
-from lamplighter.core.job_ending import job_ending
 from lamplighter.core.limits import near_a_limit
+from lamplighter.core.look_ending import how_it_went
 from lamplighter.core.run_changes import changed_by_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
@@ -28,7 +28,12 @@ from lamplighter.ports import Effect, Event
 
 # The tools that write what a job is to do. Their names are written here too,
 # since core imports neither an adapter nor the app.
-_WRITE_JOBS = ("propose_job", "change_job")
+SET_UP_CHECK = "set_up_check"
+OFFER_FROM_NOW_ON = "offer_from_now_on"
+CHANGE_JOB = "change_job"
+_WRITE_JOBS = ("propose_job", CHANGE_JOB, SET_UP_CHECK, "change_check")
+# After a call of one of these somebody will tell you, or you said no to it.
+_SEES_TO_IT = (*_WRITE_JOBS, "set_reminder")
 
 
 def why_sent_back(
@@ -37,6 +42,8 @@ def why_sent_back(
     spec: RunSpec,
     effects: Sequence[Effect],
     heard: Heard,
+    asked_to_be_told: bool = False,
+    may_last_for: str | None = None,
 ) -> str | None:
     """Give the note a whole reply goes back to the model with, or None.
 
@@ -49,6 +56,9 @@ def why_sent_back(
     text, unless it is near a limit. A job's
     own run goes back when it never said how the job went, unless it is near a
     limit. `heard` is what the days the reply names are held against.
+    `asked_to_be_told` says that you may have asked to be told of what is yet to
+    come, and that the run can set that up. `may_last_for` is the job whose every
+    run your wish may be meant for, when you didn't say so.
     """
     reasons: list[str] = []
     unread = opened_and_not_used(view, spec)
@@ -58,12 +68,24 @@ def why_sent_back(
         reasons.append(harness_texts.CLAIMED_AND_NOT_DONE)
     if spec.kind == "comment" and _kept_no_change(view, spec):
         reasons.append(NOTHING_CHANGED_YET)
+    if asked_to_be_told and _nobody_would_tell(text, view):
+        reasons.append(harness_texts.NOBODY_WOULD_TELL)
+    if may_last_for is not None and not _saw_to_the_job(view):
+        reasons.append(harness_texts.may_last(may_last_for))
     days = _days_look_wrong(text, view, effects, heard)
     if days is not None:
         reasons.append(harness_texts.wrong_day_said(days))
     if _never_said_how_it_went(view, spec):
-        reasons.append(harness_texts.JOB_END_UNSAID)
+        look = spec.look is not None
+        reasons.append(
+            harness_texts.LOOK_END_UNSAID if look else harness_texts.JOB_END_UNSAID
+        )
     return harness_texts.sent_back(reasons) if reasons else None
+
+
+def is_only_how_it_went(note: str) -> bool:
+    """Say whether a reply went back only as its job's run never said how it went."""
+    return note == harness_texts.sent_back((harness_texts.JOB_END_UNSAID,))
 
 
 def _days_look_wrong(
@@ -87,6 +109,18 @@ def _days_look_wrong(
     return f"The change you made is on {' or '.join(day_names(dated[0]))}."
 
 
+def _saw_to_the_job(view: RunView) -> bool:
+    # A change you said no to counts: you were asked, and it is settled.
+    settles = (CHANGE_JOB, OFFER_FROM_NOW_ON)
+    return any(call.key[0] in settles and not call.refused for call in view.calls)
+
+
+def _nobody_would_tell(text: str, view: RunView) -> bool:
+    # A reply that asks you something goes on once you have answered.
+    asks = text.rstrip().endswith("?")
+    return not asks and all(call.key[0] not in _SEES_TO_IT for call in view.calls)
+
+
 def _kept_no_change(view: RunView, spec: RunSpec) -> bool:
     # Also after an answer that is right as it is. Whether a comment wants a change
     # only a model can tell, and asking it again costs one short reply. Making the
@@ -98,7 +132,9 @@ def _never_said_how_it_went(view: RunView, spec: RunSpec) -> bool:
     # Saying it takes a call and then the reply again. A run with too little
     # left for both would lose the reply it has, which matters more.
     return (
-        spec.for_job and job_ending(view.calls) is None and not near_a_limit(view, spec)
+        spec.for_job
+        and how_it_went(view.calls, spec) is None
+        and not near_a_limit(view, spec)
     )
 
 

@@ -189,17 +189,6 @@ extension PipeFarEnd: FarEnd {}
     await checkKeySigner(KeysInMemory(possible: false)) {}
 }
 
-@Test(.timeLimit(.minutes(1))) func theScriptedFingerPassesTheFingerChecks() async {
-    let finger = ScriptedFinger(keys: ["made-up-key"])
-    await checkFingerWait(finger, key: "made-up-key") {
-        while await !finger.isWaiting {
-            await Task.yield()
-        }
-    }
-    #expect(await finger.waits == 2)
-    await checkFingerWait(ScriptedFinger(possible: false), key: nil) {}
-}
-
 @Test(.timeLimit(.minutes(1))) func theNotificationListPassesTheNotifierChecks() async {
     let allowed = NotificationList()
     await checkNotifier(allowed)
@@ -223,6 +212,30 @@ extension PipeFarEnd: FarEnd {}
     }
     await presence.answer(.confirmedByPassword)
     #expect(await waiting.value == .confirmedByPassword)
+}
+
+@Test func theLoginItemInMemoryIsALoginItem() async {
+    await checkLoginItem(LoginItemInMemory())
+    await checkLoginItem(LoginItemInMemory(asksInSystemSettings: true))
+    await checkLoginItem(LoginItemInMemory(.notPossible))
+}
+
+@Test func theAgentInMemoryIsABackgroundService() async {
+    await checkBackgroundService(AgentInMemory())
+    await checkBackgroundService(AgentInMemory(refusals: 1))
+    await checkBackgroundService(AgentInMemory(.turnedOffInSettings))
+}
+
+@Test func theHandPressedKeyIsPressedOnlyWhileTheAppListens() async {
+    let key = HandPressedKey()
+    await checkAnywhereKey(key)
+    await key.press()
+    await key.listen(true)
+    await key.press()
+    #expect(await key.nextPress())
+    let another = Task { await key.nextPress() }
+    another.cancel()
+    #expect(await another.value == false)
 }
 
 @Test func theKeysInMemorySignWhatTheyAreGiven() async {
@@ -254,10 +267,11 @@ extension PipeFarEnd: FarEnd {}
 
 @Test func theNotificationListKeepsWhatIsShownAndGivesClicks() async {
     let list = NotificationList()
-    #expect(await list.show(title: "A question is waiting", token: "t1") == .notAllowed)
+    let text = NotificationText(title: "Made-up chat", body: nil, whenHidden: "Made-up kind")
+    #expect(await list.show(text, token: "t1") == .notAllowed)
     #expect(await list.askPermission() == .allowed)
-    #expect(await list.show(title: "A question is waiting", token: "t1") == .shown)
-    #expect(await list.show(title: "A job's run failed", token: "t2") == .shown)
+    #expect(await list.show(text, token: "t1") == .shown)
+    #expect(await list.show(text, token: "t2") == .shown)
     await list.takeBack(token: "t1")
     #expect(await list.shown.map(\.token) == ["t2"])
     await list.click("t2")

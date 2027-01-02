@@ -142,7 +142,7 @@ private let notes = NeedsYouPlace.job(JobId(rawValue: "morning-notes"))
         with: [
             "session_kind": .string("job"),
             "job": .object([
-                "job": .string("morning-notes"), "private": .bool(false),
+                "job": .string("morning-notes"), "kept_here": .bool(false),
                 "rehearsal": .bool(false),
             ]),
         ])
@@ -187,6 +187,38 @@ private let notes = NeedsYouPlace.job(JobId(rawValue: "morning-notes"))
     #expect(needsYouCard(entry("c", .choice, inTrip), store: held) == nil)
 }
 
+private func app(_ server: String? = nil) -> Json {
+    .object(
+        ["service": .string("slack"), "title": .string("Slack")]
+            .merging(server.map { ["server": .string($0)] } ?? [:]) { $1 })
+}
+
+@MainActor @Test func anAppThatIsNeededNamesItAndHasACardOfItsOwn() {
+    let chat = entry("chat", .connect, inTrip.merging(["app": app()]) { $1 })
+    let job = entry("job", .connect, since: 10, ofNotes.merging(["app": app("slack")]) { $1 })
+    let held = store([chat, job])
+    let listed = needsYouRows(held, now: now)
+    #expect(listed.map(\.place) == [trip, notes])
+    let slack = MemoryPiece.record(RecordText("Slack"))
+    #expect(
+        listed.map(\.need) == [
+            .pieces([.words("Connect "), slack, .words("?")]),
+            .pieces([.words("Let this job use "), slack, .words("?")]),
+        ])
+    #expect(needsYouCard(chat, store: held) == nil && needsYouCard(job, store: held) == nil)
+    // With no app said, the service's own line is all there is to show.
+    #expect(needsYouCard(entry("bare", .connect, ofNotes), store: held) != nil)
+}
+
+@Test func whatAChatAsksIsNotWhatItsJobNeeds() {
+    let chat = SessionId(rawValue: "trip")
+    #expect(asksInAChat(entry("a", .choice, inTrip), chat))
+    #expect(asksInAChat(entry("b", .connect, inTrip), chat))
+    #expect(!asksInAChat(entry("c", .connect, inTrip.merging(ofNotes) { $1 }), chat))
+    #expect(!asksInAChat(entry("d", .question, inTrip), chat))
+    #expect(!asksInAChat(entry("e", .connect, inTrip), SessionId(rawValue: "other")))
+}
+
 @Test func laterIsNineTheNextMorningByTheOwnersClock() {
     #expect(needsYouLater(now: now, zone: london).text == "2026-12-10T09:00:00.000Z")
     // It is already 11:15 PM in Tokyo, and nine there is midnight in London.
@@ -215,7 +247,7 @@ private let notes = NeedsYouPlace.job(JobId(rawValue: "morning-notes"))
     #expect(
         NeedsYouWords.comesUpAgain(
             Date(timeIntervalSince1970: 1_796_893_200), now: now, zone: london)
-            == "This comes up again tomorrow at 9:00 AM. ")
+            == "Reminder set for tomorrow at 9:00 AM")
     let morning = Date(timeIntervalSince1970: 1_796_893_200)
     #expect(needsYouRows(held, now: morning).map(\.place) == [trip])
     #expect(needsYouHere(trip, store: held, now: morning) == .waits(later))

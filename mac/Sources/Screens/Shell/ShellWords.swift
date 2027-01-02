@@ -10,6 +10,8 @@ enum ShellWords {
     static let appName: AppWords = "Lamplighter"
     static let newChat: AppWords = "New chat"
     static let search: AppWords = "Search"
+    /// The search's tooltip, with the key that opens it too.
+    static let searchTip: AppWords = "Search ⌘K"
     static let settings: AppWords = "Settings"
     /// The heading over the chats.
     static let chats: AppWords = "Chats"
@@ -17,8 +19,6 @@ enum ShellWords {
     static let noChatsYet: AppWords = "No chats yet"
     /// In place of the chats while the first of them are read.
     static let loadingChats: AppWords = "Loading chats"
-    /// What VoiceOver says for a private chat's lock.
-    static let privateChat: AppWords = "Private"
     /// What VoiceOver says for the dot of a chat asking the owner.
     static let isAsking: AppWords = "Is asking you something"
     /// The same, for the grey dot saved when the service stopped.
@@ -32,10 +32,10 @@ enum ShellWords {
     static func place(_ place: SidePlace) -> AppWords {
         switch place {
         case .jobs: "Jobs"
+        case .artifacts: "Artifacts"
         case .memory: "Memory"
         case .skills: "Skills"
         case .connections: "Connections"
-        case .developer: "Developer"
         }
     }
 }

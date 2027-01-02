@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters import replace_flushed
+from lamplighter.app.settings_file import replace_settings, settings_text
 from lamplighter.ports import Failure, JsonObject
 from lamplighter.ports.owner_link import Refusal, refusal
 
@@ -41,7 +41,7 @@ def _write(
     path: Path, where: tuple[str, ...], read: Sequence[JsonObject], edit: Edit
 ) -> Refusal | Failure | None:
     try:
-        text = path.read_text(encoding="utf-8")
+        text = settings_text(path)
     except OSError as error:
         return _drive_failure(error)
     named = ".".join(where)
@@ -53,7 +53,7 @@ def _write(
     if isinstance(changed, Failure):
         return _changed(f"Your settings file could not be changed: {changed.message}")
     try:
-        replace_flushed(path, changed.encode("utf-8"))
+        replace_settings(path, changed)
     except OSError as error:
         return _drive_failure(error)
     return None

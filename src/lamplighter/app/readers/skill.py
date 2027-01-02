@@ -10,7 +10,7 @@ from lamplighter.ports import ConfigStore, Failure, RolloutLedger, ThingName
 
 @dataclass(frozen=True)
 class SkillReader:
-    """Reads the skills in use, and those that once were. A skill is never private."""
+    """Reads the skills in use, and those that once were. A skill is never kept here."""
 
     configs: ConfigStore
     rollout: RolloutLedger
@@ -28,7 +28,7 @@ class SkillReader:
             return None
         text = found.current
         if text is None:
-            return Deleted(name, private=False)
+            return Deleted(name, kept_here=False)
         read = read_skill_file(text.text)
         outside = text.from_outside or (isinstance(read, SkillFile) and read.outside)
         return Thing(name, name.id, False, outside, text.rev)

@@ -13,10 +13,11 @@ belongs with what needs you.
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, cast
 
+from lamplighter.core.connect_app import CONNECT_APP_SPEC
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
@@ -24,6 +25,7 @@ from lamplighter.ports import (
     JsonObject,
     NextStep,
     Plan,
+    ScheduledJob,
     ServerQuestion,
     ToolEntry,
     ToolProvider,
@@ -48,17 +50,19 @@ END_JOB_SPEC = ToolSpec(
         " nothing to report. It is could_not_finish when any part of it couldn't be"
         " done, such as an account, a page or a file you couldn't reach, and the"
         " headline then names what was missing."
-        " user_must and otherwise are for what only the user can do. Ask yourself:"
-        " if they never saw this, what would happen? When something would stay"
-        " stuck, be lost or go wrong for them, that only they can prevent by"
-        " answering, deciding, signing, paying, going there or signing in, say in"
-        " user_must what they have to do and in otherwise what goes wrong if they"
-        " don't. It's the same when they asked to be told once a thing is there to"
-        " take, and now it's there and won't wait. When it's already done, when you"
-        " or someone else will do it, or when it only tells them how things are,"
-        " leave both empty, however urgent it sounds. What you couldn't find or do"
-        " isn't theirs to do: the headline says it, unless you can't go on before"
-        " they sign in or decide."
+        " user_must and otherwise are for what needs the user, and most runs leave"
+        " both empty. Ask yourself: if they never saw this, what would happen? Fill"
+        " them in when something would stay stuck, be lost or go wrong for them, that"
+        " only they can prevent by answering, deciding, signing, paying, going there"
+        " or signing in: user_must says what they have to do, and otherwise what goes"
+        " wrong if they don't. It's the same when they asked to be told once a thing"
+        " is there to take, and now it's there and won't wait. Leave both empty when"
+        " it's done, when you or someone else will do it, when it only tells how"
+        " things are, however urgent it sounds, when they could do more but nothing is"
+        " lost if they don't, as with an offer or anything you'd put as \"if you"
+        ' want", and when a check would be good to make but nothing says something'
+        " is wrong. What you couldn't find or do yourself goes in the headline, and"
+        " in user_must only when you can't go on before they sign in or decide."
         " stands, next, question and over are for a job that goes on over many"
         " runs. Leave out each that has nothing new to say, and write each to the"
         ' person, as "you".'
@@ -112,7 +116,8 @@ END_JOB_SPEC = ToolSpec(
                     "One question that only the person can answer and that the job"
                     " can't go on without. It is shown under your reply, so don't ask"
                     " it there too, nor name it in user_must. Never ask again what is"
-                    " still open."
+                    " still open, nor whether the job should go on or what it should"
+                    " do next."
                 ),
                 "properties": {
                     "text": {"type": "string", "minLength": 1, "maxLength": 300},
@@ -208,28 +213,41 @@ def is_yours_to_do(said: JobEnding) -> bool:
 
 
 def job_run_spec(spec: RunSpec) -> RunSpec:
-    """Give the spec of a job's run, which has the tool to say how it went. Pure.
+    """Give the spec of a job's run, which has two tools of its own. Pure.
 
-    Its config id is worked out from `spec`'s and the tool, so a job's run
-    found open after the tool's words changed is ended, and not carried on
-    under words it did not start with.
+    One says how it went, and one asks you for an app it needs. Its config id is
+    worked out from `spec`'s and the tools, so a job's run found open after their
+    words changed is ended, and not carried on under words it did not start with.
     """
-    hashed = json_in_order({"job": spec.config_id, "tool": END_JOB_SPEC})
+    hashed = json_in_order(
+        {"job": spec.config_id, "tools": [END_JOB_SPEC, CONNECT_APP_SPEC]}
+    )
     config_id = hashlib.sha256(hashed.encode("utf-8")).hexdigest()
     return replace(spec, config_id=config_id, for_job=True)
 
 
-def with_end_job(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
+def with_end_job(
+    entries: Sequence[ToolEntry], ending: ToolEntry | None = None
+) -> tuple[ToolEntry, ...]:
     """Give the entries with the tool that says how the job went, by name.
 
-    Raises ValueError when another tool has its name, since a call could
-    then reach either one.
+    `ending` is another such tool than `end_job`. Raises ValueError when another
+    tool has its name, since a call could then reach either one.
     """
-    if any(entry.spec.name == END_JOB for entry in entries):
-        raise ValueError(
-            f"a tool is named {END_JOB}, which a job's run uses: rename it"
-        )
-    return tuple(sorted((*entries, _ENTRY), key=lambda entry: entry.spec.name))
+    added = ending or _ENTRY
+    name = added.spec.name
+    if any(entry.spec.name == name for entry in entries):
+        raise ValueError(f"a tool is named {name}, which a job's run uses: rename it")
+    return tuple(sorted((*entries, added), key=lambda entry: entry.spec.name))
+
+
+def words_that_end(job: ScheduledJob) -> str | None:
+    """Give the words that say when the job is over, or None when nothing ends it.
+
+    Words that held once, and on which you kept the job going, end it no more.
+    """
+    words = None if job.until is None else job.until.words
+    return None if words == job.kept_on else words
 
 
 def job_ending(
@@ -282,31 +300,44 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-class WithJobEnd:
-    """A provider's tools, with `end_job` answered here. A ToolProvider.
+def _noted(arguments: JsonObject) -> ToolResult:
+    del arguments
+    return ToolResult(text=NOTED, is_error=False, effect="none")
 
-    The answer only sends the model on to its reply: what the call said is
-    read from the saved call when the run ends.
+
+class WithJobEnd:
+    """A provider's tools, with the one that ends a job's run answered here.
+
+    A ToolProvider. The answer only sends the model on to its reply: what the
+    call said is read from the saved call when the run ends.
     """
 
-    def __init__(self, tools: ToolProvider) -> None:
-        """Answer `end_job`, and leave every other call to `tools`."""
+    def __init__(
+        self,
+        tools: ToolProvider,
+        ending: ToolEntry = _ENTRY,
+        answer: Callable[[JsonObject], ToolResult] = _noted,
+    ) -> None:
+        """Answer `ending` with `answer`, and leave every other call to `tools`."""
         self._tools = tools
+        self._ending = ending
+        self._answer = answer
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
-        """Give the provider's entries and `end_job`'s, by name."""
-        return with_end_job(self._tools.list_tools())
+        """Give the provider's entries and the ending tool's, by name."""
+        return with_end_job(self._tools.list_tools(), self._ending)
 
     def target(self, name: str, arguments: JsonObject) -> str:
-        """Give the job as what `end_job` touches, or the provider's target."""
-        return _TARGET if name == END_JOB else self._tools.target(name, arguments)
+        """Give the job as what the ending touches, or the provider's target."""
+        ends = name == self._ending.spec.name
+        return _TARGET if ends else self._tools.target(name, arguments)
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | ServerQuestion | Failure:
         """Send the model on to its reply, or run the provider's read."""
-        if name == END_JOB:
-            return ToolResult(text=NOTED, is_error=False, effect="none")
+        if name == self._ending.spec.name:
+            return self._answer(arguments)
         return await self._tools.call(name, arguments, confirmed)
 
     async def plan(

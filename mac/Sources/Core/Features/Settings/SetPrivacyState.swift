@@ -1,7 +1,7 @@
-// The privacy page and "What left this Mac", as values. Both are read from
+// The privacy page and "Sent from this Mac", as values. Both are read from
 // the record of what left this Mac, never from the model's words: the page
-// sums today's by kind, and the list shows them one by one for a period
-// and a kind the owner picks.
+// sums today's by where it went, and the list shows them one by one for a
+// period and a kind the owner picks.
 
 import Foundation
 import LinkRecords
@@ -9,94 +9,112 @@ import Words
 
 /// The privacy page.
 public struct SetPrivacyState: Sendable, Equatable {
-    /// "Today": what left this Mac today, summed by kind.
+    /// "Work offline", as the service has it. None until it is read, and when
+    /// it could not be.
+    public let offline: SetPrivacyOffline?
+    /// Whether an approval that needs authentication is signed with this Mac's
+    /// own key. None until the keys are read.
+    public let signs: Bool?
+    /// What left this Mac today, by where it went.
     public let today: SetPrivacyToday
-    /// "Keep all work on this Mac", as the service has it.
-    public let keepHere: SetPrivacyKeepHere
-    /// Whether "Today" opens "What left this Mac".
-    public let leftOpens: Bool
-    /// Whether "Secrets" opens its page.
-    public let secretsOpens: Bool
-    /// Whether "How you are protected" opens its page.
-    public let protectionsOpens: Bool
 }
 
-/// Today's sum.
+/// "Work offline", as the service has it.
+public struct SetPrivacyOffline: Sendable, Equatable {
+    /// Whether it is on.
+    public let on: Bool
+    /// What waits for it to be switched off, or what it does while nothing
+    /// waits.
+    public let detail: AppWords
+}
+
+/// What left today.
 public enum SetPrivacyToday: Sendable, Equatable {
     /// It is on its way.
     case loading
     /// It could not be read.
     case couldNotRead
-    /// The sentence that sums it.
-    case summed(AppWords)
+    /// A row for each place, the one with the most first. Empty when nothing
+    /// left.
+    case went([SetPrivacyRow])
 }
 
-/// "Keep all work on this Mac", as the service has it.
-public enum SetPrivacyKeepHere: Sendable, Equatable {
-    /// It is on its way.
-    case loading
-    /// It could not be read.
-    case couldNotRead
-    /// It is off.
-    case off
-    /// It is on, since a time when the service says, with this much work
-    /// held.
-    case on(since: AppWords?, held: Int)
+/// One place something went today, and how much.
+public struct SetPrivacyRow: Sendable, Equatable {
+    /// The place, by the name the owner knows.
+    public let place: SetPrivacyPlace
+    /// How much, as "15 pages, 2 searches".
+    public let howMuch: AppWords
 }
 
-/// What the privacy page is built from.
-public struct SetPrivacyInputs: Sendable {
-    /// Today's record of what left this Mac.
-    public let today: ReadState<PagedList<PrivacyLeftReturns>>
-    /// Whether all work is kept on this Mac.
-    public let keepHere: ReadState<PrivacyKeepHereReturns>
-    /// The zone times are drawn in.
-    public let zone: DrawingZone
-    /// Which of the pages the rows lead to the gate opens.
-    public let leftOpens: Bool, secretsOpens: Bool, protectionsOpens: Bool
-
-    /// Gathers the inputs.
-    public init(
-        today: ReadState<PagedList<PrivacyLeftReturns>>,
-        keepHere: ReadState<PrivacyKeepHereReturns>, zone: DrawingZone, leftOpens: Bool,
-        secretsOpens: Bool, protectionsOpens: Bool
-    ) {
-        self.today = today
-        self.keepHere = keepHere
-        self.zone = zone
-        self.leftOpens = leftOpens
-        self.secretsOpens = secretsOpens
-        self.protectionsOpens = protectionsOpens
-    }
+/// A place something went.
+public enum SetPrivacyPlace: Sendable, Hashable {
+    /// The company of a paid model, by the name the record has for it.
+    case model(String)
+    /// Web pages and web searches together.
+    case websites
+    /// An account, by the name of its connector.
+    case account(String)
+    /// The owner's phone.
+    case phone
+    /// The service that hears whether Lamplighter runs.
+    case heartbeat
+    /// A repository's remote.
+    case push
+    /// Anywhere else a tool sent something.
+    case other
 }
 
-/// The privacy page from its inputs.
-public func setPrivacyState(_ inputs: SetPrivacyInputs) -> SetPrivacyState {
-    let today: SetPrivacyToday
-    switch inputs.today {
-    case .notAsked, .loading: today = .loading
-    case .failed: today = .couldNotRead
-    case .loaded(let list):
-        today = .summed(SetPrivacyWords.sums(list.pages.first?.sums ?? [:]))
-    }
-    let keepHere: SetPrivacyKeepHere
-    switch inputs.keepHere {
-    case .notAsked, .loading: keepHere = .loading
-    case .failed: keepHere = .couldNotRead
-    case .loaded(let answer):
-        keepHere =
-            answer.on
-            ? .on(
-                since: answer.since.map { clockTime($0.date, in: inputs.zone) },
-                held: answer.held.count)
-            : .off
-    }
+/// The privacy page from its three reads. `keys` is none until the keys are
+/// known.
+public func setPrivacyState(
+    today: ReadState<PagedList<PrivacyLeftReturns>>, keepHere: ReadState<PrivacyKeepHereReturns>,
+    keys: [SigningKey]?
+) -> SetPrivacyState {
+    let went: SetPrivacyToday =
+        switch today {
+        case .notAsked, .loading: .loading
+        case .failed: .couldNotRead
+        case .loaded(let list): .went(placesOfToday(list.pages.first?.sums ?? []))
+        }
     return SetPrivacyState(
-        today: today, keepHere: keepHere, leftOpens: inputs.leftOpens,
-        secretsOpens: inputs.secretsOpens, protectionsOpens: inputs.protectionsOpens)
+        offline: keepHere.answer.map {
+            SetPrivacyOffline(
+                on: $0.on, detail: SetPrivacyWords.offline(held: $0.held.count))
+        },
+        signs: keys.map { !$0.isEmpty }, today: went)
 }
 
-/// The period "What left this Mac" shows.
+/// The day's sums as rows, one for each place. The service gives the most
+/// first; a place with several sums stands where its first one does.
+private func placesOfToday(_ sums: [OutwardSum]) -> [SetPrivacyRow] {
+    var order: [SetPrivacyPlace] = []
+    var bySide: [SetPrivacyPlace: [OutwardSum]] = [:]
+    for sum in sums where sum.count > 0 {
+        let place = placeOf(sum)
+        if bySide[place] == nil { order.append(place) }
+        bySide[place, default: []].append(sum)
+    }
+    return order.map {
+        SetPrivacyRow(place: $0, howMuch: SetPrivacyWords.howMuch(bySide[$0] ?? []))
+    }
+}
+
+private func placeOf(_ sum: OutwardSum) -> SetPrivacyPlace {
+    switch sum.outwardKind {
+    // A ChatGPT plan's models are OpenAI's.
+    case .modelCall: .model(sum.to == "chatgpt" ? "openai" : sum.to)
+    case .pageRead, .webSearch: .websites
+    case .connectorCall: .account(sum.to)
+    case .phoneMessage: .phone
+    case .heartbeat: .heartbeat
+    case .push: .push
+    // A way out this app does not know is still one.
+    default: .other
+    }
+}
+
+/// The period "Sent from this Mac" shows.
 public enum PrivacyLeftPeriod: Sendable, Hashable, CaseIterable {
     /// Since the owner's midnight.
     case today
@@ -104,7 +122,7 @@ public enum PrivacyLeftPeriod: Sendable, Hashable, CaseIterable {
     case lastSevenDays
 }
 
-/// What "What left this Mac" reads, and the privacy page's "Today": the
+/// What "Sent from this Mac" reads, and the privacy page's "Today": the
 /// owner's days in their zone, to the end of today, so the params stay the
 /// same all day. `kind` nil is everything.
 public func privacyLeftParams(
@@ -120,7 +138,7 @@ public func privacyLeftParams(
         from: Time(from), to: Time(to), kinds: kind.map { [$0] })
 }
 
-/// One row of "What left this Mac".
+/// One row of "Sent from this Mac".
 public struct PrivacyLeftRow: Sendable, Equatable {
     /// When, in the owner's zone.
     public let time: AppWords
@@ -135,7 +153,7 @@ public struct PrivacyLeftRow: Sendable, Equatable {
     public let rule: RecordText?
 }
 
-/// "What left this Mac" as one value.
+/// "Sent from this Mac" as one value.
 public enum PrivacyLeftState: Sendable, Equatable {
     /// The first page is on its way.
     case loading
@@ -145,7 +163,7 @@ public enum PrivacyLeftState: Sendable, Equatable {
     case listed([PrivacyLeftRow], more: MorePages)
 }
 
-/// "What left this Mac" from its list, the chats the store holds and the
+/// "Sent from this Mac" from its list, the chats the store holds and the
 /// zone.
 public func privacyLeftState(
     _ list: ReadState<PagedList<PrivacyLeftReturns>>, sessions: [SessionId: Session],

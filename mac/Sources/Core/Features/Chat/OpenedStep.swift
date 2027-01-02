@@ -133,48 +133,71 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
         blocked: step.decision == .deny || step.decision == .skipped ? step.ruleReason : nil)
 }
 
-/// The arguments an edit's lines stand for, by the call's label: the text it
-/// takes out, the text it puts in, and what its heading or its reason says
-/// already.
-struct EditArguments {
-    let old: String
-    let new: String
-    var saidAlready: Set<String> = []
-
-    /// The names of the edit of this label, or nil for a call that is none.
-    static func of(label: String?) -> EditArguments? {
-        switch label {
-        case "edited_file": EditArguments(old: "old_text", new: "new_text")
-        case changedSkillLabel:
-            // The service puts the last two in. The question's own line says
-            // why it asks, and a private chat has no such call.
-            EditArguments(
-                old: "old", new: "new", saidAlready: ["skill", "outside", "private"])
-        default: nil
-        }
+/// The arguments an edit's lines stand for, by the call's label: the texts it
+/// takes out and puts in, and what its heading or its reason says already.
+/// Nil for a call that is no edit.
+func argumentsInEdit(label: String?) -> Set<String>? {
+    switch label {
+    case "edited_file": ["old_text", "new_text"]
+    // The service puts the last ones in. The question's own line says why it
+    // asks. An older step says `private` for `kept_here`.
+    case changedSkillLabel: ["changes", "skill", "outside", "kept_here", "private"]
+    default: nil
     }
-
-    /// Every argument that isn't drawn by its name.
-    var all: Set<String> { saidAlready.union([old, new]) }
 }
 
-/// An edit's lines: those it took out, then those it put in, with the lines
-/// both begin and end with drawn once as kept.
-/// Empty for any other call. An edit with no old text only puts lines in.
+/// An edit's lines. For each text it changes: the lines it took out, then
+/// those it put in, with the lines both begin and end with drawn once as
+/// kept. Empty for any other call.
 func editedLines(label: String?, arguments: [Argument]) -> [DiffLine] {
+    func argument(_ name: String) -> MarkedText? {
+        arguments.first { $0.name == name }?.value
+    }
+    switch label {
+    case "edited_file":
+        guard let new = argument("new_text") else { return [] }
+        return editedLines(old: argument("old_text"), new: new)
+    case changedSkillLabel:
+        guard let changes = argument("changes").flatMap(skillChanges) else { return [] }
+        return changes.flatMap { editedLines(old: $0.old, new: $0.new) }
+    default: return []
+    }
+}
+
+/// The texts a call to change a skill takes out and puts in, read from the
+/// one argument that lists them. Nil when the list does not read, so its
+/// text is then drawn as it came.
+private func skillChanges(_ list: MarkedText) -> [(old: MarkedText, new: MarkedText)]? {
+    guard
+        case .array(let changes) = try? JSONDecoder().decode(Json.self, from: Data(list.text.utf8))
+    else { return nil }
+    var read: [(old: MarkedText, new: MarkedText)] = []
+    for change in changes {
+        guard case .object(let texts) = change, texts.count == 2,
+            case .string(let old) = texts["old"], case .string(let new) = texts["new"]
+        else { return nil }
+        // The service marks the list as it was written, where a hidden
+        // character may stand as its code. The app's own table marks each
+        // text as it is saved.
+        read.append(
+            (
+                old: markedText(ofPlain: old, source: list.source),
+                new: markedText(ofPlain: new, source: list.source)
+            ))
+    }
+    return read
+}
+
+/// One text's lines. An edit with no old text only puts lines in.
+private func editedLines(old: MarkedText?, new: MarkedText) -> [DiffLine] {
     // A tab is drawn as space. Any other hidden character stays named in
     // its line, since nothing here counts it.
-    func argument(_ name: String) -> MarkedText? {
-        arguments.first { $0.name == name }.map { argument in
-            let clean = cleaned(argument.value)
-            return clean.takenOut == 0 ? clean.text : argument.value
-        }
+    func drawn(_ text: MarkedText) -> [[TextPiece]] {
+        let clean = cleaned(text)
+        return text.text.isEmpty ? [] : linesOfPieces(of: clean.takenOut == 0 ? clean.text : text)
     }
-    guard let names = EditArguments.of(label: label), let new = argument(names.new)
-    else { return [] }
-    let old = argument(names.old)
-    let before = old.map { $0.text.isEmpty ? [] : linesOfPieces(of: $0) } ?? []
-    let after = new.text.isEmpty ? [] : linesOfPieces(of: new)
+    let before = old.map(drawn) ?? []
+    let after = drawn(new)
     let start = zip(before, after).prefix { $0 == $1 }.count
     let end = zip(before.dropFirst(start).reversed(), after.dropFirst(start).reversed())
         .prefix { $0 == $1 }.count

@@ -1,14 +1,14 @@
-"""The capability `rules`: your rule table, the fixed rules, and your instructions.
+"""The capability `rules`: what each kind of work may do, and your instructions.
 
 The rule table and your standing instructions are parts of the version
 in use. A change through the link writes your draft, the settings file
 or AGENTS.md in your folder, and puts the whole draft in use in the same
-act: see `draft_act`. So a rule added here is in force at the next run,
+act: see `draft_act`. So what you set here is in force at the next run,
 with no restart.
 
 Expected failures, and what each becomes:
-- a draft that does not load, or a rule or text the config's checks
-  refuse: `bad_setting`, with why;
+- a draft that does not load, a rule or text the config's checks refuse, or
+  a kind of work that another rule of yours decides: `bad_setting`, with why;
 - a draft that changed since you read it, by hand or by another act, or a
   table the file writer cannot find for sure: `changed_since_shown`;
 - a rule to remove that your draft does not hold: `changed_since_shown`,
@@ -39,18 +39,10 @@ from lamplighter.app.own_files import INSTRUCTIONS
 from lamplighter.app.policy_settings import SHIPPED_RULES, read_policy
 from lamplighter.core.kept_yes import rule_for
 from lamplighter.core.link import marked
-from lamplighter.core.link.past_questions import PastQuestion, past_questions
-from lamplighter.core.link.rule_suggestions import suggested_rules
-from lamplighter.core.link.rule_trial import rule_trial
-from lamplighter.core.policy import (
-    OTHERS_SKILL,
-    PROTECTED_PATH,
-    TAINTED_OUTWARD,
-    PolicySettings,
-)
+from lamplighter.core.permission_kinds import decision_of, kind_of, with_decision
 from lamplighter.core.policy import Rule as TableRule
+from lamplighter.core.policy import Verdict
 from lamplighter.ports import (
-    EventLog,
     Failure,
     JsonObject,
     JsonValue,
@@ -58,58 +50,41 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
-    FixedRule,
+    PERMISSION_KIND_VALUES,
     InstructionsGetParams,
     InstructionsGetReturns,
     InstructionsSaveParams,
     InstructionsSaveReturns,
     MarkedText,
+    Permission,
+    PermissionKind,
+    PermissionSetParams,
+    PermissionSetReturns,
     Rule,
     RuleListParams,
     RuleListReturns,
-    RulePutParams,
-    RulePutReturns,
     RuleRemoveParams,
     RuleRemoveReturns,
-    RuleTrial,
-    RuleTryParams,
-    RuleTryReturns,
 )
 
-# The rules nobody can switch off, as the policy gives them first.
-FIXED_RULES = (
-    FixedRule(
-        id=PROTECTED_PATH,
-        line=marked(
-            "Nothing the agent does may change its own settings, its code or"
-            " what it has saved.",
-            "harness",
-        ),
-    ),
-    FixedRule(
-        id=TAINTED_OUTWARD,
-        line=marked(
-            "After a chat reads text from outside, anything it sends that"
-            " others can see asks you first, but for a web page read in Auto.",
-            "harness",
-        ),
-    ),
-    FixedRule(
-        id=OTHERS_SKILL,
-        line=marked(
-            "Once a chat has used a skill someone else wrote, it asks you before"
-            " it opens a website or uses one of your accounts.",
-            "harness",
-        ),
-    ),
-)
-# How many past questions a trial looks at when the call names no number,
-# and the most it may name. Each is read from the log.
-TRIAL_QUESTIONS = 200
-MOST_TRIAL_QUESTIONS = 1_000
-# The questions the offers of rules are worked out from.
-OFFER_QUESTIONS = 200
+# What a challenge says of a kind of work you set, before what each decision does.
+_KIND_WORDS: Mapping[PermissionKind, str] = {
+    "read_files": "Read files in folders you've allowed",
+    "change_files": "Change files in folders you've allowed",
+    "read_websites": "Read websites",
+    "save_drafts": "Save drafts and private events",
+    "run_commands": "Run commands",
+}
+_DECISION_WORDS: Mapping[Verdict, str] = {
+    "allow": "Lamplighter does this without asking you",
+    "ask": "Lamplighter asks you first",
+    "deny": "Lamplighter never does this",
+}
 _RULES = ("policy", "rules")
+_ANOTHER_RULE = (
+    "Another rule of yours is stricter and still decides this. Remove that rule"
+    " first. Nothing changed."
+)
 _MORE_NOT_IN_USE = (
     "Your settings hold other changes that are not in use yet, so this rule was"
     " not added and nothing ran. You can still say yes to this one time."
@@ -119,7 +94,7 @@ _MORE_NOT_IN_USE = (
 async def rule_list(
     context: LinkContext, params: RuleListParams
 ) -> RuleListReturns | Failure:
-    """Give your rules in order, the fixed rules, and rules offered for a yes."""
+    """Give what your rules say of each kind of work, and your rules beside those."""
     del params
     # The place is read first: what is read after it is at least as new.
     at_pos = await context.log.head()
@@ -128,60 +103,29 @@ async def rule_list(
     now = await version_now(version_stores(context))
     if isinstance(now, Failure):
         return now
-    policy = _policy_now(now)
-    questions = await recent_questions(context.log, OFFER_QUESTIONS)
-    if isinstance(questions, Failure):
-        return questions
-    offers = suggested_rules(questions, policy.rules)
+    rules = _rules_now(now)
     return RuleListReturns(
-        rules=tuple(_record(rule) for rule in policy.rules),
-        fixed=FIXED_RULES,
-        question_minutes=policy.approval_minutes,
-        suggested=tuple(_record(rule) for rule in _addable(now, offers)),
+        permissions=tuple(
+            Permission(kind=kind, decision=decision_of(kind, rules))
+            for kind in PERMISSION_KIND_VALUES
+        ),
+        rules=tuple(
+            _record(rule)
+            for rule in rules
+            if kind_of(rule) is None and rule not in SHIPPED_RULES
+        ),
         draft_hash=draft_mark(now),
         at_pos=at_pos,
     )
 
 
-async def rule_try(
-    context: LinkContext, params: RuleTryParams
-) -> RuleTryReturns | Failure:
-    """Give what the rule would have done to your last questions. It changes nothing."""
-    # The place is read first: what is read after it is at least as new.
-    at_pos = await context.log.head()
-    if isinstance(at_pos, Failure):
-        return at_pos
-    now = await version_now(version_stores(context))
-    if isinstance(now, Failure):
-        return now
-    last = min(max(params.last or TRIAL_QUESTIONS, 1), MOST_TRIAL_QUESTIONS)
-    questions = await recent_questions(context.log, last)
-    if isinstance(questions, Failure):
-        return questions
-    rule = _table_rule(params.rule)
-    others = [kept for kept in _policy_now(now).rules if kept.id != params.rule.id]
-    if rule is None:
-        # A decision no table gives allows nothing: the checks say why.
-        trial = RuleTrial(
-            looked_at=len(questions),
-            would_remove=0,
-            still_ask=0,
-            against_a_no=0,
-            examples=(),
-        )
-    else:
-        trial = rule_trial(questions, others, rule)
-    refused = _refused_rule(now, params.rule)
-    if refused is not None:
-        trial = dataclasses.replace(trial, refused=marked(refused, "harness"))
-    return RuleTryReturns(trial=trial, at_pos=at_pos)
-
-
-async def rule_put(
-    context: LinkContext, params: RulePutParams, client: str
+async def permission_set(
+    context: LinkContext, params: PermissionSetParams, client: str
 ) -> Plan | Refusal | Failure:
-    """Plan adding the rule, or changing the one with its id, then the draft in use."""
+    """Plan the rules that give a kind of work its decision, then the draft in use."""
     del client
+    if params.decision == "skipped":
+        return refusal("bad_setting", "A permission is allow, ask or deny.")
     stores = version_stores(context)
     now = await version_now(stores)
     if isinstance(now, Failure):
@@ -189,22 +133,22 @@ async def rule_put(
     draft = loaded(now)
     if isinstance(draft, Refusal):
         return draft
-    rules = _rules_of(draft.record)
-    index = _place(rules, params.rule.id, params.before)
-    if isinstance(index, Refusal):
-        return index
-    table = _rule_table(params.rule)
-    after = _with_rules(draft.record, _put(rules, index, table))
+    tables = _rules_of(draft.record)
+    rules = with_decision(params.kind, params.decision, _parsed(tables))
+    if rules is None:
+        return refusal("bad_setting", _ANOTHER_RULE)
+    wanted = [_rule_table(rule) for rule in rules]
+    after = _with_rules(draft.record, wanted)
     refused = refused_config(after)
     if refused is not None:
         return refusal("bad_setting", refused.message)
+    write = settings_edit(stores.settings, _RULES, tables, _edit_to(tables, wanted))
+    line = f"{_KIND_WORDS[params.kind]}: {_DECISION_WORDS[params.decision]}."
     change = DraftChange(
         after=after,
-        write=settings_edit(
-            stores.settings, _RULES, rules, _edit_put(rules, index, table)
-        ),
-        result=RulePutReturns(at_pos=0),
-        lines=(_rule_line(params.rule, _is_new(now, params.rule.id)),),
+        write=write,
+        result=PermissionSetReturns(at_pos=0),
+        lines=(marked(line, "harness"),),
     )
     return draft_plan(context, now, draft, params.draft_hash, change)
 
@@ -231,10 +175,9 @@ async def always_allow(
     rule = rule_for(command, _parsed(rules))
     after, write = draft.record, _nothing_to_write
     if rule is not None:
-        table, last = _rule_table(_record(rule)), len(rules)
-        after = _with_rules(draft.record, [*rules, table])
-        edit = _edit_put(rules, last, table)
-        write = settings_edit(stores.settings, _RULES, rules, edit)
+        wanted = [*rules, _rule_table(rule)]
+        after = _with_rules(draft.record, wanted)
+        write = settings_edit(stores.settings, _RULES, rules, _edit_to(rules, wanted))
     refused = refused_config(after)
     if refused is not None:
         return refusal("bad_setting", refused.message)
@@ -390,39 +333,12 @@ async def instructions_save(
     return draft_plan(context, now, draft, params.draft_hash, change)
 
 
-async def recent_questions(log: EventLog, last: int) -> list[PastQuestion] | Failure:
-    """Give up to `last` of the questions put to you, newest first.
-
-    Sessions are read newest first, and the reading stops once no session
-    left can hold a question newer than the ones found.
-    """
-    sessions = await log.sessions(None)
-    if isinstance(sessions, Failure):
-        return sessions
-    found: list[PastQuestion] = []
-    for info in sorted(sessions, key=lambda s: s.last_at, reverse=True):
-        if len(found) >= last and info.last_at < found[last - 1].at:
-            break
-        events = await log.read(info.session_id, 0)
-        if isinstance(events, Failure):
-            return events
-        found.extend(past_questions(events))
-        found.sort(key=lambda question: question.at, reverse=True)
-    return found[:last]
-
-
-def _policy_now(now: VersionNow) -> PolicySettings:
+def _rules_now(now: VersionNow) -> tuple[TableRule, ...]:
     # The table in force, the one in use; before any version was put in
     # use, your draft's, which the first change puts in use. A draft edited
     # by hand is not in force until it is put in use, so it is not listed.
-    # Each was read by the same reader when it was stored or read, so it
-    # reads again.
     record = _record_now(now)
-    if record is None:
-        return PolicySettings(approval_minutes=30, rules=())
-    settings = record["settings"]
-    assert isinstance(settings, dict)
-    return read_policy(settings["policy"])
+    return () if record is None else _parsed(_rules_of(record))
 
 
 def _instructions_now(now: VersionNow) -> str | None:
@@ -465,80 +381,30 @@ def _with_rules(record: JsonObject, rules: Sequence[JsonObject]) -> JsonObject:
     }
 
 
-def _place(
-    rules: Sequence[JsonObject], rule_id: str, before: str | None
-) -> int | Refusal:
-    # The rule's index in the table after the put. A rule kept in place
-    # when no `before` is given; a new one goes last.
-    ids = [rule["id"] for rule in rules]
-    if before is None or before == rule_id:
-        return ids.index(rule_id) if rule_id in ids else len(ids)
-    if before not in ids:
-        return refusal(
-            "bad_setting", f"Your draft holds no rule {before} to go before."
-        )
-    others = [found for found in ids if found != rule_id]
-    return others.index(before)
-
-
-def _put(
-    rules: Sequence[JsonObject], index: int, table: JsonObject
-) -> list[JsonObject]:
-    kept = [rule for rule in rules if rule["id"] != table["id"]]
-    kept.insert(index, table)
-    return kept
-
-
-def _edit_put(
-    rules: Sequence[JsonObject], index: int, table: JsonObject
+def _edit_to(
+    read: Sequence[JsonObject], wanted: Sequence[JsonObject]
 ) -> Callable[[str], str | Failure]:
-    # The file's change: the rule written over itself where it stays, or
-    # taken out and put in at its new place.
-    ids = [rule["id"] for rule in rules]
-    old = ids.index(table["id"]) if table["id"] in ids else None
-    plain = cast(TomlTable, table)
-
+    # The file's change from the rules it holds to those with new decisions where
+    # they stand and new rules after them. The rest of the file stays as it is.
     def edit(text: str) -> str | Failure:
-        if old == index:
-            return with_entry(text, _RULES, index, plain)
-        if old is not None:
-            removed = without_entry(text, _RULES, old)
-            if isinstance(removed, Failure):
-                return removed
-            text = removed
-        return with_entry_inserted(text, _RULES, index, plain)
+        for index, table in enumerate(wanted):
+            plain = cast(TomlTable, table)
+            if index >= len(read):
+                changed = with_entry_inserted(text, _RULES, index, plain)
+            elif table != read[index]:
+                changed = with_entry(text, _RULES, index, plain)
+            else:
+                continue
+            if isinstance(changed, Failure):
+                return changed
+            text = changed
+        return text
 
     return edit
 
 
-def _is_new(now: VersionNow, rule_id: str) -> bool:
-    # A rule is new when the config in use lacks it, so a repeat after a
-    # kill that wrote it already says the same as the first try.
-    if now.active is None:
-        return True
-    return all(rule["id"] != rule_id for rule in _rules_of(now.active))
-
-
 def _changed(why: str) -> Refusal:
     return refusal("changed_since_shown", f"{why} Look again.")
-
-
-def _addable(now: VersionNow, offers: Sequence[TableRule]) -> list[TableRule]:
-    # An offer the config checks would refuse is not made: a rule for a
-    # tool no longer listed, or a command that runs other commands.
-    return [rule for rule in offers if _refused_rule(now, _record(rule)) is None]
-
-
-def _refused_rule(now: VersionNow, rule: Rule) -> str | None:
-    # Why the rule can never be added to your draft, or None.
-    if not isinstance(now.draft, Draft):
-        return f"Your draft does not load: {now.draft}"
-    rules = _rules_of(now.draft.record)
-    index = _place(rules, rule.id, None)
-    assert isinstance(index, int)
-    after = _with_rules(now.draft.record, _put(rules, index, _rule_table(rule)))
-    refused = refused_config(after)
-    return None if refused is None else refused.message
 
 
 # What a rule decides, in the words that come before what it matches. A
@@ -549,11 +415,6 @@ _DECIDES: Mapping[str, str] = {
     "deny": "refuse",
     "skipped": "skip",
 }
-
-
-def _rule_line(rule: Rule, new: bool) -> MarkedText:
-    verb = "is added" if new else "changes"
-    return marked(f"A rule {verb}: {_rule_words(rule)}.", "harness")
 
 
 def _removed_line(table: JsonObject) -> MarkedText:
@@ -573,7 +434,7 @@ def _rule_words(rule: Rule) -> str:
     return f"{_DECIDES[rule.decision]} {what}"
 
 
-def _rule_table(rule: Rule) -> JsonObject:
+def _rule_table(rule: TableRule) -> JsonObject:
     # The form the settings file and a stored config both hold a rule in.
     table: dict[str, JsonValue] = {"id": rule.id, "decision": rule.decision}
     if rule.tool is not None:
@@ -585,14 +446,6 @@ def _rule_table(rule: Rule) -> JsonObject:
     return table
 
 
-def _table_rule(rule: Rule) -> TableRule | None:
-    # None for a decision no rule of a table may give.
-    decision = rule.decision
-    if decision == "skipped":
-        return None
-    return TableRule(rule.id, decision, rule.tool, rule.action_class, rule.command)
-
-
 def _record(rule: TableRule) -> Rule:
     return Rule(
         id=rule.id,
@@ -600,18 +453,16 @@ def _record(rule: TableRule) -> Rule:
         tool=rule.tool,
         action_class=rule.action_class,
         command=rule.command,
-        shipped=rule in SHIPPED_RULES,
     )
 
 
 READS: Mapping[str, ReadHandler] = {
     "rule.list": rule_list,
-    "rule.try": rule_try,
     "instructions.get": instructions_get,
 }
 
 ACTS: Mapping[str, ActRow] = {
-    "rule.put": ActRow(handler=rule_put),
+    "permission.set": ActRow(handler=permission_set),
     "rule.remove": ActRow(handler=rule_remove),
     "instructions.save": ActRow(handler=instructions_save),
 }

@@ -33,6 +33,7 @@ class Keyboard:
     def __init__(self) -> None:
         self.reader, self._writer = os.pipe()
         self._open = True
+        self._before = threading.enumerate()
 
     def type(self, data: bytes) -> None:
         os.write(self._writer, data)
@@ -46,6 +47,11 @@ class Keyboard:
     def done(self) -> None:
         """End the input and free the read end too."""
         self.close()
+        # A reading thread that hasn't seen the end yet would read from the next
+        # pipe, which gets the same number, and take what the next test types.
+        for thread in threading.enumerate():
+            if thread.daemon and thread not in self._before:
+                thread.join(timeout=5)
         os.close(self.reader)
 
 

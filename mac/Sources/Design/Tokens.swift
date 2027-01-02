@@ -62,7 +62,7 @@ public enum Palette {
     /// The ground of a line a change adds, as `failBg` is of one it
     /// removes.
     public static let addedBg = rgb(0xE9F1EC)
-    /// The dark ground of a shown secret or of a private chat.
+    /// The dark ground of a shown secret or of a message that wasn't sent.
     public static let night = rgb(0x1B1917)
     /// A raised part on the dark ground.
     public static let night2 = rgb(night2Value)
@@ -94,12 +94,15 @@ public enum Palette {
 
     /// Every second row of a table in a reply.
     public static let rowTint = rgb(0xF7F5F2)
-    /// Every second row of a table in a private chat.
+    /// Every second row of a table on the dark ground.
     public static let nrowTint = rgb(0x221F1C)
 
     // The grounds and the marks of the tiles accounts are drawn in, so each
     // is told from the others at a glance.
 
+    /// The tile of something Lamplighter made or changed, whose mark is in the
+    /// app's own colour.
+    public static let ownTile = rgb(0xE8EFF0)
     /// A mail account's tile, and the mark on it.
     public static let mailTile = rgb(0xFBEAE4)
     /// The mark on that tile.
@@ -137,17 +140,17 @@ public enum Palette {
     public static let codeNumber = rgb(0x9A4A00)
     /// A line a change removes.
     public static let codeRemoved = rgb(0xAD4827)
-    /// Words the language keeps for itself, in a private chat.
+    /// Words the language keeps for itself, on the dark ground.
     public static let ncodeKeyword = rgb(0xD7A1DA)
-    /// A name where it is made, in a private chat.
+    /// A name where it is made, on the dark ground.
     public static let ncodeTitle = rgb(0x93BDEB)
-    /// A type, in a private chat.
+    /// A type, on the dark ground.
     public static let ncodeType = rgb(0xDDB868)
-    /// A string, and a line a change adds, in a private chat.
+    /// A string, and a line a change adds, on the dark ground.
     public static let ncodeString = rgb(0x9FCC92)
-    /// A number, in a private chat.
+    /// A number, on the dark ground.
     public static let ncodeNumber = rgb(0xEFA772)
-    /// A line a change removes, in a private chat.
+    /// A line a change removes, on the dark ground.
     public static let ncodeRemoved = rgb(0xF09A80)
 
     // The ground of a code block, written for a web page: the page a
@@ -155,7 +158,7 @@ public enum Palette {
 
     /// A code block's ground, the side's colour, for a web page.
     public static let pageSide = css(sideValue)
-    /// A code block's ground in a private chat, for a web page.
+    /// A code block's dark ground, for a web page.
     public static let pageNight2 = css(night2Value)
 
     private static let sideValue: UInt32 = 0xF5F4F1
@@ -268,6 +271,120 @@ public enum Space {
     public static let parts: CGFloat = 32
     /// Between the biggest parts of a page, and round the page itself.
     public static let page: CGFloat = 48
+}
+
+/// The colours of the street at night that the set-up is drawn on, and of the
+/// words and the buttons over it. They are the street's alone, so they are not
+/// among the app's own.
+public enum StreetPalette {
+    /// The sky, from the top down to the roofs.
+    public static let sky = Gradient(stops: [
+        .init(color: Palette.rgb(0x1B323C), location: 0),
+        .init(color: Palette.rgb(0x2F5561), location: 0.42),
+        .init(color: Palette.rgb(0x7F7F83), location: 0.68),
+        .init(color: Palette.rgb(0xD89C78), location: 0.88),
+    ])
+    /// A star.
+    public static let star = Palette.rgb(0xFFFFFF, opacity: 0.6)
+    /// The houses far behind.
+    public static let farHouse = Palette.rgb(0x4A6670, opacity: 0.55)
+    /// The houses of the street.
+    public static let house = Palette.rgb(0x182B33)
+    /// A window with no light in it.
+    public static let window = Palette.rgb(0x22383F)
+    /// The light of the lamps and of a window, and the one thing to press.
+    public static let light = Palette.rgb(0xFFD48A)
+    /// The ground, and a button that is not the one thing to press.
+    public static let ground = Palette.rgb(0x101F26)
+    /// The kerb.
+    public static let kerb = Palette.rgb(0x2B444D)
+    /// A lamp's post and its frame.
+    public static let ironwork = Palette.rgb(0x0B161B)
+    /// The glass of a lamp that is not lit.
+    public static let pane = Palette.rgb(0x29424C)
+    /// The glow round a flame, from the middle out.
+    public static let glow = Gradient(stops: [
+        .init(color: Palette.rgb(0xFFE3AE, opacity: 0.95), location: 0),
+        .init(color: Palette.rgb(0xFFD48A, opacity: 0.5), location: 0.25),
+        .init(color: Palette.rgb(0xFFC670, opacity: 0), location: 1),
+    ])
+    /// The light of a lamp on the ground.
+    public static let pool = Palette.rgb(0xFFD48A, opacity: 0.26)
+    /// The cat.
+    public static let cat = Palette.rgb(0x0D1A20)
+    /// The man's coat, from its dark sleeve to its lit front.
+    public static let sleeve = Palette.rgb(0x8D3D31)
+    /// The coat itself.
+    public static let coat = Palette.rgb(0xA5493A)
+    /// The coat's front.
+    public static let coatFront = Palette.rgb(0xC4614C)
+    /// His scarf.
+    public static let scarf = Palette.rgb(0xE9B765)
+    /// His face and his hand.
+    public static let face = Palette.rgb(0xEBC7A3)
+    /// His hat.
+    public static let hat = Palette.rgb(0x1D3640)
+    /// The pole he lights the lamps with.
+    public static let pole = Palette.rgb(0xC9A676)
+    /// His front leg. The other is in the ironwork's colour.
+    public static let frontLeg = Palette.rgb(0x152A33)
+
+    /// What he says is written on this.
+    public static let speech = Palette.rgb(0xFBF6EA)
+    /// The words he says, and the words on a sign.
+    public static let ink = Palette.rgb(0x23292B)
+    /// The quieter words under them.
+    public static let ink2 = Palette.rgb(0x535A5C)
+    /// Words on the button that is the one thing to press.
+    public static let onLight = Palette.rgb(0x2B2418)
+    /// A sign on a house.
+    public static let sign = Palette.rgb(0xDDE3DF)
+    /// A line of words straight on the street.
+    public static let onStreet = Palette.rgb(0xE1E8E6)
+    /// What was found in a house, straight on its wall.
+    public static let onHouse = Palette.rgb(0xC3CFCF)
+
+    /// The dark over the page the tour shows.
+    public static let tourDark = Palette.rgb(0x12242C, opacity: 0.86)
+    /// How the dark is taken away over what the tour shows, from the middle out.
+    public static let tourHole = Gradient(stops: [
+        .init(color: Palette.rgb(0x000000), location: 0),
+        .init(color: Palette.rgb(0x000000), location: 0.68),
+        .init(color: Palette.rgb(0x000000, opacity: 0), location: 1),
+    ])
+    /// The warm light round what the tour shows, from the middle out.
+    public static let tourLight = Gradient(stops: [
+        .init(color: Palette.rgb(0xFFD48A, opacity: 0.08), location: 0),
+        .init(color: Palette.rgb(0xFFD48A, opacity: 0.22), location: 0.68),
+        .init(color: Palette.rgb(0xFFD48A, opacity: 0), location: 1),
+    ])
+}
+
+/// The spaces and the corners of the set-up's own large words and buttons,
+/// which are drawn bigger than the app's pages.
+public enum StreetSpace {
+    /// Between the buttons in a column.
+    public static let buttons: CGFloat = 10
+    /// Beside the words of a button.
+    public static let inButton: CGFloat = 28
+    /// Beside the words of the one thing to press.
+    public static let inMainButton: CGFloat = 38
+    /// A button's corner.
+    public static let button: CGFloat = 17
+    /// Beside what he says.
+    public static let speechSide: CGFloat = 30
+    /// Over and under what he says.
+    public static let speechEdge: CGFloat = 26
+    /// Beside the tail of what he says, up to the first button.
+    public static let besideTail: CGFloat = 70
+    /// Under what he says in the tour, where his head is at the tail's foot.
+    public static let overHead: CGFloat = 144
+    /// The corner of what he says.
+    public static let speech: CGFloat = 28
+    /// The corner of a sign on a house.
+    public static let sign: CGFloat = 9
+    /// The corner of a sign that is pressed.
+    public static let pressedSign: CGFloat = 12
 }
 
 /// A shadow, in the canvas's own terms: its colour, its blur and how far it

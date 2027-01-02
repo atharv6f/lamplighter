@@ -19,7 +19,9 @@ class SentLink:
     shows, or a fact's words, or a job's name. An artifact is named only, and
     a tool reads it. They are saved with the message, so it reads the same in
     every later request. `outside` says that some of the thing came from
-    outside this Mac.
+    outside this Mac. `sent_out` is the version of a thing kept on this Mac that
+    you said to send to this session's model, and None when no such yes was
+    needed.
 
     `at` is an artifact's version then, or the number of a chat's last event.
     The rest is for a chat only: `turns` is how many turns it had, and
@@ -35,6 +37,7 @@ class SentLink:
     at: int | None = None
     turns: int = 0
     full_from: int | None = None
+    sent_out: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -33,7 +33,14 @@ struct ShellBands: View {
     /// drawn from, for "Start it again".
     let steps: StepRunner?
     let stepSource: StepSource
+    /// The acts of the source, nil on the reader, and its store, for "Leave
+    /// safe mode".
+    let acts: ActRunner?
+    let store: Store
+    /// The service inside an installed app, for "Open System Settings".
+    let installed: InstalledService?
     @State private var restart = ModelRestart()
+    @State private var leave = SafeModeLeave()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,12 +52,23 @@ struct ShellBands: View {
 
     @ViewBuilder private func bandView(_ band: ShellBand) -> some View {
         switch band {
+        case .turnedOff:
+            Band(.down, band.words(in: zone)) {
+                bandButton(InstalledServiceWords.openSettings) {
+                    Task { await installed?.openSystemSettings() }
+                }
+            }
+        case .doesNotStart:
+            Band(.down, band.words(in: zone))
         case .reading:
             Band(.calm, band.words(in: zone)) { EmptyView() }
         case .safeMode:
             Band(.safe, band.words(in: zone)) {
                 if opens(.leaveSafeMode) {
-                    bandButton(BandWords.leaveSafeMode) { navigation.openTop(.leaveSafeMode) }
+                    bandButton(ChatsInOrderWords.leaveSafeMode) {
+                        Task { await leave.press(acts: acts, store: store, navigation: navigation) }
+                    }
+                    .disabled(leave.leaving)
                 }
                 TextLink(BandWords.whatHappened) { navigation.openTop(.notices) }
             }
@@ -71,7 +89,11 @@ struct ShellBands: View {
             }
         case .reader:
             Band(.down, band.words(in: zone)) {
-                bandButton(BandWords.startLamplighter, action: actions.startService)
+                // A press can start neither a service turned off in System
+                // Settings nor a version that doesn't start.
+                if !bands.contains(.turnedOff), !bands.contains(.doesNotStart) {
+                    bandButton(BandWords.startLamplighter, action: actions.startService)
+                }
             }
         case .trial:
             Band(.calm, band.words(in: zone)) {
@@ -105,7 +127,6 @@ struct ShellBands: View {
 /// The bands' words.
 enum BandWords {
     static let whatHappened: AppWords = "What happened"
-    static let leaveSafeMode: AppWords = "Leave safe mode"
     static let startLamplighter: AppWords = "Start Lamplighter"
     static let backToMine: AppWords = "Back to mine"
     static let startItAgain: AppWords = "Start it again"

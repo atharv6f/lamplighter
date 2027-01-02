@@ -12,6 +12,9 @@ import PackageDescription
 // compile, and a warning fails the build.
 let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
+// The one package of somebody else's that is linked in, at one version.
+var packages: [Package.Dependency] = []
+
 // The portable targets use Foundation, Observation and the standard library
 // only, so they build and run their tests on Linux as well as on a Mac.
 var products: [Product] = []
@@ -55,8 +58,17 @@ var targets: [Target] = [
 // The targets that touch macOS or draw are listed only when the manifest is
 // read on a Mac, so Linux never tries to build them.
 #if os(macOS)
+    packages += [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.2")
+    ]
     targets += [
         .target(name: "MacAdapters", dependencies: ["Ports"], swiftSettings: strict),
+        // Apart from the other adapters, so only the owner's app holds Sparkle.
+        .target(
+            name: "AppUpdating",
+            dependencies: ["Ports", .product(name: "Sparkle", package: "Sparkle")],
+            swiftSettings: strict
+        ),
         // The typeface files and their licences are copied as one folder,
         // so each licence stays beside its typeface. GitHub's mark lies in a
         // folder with its licence the same way.
@@ -77,7 +89,7 @@ var targets: [Target] = [
             dependencies: ["Core", "Design", "LinkRecords", "Words"],
             resources: [
                 .copy("Resources/Highlight"), .copy("Resources/Mermaid"),
-                .copy("Resources/Slides"),
+                .copy("Resources/Slides"), .copy("Resources/Tour"),
             ],
             swiftSettings: strict
         ),
@@ -110,6 +122,7 @@ var targets: [Target] = [
         .library(name: "Core", targets: ["Core"]),
         .library(name: "Screens", targets: ["Screens"]),
         .library(name: "MacAdapters", targets: ["MacAdapters"]),
+        .library(name: "AppUpdating", targets: ["AppUpdating"]),
         .library(name: "TestKit", targets: ["TestKit"]),
         .library(name: "ReminderDesk", targets: ["ReminderDesk"]),
     ]
@@ -119,5 +132,6 @@ let package = Package(
     name: "Lamplighter",
     platforms: [.macOS(.v26)],
     products: products,
+    dependencies: packages,
     targets: targets
 )

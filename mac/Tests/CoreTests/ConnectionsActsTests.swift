@@ -144,6 +144,12 @@ func anApprovalTheServiceChallengesGoesOnceTheOwnerConfirms()
     async let main: Void = acts.makeMain()
     #expect(await answered() == ["server": .string("Notion"), "main": .bool(true)])
     await main
+    async let pictured: Void = acts.mark(with: .briefcase)
+    #expect(await answered() == ["server": .string("Notion"), "symbol": .string("briefcase")])
+    await pictured
+    async let coloured: Void = acts.mark(in: .teal)
+    #expect(await answered() == ["server": .string("Notion"), "colour": .string("teal")])
+    await coloured
 }
 
 /// The app on offer, and the way to sign in to it with this account's key.
@@ -304,6 +310,54 @@ func aSignInThatFailedSaysWhyAndOneTheOwnerStoppedSaysNothing() async throws {
     let second = await sentCall(farEnd)
     await farEnd.write(resultLine(callNumber(second), ConnectorRemoveReturns(atPos: 4)))
     #expect(await done)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func leavingWhileTheBrowserWaitsGivesTheSignInUp()
+    async
+{
+    let rig = ActRig(capabilities: capabilities)
+    let farEnd = await rig.link.connect()
+    let (steps, _) = madeUpSteps(.hangs, clock: rig.clock)
+    // "Disconnect" on the account's own page.
+    let acts = connectorActs(rig, steps: steps)
+    async let signedIn: Void = acts.connect(typed: nil, listed: ["Notion"])
+    while acts.signIn.standing != .waiting, !Task.isCancelled { await Task.yield() }
+    async let done = acts.disconnect()
+    let call = await sentCall(farEnd)
+    #expect(call["method"] == .string("connector.remove"))
+    #expect(acts.signIn.standing == .asking)
+    await farEnd.write(resultLine(callNumber(call), ConnectorRemoveReturns(atPos: 4)))
+    #expect(await done)
+    await signedIn
+    // "Cancel" where a new one is added.
+    let adding = addActs(rig, steps: steps)
+    async let added: Void = adding.connect(
+        notionApp, way(keyOf: nil), typed: nil, listed: ["Notion"])
+    let add = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(add), ConnectorAddReturns(server: "notion2", atPos: 4)))
+    while adding.signIn.standing != .waiting, !Task.isCancelled { await Task.yield() }
+    await adding.cancelled()
+    await added
+    #expect(adding.signIn.standing == .asking)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func leavingBeforeTheAccountIsMadeOpensNoBrowser()
+    async
+{
+    let rig = ActRig(capabilities: capabilities)
+    let farEnd = await rig.link.connect()
+    let (steps, commands) = madeUpSteps(.hangs, clock: rig.clock)
+    let acts = addActs(rig, steps: steps)
+    async let added: Void = acts.connect(
+        notionApp, way(keyOf: nil), typed: nil, listed: ["Notion"])
+    let add = await sentCall(farEnd)
+    await acts.cancelled()
+    await farEnd.write(
+        resultLine(callNumber(add), ConnectorAddReturns(server: "notion2", atPos: 4)))
+    await added
+    #expect(await commands.starts.isEmpty)
+    #expect(acts.signIn.standing == .asking)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anApprovalRefusedAsChangedReadsTheConnectorAgain()

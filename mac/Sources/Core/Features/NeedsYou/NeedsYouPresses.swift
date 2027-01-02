@@ -32,7 +32,7 @@ import Words
             AttentionPutOffParams(entry: entry.id, until: needsYouLater(now: now, zone: zone)))
     }
 
-    /// The owner pressed "Bring it back".
+    /// The owner pressed "Undo" on a reminder.
     public func bringBack(_ entry: AttentionEntry) async {
         await bringBack?.press(AttentionBringBackParams(entry: entry.id))
     }

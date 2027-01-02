@@ -31,7 +31,8 @@ struct ComposerField: NSViewRepresentable {
         view.setUpAsComposerField(style: Self.style)
         view.delegate = context.coordinator
         view.setAccessibilityLabel(name.text)
-        view.takesKeyboard = context.environment.composerTakesTheKeyboard
+        view.takesKeyboard =
+            context.environment.composerTakesTheKeyboard && !context.environment.isOnlyShown
         view.awaitsKeyboard = view.takesKeyboard
         let scroll = NSScrollView()
         scroll.drawsBackground = false
@@ -49,8 +50,10 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.cursor = cursor
         view.onReturn = onReturn
         view.filePaste = context.environment.composerFilePaste
-        view.isEditable = context.environment.isEnabled
-        view.isSelectable = context.environment.isEnabled
+        // On a page that is only shown, words typed here would go nowhere.
+        let takesWords = context.environment.isEnabled && !context.environment.isOnlyShown
+        view.isEditable = takesWords
+        view.isSelectable = takesWords
         view.textColor = Palette.forAppKit(colour)
         view.insertionPointColor = Palette.forAppKit(colour)
         // The screen empties the draft after a send. Writing the same words
@@ -60,6 +63,7 @@ struct ComposerField: NSViewRepresentable {
         }
         view.textPaste = context.environment.composerTextPaste
         view.marks(cursor?.marked ?? 0, leaving: cursor?.after ?? 0)
+        view.marksAdded(context.environment.composerAddedWords)
         if view.awaitsKeyboard { view.takeAwaitedKeyboard() }
     }
 
@@ -186,8 +190,16 @@ extension EnvironmentValues {
     /// The cursor of the composers inside. Nil: their screen doesn't follow it.
     @Entry public var composerCursor: ComposerCursor? = nil
 
+    /// The words the owner added to a text that was there before, as ranges
+    /// of UTF-16 units, which the composers inside draw marked.
+    @Entry public var composerAddedWords: [Range<Int>] = []
+
     /// Whether the composers inside take the keyboard as they open.
     @Entry fileprivate var composerTakesTheKeyboard = false
+
+    /// Whether the page is only shown, as in the tour, and none of it is to be
+    /// used: a composer inside then never takes the keyboard.
+    @Entry public var isOnlyShown = false
 }
 
 extension View {
@@ -356,6 +368,17 @@ final class PlainTextView: NSTextView {
             ],
             forCharacterRange: NSRange(
                 location: String(before).utf16.count - length, length: length))
+    }
+
+    /// Draws these words marked too. Their colour stays, since they are the
+    /// owner's own and only new.
+    func marksAdded(_ ranges: [Range<Int>]) {
+        let end = (string as NSString).length
+        for range in ranges where range.upperBound <= end {
+            layoutManager?.addTemporaryAttribute(
+                .backgroundColor, value: Palette.forAppKit(Palette.lampHalo),
+                forCharacterRange: NSRange(range))
+        }
     }
 
     /// How many lines the words take at a width, measured on the words

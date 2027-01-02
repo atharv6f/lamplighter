@@ -10,6 +10,7 @@ from lamplighter.core.mode_in_force import mode_in_force
 from lamplighter.core.run_deps import Deps
 from lamplighter.ports import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
     Failure,
@@ -31,7 +32,8 @@ async def starting_mode(
     your default mode at the moment it starts. A job's session takes its
     job's own mode, as the job was when its occurrence was claimed. A
     rehearsal saves none, nor does a comment's helper: each runs as `auto`
-    and changes nothing whatever the mode.
+    and changes nothing whatever the mode. Nor does the run of a call the app
+    handed over, which asks you whatever the mode.
     """
     if saves_no_mode(inbound):
         return None
@@ -47,7 +49,7 @@ async def starting_mode(
 
 def saves_no_mode(inbound: Inbound) -> bool:
     """Say whether the session this first row starts saves no mode, and runs as auto."""
-    return inbound.channel in (SHADOW_CHANNEL, COMMENT_CHANNEL)
+    return inbound.channel in (SHADOW_CHANNEL, COMMENT_CHANNEL, HANDED_CHANNEL)
 
 
 async def job_mode(jobs: JobLedger, session_id: str) -> PermissionMode | Failure:

@@ -1,6 +1,6 @@
-// A whiteboard in the app: a box follows the mouse and is told of where it
-// was let go, a part pressed twice is typed on, a new drawing takes the old one's place, and the whole board
-// comes out as a picture and a PDF.
+// A whiteboard in the app: what the mouse and the keys do on its page is what
+// the page says, a new drawing takes the old one's place, comments go with the
+// board, and the whole board comes out as a picture and a PDF.
 
 import AppKit
 import LinkRecords
@@ -26,7 +26,7 @@ private func shownBoard() throws -> ShownArtifact {
     ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .whiteboard, title: "Moving day",
-            private: false, outside: false, version: 1), version: 1,
+            keptHere: false, outside: false, version: 1), version: 1,
         look: ArtifactLook(
             name: "Plain", pageColor: "#e0f0d0", textColor: "#111111", quietColor: "#777777",
             accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia",
@@ -43,165 +43,216 @@ private func shownBoard() throws -> ShownArtifact {
     try await view.callAsyncJavaScript(script, arguments: [:], contentWorld: .page) as? String
 }
 
-/// Takes the second box by its middle and moves it, as the mouse does.
-@MainActor private func drag(
-    _ view: WKWebView, right: CGFloat, down: CGFloat, endingWith end: NSEvent.EventType
-) async throws {
-    let found = try await view.callAsyncJavaScript(
-        """
-        const at = document.querySelector('[data-key="b2"] rect').getBoundingClientRect()
-        return [at.left + at.width / 2, at.top + at.height / 2]
-        """, arguments: [:], contentWorld: .page)
-    let start = try #require(found as? [Double])
-    let steps: [(NSEvent.EventType, CGFloat)] = [
-        (.leftMouseDown, 0), (.leftMouseDragged, 0.5), (.leftMouseDragged, 1), (end, 1),
-    ]
-    let window = try #require(view.window)
-    for (kind, share) in steps {
-        let y = start[1] + down * share
-        let place = NSPoint(
-            x: start[0] + right * share, y: view.isFlipped ? y : view.bounds.height - y)
+/// The board's page in a window, with its script and what it said.
+@MainActor private final class BoardPage {
+    let page: WalledPage
+    let window: NSWindow
+    let view: WKWebView
+    private let heard: Heard
+
+    /// `tools` is nil for a board that is only looked at. `beside` are other
+    /// scripts for the same page.
+    init(tools: BoardTools? = BoardTools(), beside: [PageScript] = []) async throws {
+        let heard = Heard()
+        self.heard = heard
+        let script = PageScript(name: BoardScript.name, source: BoardScript.source) {
+            heard.texts.append($0)
+        }
+        let page = WalledPage(scripts: [script] + beside)
+        self.page = page
+        await page.show(try Self.drawn(try shownBoard(), tools))
+        view = try #require(page.view)
+        window = ScreensTests.window(showing: view)
+        window.setContentSize(NSSize(width: 900, height: 700))
+        #expect(try await comesTrue { page.state == .open })
+        // The page shows all of the board once it has a size.
+        let at = "return document.querySelector('.box').getBoundingClientRect().left"
+        if tools != nil {
+            #expect(try await comesTrue { try await self.number(at) > 80 })
+        }
+    }
+
+    static func drawn(_ shown: ShownArtifact, _ tools: BoardTools?) throws -> String {
+        BoardDrawing(Board(shown), style: BoardStyle(shown.look), tools: tools).page
+    }
+
+    /// Everything the script said, but what is only typed so far.
+    var said: [BoardSaid] {
+        heard.texts.compactMap { BoardSaid($0) }.filter {
+            if case .draft = $0 { false } else { true }
+        }
+    }
+
+    var drafts: [BoardSaid] {
+        heard.texts.compactMap { BoardSaid($0) }.compactMap {
+            if case .draft(let said) = $0 { said } else { nil }
+        }
+    }
+
+    func forget() { heard.texts = [] }
+
+    func ask(_ script: String) async throws -> String? {
+        try await ScreensTests.ask(view, script)
+    }
+
+    func number(_ script: String) async throws -> Double {
+        let found = try await view.callAsyncJavaScript(
+            script, arguments: [:], contentWorld: .page)
+        return try #require(found as? Double)
+    }
+
+    /// Draws the board anew, as the app does after each thing you did.
+    func drawAgain(tools: BoardTools = BoardTools()) async throws {
+        _ = try await page.call(
+            "draw", of: BoardScript.name, with: try Self.drawn(try shownBoard(), tools))
+    }
+
+    /// The middle of an element, from the top left of the page.
+    func middle(_ selector: String) async throws -> NSPoint {
+        let found = try await view.callAsyncJavaScript(
+            """
+            const at = document.querySelector(selector).getBoundingClientRect()
+            return [at.left + at.width / 2, at.top + at.height / 2]
+            """, arguments: ["selector": selector], contentWorld: .page)
+        let place = try #require(found as? [Double])
+        return NSPoint(x: place[0], y: place[1])
+    }
+
+    func mouse(_ kind: NSEvent.EventType, at place: NSPoint, clicks: Int = 1) throws {
+        let y = view.isFlipped ? place.y : view.bounds.height - place.y
         let event = try #require(
             NSEvent.mouseEvent(
-                with: kind, location: view.convert(place, to: nil), modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil,
-                eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseUp ? 0 : 1))
+                with: kind, location: view.convert(NSPoint(x: place.x, y: y), to: nil),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: clicks, pressure: kind == .leftMouseUp ? 0 : 1))
         switch kind {
         case .leftMouseDown: view.mouseDown(with: event)
         case .leftMouseUp: view.mouseUp(with: event)
         default: view.mouseDragged(with: event)
         }
     }
-}
 
-/// Types into whatever has the keyboard, as the keys do.
-@MainActor private func key(_ letters: String, code: UInt16 = 0, in window: NSWindow) throws {
-    for kind in [NSEvent.EventType.keyDown, .keyUp] {
-        window.sendEvent(
-            try #require(
-                NSEvent.keyEvent(
-                    with: kind, location: .zero, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, characters: letters,
-                    charactersIgnoringModifiers: letters, isARepeat: false, keyCode: code)))
+    func press(at place: NSPoint) throws {
+        try mouse(.leftMouseDown, at: place)
+        try mouse(.leftMouseUp, at: place)
+    }
+
+    /// Takes an element by its middle and moves it, as the mouse does.
+    func drag(_ selector: String, right: CGFloat, down: CGFloat) async throws {
+        let start = try await middle(selector)
+        try mouse(.leftMouseDown, at: start)
+        for share in [0.5, 1] {
+            try mouse(
+                .leftMouseDragged,
+                at: NSPoint(x: start.x + right * share, y: start.y + down * share)
+            )
+        }
+        try mouse(.leftMouseUp, at: NSPoint(x: start.x + right, y: start.y + down))
+    }
+
+    /// Types into whatever has the keyboard, as the keys do.
+    func key(_ letters: String, code: UInt16 = 0, with held: NSEvent.ModifierFlags = []) throws {
+        for kind in [NSEvent.EventType.keyDown, .keyUp] {
+            window.sendEvent(
+                try #require(
+                    NSEvent.keyEvent(
+                        with: kind, location: .zero, modifierFlags: held,
+                        timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: window.windowNumber, context: nil, characters: letters,
+                        charactersIgnoringModifiers: letters, isARepeat: false, keyCode: code)))
+        }
+    }
+
+    /// Opens the field on a thing, by two presses.
+    func type(on selector: String, whichSays was: String) async throws {
+        window.makeFirstResponder(view)
+        try await ScreensTests.press(selector, in: view, clicks: 2)
+        try #require(try await comesTrue { try await self.field() == was })
+    }
+
+    /// What the field on the board holds. "none" when there is no field to
+    /// type in.
+    func field() async throws -> String? {
+        try await ask("return document.querySelector('textarea:not([readonly])')?.value ?? 'none'")
     }
 }
 
-/// What the field on the board holds. "none" when there is no field to type in.
-private let field = "return document.querySelector('textarea:not([readonly])')?.value ?? 'none'"
+private let firstBox = "[data-ref=\"box:b1\"] rect"
+private let secondBox = "[data-ref=\"box:b2\"] rect"
+/// A place with nothing on it, off the tools too.
+private let nowhere = NSPoint(x: 860, y: 20)
 
 @Suite(.serialized) @MainActor struct BoardViewTests {
-    /// The board's page in a window, with its script.
-    private func opened(canMove: Bool, _ heard: Heard, beside: [PageScript] = []) async throws
-        -> (WalledPage, NSWindow)
-    {
-        let shown = try shownBoard()
-        let page = WalledPage(
-            scripts: [
-                PageScript(name: BoardScript.name, source: BoardScript.source) {
-                    heard.texts.append($0)
-                }
-            ] + beside)
-        await page.show(
-            BoardDrawing(Board(shown), style: BoardStyle(shown.look), canMove: canMove).page)
-        let window = window(showing: try #require(page.view))
-        #expect(try await comesTrue { page.state == .open })
-        return (page, window)
-    }
-
     @Test(.timeLimit(.minutes(1))) func aBoxGoesWithTheMouseAndSaysWhereItWasLetGo() async throws {
-        let heard = Heard()
-        let (page, window) = try await opened(canMove: true, heard)
-        defer { window.close() }
-        let view = try #require(page.view)
-        let shown = try shownBoard()
-        try await drag(view, right: 80, down: 20, endingWith: .leftMouseUp)
-        #expect(try await comesTrue { !heard.texts.isEmpty })
-        let said = try #require(heard.texts.first.flatMap { BoardSaid($0) })
-        guard case .moved(let part, let x, let y) = said else {
-            Issue.record("said \(said)")
+        let board = try await BoardPage()
+        defer { board.window.close() }
+        let layout = BoardLayout(Board(try shownBoard()), width: BoardDrawing.width, textSize: 14)
+        let was = try #require(layout.boxes.last?.rect)
+        let scale = try await board.number(
+            "return document.querySelector('.box').getScreenCTM().a")
+        try await board.drag(secondBox, right: 80, down: 20)
+        #expect(try await comesTrue { !board.said.isEmpty })
+        guard case .placed(let places, let drawings)? = board.said.first else {
+            Issue.record("said \(board.said)")
             return
         }
-        #expect(part == "p-000000000003")
-        // The board is wider than this window, so it is drawn smaller, and the
-        // box goes further in its own measure than the mouse did.
-        let drawnAt = try await ask(
-            view, "return String(document.getElementById('board').getScreenCTM().a)")
-        let scale = try #require(drawnAt.flatMap(Double.init))
-        #expect(scale < 1)
-        #expect(abs(x - 80 / scale) <= 2)
-        #expect(abs(y - 20 / scale) <= 2)
+        #expect(drawings.isEmpty)
+        #expect(places.count == 1)
+        let place = try #require(places[.box("b2")])
+        #expect(abs(place.left - was.left - 80 / scale) <= 2)
+        #expect(abs(place.top - was.top - 20 / scale) <= 2)
+        #expect(abs(place.width - was.width) <= 0.2)
         // The arrow went with it, and its words wait for the new drawing.
         #expect(
-            try await ask(view, "return String(document.querySelectorAll('.arrow text').length)")
-                == "0")
+            try await board.ask(
+                "return String(document.querySelectorAll('.arrow text').length)") == "0")
 
         // Events the page makes up move nothing.
-        _ = try await ask(
-            view,
+        _ = try await board.ask(
             """
-            const box = document.querySelector('[data-key="b1"]')
+            const box = document.querySelector('.box')
             for (const [name, x] of [['mousedown', 0], ['mousemove', 90], ['mouseup', 90]])
                 box.dispatchEvent(new MouseEvent(name, {bubbles: true, clientX: x, buttons: 1}))
             """)
         try await Task.sleep(for: .milliseconds(200))
-        #expect(heard.texts.count == 1)
+        #expect(board.said.count == 1)
 
         // A new drawing takes the place of the old one.
-        let drawn = BoardDrawing(
-            Board(title: "Another day", way: .down, boxes: []), style: BoardStyle(shown.look))
-        _ = try await page.call("draw", of: BoardScript.name, with: drawn.page)
+        try await board.drawAgain()
         #expect(
-            try await ask(
-                view,
-                """
-                return [...document.querySelectorAll('main')].map(each => each.innerText.trim()).join()
-                """) == "Another day")
+            try await board.ask("return String(document.querySelectorAll('.arrow text').length)")
+                == "1")
         #expect(
-            try await ask(view, "return String(document.querySelectorAll('style').length)") == "1")
+            try await board.ask("return String(document.querySelectorAll('style').length)") == "1")
     }
 
     @Test(.timeLimit(.minutes(1))) func aPressOnABoxOrAnArrowIsForACommentAndADragIsNot()
         async throws
     {
-        let moves = Heard()
         let comments = Heard()
-        let (page, window) = try await opened(
-            canMove: true, moves,
+        let board = try await BoardPage(
             beside: [
                 PageScript(name: CommentScript.name, source: CommentScript.source) {
                     comments.texts.append($0)
                 }
             ])
-        defer { window.close() }
-        let view = try #require(page.view)
+        defer { board.window.close() }
         func presses() -> [SaidPress] {
             comments.texts.compactMap {
                 if case .pressed(let press) = SaidByPage($0) { press } else { nil }
             }
         }
-        // Words that were marked before are not what the drag or the press is on.
-        _ = try await ask(view, "getSelection().selectAllChildren(document.querySelector('h1'))")
-        try await drag(view, right: 60, down: 10, endingWith: .leftMouseUp)
-        #expect(try await comesTrue { !moves.texts.isEmpty })
+        try await board.drag(secondBox, right: 60, down: 10)
+        #expect(try await comesTrue { !board.said.isEmpty })
         try await Task.sleep(for: .milliseconds(200))
         #expect(presses() == [])
+        board.forget()
 
-        // The page isn't told of a new drawing here, so the box stays moved.
-        try await press("[data-key=\"b1\"]", in: view)
-        #expect(try await comesTrue { presses().count == 1 })
-        #expect(presses().last?.part == "p-000000000002")
-        #expect(presses().last?.label == "Pack the kitchen")
-        #expect(presses().last?.words == "")
-        #expect(moves.texts.count == 1)
-
-        // The line of an arrow is thin, and a press beside it still counts.
-        let drawn = BoardDrawing(
-            Board(try shownBoard()), style: BoardStyle(try shownBoard().look), canMove: true)
-        _ = try await page.call("draw", of: BoardScript.name, with: drawn.page)
-        let beside = try await ask(
-            view,
+        // The line of an arrow is thin, and a press beside it still counts. Looked at before
+        // the box it starts at is picked, whose dot then covers the start.
+        try await board.drawAgain()
+        let beside = try await board.ask(
             """
             const line = document.querySelector('.arrow path')
             const at = line.getPointAtLength(4).matrixTransform(line.getScreenCTM())
@@ -209,75 +260,106 @@ private let field = "return document.querySelector('textarea:not([readonly])')?.
             return document.elementFromPoint(at.x + wide, at.y)?.closest('[data-part]')?.dataset.part
             """)
         #expect(beside == "p-000000000004")
-        try await press(".arrow", in: view)
+
+        try await press(firstBox, in: board.view)
+        #expect(try await comesTrue { presses().count == 1 })
+        #expect(presses().last?.part == "p-000000000002")
+        #expect(presses().last?.label == "Pack the kitchen")
+        #expect(presses().last?.words == "")
+        // The press picked the box too, which the app needs no word of.
+        #expect(board.said.isEmpty)
+        #expect(
+            try await board.ask("return String(document.getElementById('bar').hidden)") == "false")
+
+        try await press(".arrow", in: board.view)
         #expect(try await comesTrue { presses().count == 2 })
         #expect(presses().last?.part == "p-000000000004")
         #expect(presses().last?.label == "then")
-
-        // A mark shows on the lines of a box and of an arrow, also in a new
-        // drawing, and never on the wide line nobody sees.
-        let marks = PageMarks(
-            pressed: "p-000000000002", working: [], changed: ["p-000000000004"], follow: nil
-        ).text
-        _ = try await page.call("mark", of: CommentScript.name, with: marks)
-        let lines = """
-            return ['[data-key="b1"] rect', '[data-key="b2"] rect', '.arrow path', '.near']
-                .map(each => getComputedStyle(document.querySelector(each)).strokeWidth).join()
-            """
-        #expect(try await ask(view, lines) == "3px,1.2px,2px,14px")
-        _ = try await page.call("draw", of: BoardScript.name, with: drawn.page)
-        #expect(try await comesTrue { try await ask(view, lines) == "3px,1.2px,2px,14px" })
     }
 
-    @Test(.timeLimit(.minutes(1))) func aPartPressedTwiceIsTypedOn() async throws {
-        let heard = Heard()
+    @Test(.timeLimit(.minutes(1))) func theMarksOfCommentsStayOnTheirPartsAndGoWithTheBoard()
+        async throws
+    {
         let comments = Heard()
-        let (page, window) = try await opened(
-            canMove: true, heard,
+        let board = try await BoardPage(
             beside: [
                 PageScript(name: CommentScript.name, source: CommentScript.source) {
                     comments.texts.append($0)
                 }
             ])
-        defer { window.close() }
-        let view = try #require(page.view)
-        window.makeFirstResponder(view)
-        func ended() -> [BoardSaid] {
-            heard.texts.compactMap { BoardSaid($0) }.filter {
-                if case .draft = $0 { false } else { true }
-            }
+        defer { board.window.close() }
+        func place() -> Double? {
+            comments.texts.compactMap {
+                if case .places(let now) = SaidByPage($0) {
+                    now[PageMark.pressed]?.top
+                } else {
+                    nil
+                }
+            }.last
         }
-        let shown = try shownBoard()
-        func drawAgain() async throws {
-            let drawn = BoardDrawing(Board(shown), style: BoardStyle(shown.look), canMove: true)
-            _ = try await page.call("draw", of: BoardScript.name, with: drawn.page)
-        }
+        // A mark shows on the lines of a box and of an arrow, also in a new
+        // drawing, and never on the wide line nobody sees.
+        let marks = PageMarks(
+            pressed: PageMark(key: PageMark.pressed, part: "p-000000000002", marked: nil),
+            changed: ["p-000000000004"]
+        ).text
+        _ = try await board.page.call("mark", of: CommentScript.name, with: marks)
+        let widths = """
+            return ['[data-ref="box:b1"] rect', '[data-ref="box:b2"] rect', '.arrow path', '.near']
+                .map(each => getComputedStyle(document.querySelector(each)).strokeWidth).join()
+            """
+        #expect(try await board.ask(widths) == "3px,1.2px,2px,14px")
+        try await board.drawAgain()
+        #expect(try await comesTrue { try await board.ask(widths) == "3px,1.2px,2px,14px" })
 
-        for (press, part, was) in [
-            ("[data-key=\"b1\"] rect", "p-000000000002", "Pack the kitchen"),
-            (".arrow text", "p-000000000004", "then"),
-            (".group text", "p-000000000005", "At home"),
-        ] {
-            heard.texts = []
-            try await ScreensTests.press(press, in: view, clicks: 2)
-            #expect(try await comesTrue { try await ask(view, field) == was })
+        // The card of a comment stands beside its part, wherever the board is moved.
+        #expect(try await comesTrue { place() != nil })
+        let before = try #require(place())
+        try await press("[data-zoom=in]", in: board.view)
+        try await press("[data-zoom=in]", in: board.view)
+        #expect(try await comesTrue { place() != before })
+        // A comment on a part out of sight brings it into view.
+        for _ in 0..<4 { try await press("[data-zoom=in]", in: board.view) }
+        let second = PageMark(key: PageMark.pressed, part: "p-000000000003", marked: nil)
+        _ = try await board.page.call("show", of: CommentScript.name, with: second.text)
+        #expect(
+            try await comesTrue {
+                let at = try await board.middle(secondBox)
+                return at.x > 0 && at.x < 900 && at.y > 0 && at.y < 700
+            })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPartPressedTwiceIsTypedOn() async throws {
+        let comments = Heard()
+        let board = try await BoardPage(
+            beside: [
+                PageScript(name: CommentScript.name, source: CommentScript.source) {
+                    comments.texts.append($0)
+                }
+            ])
+        defer { board.window.close() }
+        let things: [(String, BoardRef, String)] = [
+            (firstBox, .box("b1"), "Pack the kitchen"),
+            (".arrow text", .arrow("b1", "b2"), "then"),
+            (".group text", .group("p-000000000005"), "At home"),
+        ]
+        for (press, ref, was) in things {
+            board.forget()
+            try await board.type(on: press, whichSays: was)
             // The words were chosen, so the first key takes their place.
-            try key("o", code: 31, in: window)
-            try key("k", code: 40, in: window)
-            #expect(try await comesTrue { try await ask(view, field) == "ok" })
-            let words = TypedWords(part: part, was: was, text: "ok")
+            try board.key("o", code: 31)
+            try board.key("k", code: 40)
+            #expect(try await comesTrue { try await board.field() == "ok" })
+            let words = BoardSaid.typed(TypedWords(ref: ref, was: was, text: "ok"))
             // The app has the words before they are done, in case the page closes.
-            #expect(
-                try await comesTrue {
-                    heard.texts.contains { BoardSaid($0) == .draft(words) }
-                })
+            #expect(try await comesTrue { board.drafts.contains(words) })
             // A new drawing waits for the field.
-            try await drawAgain()
-            #expect(try await ask(view, field) == "ok")
-            try key("\r", code: 36, in: window)
-            #expect(try await comesTrue { ended() == [.typed(words)] })
-            try await drawAgain()
-            #expect(try await ask(view, field) == "none")
+            try await board.drawAgain()
+            #expect(try await board.field() == "ok")
+            try board.key("\r", code: 36)
+            #expect(try await comesTrue { board.said == [words] })
+            try await board.drawAgain()
+            #expect(try await board.field() == "none")
         }
         // The first press of two is one for a comment, and typing takes it back.
         #expect(try await comesTrue { comments.texts.last.flatMap { SaidByPage($0) } == .letGo })
@@ -286,67 +368,141 @@ private let field = "return document.querySelector('textarea:not([readonly])')?.
     @Test(.timeLimit(.minutes(1))) func escapeKeepsTheOldWordsAndAPressElsewhereTheNew()
         async throws
     {
-        let heard = Heard()
-        let (page, window) = try await opened(canMove: true, heard)
-        defer { window.close() }
-        let view = try #require(page.view)
-        window.makeFirstResponder(view)
-        let box = "[data-key=\"b1\"] rect"
+        let board = try await BoardPage()
+        defer { board.window.close() }
         for isKept in [false, true] {
-            try await press(box, in: view, clicks: 2)
-            #expect(try await comesTrue { try await ask(view, field) == "Pack the kitchen" })
-            try key("o", code: 31, in: window)
-            #expect(try await comesTrue { try await ask(view, field) == "o" })
-            if isKept {
-                try await press("h1", in: view)
-            } else {
-                try key("\u{1b}", code: 53, in: window)
-            }
-            let words = TypedWords(part: "p-000000000002", was: "Pack the kitchen", text: "o")
+            try await board.type(on: firstBox, whichSays: "Pack the kitchen")
+            try board.key("o", code: 31)
+            #expect(try await comesTrue { try await board.field() == "o" })
+            if isKept { try board.press(at: nowhere) } else { try board.key("\u{1b}", code: 53) }
+            let words = TypedWords(ref: .box("b1"), was: "Pack the kitchen", text: "o")
             let end = isKept ? BoardSaid.typed(words) : .calledOff
-            #expect(try await comesTrue { heard.texts.last.flatMap { BoardSaid($0) } == end })
-            #expect(try await ask(view, field) == "none")
-            let shown = try shownBoard()
-            let drawn = BoardDrawing(Board(shown), style: BoardStyle(shown.look), canMove: true)
-            _ = try await page.call("draw", of: BoardScript.name, with: drawn.page)
+            #expect(try await comesTrue { board.said.last == end })
+            #expect(try await board.field() == "none")
+            try await board.drawAgain()
         }
     }
 
     @Test(.timeLimit(.minutes(1))) func aBoxGoesOnlyWhenYouAreDoneWithAnEmptyField() async throws {
-        let heard = Heard()
-        let (page, window) = try await opened(canMove: true, heard)
-        defer { window.close() }
-        let view = try #require(page.view)
-        let shown = try shownBoard()
+        let board = try await BoardPage()
+        defer { board.window.close() }
         for isDone in [false, true] {
-            window.makeFirstResponder(view)
-            try await press("[data-key=\"b1\"] rect", in: view, clicks: 2)
-            #expect(try await comesTrue { try await ask(view, field) == "Pack the kitchen" })
-            try key("\u{7f}", code: 51, in: window)
-            #expect(try await comesTrue { try await ask(view, field) == "" })
+            try await board.type(on: firstBox, whichSays: "Pack the kitchen")
+            try board.key("\u{7f}", code: 51)
+            #expect(try await comesTrue { try await board.field() == "" })
             if isDone {
-                try key("\r", code: 36, in: window)
+                try board.key("\r", code: 36)
             } else {
-                window.makeFirstResponder(nil)
+                board.window.makeFirstResponder(nil)
             }
-            let words = TypedWords(part: "p-000000000002", was: "Pack the kitchen", text: "")
+            let words = TypedWords(ref: .box("b1"), was: "Pack the kitchen", text: "")
             let end = isDone ? BoardSaid.typed(words) : .calledOff
-            #expect(try await comesTrue { heard.texts.last.flatMap { BoardSaid($0) } == end })
-            let drawn = BoardDrawing(Board(shown), style: BoardStyle(shown.look), canMove: true)
-            _ = try await page.call("draw", of: BoardScript.name, with: drawn.page)
+            #expect(try await comesTrue { board.said.last == end })
+            try await board.drawAgain()
         }
     }
 
+    @Test(.timeLimit(.minutes(1))) func wordsAreKeptWhenTheKeyboardLeaves() async throws {
+        let board = try await BoardPage()
+        defer { board.window.close() }
+        try await board.type(on: firstBox, whichSays: "Pack the kitchen")
+        try board.key("o", code: 31)
+        #expect(try await comesTrue { try await board.field() == "o" })
+        _ = try await board.page.call("keyboardLeft", of: BoardScript.name)
+        let words = TypedWords(ref: .box("b1"), was: "Pack the kitchen", text: "o")
+        #expect(try await comesTrue { board.said.last == .typed(words) })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aToolMakesANoteWhereYouPressAndAPenALine() async throws {
+        let board = try await BoardPage()
+        defer { board.window.close() }
+        board.window.makeFirstResponder(board.view)
+        // An empty field makes no note.
+        for words in ["", "ok"] {
+            try await press("[data-tool=note]", in: board.view)
+            try board.press(at: NSPoint(x: 780, y: 500))
+            #expect(try await comesTrue { try await board.field() == "" })
+            if !words.isEmpty {
+                try board.key("o", code: 31)
+                try board.key("k", code: 40)
+                #expect(try await comesTrue { try await board.field() == words })
+            }
+            try board.key("\r", code: 36)
+            #expect(try await comesTrue { !board.said.isEmpty })
+            guard case .added(let new)? = board.said.last else {
+                #expect(words.isEmpty && board.said == [.calledOff])
+                board.forget()
+                try await board.drawAgain()
+                continue
+            }
+            #expect(new.shape == .note)
+            #expect(new.text == "ok")
+            #expect(new.from == nil)
+        }
+        try await board.drawAgain()
+
+        board.forget()
+        try await press("[data-tool=pen]", in: board.view)
+        try await board.drag(firstBox, right: 90, down: 70)
+        #expect(try await comesTrue { !board.said.isEmpty })
+        guard case .drew(let points)? = board.said.last else {
+            Issue.record("said \(board.said)")
+            return
+        }
+        #expect(points.count >= 2)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anArrowGoesFromADotToTheBoxItIsLetGoOver() async throws {
+        let board = try await BoardPage()
+        defer { board.window.close() }
+        try await press(secondBox, in: board.view)
+        #expect(
+            try await comesTrue {
+                try await board.ask("return String(document.querySelectorAll('[data-dot]').length)")
+                    == "4"
+            })
+        let dot = try await board.middle("[data-dot]")
+        let box = try await board.middle(firstBox)
+        try await board.drag("[data-dot]", right: box.x - dot.x, down: box.y - dot.y)
+        #expect(try await comesTrue { board.said == [.joined(.box("b2"), .box("b1"))] })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theKeysUndoCopyAndDelete() async throws {
+        let board = try await BoardPage()
+        defer { board.window.close() }
+        board.window.makeFirstResponder(board.view)
+        try await press(firstBox, in: board.view)
+        let keys: [(String, UInt16, NSEvent.ModifierFlags, BoardSaid)] = [
+            ("d", 2, .command, .copied([.box("b1")])),
+            ("z", 6, .command, .undid),
+            ("z", 6, [.command, .shift], .redid),
+            ("\u{7f}", 51, [], .removed([.box("b1")])),
+        ]
+        for (letter, code, held, said) in keys {
+            board.forget()
+            try board.key(letter, code: code, with: held)
+            #expect(try await comesTrue { board.said == [said] }, "\(letter)")
+        }
+        // With a tool's letter the next press makes its thing.
+        board.forget()
+        try board.key("t", code: 17)
+        try board.press(at: NSPoint(x: 780, y: 500))
+        #expect(try await comesTrue { try await board.field() == "" })
+        // A letter typed there is only a letter.
+        try board.key("p", code: 35)
+        #expect(try await comesTrue { try await board.field() == "p" })
+    }
+
     @Test(.timeLimit(.minutes(1))) func aBoardThatIsOnlyReadStaysAsItIs() async throws {
-        let heard = Heard()
-        let (page, window) = try await opened(canMove: false, heard)
-        defer { window.close() }
-        let view = try #require(page.view)
-        try await drag(view, right: 80, down: 20, endingWith: .leftMouseUp)
-        try await press("[data-key=\"b1\"] rect", in: view, clicks: 2)
+        let board = try await BoardPage(tools: nil)
+        defer { board.window.close() }
+        board.window.makeFirstResponder(board.view)
+        try await board.drag(secondBox, right: 80, down: 20)
+        try await press(firstBox, in: board.view, clicks: 2)
+        try board.key("z", code: 6, with: .command)
         try await Task.sleep(for: .milliseconds(300))
-        #expect(try await ask(view, field) == "none")
-        #expect(heard.texts == [])
+        #expect(try await board.field() == "none")
+        #expect(board.said == [])
     }
 
     @Test(.timeLimit(.minutes(1))) func theWindowShowsTheBoardAndItsChanges() async throws {
@@ -375,7 +531,7 @@ private let field = "return document.querySelector('textarea:not([readonly])')?.
         await board.shows(
             ShownArtifact(
                 artifact: Artifact(
-                    id: artifact.id, type: artifact.type, title: "Another day", private: false,
+                    id: artifact.id, type: artifact.type, title: "Another day", keptHere: false,
                     outside: false, version: 2), version: 2, look: first.look, parts: first.parts))
         #expect(
             try await comesTrue {

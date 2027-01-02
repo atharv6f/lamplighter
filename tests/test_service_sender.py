@@ -15,13 +15,12 @@ from lamplighter.adapters.in_memory import (
     InMemoryOutbox,
 )
 from lamplighter.core.event_types import (
-    PRIVACY_CHANGED,
     READ_VERSION,
     SESSION_STARTED,
 )
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.reply_places import ReplyPlaces
-from lamplighter.core.sender import HELD_PRIVATE, Sender, SenderParts
+from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.ports import (
     RUN_STARTED,
     Capabilities,
@@ -31,7 +30,6 @@ from lamplighter.ports import (
     Failure,
     FailureKind,
     Inbound,
-    JsonObject,
     NewEvent,
     Outbound,
     OutboxRow,
@@ -42,8 +40,8 @@ from lamplighter.ports import (
 from tests.fake_clock import START, FakeClock
 from tests.loop_kit import MAX_RECORD_BYTES
 
-PHONE = Capabilities(buttons=True, edits=True, leaves_mac=True)
-SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
+PHONE = Capabilities(buttons=True, edits=True)
+SCREEN = Capabilities(buttons=False, edits=False)
 TG = "sess-telegram"
 # A made-up channel the service pushes to, besides the phone.
 SCREEN_CHANNEL = "screen"
@@ -113,7 +111,7 @@ class World:
         del session_id
         return self.phone if channel == "telegram" else self.screen
 
-    def started(self, session_id: str, channel: str, private: bool = False) -> None:
+    def started(self, session_id: str, channel: str, kept_here: bool = False) -> None:
         at = utc_text(self.clock.now())
         batch = [
             NewEvent(
@@ -123,8 +121,8 @@ class World:
                 at,
             )
         ]
-        if private:
-            batch.append(NewEvent(RUN_STARTED, 2, {"private": True}, at, run_id="r1"))
+        if kept_here:
+            batch.append(NewEvent(RUN_STARTED, 2, {"kept_here": True}, at, run_id="r1"))
         assert run(self.log.append(session_id, batch, 0)) is not None
 
     def enqueue(self, session_id: str, text: str) -> str:
@@ -262,52 +260,15 @@ def test_a_channel_that_refuses_the_bot_is_stopped_until_the_service_starts_agai
     assert world.due() == ["one"]
 
 
-def test_a_private_sessions_message_never_leaves_the_mac(
-    world: World, caplog: pytest.LogCaptureFixture
-) -> None:
-    world.started("sess-private", "telegram", private=True)
-    world.enqueue("sess-private", "secret one")
-    world.enqueue("sess-private", "secret two")
-    with caplog.at_level(logging.WARNING):
-        world.round()
-        # Held again each round, but logged once.
-        world.round()
-    assert world.phone.texts() == []
-    assert world.due() == ["secret one", "secret two"]
-    held = [line for line in caplog.messages if HELD_PRIVATE in line]
-    assert held == [f"{HELD_PRIVATE} Session sess-pri."]
-    assert "secret" not in caplog.text
-
-
-def test_a_reply_goes_to_the_phone_once_private_is_off(world: World) -> None:
-    world.started("sess-private", "telegram", private=True)
-    world.enqueue("sess-private", "now shared")
+def test_a_reply_of_a_model_on_this_mac_goes_where_you_ask(world: World) -> None:
+    # Where a reply goes is your own pick. Only another model may not read it.
+    world.started("sess-here", "telegram", kept_here=True)
+    world.enqueue("sess-here", "for your phone")
+    assert run(world.sender.show_again(question("sess-here"))) is None
     world.round()
-    assert world.phone.texts() == []
-    payload: JsonObject = {"session": "sess-private", "to": False, "client": "Made-up"}
-    at = utc_text(world.clock.now())
-    off = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, at)
-    assert run(world.log.append(side_log_id("sess-private"), [off], 0)) == 1
-    world.round()
-    assert world.phone.texts() == ["now shared"]
-
-
-def test_a_chat_you_set_private_keeps_its_messages_off_the_phone(
-    world: World,
-) -> None:
-    world.started("sess-private", "telegram")
-    payload: JsonObject = {"session": "sess-private", "to": True, "client": "Made-up"}
-    at = utc_text(world.clock.now())
-    on = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, at)
-    assert run(world.log.append(side_log_id("sess-private"), [on], 0)) == 1
-    world.enqueue("sess-private", "secret")
-    world.round()
-    assert world.phone.texts() == [] and world.due() == ["secret"]
-
-
-def test_a_private_sessions_message_reaches_a_channel_on_the_mac(world: World) -> None:
-    world.started("sess-private", SCREEN_CHANNEL, private=True)
-    world.enqueue("sess-private", "mine")
+    assert "for your phone" in world.phone.texts()
+    world.started("sess-screen", SCREEN_CHANNEL, kept_here=True)
+    world.enqueue("sess-screen", "mine")
     world.round()
     assert world.screen is not None and world.screen.texts() == ["mine"]
 
@@ -357,14 +318,6 @@ def test_a_question_not_yet_sent_is_left_to_the_round_and_shown_once(
     assert world.phone.sent == []
     world.round()
     assert [shown.maybe_duplicate for shown in world.phone.sent] == [False]
-
-
-def test_a_private_sessions_question_is_not_shown_again_off_the_mac(
-    world: World,
-) -> None:
-    world.started("sess-private", "telegram", private=True)
-    assert run(world.sender.show_again(question("sess-private"))) is None
-    assert world.phone.sent == []
 
 
 def test_a_question_shown_again_that_fails_is_logged_and_tried_again_later(
@@ -668,25 +621,6 @@ def test_a_clash_on_a_row_no_client_marked_still_ends_the_round(world: World) ->
     )
     world.enqueue(TG, "one")
     assert run(world.sender.round()) == failed("conflict")
-
-
-def test_a_private_session_s_row_that_names_the_phone_still_never_leaves_the_mac(
-    world: World,
-) -> None:
-    world.started(APP, "mac", private=True)
-    out = put(
-        world,
-        Outbound(
-            out_id=oid(APP, "x"),
-            session_id=APP,
-            kind="reply",
-            text="Hi.",
-            place="phone",
-        ),
-    )
-    world.round()
-    assert world.phone.sent == []
-    assert row_of(world, out).state == "pending"
 
 
 def test_the_rows_of_a_session_the_sender_does_not_take_wait(world: World) -> None:

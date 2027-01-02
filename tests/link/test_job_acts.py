@@ -11,6 +11,7 @@ import pytest
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.link.job_acts import JOB_RUNNING, NOT_DUE, TIME_PASSED
 from lamplighter.app.link.saved_job import NO_SUCH_JOB
+from lamplighter.core import job_of
 from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
     JobSkip,
@@ -20,6 +21,7 @@ from lamplighter.ports import (
 from scripts.made_up_jobs import set_jobs
 from tests.link.job_act_bench import JobActBench, job_act_bench
 from tests.schedule_kit import job, paused, utc
+from tests.settings_text import with_local_first, with_paid_first
 
 LIMIT = 200_000
 NOTES = dataclasses.replace(job("notes", every_minutes=60), check="tidy-notes")
@@ -77,6 +79,28 @@ def test_a_run_by_hand_is_a_running_row_of_its_own_due_this_second(
     assert isinstance(occurrence, dict)
     assert (occurrence["key"], occurrence["state"]) == (row.key, "running")
     assert occurrence["session"] == row.session_id
+
+
+@pytest.mark.parametrize(
+    ("settings", "kept"), [(with_local_first(), True), (with_paid_first(), False)]
+)
+def test_a_run_by_hand_is_kept_here_when_it_starts_here(
+    tmp_path: Path, settings: str, kept: bool
+) -> None:
+    made = job_act_bench(tmp_path, [job("tea")], settings=settings)
+    made.answered("job.run_now", job="tea")
+    (row,) = made.unsettled()
+    assert job_of(row).kept_here is kept
+    made.connection.close()
+
+
+def test_a_run_by_hand_replies_on_the_mac_while_no_phone_is_paired(
+    bench: Bench,
+) -> None:
+    bench.answered("job.run_now", job="notes")
+    (row,) = bench.unsettled()
+    assert job_of(row).channel == "telegram"
+    assert row.deliver_to == "terminal"
 
 
 def test_a_run_by_hand_sent_twice_makes_one_row(bench: Bench) -> None:

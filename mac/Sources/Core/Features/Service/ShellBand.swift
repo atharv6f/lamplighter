@@ -8,6 +8,11 @@ import Words
 
 /// One band over the page.
 public enum ShellBand: Sendable, Equatable {
+    /// The owner turned the service off in System Settings.
+    case turnedOff
+    /// The installed app's service doesn't start in this version, and there is
+    /// no earlier one to go back to.
+    case doesNotStart
     /// launchd runs the process and its socket does not open yet.
     case starting
     /// The service reads the runs a kill left open, this many, before it
@@ -46,20 +51,34 @@ public enum ShellSource: Sendable, Equatable {
 }
 
 /// The bands over a shell's page, top first, from the main source's state,
-/// the source the shell is drawn from, that source's store, and the model
-/// that chats or jobs miss.
+/// the source the shell is drawn from, that source's store, the model that
+/// chats or jobs miss, and what keeps the service of an installed app from
+/// running.
 @MainActor public func shellBands(
-    state: WatcherState, source: ShellSource, store: Store, modelDown: ModelDown? = nil
+    state: WatcherState, source: ShellSource, store: Store, modelDown: ModelDown? = nil,
+    fault: InstalledFault? = nil
 ) -> [ShellBand] {
     let drawnFrom: [ShellBand]
     switch source {
-    case .reader(let lastAlive): return [.reader(lastAlive: lastAlive)]
+    case .reader(let lastAlive):
+        return faultBand(fault) + [.reader(lastAlive: lastAlive)]
     case .trial:
         drawnFrom =
             store.status.map { [.trial(cap: $0.today.cap, capRuns: $0.today.capRuns)] } ?? []
-    case .main: drawnFrom = mainBands(state, status: store.status, modelDown: modelDown)
+    case .main:
+        drawnFrom =
+            faultBand(fault)
+            + mainBands(state, status: store.status, modelDown: modelDown)
     }
     return drawnFrom + (store.readAgainAfterBreaches ? [.readAgain] : [])
+}
+
+private func faultBand(_ fault: InstalledFault?) -> [ShellBand] {
+    switch fault {
+    case .turnedOff: [.turnedOff]
+    case .doesNotStart: [.doesNotStart]
+    case nil: []
+    }
 }
 
 private func mainBands(_ state: WatcherState, status: Status?, modelDown: ModelDown?)
@@ -84,6 +103,8 @@ extension ShellBand {
     /// the case, with times in the zone given.
     public func words(in zone: DrawingZone) -> AppWords {
         switch self {
+        case .turnedOff: InstalledServiceWords.turnedOff
+        case .doesNotStart: InstalledServiceWords.doesNotStart
         case .starting: "Lamplighter is starting. This takes a few seconds."
         case .reading(let runs):
             "Lamplighter is back. It is checking "
@@ -105,7 +126,7 @@ extension ShellBand {
         case .catchingUp: "Catching up with what changed while this app was away"
         case .notKnown:
             "Lamplighter is in a state this app does not know, so this app may be older than"
-                + " Lamplighter. Build the app again from your Lamplighter folder."
+                + " Lamplighter. Update it in Settings, under General."
         case .readAgain:
             "A change could not be read. What this app shows was read again from Lamplighter."
         case .trial(let cap, let capRuns):
@@ -114,27 +135,19 @@ extension ShellBand {
         }
     }
 
-    /// The model that is away, told apart from the one that works when that
-    /// is on this Mac too.
     private func awayName(_ work: WorkWithoutIt) -> AppWords {
         switch work {
-        case .stops, .privateWaits(restOn: .paid): "The model on this Mac"
-        case .privateWaits(restOn: .onThisMac): "A model on this Mac"
-        case .onlyPrivateRuns, .goesTo: "Your main model"
+        case .stops, .waitsOnThisMac: "The model on this Mac"
+        case .goesToAnother: "Your main model"
         }
     }
 
     private func withoutIt(_ work: WorkWithoutIt) -> AppWords {
         switch work {
         case .stops: "Nothing can run until it is back."
-        case .onlyPrivateRuns:
-            "Only private chats and private jobs run until it is back."
-        case .privateWaits(restOn: .paid):
-            "Private chats and private jobs wait. Other work uses the paid model."
-        case .privateWaits(restOn: .onThisMac):
-            "Private chats and private jobs wait. Other work uses another model on this Mac."
-        case .goesTo(.paid): "The paid model does its work until it is back."
-        case .goesTo(.onThisMac):
+        case .waitsOnThisMac:
+            "Chats and jobs on this Mac wait. Other work uses the paid model."
+        case .goesToAnother:
             "Another model on this Mac does its work until it is back."
         }
     }
@@ -161,8 +174,12 @@ extension ShellBand {
     /// What safe mode's band adds when the status says since when and how
     /// many messages it kept.
     private func keptWords(_ facts: SafeModeFacts, zone: DrawingZone) -> AppWords {
-        " Since " + clockTime(facts.since.date, in: zone) + " it has kept "
-            + (facts.keptMessages == 1
-                ? "1 message" : "\(countWords(facts.keptMessages)) messages") + "."
+        let kept: AppWords =
+            switch facts.keptMessages {
+            case 0: "no messages"
+            case 1: "1 message"
+            default: "\(countWords(facts.keptMessages)) messages"
+            }
+        return " Since " + clockTime(facts.since.date, in: zone) + " it has kept " + kept + "."
     }
 }

@@ -10,17 +10,17 @@ extension TextRole {
     /// A message the owner wrote, in its bubble in a chat.
     static let chatMessage = TextRole(.reading, Palette.ink)
     /// Lamplighter's reply in a chat.
-    static let chatReply = TextRole(.reading, Palette.ink)
+    static let chatReply = TextRole(.answer, Palette.ink)
     /// The headings of a reply, of sizes 1, 2 and 3.
     static let chatReplyHeadings = [
         TextRole(.title, Palette.ink, heading: true),
-        TextRole(.heading, Palette.ink, heading: true),
-        TextRole(.reading.semibold, Palette.ink, heading: true),
+        TextRole(.answer.semibold, Palette.ink, heading: true),
+        TextRole(.answer.semibold, Palette.ink, heading: true),
     ]
     /// Lines a reply quotes.
-    static let chatReplyQuote = TextRole(.reading, Palette.ink2)
+    static let chatReplyQuote = TextRole(.answer, Palette.ink2)
     /// What a step did, in the chat's lines of a run's work.
-    static let chatStep = TextRole(.body, Palette.ink2)
+    static let chatStep = TextRole(.body, Palette.ink3)
     /// What the step touched and how it went, after it; and the time a run
     /// has worked.
     static let chatStepAside = TextRole(.body, Palette.ink3)
@@ -31,13 +31,15 @@ extension TextRole {
     /// A line across a chat in the service's words, such as where a run
     /// carried on.
     static let chatLine = TextRole(.small, Palette.ink3)
-    /// What a run changed, under its reply.
-    static let chatChanged = TextRole(.small, Palette.ink2)
-    /// What can be done with a run, in the line under its reply, the same
-    /// size as the words beside it.
+    /// What can be done with a message or an answer, in the line under it.
+    static let chatPress = TextRole(.body, Palette.ink3, oneLine: true)
+    /// What an answer changed, on its card.
+    static let chatCardTitle = TextRole(.body, Palette.ink)
+    /// A link in a quiet line of the chat, the same size as the words beside
+    /// it.
     static let chatRunLink = TextRole(.small, Palette.ink2, oneLine: true)
-    /// The step a run is at now, in those lines; how many were completed.
-    static let chatStepNow = TextRole(.body.semibold, Palette.ink)
+    /// The step a run is at now, in those lines.
+    static let chatStepNow = TextRole(.body, Palette.ink)
     /// The press that opens the run in Phoenix.
     static let openTrace = TextRole(.body.semibold, Palette.teal, oneLine: true)
     /// The message an answer is to, over the answer's details.
@@ -53,9 +55,10 @@ extension TextRole {
     static let chatDetailText = TextRole(.body, Palette.ink2)
     /// What one step did, at the head of its panel.
     static let chatStepTitle = TextRole(.heading, Palette.ink, heading: true)
-    /// The title of an artifact, over its page beside the chat.
-    static let artifactTitle = TextRole(
-        .body.semibold, Palette.ink, oneLine: true, heading: true)
+    /// The title of an artifact, over its page and on its card. Where there is
+    /// too little room for it, it is cut: a title as wide as its words would
+    /// push the window past the edge of the screen.
+    static let artifactTitle = TextRole(.body.semibold, Palette.ink, heading: true)
     /// What an artifact is, beside its title on its card.
     static let artifactType = TextRole(.small, Palette.ink3, oneLine: true)
     /// When a step ran, and a quiet note in its panel.
@@ -77,6 +80,16 @@ extension ReplyRoles {
     static let chatReply = ReplyRoles(
         body: .chatReply, headings: TextRole.chatReplyHeadings, code: .chatCode,
         quote: .chatReplyQuote)
+    /// What the model wrote before a step, among the steps.
+    static let chatStepSaid = ReplyRoles(
+        body: .chatStep,
+        headings: Array(repeating: TextRole.chatStepNow, count: TextRole.chatReplyHeadings.count),
+        code: .chatCode, quote: .chatStep)
+    /// What the model thinks, of which only the last lines are in view while
+    /// it goes on.
+    static let chatThinking = ReplyRoles(
+        body: chatStepSaid.body, headings: chatStepSaid.headings, code: chatStepSaid.code,
+        quote: chatStepSaid.quote, onWholeLines: true)
 
     /// A text Lamplighter wrote on another page, such as a job's reply: set
     /// as a chat's reply is, around the page's own role for its body.

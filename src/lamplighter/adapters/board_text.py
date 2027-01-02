@@ -9,14 +9,15 @@ anything stands: the app places it all when it draws the board.
 import json
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import count
 from typing import Literal, cast, get_args
 
 from lamplighter.ports import Unreadable
 
 type Way = Literal["down", "right"]
-type Shape = Literal["box", "question", "note"]
+type Shape = Literal["box", "question", "note", "oval", "diamond", "text"]
 
 # A board past this can't be taken in at a glance, and placing it takes the
 # app longer the more there is.
@@ -25,11 +26,17 @@ MOST_ARROWS = 100
 LONGEST_TEXT = 200
 LONGEST_LABEL = 60
 _KEY = re.compile(r"[A-Za-z0-9_-]{1,24}")
+# A bracket in the words around the JSON, such as [new], opens none.
+# A model may write the two lists of a board with no brackets round both.
+_BETWEEN = re.compile(r'[\s,]*(?:"?(?:boxes|arrows)"?\s*:\s*)?')
+_OPENS = re.compile(r"\{|\[(?=\s*\{)")
 # They count as not printable, and hold an emoji of a family or a Persian word
 # together.
 _JOINERS = "\u200c\u200d"
 _WAYS = get_args(Way.__value__)
-_SHAPES = get_args(Shape.__value__)
+SHAPES = get_args(Shape.__value__)
+# What a diagram in a document may have: Word draws each as a box.
+DIAGRAM_SHAPES = ("box", "question", "note")
 # Enough to mend, and no wall of text when all of a board is wrong.
 _MOST_PROBLEMS = 10
 
@@ -62,18 +69,21 @@ class Board:
     arrows: tuple[Arrow, ...]
 
 
-def read_board(text: str, known: Sequence[str] = ()) -> Board | Unreadable:
+def read_board(
+    text: str, known: Sequence[str] = (), shapes: Sequence[str] = SHAPES
+) -> Board | Unreadable:
     """Give the board a model wrote, or what is wrong with it.
 
     `known` are the keys of boxes that are on the board already, which the
-    text may name in its arrows and may not give to a box of its own.
+    text may name in its arrows and may not give to a box of its own. `shapes`
+    are those a box may have.
     """
     value = _json_in(text)
     if value is None:
         return Unreadable(
             ('Write one JSON object: {"way": ..., "boxes": [...], "arrows": [...]}.',)
         )
-    reader = _Reader()
+    reader = _Reader(shapes)
     way = value.get("way", "down")
     if way not in _WAYS:
         reader.problems.append('"way" must be "down" or "right".')
@@ -90,6 +100,45 @@ def read_board(text: str, known: Sequence[str] = ()) -> Board | Unreadable:
     return Unreadable(tuple(problems[:_MOST_PROBLEMS])) if problems else board
 
 
+def read_added(
+    pieces: Sequence[Mapping[str, object]],
+    there: Board,
+    named: Mapping[str, str],
+) -> Board | Unreadable:
+    """Give the boxes and arrows to add to a board, out of the pieces of a text.
+
+    A model writes them as a board of only what is new, or as the boxes and
+    arrows alone, one after another. An object with an end is an arrow, and any
+    other is a box, so neither can be taken for the other. `there` is the board as
+    it is, and `named` gives the key for a box's part id, since
+    a model that has read the board may write an arrow's end that way.
+    An arrow may name a box that is there, and a new box may not take its key.
+    A text that says all of the board again, and more, adds only what is more.
+    """
+    if len(pieces) > MOST_BOXES + MOST_ARROWS:
+        return Unreadable((_most(MOST_BOXES, "boxes"), _most(MOST_ARROWS, "arrows")))
+    reader = _Reader(SHAPES)
+    new, arrows = reader.pieces(pieces)
+    known = {box.key for box in there.boxes}
+    keys = {*known, *(box.key for box in new)}
+
+    def key_of(end: str) -> str:
+        # A model copies a part's id without its "p-" now and then.
+        return end if end in keys else named.get(end, named.get(f"p-{end}", end))
+
+    joined = tuple(
+        Arrow(key_of(arrow.start), key_of(arrow.end), arrow.text) for arrow in arrows
+    )
+    # With one of them left out or changed, it may mean to take that out or change it.
+    if {*there.boxes} <= {*new} and {*there.arrows} <= {*joined}:
+        new = tuple(box for box in new if box not in there.boxes)
+        joined = tuple(arrow for arrow in joined if arrow not in there.arrows)
+    # The board's own way stays, whatever a text to add says of it.
+    board = Board("down", new, joined)
+    problems = reader.problems or _clashes(board, known)
+    return Unreadable(tuple(problems[:_MOST_PROBLEMS])) if problems else board
+
+
 def too_full(board: Board) -> str | None:
     """Say so when a board holds more than one may."""
     if len(board.boxes) > MOST_BOXES:
@@ -101,21 +150,39 @@ def _most(count: int, name: str) -> str:
     return f"A board has at most {count} {name}."
 
 
-def board_text(board: Board, parts: Mapping[str, str] | None = None) -> str:
+def board_text(
+    board: Board,
+    parts: Mapping[str, str] | None = None,
+    near: Mapping[str, str] | None = None,
+) -> str:
     """Give the board as a model writes it, with a line for each box and arrow.
 
     `parts` are the ids to show, by the box's key, by `start>end` for an
     arrow, by `group:name` for a group and by nothing for the board itself.
+    `near` is the box that each thing drawn by hand stands by: a box by its
+    key, and a drawing by its part's id, which starts with `p-`.
     """
     ids = parts or {}
-    boxes = [_box_value(box, ids) for box in board.boxes]
+    by = near or {}
+    boxes = [
+        _box_value(box, ids) | ({"near": by[box.key]} if box.key in by else {})
+        for box in board.boxes
+    ]
     arrows = [_arrow_value(arrow, ids) for arrow in board.arrows]
     lists = [("boxes", boxes), ("arrows", arrows)]
+    keys = {box.key for box in board.boxes}
     groups = dict.fromkeys(box.group for box in board.boxes if box.group)
     if parts is not None and groups:
         lists.append(
             ("groups", [{"name": g, "part": ids[f"group:{g}"]} for g in groups])
         )
+    drawings = [
+        {"part": part_id, "near": key}
+        for part_id, key in by.items()
+        if part_id not in keys
+    ]
+    if drawings:
+        lists.append(("drawings", drawings))
     shown = [f'"{name}": {_lines(values)}' for name, values in lists]
     whole = {"way": board.way} | ({"part": ids[""]} if "" in ids else {})
     return json.dumps(whole)[:-1] + ",\n" + ",\n".join(shown) + "}"
@@ -163,10 +230,61 @@ def _json_in(text: str) -> Mapping[str, object] | None:
     return cast(Mapping[str, object], value) if isinstance(value, dict) else None
 
 
+def pieces_in(text: str) -> list[Mapping[str, object]] | None:
+    """Give the JSON objects of a text, one after another or in a list.
+
+    None when anything but commas or the name of a list stands between two of them:
+    those words would be lost without a word.
+    """
+    decoder, found, at = json.JSONDecoder(), list[object](), 0
+    while (start := _next_json(text, at)) is not None:
+        if found and not _BETWEEN.fullmatch(text, at, start):
+            return None
+        try:
+            value, at = decoder.raw_decode(text, start)
+        except (ValueError, RecursionError):
+            return None
+        found += cast(list[object], value) if isinstance(value, list) else [value]
+    if not found or not all(isinstance(each, dict) for each in found):
+        return None
+    return cast(list[Mapping[str, object]], found)
+
+
+def _next_json(text: str, at: int) -> int | None:
+    found = _OPENS.search(text, at)
+    return None if found is None else found.start()
+
+
 class _Reader:
     """Reads the pieces of a board and keeps what is wrong with them."""
 
-    def __init__(self) -> None:
+    def pieces(
+        self, pieces: Sequence[Mapping[str, object]]
+    ) -> tuple[tuple[Box, ...], tuple[Arrow, ...]]:
+        """Read boxes, arrows and boards of either, whichever each piece is."""
+        boxes, arrows = list[Box | None](), list[Arrow | None]()
+        for piece in pieces:
+            names = piece.keys()
+            lists, ends = names & {"boxes", "arrows"}, names & {"from", "to"}
+            of_a_box = names & {"shape", "group"}
+            if (lists and (ends or of_a_box or names & {"id", "text"})) or (
+                ends and of_a_box
+            ):
+                self.problems.append(_MIXED)
+            elif lists or not names - {"way"}:
+                boxes += map(self.box, self.listed(piece, "boxes", MOST_BOXES))
+                arrows += map(self.arrow, self.listed(piece, "arrows", MOST_ARROWS))
+            elif ends:
+                arrows.append(self.arrow(piece))
+            else:
+                boxes.append(self.box(piece))
+        return (
+            tuple(box for box in boxes if box is not None),
+            tuple(arrow for arrow in arrows if arrow is not None),
+        )
+
+    def __init__(self, shapes: Sequence[str]) -> None:
+        self._shapes = shapes
         self.problems: list[str] = []
 
     def listed(
@@ -198,9 +316,10 @@ class _Reader:
             self.problems.append(
                 f'The box {key} needs a "text" of at most {LONGEST_TEXT} characters.'
             )
-        elif shape not in _SHAPES:
+        elif shape not in self._shapes:
+            known = ", ".join(self._shapes)
             self.problems.append(
-                f'The "shape" of the box {key} must be "box", "question" or "note".'
+                f'The "shape" of the box {key} must be one of {known}.'
             )
         elif group is None or len(group) > LONGEST_LABEL:
             self.problems.append(
@@ -245,13 +364,30 @@ def plain_words(value: object) -> str | None:
     return " ".join(shown.split())
 
 
-def _clashes(board: Board, known: Sequence[str]) -> list[str]:
-    keys = Counter(box.key for box in board.boxes)
-    keys.update(known)
+def free_key(taken: Collection[str]) -> str:
+    """Give the first key such as `b6` that no box has."""
+    return next(key for n in count(1) if (key := f"b{n}") not in taken)
+
+
+_MIXED = (
+    'Write each box and each arrow as an object of its own: a box with "id" and "text",'
+    ' and an arrow with "from" and "to".'
+)
+
+
+def _clashes(board: Board, known: Collection[str] = ()) -> list[str]:
+    boxes = Counter(box.key for box in board.boxes)
+    keys = {*boxes, *known}
     ways = Counter((arrow.start, arrow.end) for arrow in board.arrows)
+    free = free_key(keys)
     problems = [] if keys else ["A board needs at least one box."]
     problems += [
-        f"There are two boxes with the id {k}." for k, n in keys.items() if n > 1
+        f"There are two boxes with the id {k}." for k, n in boxes.items() if n > 1
+    ]
+    problems += [
+        f"There is a box {k} already. Give a new one an id of its own, such as {free}."
+        for k in boxes
+        if k in known
     ]
     for start, end in ways:
         problems += [

@@ -76,6 +76,10 @@ _ACTS_ON_COMMENT = (
     " AND json_extract(result, '$.result.comment.id') = :id"
 )
 _BY_SESSION = "session_id = :id"
+# A check lives in its chat, so it goes and comes back with it. Its links and its
+# findings come before it in the list, as they are found by its row.
+_CHECK_OF = "setup ->> '$.from_chat' = :id AND setup -> '$.watch' IS NOT NULL"
+_CHECKS_OF = f"(SELECT job_id FROM jobs WHERE {_CHECK_OF})"
 
 # In the order a delete goes through them.
 TABLES = (
@@ -173,7 +177,8 @@ TABLES = (
             "saved_at",
         ),
         rows_of={
-            "chat": "from_kind = 'chat' AND from_id = :id",
+            "chat": "(from_kind = 'chat' AND from_id = :id)"
+            f" OR (from_kind = 'job' AND from_id IN {_CHECKS_OF})",
             "job": "from_kind = 'job' AND from_id = :id",
         },
     ),
@@ -205,13 +210,19 @@ TABLES = (
             "wake_hash",
         ),
     ),
-    # A job made in a chat outlives it. It keeps the chat's id, which then
-    # leads to a deleted chat.
+    Table(
+        "findings",
+        json=("found",),
+        plain=("finding_id", "job_id", "found_at", "due_at", "told_at", "dropped_at"),
+        rows_of={"job": "job_id = :id", "chat": f"job_id IN {_CHECKS_OF}"},
+    ),
+    # A job made in a chat outlives it, unless it is a check. It keeps the chat's
+    # id, which then leads to a deleted chat.
     Table(
         "jobs",
         json=("setup", "standing"),
         plain=("job_id", "made_at"),
-        rows_of={"job": "job_id = :id"},
+        rows_of={"job": "job_id = :id", "chat": _CHECK_OF},
     ),
     Table("horizons", json=(), plain=("job_id", "at")),
     Table("mail_marks", json=(), plain=("job_id", "account", "at", "place")),
@@ -257,6 +268,7 @@ TABLES = (
         plain=("artifact_id", "part_id", "words"),
     ),
     Table("artifact_looks", json=("look",), plain=("artifact_id",)),
+    Table("artifact_look_ups", json=("look_up",), plain=("artifact_id",)),
     Table(
         "artifact_saves",
         json=(),
@@ -275,6 +287,19 @@ TABLES = (
         rows_of={"comment": "comment_id = :id"},
         in_order="number",
     ),
+    # Kept with its artifact, whose own store takes the row away.
+    Table(
+        "artifact_sends",
+        json=("file", "settled"),
+        plain=(
+            "send_id",
+            "artifact_id",
+            "place",
+            "made_at",
+            "session_id",
+            "tab",
+        ),
+    ),
     Table(
         "deleted_things",
         json=("kept",),
@@ -287,4 +312,6 @@ TABLES = (
         json=(),
         plain=("path", "access", "opened_at"),
     ),
+    Table("files_kept_here", json=(), plain=("path", "writer")),
+    Table("commands_kept_here", json=(), plain=("writer",)),
 )

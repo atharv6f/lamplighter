@@ -16,18 +16,19 @@ DELETED_KEPT = timedelta(days=30)
 class DeletedThing:
     """One deleted thing.
 
-    `private` is the mark it had when it was deleted. `emptied_at` is None
+    `kept_here` is the mark it had when it was deleted. `emptied_at` is None
     while the thing can be brought back. Once it is set, nothing is left of
     what the thing said: `title` is None, and `kept` holds at most `helpers`.
 
     `kept` is what bringing it back needs that its own saved rows don't
-    hold: the chats a folder held, or a skill's files. For a chat that went
-    with helpers, the act store puts their session ids there as `helpers`.
+    hold: the chats a folder held, a skill's files, or the `chat` a check lives
+    in. For a chat that went with helpers, the act store puts their session ids
+    there as `helpers`.
     """
 
     name: ThingName
     title: str | None
-    private: bool
+    kept_here: bool
     at: str
     emptied_at: str | None = None
     kept: JsonObject = field(default_factory=dict[str, JsonValue])

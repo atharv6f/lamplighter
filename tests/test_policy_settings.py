@@ -288,8 +288,20 @@ def test_a_rule_for_a_tool_that_is_not_listed_is_refused() -> None:
     assert str(raised.value) == "policy.rules[2] (typo): shel is not a listed tool"
 
 
+def test_a_rule_for_a_tool_that_starts_a_helper_passes_unlisted() -> None:
+    # A helper has no tool that starts another, and what the owner set for
+    # reading websites must still let it start.
+    rules = (Rule(id="allow_research", decision="allow", tool="research_web"),)
+    check_rules(rules, ENTRIES)
+
+
+def test_the_rule_for_commands_passes_where_no_shell_is_listed() -> None:
+    listed = {name: each for name, each in ENTRIES.items() if name != "shell"}
+    check_rules((Rule("commands", "allow", tool="shell"),), listed)
+
+
 def test_a_connector_tool_s_rule_passes_unlisted_and_is_checked_listed() -> None:
-    # A private chat lists no connector, and a review can take a row away,
+    # A kept chat lists no connector, and a review can take a row away,
     # so the same settings must still start the chat.
     rules = (Rule(id="notes", decision="deny", tool="notes__add_note"),)
     check_rules(rules, ENTRIES)
@@ -352,6 +364,7 @@ def test_the_shipped_settings_file_has_the_shipped_table() -> None:
     assert [rule.id for rule in shipped.policy.rules] == [
         "reads",
         "file_changes",
+        "commands",
         "changes_with_an_undo",
     ]
 

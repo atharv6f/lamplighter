@@ -174,5 +174,8 @@ def forget_built_apps(copy: Path) -> None:
     if not build.resolve().is_relative_to(copy.resolve()):
         return
     for app in build.rglob("*.app"):
+        # A framework links to the app it holds. The app itself is met too.
+        if app.is_symlink():
+            continue
         subprocess.run([LSREGISTER, "-u", str(app)], check=False, capture_output=True)
         shutil.rmtree(app)

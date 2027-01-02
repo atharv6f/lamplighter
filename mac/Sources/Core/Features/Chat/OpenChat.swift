@@ -22,10 +22,14 @@ import Words
     /// The act of "Carry on with the model on this Mac" at the day's cap.
     /// Nil where no act can go.
     public let carryOnHere: ActControl<RunAgainParams, RunAgainReturns>?
-    /// The Private switch, and what follows a run that got no answer.
-    public let privacy: ChatPrivacy
     /// The model of this chat, when the owner sets one for it.
     public let model: ChatModel
+    /// How much its model thinks, and how long it answers.
+    public let answering: ChatAnswering
+    /// "Use for new chats", in the same menu.
+    public let forNewChats: NewChatsPresses
+    /// What follows a run that got no answer.
+    public let afterNoAnswer: AfterNoAnswer
     /// The comments the owner writes on the artifacts beside it.
     public let comments: ChatComments
     /// The formatted form of each reply drawn.
@@ -57,6 +61,8 @@ import Words
 
     /// The message the owner is changing. Nil when they change none.
     public private(set) var edit: MessageEdit?
+    /// "Try again" under the newest answer, while its menu is open.
+    public private(set) var again: AnswerAgain?
     /// The message whose earlier version of the chat the owner looks at. Nil
     /// for the newest version.
     public private(set) var version: ItemId?
@@ -85,12 +91,19 @@ import Words
         }
         stop = acts?.control(for: Calls.sessionStop)
         carryOnHere = acts?.control(for: Calls.runAgain)
-        privacy = ChatPrivacy(session: session, acts: acts, loader: source.loader) {
-            source.privateOffer(of: session)
+        let model = ChatModel(session: session, acts: acts, loader: source.loader) { pick in
+            guard source.store.sessions[session]?.keptHere == true,
+                let sources = source.loader.modelSources
+            else { return nil }
+            return paidModel(pick, sources)
         }
-        comments = ChatComments(session: session, acts: acts, loader: source.loader)
-        model = ChatModel(session: session, acts: acts, loader: source.loader)
+        self.model = model
+        answering = ChatAnswering(session: session, acts: acts)
+        forNewChats = NewChatsPresses(acts: acts, loader: source.loader)
+        afterNoAnswer = AfterNoAnswer(acts: acts, model: model)
         unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
+        comments = ChatComments(
+            session: session, acts: acts, loader: source.loader, unsent: unsent)
         comments.takeBack = { [unsent] text in
             guard !unsent.text.contains(where: { !$0.isWhitespace }) else { return false }
             unsent.text = text
@@ -134,16 +147,21 @@ import Words
     }
 
     /// Whether the draft can go now. A file still on its way, or one that
-    /// did not come through, holds it, and so does a private thing linked in
-    /// a chat that isn't private.
+    /// did not come through, holds it.
     public var canSend: Bool {
-        hasDraft && attachments?.allReady != false && !waitsForPrivate
+        hasDraft && attachments?.allReady != false
     }
 
-    /// Whether the draft links something that only a private chat may link,
-    /// and this chat isn't private.
-    public var waitsForPrivate: Bool {
-        links.holdsPrivate && source.store.sessions[session]?.private != true
+    /// Which things kept on this Mac the draft sends to a paid model, and
+    /// whose that is. The page says so while it is written, and sending it is
+    /// the owner's yes. Nil when it sends none.
+    public var sendsOut: JobsLine? {
+        source.loader.willBeSent(links.all, to: source.paidModel(of: session))
+    }
+
+    /// The same for the message the owner is changing.
+    public var changeSendsOut: JobsLine? {
+        source.loader.willBeSent(edit?.links ?? [], to: source.paidModel(of: session))
     }
 
     private var hasWords: Bool {
@@ -155,25 +173,34 @@ import Words
     /// into an empty composer.
     public func send() async {
         guard let sends, canSend else { return }
-        if comments.pressed != nil, attachments?.all.isEmpty != false {
+        if comments.takeTheNext, attachments?.all.isEmpty != false {
             return await sendComment()
         }
         let text = draft
         let skill = pickedSkill
         let added = attachments?.take() ?? []
+        let sendOut = sendsOut != nil
         let linked = links.take()
         draft = ""
         pickedSkill = nil
-        await sends.send(text, skill: skill, attachments: added, links: linked)
+        await sends.send(
+            text, skill: skill, attachments: added, links: linked, sendOut: sendOut)
         takeBack()
     }
 
     /// What the owner typed goes to the part they pressed, and not to the
-    /// chat. A text that saved nothing comes back into an empty composer.
+    /// chat. A text that saved nothing comes back into an empty composer. A
+    /// comment takes no skill, and one left here would go with the message
+    /// after it.
     private func sendComment() async {
         let text = draft
         draft = ""
-        await comments.send(text)
+        pickedSkill = nil
+        guard comments.answering != nil else { return await comments.send(text) }
+        guard await !comments.reply(text) else { return }
+        // No row holds a reply that was not saved, so its words go back, before
+        // what was typed since.
+        draft = draft.isEmpty ? text : text + "\n\n" + draft
     }
 
     /// The owner picked a skill from the list over the composer. The "/" and
@@ -198,6 +225,17 @@ import Words
         takeBack()
     }
 
+    /// The owner sent words from the box of another page, or pressed a button that
+    /// says them. What waits unsent in the chat's own composer stays there. It gives
+    /// the words back when the service saved nothing.
+    public func say(_ words: String) async -> String? {
+        guard let sends else { return words }
+        await sends.send(words)
+        guard let back = sends.givenBack else { return nil }
+        sends.tookGivenBack()
+        return back.text
+    }
+
     /// Starts the owner's next message with `start`, before what they typed
     /// already. It goes to the chat, not to a part they had pressed.
     public func begin(_ start: String) {
@@ -219,6 +257,20 @@ import Words
         guard !links.tooMany else { return }
         comments.letGo()
         draft = hasWords ? draft + "\n\n" + words : words
+    }
+
+    /// The owner pressed "Slides" or "Whiteboard" under "Make from this". The
+    /// message links the artifact, so the chat can read it and the new one can be
+    /// traced to it. Where that would send a kept artifact to a paid model, the
+    /// message waits in the box instead, under the line that says so.
+    public func make(_ type: ArtifactType, from shown: ShownArtifact) async {
+        let artifact = shown.artifact, words = SendOutWords.make(type, from: shown.namedTab?.name)
+        let link = DraftLink(artifact)
+        guard source.loader.willBeSent([link], to: source.paidModel(of: session)) == nil else {
+            return write(words, fromAPage: artifact)
+        }
+        await sends?.send(words, links: [link])
+        takeBack()
     }
 
     /// The owner pressed "Change" beside the line that says the mode blocked
@@ -249,9 +301,30 @@ import Words
     /// stands, as they wrote it. One they were changing before is left as it
     /// was.
     public func change(_ message: ItemId) {
-        guard let acts, edit?.isSending != true, let item = held(message) else { return }
-        edit = MessageEdit(
-            item, since: ChangesSince(item, in: session, loader: source.loader, acts: acts))
+        guard let acts, edit?.isSending != true, again?.isSending != true,
+            let item = held(message)
+        else { return }
+        again = nil
+        edit = edit(of: item, acts)
+    }
+
+    /// The message as it waits in the inbox. Nil once a run has read it.
+    func waiting(_ message: ItemId) -> MessageItem? {
+        source.store.waiting.map(\.message).first { $0.id == message }
+    }
+
+    /// The owner took a waiting message back to change it: it is in the message
+    /// box again with all that went with it, before what they typed there since.
+    func write(again message: MessageItem) {
+        comments.letGo()
+        let was = MessageEdit(
+            message, since: nil,
+            linked: source.loader.state(Calls.linkList, LinkListParams(session: session)).answer)
+        draft = [was.text, draft].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        if let attachments { attachments.putBack(was.attachments + attachments.all) }
+        let ids = Set(was.links.map(\.id))
+        links.putBack(was.links + links.all.filter { !ids.contains($0.id) })
+        pickedSkill = pickedSkill ?? was.skill
     }
 
     /// The owner pressed "Cancel" in the message's box.
@@ -266,32 +339,124 @@ import Words
     /// the message it was opened on is gone from the page, they go to the
     /// composer instead, after what is typed there.
     public func sendChange() async {
-        guard let sends, let edit, edit.canSend else { return }
+        guard let edit, edit.canSend else { return }
+        // Only what the box says as they press is their yes.
+        switch await sendInPlace(edit, sendOut: changeSendsOut != nil) {
+        case .sent: self.edit = nil
+        case .isBack: break
+        case .isGone(let back):
+            self.edit = nil
+            if hasDraft { draft += "\n\n" + back.text } else { putBack(back) }
+        }
+    }
+
+    /// The owner pressed "Try again" under the newest answer: its menu opens.
+    /// It stays shut while a message is open to be changed, so that no words
+    /// typed there are lost.
+    public func openAgain(_ line: RunLine) {
+        guard let acts, edit == nil, again?.isSending != true, let message = line.tryAgain,
+            let item = held(message), let run = source.store.runs[line.run],
+            let chat = source.store.sessions[session], let models = source.loader.modelSources
+        else { return }
+        let before = models.before(run, in: chat)
+        let mostUsed = mostUsedModels(
+            Array(source.store.sessions.values), models, besides: session)
+        again = AnswerAgain(
+            run: line.run, message: edit(of: item, acts), before: before,
+            models: models.others(than: before, in: chat, mostUsed: mostUsed))
+    }
+
+    /// The menu closed with nothing sent.
+    public func closeAgain() {
+        guard again?.isSending != true else { return }
+        again = nil
+    }
+
+    /// The owner picked a way in that menu. What would send out more than
+    /// before asks first, and goes on `sendOutAgain`.
+    public func tryAgain(_ way: AnswerWay) async {
+        guard let again, !again.isSending, !asksFirst(way) else { return }
+        await send(again, way, sendOut: false)
+    }
+
+    /// Asks in the open menu before an answer that would send out more than
+    /// before. False when this one doesn't.
+    public func asksFirst(_ way: AnswerWay) -> Bool {
+        guard let again, let sends = sendsOut(again.message, again.once(way)) else { return false }
+        again.ask(way, sends: sends)
+        return true
+    }
+
+    /// The owner said yes to what the menu asked. Their yes is for the company
+    /// it named, so when that is another by now, the menu asks again.
+    public func sendOutAgain() async {
+        guard let again, !again.isSending, let asked = again.asked else { return }
+        if let sends = sendsOut(again.message, again.once(asked.way)), sends != asked.sends {
+            return again.ask(asked.way, sends: sends)
+        }
+        await send(again, asked.way, sendOut: true)
+    }
+
+    private func send(_ again: AnswerAgain, _ way: AnswerWay, sendOut: Bool) async {
+        switch await sendInPlace(again.message, sendOut: sendOut, once: again.once(way)) {
+        case .sent, .isGone: self.again = nil
+        case .isBack: again.takeBack()
+        }
+    }
+
+    /// What this answer to the message sends to a paid model that was not
+    /// sent there yet.
+    private func sendsOut(_ message: MessageEdit, _ once: AnswerOnce) -> AnswerSendsOut? {
+        let paid =
+            once.model.map { source.loader.paidModel(own: $0) } ?? source.paidModel(of: session)
+        guard let paid else { return nil }
+        let isWholeChat = source.store.sessions[session]?.keptHere == true
+        let linked = source.loader.willBeSent(message.links, to: paid)
+        guard isWholeChat || linked != nil else { return nil }
+        return AnswerSendsOut(paid: paid, isWholeChat: isWholeChat, linked: linked)
+    }
+
+    /// What became of a message sent in place of an earlier one.
+    private enum InPlace {
+        case sent
+        /// Nothing was saved, and the earlier one still stands.
+        case isBack
+        /// Nothing was saved, and the earlier one is gone from the page.
+        case isGone(GivenBack)
+    }
+
+    private func sendInPlace(_ edit: MessageEdit, sendOut: Bool, once: AnswerOnce? = nil) async
+        -> InPlace
+    {
+        guard let sends else { return .isBack }
         edit.isSent()
         if let since = edit.since, await !since.undone() {
             edit.isBack(nil)
-            return
+            return .isBack
         }
         version = nil
-        guard let back = await sends.send(edit) else {
-            self.edit = nil
-            return
-        }
-        if case .shown(let state) = page, state.rows.contains(where: { $0.shows(edit.message) }) {
-            edit.isBack(back.refusal)
-            sends.saidRefusal()
-            await edit.since?.readAgain()
-            return
-        }
-        self.edit = nil
-        if hasDraft { draft += "\n\n" + back.text } else { putBack(back) }
+        guard let back = await sends.send(edit, sendOut: sendOut, once: once) else { return .sent }
+        guard case .shown(let state) = page, state.rows.contains(where: { $0.shows(edit.message) })
+        else { return .isGone(back) }
+        edit.isBack(back.refusal)
+        sends.saidRefusal()
+        await source.loader.askAgain(of: edit.links)
+        await edit.since?.readAgain()
+        return .isBack
+    }
+
+    private func edit(of item: MessageItem, _ acts: ActRunner) -> MessageEdit {
+        MessageEdit(
+            item, since: ChangesSince(item, in: session, loader: source.loader, acts: acts),
+            linked: source.loader.state(Calls.linkList, LinkListParams(session: session)).answer)
     }
 
     /// The owner pressed an arrow under a changed message: the chat is shown
     /// as it was with that version of it, or as it is now for the newest.
     public func show(version message: ItemId) {
-        guard edit?.isSending != true else { return }
+        guard edit?.isSending != true, again?.isSending != true else { return }
         edit = nil
+        again = nil
         let items = source.store.timelines[session]?.items ?? []
         version = ChatVersions(items).isEarlier(message) ? message : nil
         turnedTo = message
@@ -321,14 +486,18 @@ import Words
         return nil
     }
 
-    /// The owner left the chat. Nothing more is sent by itself.
+    /// The owner left the chat. Nothing more is sent by itself. A skill picked
+    /// for a message they never wrote is let go, so it can't join another days later.
     public func close() {
+        if !unsent.isWritten { pickedSkill = nil }
         timeline.close()
         sends?.leave()
         stop?.leave()
         carryOnHere?.leave()
-        privacy.leave()
+        afterNoAnswer.leave()
         model.leave()
+        answering.leave()
+        forNewChats.leave()
         comments.leave()
     }
 

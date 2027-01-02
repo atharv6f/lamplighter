@@ -16,9 +16,11 @@ from lamplighter.ports import (
     MOST_MESSAGE_IMAGES,
     MOST_MESSAGE_LINKS,
     Accepted,
+    ChangedCall,
     CommentedText,
     Failure,
     FollowUp,
+    HowToAnswer,
     Inbound,
     Inbox,
     InboxEntry,
@@ -67,6 +69,12 @@ def test_an_accepted_message_is_pending_with_every_field(inbox: Inbox) -> None:
     assert first.inbox_id >= 1
     kept = InboxEntry(inbox_id=first.inbox_id, inbound=with_photo())
     assert pending(inbox) == (kept,)
+
+
+def test_the_answers_you_marked_are_pending_in_their_order(inbox: Inbox) -> None:
+    marked = dataclasses.replace(inbound(), answers="s/1/0/asked", picked=("b", "a"))
+    accepted(run(inbox.accept(marked)))
+    assert [entry.inbound for entry in pending(inbox)] == [marked]
 
 
 def test_a_second_accept_of_one_message_writes_nothing_and_keeps_the_first(
@@ -198,6 +206,7 @@ BROKEN = {
     "a command with an image": dataclasses.replace(
         inbound(), kind="command", command="stop", images=(PHOTO,)
     ),
+    "marked answers to no question": dataclasses.replace(inbound(), picked=("a",)),
     "text that is no JSON": dataclasses.replace(inbound(), text="\ud800"),
     "v zero": dataclasses.replace(inbound(), v=0),
     "an empty reply_to": dataclasses.replace(inbound(), reply_to=""),
@@ -264,6 +273,9 @@ BROKEN = {
         inbound(), kind="command", text="", command="stop",
         newer=(NewerTurns("sess-b", count=1, first=3, at=9),),
     ),
+    "a command that says how it is answered": dataclasses.replace(
+        inbound(), kind="command", text="", command="stop", how=HowToAnswer()
+    ),
     "a follow-up that comes from a chat": dataclasses.replace(
         inbound(), follow_up=FollowUp((7,))
     ),
@@ -301,9 +313,9 @@ def test_a_command_and_an_approval_answer_are_accepted(inbox: Inbox) -> None:
     assert [e.inbound for e in pending(inbox)] == [command, answer]
 
 
-def test_a_forwarded_private_reply_keeps_its_three_marks(inbox: Inbox) -> None:
+def test_a_forwarded_kept_reply_keeps_its_three_marks(inbox: Inbox) -> None:
     marked = dataclasses.replace(
-        inbound(), outside=True, reply_to="m:1:7", private=True
+        inbound(), outside=True, reply_to="m:1:7", kept_here=True
     )
     first = accepted(run(inbox.accept(marked)))
     assert pending(inbox) == (InboxEntry(inbox_id=first.inbox_id, inbound=marked),)
@@ -318,7 +330,7 @@ def test_a_coding_sessions_first_row_keeps_the_copy_it_asks_for(
         head=None,
         mode="code",
         pull=None,
-        private=True,
+        kept_here=True,
         head_is_own=True,
         job="nightly-shop",
     )
@@ -354,6 +366,26 @@ def test_what_is_shown_with_a_message_is_scrubbed_of_secrets() -> None:
     assert entry.inbound.commented is not None
     assert value not in entry.inbound.commented.shown
     assert hits == ["inbox"]
+
+
+def test_a_message_keeps_how_it_is_answered(inbox: Inbox) -> None:
+    how = HowToAnswer(thinking="deep", answers="short", model="made-up")
+    accepted(run(inbox.accept(dataclasses.replace(inbound("deep"), how=how))))
+    (entry,) = pending(inbox)
+    assert entry.inbound.how == how
+
+
+def test_a_yes_whose_changes_hold_a_secret_is_not_saved() -> None:
+    value = "made-up-inbox-secret-2b8d60f1c7a94e35"
+    redaction = Redaction((Secret("anthropic", value),), lambda _store, _name: None)
+    scrubbing = RedactingInbox(InMemoryInbox(MAX_RECORD_BYTES), redaction)
+    yes = dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        changes=(ChangedCall(0, {"to": ["mira@example.com"], "body": value}),),
+    )  # fmt: skip
+    refused = run(scrubbing.accept(yes))
+    assert isinstance(refused, Failure) and value not in repr(refused)
+    assert pending(scrubbing) == ()
 
 
 def test_a_message_never_saved_has_no_session(inbox: Inbox) -> None:
@@ -395,3 +427,10 @@ def test_an_unexpected_no_a_skill_and_this_mac_are_kept(inbox: Inbox) -> None:
 def test_a_message_is_pending_as_not_taken_back(inbox: Inbox) -> None:
     run(inbox.accept(inbound()))
     assert [e.taken_back for e in pending(inbox)] == [False]
+
+
+def test_what_is_pending_is_said_before_any_other_work_goes_on(inbox: Inbox) -> None:
+    asking = inbox.pending()
+    with pytest.raises(StopIteration) as answered:
+        asking.send(None)
+    assert answered.value.value == ()

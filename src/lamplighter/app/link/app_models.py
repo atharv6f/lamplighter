@@ -45,7 +45,6 @@ from lamplighter.app.link.models import (
     models_rev,
     names_given,
     names_here,
-    no_private,
     routes_of,
     use_line,
 )
@@ -127,9 +126,6 @@ async def model_assign_from_app(
     routes = routes_of(draft.record)
     if params.use == "backup" and models_in_use(routes).get("main") == name:
         return refusal("bad_request", "The backup model is your main model already.")
-    no_route = no_private(params.use, routes)
-    if no_route is not None:
-        return no_route
     fields = entry_fields(server.kind, model, name, parts.memory_bytes)
     label = label_of(model)
     place = _place(server, model)
@@ -225,6 +221,7 @@ def _shown(
                 label=label or label_of(model),
                 shown_as=None if entry is None else names_given(now).get(entry.name),
                 size_bytes=model.size_bytes,
+                window=model.window,
                 unfit=unfit(server.kind, model, memory_bytes),
                 model=None if entry is None else entry.name,
                 can_delete=files is not None and files.holds(model.name),

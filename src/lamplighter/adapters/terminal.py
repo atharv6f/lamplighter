@@ -20,7 +20,7 @@ from lamplighter.ports import (
 )
 
 CHANNEL = "terminal"
-_TERMINAL = Capabilities(buttons=False, edits=False, leaves_mac=False)
+_TERMINAL = Capabilities(buttons=False, edits=False)
 PROMPT = "> "
 REPEAT_LINE = "(This may be a repeat.)"
 _STOP = "stop"

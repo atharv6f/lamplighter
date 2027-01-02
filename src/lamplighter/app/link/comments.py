@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -10,9 +11,13 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.core import ArtifactParts, Deleted, Things
 from lamplighter.core.artifact_history import built_on
+from lamplighter.core.artifact_tabs import tabs_of, view_on
 from lamplighter.core.comment_label import comment_label
+from lamplighter.core.comment_tab import commented_tab
 from lamplighter.core.comment_undo import left_to_take_back, undo_edits
 from lamplighter.core.link import marked_up_to_limit
+from lamplighter.core.page_rows import sheet_named
+from lamplighter.core.session_privacy import kept_now
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactChange,
@@ -63,6 +68,16 @@ _TOO_MUCH_MARKED = "marked: at most 4000 characters."
 _NOT_TAKEN = "The comment does not fit the artifact."
 _TAKEN_ID = "comment: another comment has that id."
 
+_NO_SELECTOR = "marked.at: must be a plain selector of at most 400 characters."
+
+# The page may be one a model wrote, and this goes to a model as the app's own
+# words. So it holds places and short names only: a page chooses its names, and
+# a long one could say something.
+_SELECTOR = re.compile(
+    r"(?=.{1,400}$)[a-z][a-z0-9-]{0,19}(#[\w-]{1,24})?(:nth-of-type\(\d{1,5}\))?"
+    r"( > [a-z][a-z0-9-]{0,19}(:nth-of-type\(\d{1,5}\))?)*",
+    re.ASCII,
+)
 # The most marked words a comment may be about, with the few beside them. A
 # comment on more is one on the whole part.
 _MOST_MARKED = 4_000
@@ -174,6 +189,9 @@ async def artifact_comment(
     asker = await _asker_beside(context, params.session)
     if isinstance(asker, Refusal | Failure):
         return asker
+    outside = await _may_hold_outside_words(context, head, params)
+    if isinstance(outside, Failure):
+        return outside
     marked = params.marked
     new = NewComment(
         comment_id=params.comment,
@@ -183,13 +201,14 @@ async def artifact_comment(
         marked=(
             None
             if marked is None
-            else MarkedWords(marked.before, marked.words, marked.after)
+            else MarkedWords(marked.before, marked.words, marked.after, marked.at)
         ),
         session_id=params.session,
+        written_in_chat=params.written_in_chat,
         text=params.text,
         by=ByYou(client),
         asker=asker,
-        outside=False,
+        outside=outside,
     )
 
     async def write() -> ArtifactCommentReturns | Refusal | Failure:
@@ -204,12 +223,39 @@ async def artifact_comment(
     return Plan(Written(write), state="", session_id=params.session)
 
 
+async def _may_hold_outside_words(
+    context: LinkContext, head: ArtifactHead, params: ArtifactCommentParams
+) -> bool | Failure:
+    """Say whether what you marked can be text from outside that a page only shows.
+
+    A page shows the rows of its sheet and doesn't hold them. So a page that is
+    all yours can show a row that came from a mail.
+    """
+    if params.marked is None:
+        return False
+    library = context.own.get(CommentsLink).artifacts.library
+    at = await library.get_at(head.artifact_id, params.version)
+    if at is None or isinstance(at, Failure):
+        # A version that never was is refused when the comment is saved.
+        return False if at is None else at
+    page, _ = view_on(at, params.part)
+    if page.head.type != "page":
+        return False
+    named = sheet_named(page.parts)
+    sheet = None if named is None else await library.head(named)
+    if isinstance(sheet, Failure):
+        return sheet
+    return sheet is not None and sheet.outside
+
+
 def _wrong_in(params: ArtifactCommentParams) -> str | None:
     if not params.text.strip():
         return _SAY_SOMETHING
     marked = params.marked
     if marked is None:
         return None
+    if marked.at is not None and not _SELECTOR.fullmatch(marked.at):
+        return _NO_SELECTOR
     size = len(marked.before) + len(marked.words) + len(marked.after)
     return _TOO_MUCH_MARKED if size > _MOST_MARKED else None
 
@@ -296,7 +342,7 @@ async def _undo(
             change_id=f"undo:{comment.comment_id}:{params.after}:{params.up_to or 0}",
             edits=undo_edits(versions, params.up_to),
             by=ByYou(client),
-            # A chat that was deleted can't say if it was private. The
+            # A chat that was deleted can't say if it was kept here. The
             # artifact keeps its own mark, and an Undo brings in no words.
             asker="you" if isinstance(asker, Refusal) else asker,
             outside=False,
@@ -330,7 +376,7 @@ async def comment_delete(
     async def write() -> Saved | Failure:
         at = utc_text(context.clock.now())
         deleting = context.own.get(KeptThings).comments
-        change = await deleting.change(comment, head.private, ByYou(client), at)
+        change = await deleting.change(comment, head.kept_here, ByYou(client), at)
         if isinstance(change, Failure):
             return change
         return Saved(change, ArtifactCommentDeleteReturns(at_pos=0))
@@ -413,7 +459,7 @@ async def _artifact(
 async def _asker_beside(
     context: LinkContext, session_id: str | None
 ) -> Asker | Refusal | Failure:
-    # What you write beside a private chat is as private as the chat.
+    # What you write beside a chat kept on this Mac is kept here too.
     if session_id is None:
         return "you"
     name = thing_name("chat", session_id)
@@ -426,7 +472,13 @@ async def _asker_beside(
         return refusal("no_such", _NO_CHAT)
     if isinstance(chat, Deleted):
         return refusal("session_gone", _CHAT_GONE)
-    return "private_run" if chat.private else "you"
+    events = await context.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    kept = await kept_now(session_id, events, context.log)
+    if isinstance(kept, Failure):
+        return kept
+    return "kept_run" if kept else "you"
 
 
 def _refused(failed: Failure) -> Refusal | Failure:
@@ -485,11 +537,25 @@ async def _shown_all(
         label = await comment_label(artifacts, comment, now[comment.artifact_id])
         if isinstance(label, Failure):
             return label
+        tab = await _tab_of(artifacts, comment, now[comment.artifact_id])
+        if isinstance(tab, Failure):
+            return tab
         left = left_to_take_back(comment)
         if comment.artifact_id in still_in:
             left = tuple(v for v in left if v in still_in[comment.artifact_id])
-        shown.append(_shown(comment, label, now[comment.artifact_id], left))
+        place = _Place(label, tab)
+        shown.append(_shown(comment, place, now[comment.artifact_id], left))
     return tuple(shown)
+
+
+async def _tab_of(
+    artifacts: ArtifactParts, comment: ArtifactComment, now: ArtifactAt | None
+) -> str | None | Failure:
+    # The tab its helper works on is the one its card stands beside.
+    if now is None or not tabs_of(now):
+        return None
+    found = await commented_tab(comment, now, artifacts.library)
+    return found if isinstance(found, Failure) else found.at.tab
 
 
 async def _built_on(
@@ -510,9 +576,16 @@ async def _built_on(
     return found
 
 
+@dataclass(frozen=True)
+class _Place:
+    # What a comment is on: a few words for its part, and the tab it is in.
+    label: str | None
+    tab: str | None
+
+
 def _shown(
     comment: ArtifactComment,
-    label: str | None,
+    place: _Place,
     now: ArtifactAt | None,
     versions: tuple[int, ...],
 ) -> records.Comment:
@@ -522,15 +595,20 @@ def _shown(
         id=comment.comment_id,
         artifact=comment.artifact_id,
         part=comment.part_id,
-        label=label,
+        label=place.label,
+        tab=place.tab,
         marked=(
             None
             if marked is None
             else records.MarkedWords(
-                before=marked.before, words=marked.words, after=marked.after
+                before=marked.before,
+                words=marked.words,
+                after=marked.after,
+                at=marked.at,
             )
         ),
         session=comment.session_id,
+        written_in_chat=comment.written_in_chat,
         changed=bool(versions),
         parts=tuple(part.part_id for part in parts if part.contents_since in versions),
         lines=tuple(

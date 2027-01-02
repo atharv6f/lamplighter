@@ -2,13 +2,19 @@
 
 import contextlib
 import functools
+import re
 from collections.abc import AsyncGenerator, Callable
 
 import httpx
 
+from lamplighter.adapters.asked_for_thinking import AskedForThinking
 from lamplighter.adapters.bearer_key import BearerKey
 from lamplighter.adapters.openai_chat.chat_provider import ChatProvider
-from lamplighter.adapters.openai_chat.hosted_parts import hosted_usage, render_hosted
+from lamplighter.adapters.openai_chat.hosted_parts import (
+    hosted_usage,
+    render_asking_thoughts,
+    render_hosted,
+)
 from lamplighter.adapters.openai_chat.stream import Reading, ReplyAssembler
 from lamplighter.adapters.provider_errors import (
     failure,
@@ -32,6 +38,8 @@ from lamplighter.ports import (
 )
 
 _CHAT_PATH = "/chat/completions"
+# What Google names when a model of theirs can't give its thoughts.
+_ABOUT_THOUGHTS = re.compile(r"thinking|include_?thoughts", re.IGNORECASE)
 
 
 class HostedChatModel:
@@ -76,7 +84,9 @@ class HostedChatModel:
                 provider, object_or_empty(error)
             ),
             usage=hosted_usage,
+            tags_thoughts=provider.tags_thoughts,
         )
+        self._thinking = AskedForThinking(_ABOUT_THOUGHTS)
         for_response = functools.partial(failure_for_response, provider)
         words = FailureWords(make, for_response, may_retry)
         self._calls = StreamedHttp(http, clock, words, BearerKey(key))
@@ -98,15 +108,22 @@ class HostedChatModel:
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
         sent, images = await with_images(self._blobs, self._profile, request)
-        body = render_hosted(self._provider, self._profile.model, sent, images)
-        events = self._calls.stream(
-            f"{address}{_CHAT_PATH}",
-            body,
-            # A provider reads its models' own markup, so none is looked for.
-            lambda: ReplyAssembler(self._reading, body, request.tools, ()),
-            request.retries,
-            deadline,
-        )
+
+        def send(asking: bool) -> AsyncGenerator[ModelEvent]:
+            render = render_asking_thoughts if asking else render_hosted
+            body = render(self._provider, self._profile.model, sent, images)
+            return self._calls.stream(
+                f"{address}{_CHAT_PATH}",
+                body,
+                # A provider reads its models' own markup, so none is looked for.
+                lambda: ReplyAssembler(self._reading, body, request, ()),
+                request.retries,
+                deadline,
+            )
+
+        # Only Google has to be asked. The others think aloud by themselves.
+        asks = self._provider.tags_thoughts
+        events = self._thinking.stream(send) if asks else send(False)
         # Closed with this stream, so a caller that stops part way ends the call.
         async with contextlib.aclosing(events):
             async for event in events:

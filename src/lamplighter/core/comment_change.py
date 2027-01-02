@@ -11,15 +11,19 @@ from dataclasses import dataclass
 from itertools import count
 
 from lamplighter.core.artifact_edits import edited_parts, with_edits
+from lamplighter.core.artifact_tabs import into_tab
 from lamplighter.core.comment_texts import (
     ALREADY_SO,
     CHANGE,
     CHANGE_DESCRIPTION,
     CHANGE_TEXT,
+    HOW_IT_GOES,
     KEPT,
+    KEPT_INSTEAD,
     MOST_LOST_NAMED,
     PART_OUT,
     kept_with_faults,
+    kept_with_remarks,
     others_lost,
     problems_text,
 )
@@ -83,7 +87,8 @@ class CommentChange:
 
     `part_id` is the part the comment is on, or None for one on everything.
     `message_id` is the message's. The ids of new parts are worked out from
-    it, so the same text gives the same edits each time.
+    it, so the same text gives the same edits each time. `at` may be one tab alone,
+    and `saved_as` gives its edits as those of the whole artifact.
     """
 
     form: ArtifactForm
@@ -106,6 +111,18 @@ class CommentChange:
             # brings it back.
             return self._gone(self.scope[0])
         return edits
+
+    def saved_as(self, edits: tuple[ArtifactEdit, ...]) -> tuple[ArtifactEdit, ...]:
+        """Give the edits as the store takes them."""
+        return into_tab(edits, self.at.tab)
+
+    def can_go(self) -> bool:
+        """Say whether the comment is on a part that can be taken out.
+
+        A page's one part can't, and neither can a board itself.
+        """
+        part_id = self.part_id
+        return part_id is not None and bool(self.form.carried(self.at, part_id))
 
     async def others_lost(self, edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:
         """Give the parts that `edits` lose and the comment isn't on.
@@ -230,7 +247,8 @@ class CommentTools:
         if isinstance(edits, Failure):
             return edits
         if isinstance(edits, Unreadable):
-            said = problems_text(edits.problems)
+            how = (HOW_IT_GOES,) if self._change.can_go() else ()
+            said = problems_text((*edits.problems, *how))
             return ToolResult(said, is_error=True, effect="none", refused=True)
         if not edits and not self._kept_one:
             # Told "Kept.", it would say that it had made the change. After a change
@@ -247,10 +265,18 @@ class CommentTools:
             names = names_of(self._change.at, self._change.form, named)
             said = others_lost(names, len(lost) - len(named))
             return ToolResult(said, is_error=True, effect="none", refused=True)
+        kept = KEPT_INSTEAD if self._kept_one else KEPT
+        if self._change.part_id in taken_out(edits):
+            kept = PART_OUT
         self._kept_one = True
         faults = await self._new_faults(edits)
-        kept = PART_OUT if self._change.part_id in taken_out(edits) else KEPT
-        said = kept_with_faults(faults) if faults else kept
+        if not faults:
+            said = kept
+        elif self._change.form.type == "whiteboard":
+            # What a board leaves open is often for you to say, as an arrow's answer.
+            said = kept_with_remarks(kept, faults)
+        else:
+            said = kept_with_faults(faults)
         return ToolResult(said, is_error=False, effect="none")
 
     async def _new_faults(self, edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:

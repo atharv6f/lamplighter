@@ -31,7 +31,7 @@ def config_id(
     tools: Sequence[ToolEntry],
     tool_settings: JsonObject,
     wall: JsonObject,
-    private: bool,
+    kept_here: bool,
     context: ContextSettings,
     own_files: OwnFiles,
     policy: PolicySettings,
@@ -56,8 +56,8 @@ def config_id(
     first gives a new id. `tool_settings` is the settings file's
     section for the tools, and `wall` the executor's record of its wall, so
     a new version of the system or a moved work folder each give a new id.
-    `private` is the run's own flag, so a private run never carries on a run
-    that was not private, nor the other way. `context` is the context
+    `kept_here` is the run's own flag, so a kept run never carries on a run
+    that was not kept here, nor the other way. `context` is the context
     settings, and `own_files` a pair of a path and a SHA-256 for each file
     of your own folder that was read and kept, sorted by path. So an edit
     to AGENTS.md or a skill, or a file moved from one skill to another,
@@ -101,7 +101,8 @@ def config_id(
         "tools": [_hashed_entry(entry) for entry in tools],
         "tool_settings": tool_settings,
         "wall": wall,
-        "private": private,
+        # The name it was first hashed under, so no id from before changes.
+        "private": kept_here,
         "context": context,
         "own_files": own_files,
         "policy": policy,
@@ -142,8 +143,9 @@ def _hashed_set(granted: GrantedSet) -> object:
 def _hashed_entry(entry: ToolEntry) -> JsonValue:
     # `checked_first` came after ids were first given, so it is hashed only
     # when it is on: the id of settings whose tools are not checked first
-    # stays as it was. `beside_others` and `in_work_folder` are never hashed:
-    # they change how long a run waits, and nothing a model is given or a rule reads.
+    # stays as it was. So are `sends` and `sheet_into`, only for a tool that has
+    # them. `beside_others` and `in_work_folder` are never hashed: they change how
+    # long a run waits, and nothing a model is given or a rule reads.
     # The fields of a tool's schema are hashed in their order, since a model reads
     # and writes them in it.
     plain = to_plain(entry)
@@ -153,4 +155,8 @@ def _hashed_entry(entry: ToolEntry) -> JsonValue:
         del plain["in_work_folder"]
         if not entry.checked_first:
             del plain["checked_first"]
+        if entry.sends is None:
+            del plain["sends"]
+        if entry.sheet_into is None:
+            del plain["sheet_into"]
     return plain

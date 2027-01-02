@@ -5,6 +5,9 @@
 import Foundation
 import LinkRecords
 import TestKit
+import Words
+
+@testable import Core
 
 /// Builders of made-up jobs records.
 enum JobsMadeUp {
@@ -27,7 +30,7 @@ enum JobsMadeUp {
                 "reason": reason.map(Json.string) ?? .null, "tries": .int(tries),
                 "session": session.map(Json.string) ?? .null,
                 "job": .object([
-                    "job": .string(job), "private": .bool(false), "rehearsal": .bool(rehearsal),
+                    "job": .string(job), "kept_here": .bool(false), "rehearsal": .bool(rehearsal),
                 ]),
             ])
     }
@@ -52,13 +55,17 @@ enum JobsMadeUp {
     }
 
     /// A run that ended and said how its job went, in a headline.
-    static func ended(_ id: String, _ ending: String, _ headline: String) -> Run {
+    static func ended(
+        _ id: String, _ ending: String, _ headline: String, seen: Bool = false,
+        userMust: String? = nil
+    ) -> Run {
         MadeUp.run(
             id, session: "ses_\(id)",
             with: [
-                "state": .string("ended"), "reason": .string("done"),
+                "state": .string("ended"), "reason": .string("done"), "seen": .bool(seen),
                 "job_ending": .object([
                     "ending": .string(ending), "headline": jobsMarked(headline),
+                    "user_must": userMust.map(jobsMarked) ?? .null,
                 ]),
             ])
     }
@@ -69,6 +76,25 @@ enum JobsMadeUp {
             attentionBase, ["id": .string(id), "kind": .string(kind), "job": .string(job)])
     }
 
+    /// An account that needs the owner and holds up a job.
+    static func heldUp(_ kind: String, account: String, job: String) -> AttentionEntry {
+        record(
+            attentionBase,
+            [
+                "id": .string("att_\(account)"), "kind": .string(kind),
+                "connector": .string("made-up"), "account": .string(account),
+                "holds_up": .array([
+                    .object([
+                        "since": .string("2026-12-09T13:00:00Z"),
+                        "job": .object([
+                            "job": .string(job), "kept_here": .bool(false),
+                            "rehearsal": .bool(false),
+                        ]),
+                    ])
+                ]),
+            ])
+    }
+
     /// A session at work on a job's run.
     static func working(_ job: String, step: Int) -> Working {
         record(
@@ -76,7 +102,7 @@ enum JobsMadeUp {
             [
                 "step": .int(step),
                 "job": .object([
-                    "job": .string(job), "private": .bool(false), "rehearsal": .bool(false),
+                    "job": .string(job), "kept_here": .bool(false), "rehearsal": .bool(false),
                 ]),
             ])
     }
@@ -85,7 +111,8 @@ enum JobsMadeUp {
     static func draft(
         _ id: String, job: String, checkDrafted: Bool, jobFields: [String: Json] = [:],
         planted: [(wrong: Bool, caught: Bool)] = [], replaces: String? = nil,
-        fromChat: String? = nil, changed: [String] = [], before: [String: Json]? = nil
+        fromChat: String? = nil, changed: [String] = [], before: [String: Json]? = nil,
+        sendsOut: Bool = false, page: String? = nil, watch: WatchWords? = nil
     ) -> JobDraft {
         let check: Json =
             checkDrafted
@@ -96,9 +123,10 @@ enum JobsMadeUp {
         return record(
             draftBase,
             [
-                "draft": .string(id), "check_text": check,
-                "changed": .array(changed.map(Json.string)),
+                "draft": .string(id), "check_text": check, "sends_out": .bool(sendsOut),
+                "changed": .array(changed.map(Json.string)), "watch": watch.map(encoded) ?? .null,
                 "replaces": replaces.map(Json.string) ?? .null,
+                "page": page.map(Json.string) ?? .null,
                 "from_chat": fromChat.map(Json.string) ?? .null,
                 "job": encoded(Self.job(job, jobFields)),
                 "before": before.map { encoded(Self.job(job, $0)) } ?? .null,
@@ -206,7 +234,7 @@ private let markedText =
 
 private let jobBase = """
     {"job_hash": "made-up-hash", "brief": \(markedText), "times": ["14:15"],
-     "zone": "Europe/London", "reply_place": "mac", "private": false, "read_outside": false,
+     "zone": "Europe/London", "reply_place": "mac", "kept_here": false, "read_outside": false,
      "catch_up_hours": 12, "wait_hours": 12,
      "limits": {"steps": 40, "seconds": 1200, "cost": 1000000}, "enabled": true,
      "check": "made-up-check", "connector_tools": [], "mode": "auto", "telling": "always",
@@ -257,4 +285,23 @@ private func decoded<Value: Decodable>(_: Value.Type, from data: Data) -> Value 
     } catch {
         preconditionFailure("A made-up record did not decode")
     }
+}
+
+/// The line as one string, its record pieces as they are shown.
+func jobsLineText(_ line: JobsLine) -> String {
+    line.pieces.map { piece in
+        switch piece {
+        case .words(let words): words.text
+        case .record(let text):
+            text.drawnPieces.map { piece in
+                if case .shown(let characters) = piece { return characters }
+                return "?"
+            }.joined()
+        }
+    }.joined()
+}
+
+/// The card of a draft whose texts are as they came.
+func jobsCardOf(_ draft: JobDraft, models: [Model] = [], zone: DrawingZone) -> JobsCard {
+    jobsCard(draft, text: { jobsCardText($0, of: draft) }, models: models, zone: zone)
 }

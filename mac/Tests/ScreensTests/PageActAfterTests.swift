@@ -20,8 +20,7 @@ import Testing
         client: source.client, ids: CountingIds(), clock: clock, log: LogList(),
         presence: ScriptedPresence(), signer: KeysInMemory(), maySend: { _ in true })
     return PageActAfter(
-        control: runner.control(for: Calls.jobRemove),
-        zone: DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC"), pressAgain: pressAgain)
+        control: runner.control(for: Calls.jobRemove), pressAgain: pressAgain)
 }
 
 @MainActor @Test func aPageWithItsOwnButtonDrawsNoSecondOneAfterARefusal() {

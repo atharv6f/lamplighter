@@ -15,16 +15,18 @@ from lamplighter.adapters.job_proposal import (
     NO_PHONE,
     NO_SUCH_ACCOUNT,
     NO_ZONE,
-    PRIVATE_STAYS,
     PROPOSE_JOB,
     SAME_NAME,
 )
 from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
+from lamplighter.app.job_tools_parts import PageToKeep
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.send_places import FindPlaces
 from lamplighter.core import Turned, TurnEnd, Waiting, run_turn
 from lamplighter.core.question import value_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
+    ArtifactHead,
     AtTimes,
     Event,
     Failure,
@@ -41,11 +43,13 @@ from lamplighter.ports import (
     job_from_json,
 )
 from scripts.made_up_jobs import write_jobs
+from tests.any_page import a_page, any_page
 from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.question_kit import DONE, asks, of_type, results
+from tests.no_places import no_places
+from tests.question_kit import DONE, asks, of_type
 from tests.run_history import SESSION, SPEC, inbound
 from tests.saved_jobs_kit import jobs_saved
 from tests.sqlite.helpers import opened
@@ -80,7 +84,7 @@ def proposed(**fields: JsonValue) -> JsonObject:
         "times": ["18:00"],
         "days": ["sun"],
         "brief": "Remind me to walk.",
-        "private": False,
+        "kept_here": False,
         "outside": False,
         "from_chat": "chat-1",
         "from_run": "run-1",
@@ -98,15 +102,19 @@ def tool(
     phone_paired: bool = True,
     accounts: Mapping[str, Sequence[str]] = ACCOUNTS,
     skills: Callable[[str], Awaitable[str | Failure | None]] = any_skill,
+    pages: PageToKeep = any_page,
     saved: JobStore | None = None,
+    places: FindPlaces = no_places,
 ) -> JobProposals:
     return JobProposals(
         store,
         saved or saved_at(store),
         lambda: zone,
         lambda: phone_paired,
-        lambda private: accounts,
+        lambda kept_here: accounts,
         skills,
+        pages,
+        places,
         FakeClock(),
     )
 
@@ -128,7 +136,7 @@ def ran_once(store: Path) -> None:
     assert asyncio.run(ledger.record_tick((job_row(),), {}, ())) is None
 
 
-def saved(job_id: str, where: str = "their phone") -> ToolResult:
+def saved(job_id: str, where: str = "this Mac") -> ToolResult:
     return ToolResult(SAVED.format(job_id, where), is_error=False, effect="done")
 
 
@@ -200,8 +208,10 @@ def test_a_job_takes_the_zone_known_when_it_is_saved(
         saved_at(tmp_path),
         lambda: zones[0],
         lambda: True,
-        lambda private: {},
+        lambda kept_here: {},
         any_skill,
+        any_page,
+        no_places,
         FakeClock(),
     )
     zones[0] = ZONE
@@ -339,14 +349,14 @@ def test_a_job_with_times_says_its_days_or_is_sent_back(tmp_path: Path) -> None:
     assert propose(tool(tmp_path), hourly) == saved("evening-walk")
 
 
-def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
+def test_a_job_replies_on_this_mac_unless_it_asks_for_a_phone_that_is_paired(
     tmp_path: Path,
 ) -> None:
     given: JsonObject = {"channel": "telegram"}
     for place, phone_paired, fields, channel in (
-        ("paired", True, {}, "telegram"),
+        ("paired", True, {}, "terminal"),
         ("alone", False, {}, "terminal"),
-        ("private", True, {"private": True}, "terminal"),
+        ("kept", True, {"kept_here": True}, "terminal"),
         ("asked", True, given, "telegram"),
     ):
         store = tmp_path / place
@@ -387,6 +397,25 @@ def test_a_job_with_a_skill_no_job_can_work_by_is_not_asked_about(
     assert refused(propose(made, proposed(skill="gone"))) == "No such skill."
     assert propose(made, proposed(skill="unread")) == down
     assert jobs_saved(tmp_path) == ()
+
+
+def test_a_job_is_saved_with_the_page_it_is_to_keep(tmp_path: Path) -> None:
+    page = "a-0123456789ab"
+
+    async def pages(artifact_id: str, kept_here: bool) -> ArtifactHead | str:
+        if (artifact_id, kept_here) == (page, False):
+            return a_page(artifact_id)
+        return "No such page."
+
+    made = tool(tmp_path, pages=pages)
+    plan = asyncio.run(made.plan(PROPOSE_JOB, proposed(page=page)))
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert plan.whole["page"] == "Training log"
+    assert propose(made, proposed(page=page)) == saved("evening-walk")
+    other = proposed(id="walk-2", page="a-0000000000ff")
+    assert refused(propose(made, other)) == "No such page."
+    assert propose(made, proposed(id="walk-2", page="")) == saved("walk-2")
+    assert [job.keeps for job in jobs_saved(tmp_path)] == [page, None]
 
 
 def test_a_job_keeps_the_chat_that_set_it_up(tmp_path: Path) -> None:
@@ -458,14 +487,19 @@ def test_an_account_disconnected_while_the_question_was_open_is_refused(
 def test_a_job_that_asks_for_a_phone_that_cannot_get_its_replies_is_refused(
     tmp_path: Path,
 ) -> None:
-    for phone_paired, private, said in (
-        (False, False, NO_PHONE),
-        (True, True, PRIVATE_STAYS),
-    ):
-        made = tool(tmp_path, phone_paired=phone_paired)
-        asked = proposed(channel="telegram", private=private)
-        assert refused(propose(made, asked)) == said
+    made = tool(tmp_path, phone_paired=False)
+    assert refused(propose(made, proposed(channel="telegram"))) == NO_PHONE
     assert jobs_saved(tmp_path) == ()
+
+
+def test_a_job_from_a_chat_kept_here_is_kept_here(tmp_path: Path) -> None:
+    for kept in (True, False):
+        made = tool(tmp_path)
+        assert not isinstance(
+            propose(made, proposed(id=f"walk-{kept}".lower(), kept_here=kept)), Failure
+        )
+    kept_ones = {job.id for job in jobs_saved(tmp_path) if job.kept_here}
+    assert kept_ones == {"walk-true"}
 
 
 def test_the_probe_cannot_be_answered_while_its_apply_is_in_flight(
@@ -545,7 +579,7 @@ def test_the_probe_finds_the_job_once_it_is_saved(tmp_path: Path) -> None:
 
 def asked_for(**fields: JsonValue) -> JsonObject:
     """Give the job as the model asks for it, with no marks."""
-    marks = ("private", "outside", "from_chat", "from_run")
+    marks = ("kept_here", "outside", "from_chat", "from_run")
     asked: JsonObject = {"accounts": [], **proposed(**fields)}
     return {k: v for k, v in asked.items() if k not in marks}
 
@@ -764,7 +798,7 @@ def test_a_job_the_reader_refuses_writes_no_script(tmp_path: Path) -> None:
     assert jobs_saved(tmp_path) == ()
 
 
-def test_the_question_shows_a_job_s_script_whole_and_one_too_long_is_not_asked(
+def test_the_question_shows_a_job_s_script_whole_and_a_long_one_cut(
     tmp_path: Path,
 ) -> None:
     ended, events = run_with_job_tool(tmp_path, SPEC, asked_for(check=TIDY))
@@ -773,11 +807,12 @@ def test_the_question_shows_a_job_s_script_whole_and_one_too_long_is_not_asked(
     # Shown as the saved JSON the yes is bound to, every character escaped
     # that would not show as itself.
     assert f"  check: {value_text(TIDY)}\n" in str(asked.payload["summary"])
-    # A script too long to read on a phone is refused, not asked.
+    # A longer one is shown whole in the app alone.
     long: JsonObject = {"name": "notes-tidy", "script": "# " + "x" * 3_500 + "\n"}
     ended, events = run_with_job_tool(tmp_path, SPEC, asked_for(check=long))
-    assert of_type(events, "approval_asked") == []
-    assert results(events)[-1]["rule_id"] == "too_long_to_show"
+    (asked,) = of_type(events, "approval_asked")
+    assert "more characters. The app on your Mac" in str(asked.payload["summary"])
+    assert asked.payload["only_on_mac"] is True
     assert not (tmp_path / "checks").exists()
 
 

@@ -25,7 +25,7 @@ private func hit(
 ) -> SearchHit {
     SearchHit(
         what: what, id: id, name: name.map(line), line: inItsName ? nil : line("made-up words"),
-        at: Time(text: at)!, private: false, session: session.map(SessionId.init(rawValue:)),
+        at: Time(text: at)!, keptHere: false, session: session.map(SessionId.init(rawValue:)),
         item: item.map(ItemId.init(rawValue:)), replaced: replaced, artifactType: type)
 }
 
@@ -58,10 +58,10 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
 }
 
 @MainActor @Test func aPageIsFoundWhenItsNameHoldsEveryWord() {
-    let left = search("left this", answer([]))
-    #expect(left.goTo.map(\.name) == ["What left this Mac"])
+    let left = search("sent this", answer([]))
+    #expect(left.goTo.map(\.name) == ["Sent from this Mac"])
     #expect(left.goTo.map(\.place) == ["Settings, Privacy"])
-    #expect(search("THIS what", answer([])).goTo.map(\.name) == ["What left this Mac"])
+    #expect(search("THIS from", answer([])).goTo.map(\.name) == ["Sent from this Mac"])
     // A word in a page's line only does not find it.
     #expect(search("keychain", answer([])).goTo.isEmpty)
 }
@@ -91,7 +91,7 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
             .chat(SessionId(rawValue: "ses_b")), .chat(SessionId(rawValue: "ses_a")),
         ])
     // The rows from the top, as the arrows go along them.
-    let pages: [Route] = [.settings(.models)]
+    let pages: [Route] = [.settings(.secrets), .settings(.models)]
     #expect(state.openings == pages + groups.flatMap(\.hits).map(\.opens))
 }
 

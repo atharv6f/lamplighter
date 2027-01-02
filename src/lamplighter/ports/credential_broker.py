@@ -39,6 +39,13 @@ def where_to_sign_in(server: str) -> str:
     )
 
 
+def where_to_review(server: str) -> str:
+    """Say where you review a server's tools, as the end of a sentence, app first."""
+    return (
+        f"in the app, under Connections, or with lamplighter connectors review {server}"
+    )
+
+
 class CredentialBroker(Protocol):
     """Gives the token a connector server's requests carry.
 

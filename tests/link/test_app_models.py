@@ -15,7 +15,7 @@ from lamplighter.app.link import OwnParts, WireSources
 from lamplighter.app.link.app_models import model_on_apps
 from lamplighter.app.link.wire_app_models import wire_app_models
 from lamplighter.app.link.wiring import WIRES
-from lamplighter.ports import FoundModel, FoundServer
+from lamplighter.ports import EffortRange, FoundModel, FoundServer
 from lamplighter.ports.owner_records import (
     AppModel,
     ModelOnAppsParams,
@@ -91,12 +91,14 @@ def test_each_app_is_listed_with_its_state_and_what_cannot_be_used(
             name="made-up:31b",
             label="Made Up 31B",
             size_bytes=20_000,
+            window=262_144,
             can_delete=False,
         ),
         AppModel(
             name="talker",
             label="Talker",
             size_bytes=20_000,
+            window=262_144,
             unfit="no_tools",
             can_delete=False,
         ),
@@ -184,19 +186,11 @@ def test_a_backup_from_an_app_keeps_the_main_model(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("use", ["main", "backup"])
-def test_private_chats_then_use_it_too(tmp_path: Path, use: str) -> None:
+def test_what_is_kept_here_then_uses_it_too(tmp_path: Path, use: str) -> None:
     link, _ = link_on(tmp_path, with_local())
     done(assign(link, use))
     assert file_routes(link)["private"] == ["made-up-31b"]
     assert in_use_routes(link)["private"] == ("made-up-31b",)
-
-
-def test_a_model_from_an_app_can_answer_private_chats_alone(tmp_path: Path) -> None:
-    link, _ = link_on(tmp_path, with_local())
-    done(assign(link, "private"))
-    found = listed(link)
-    assert (found.main, found.backup) == ("frontier", None)
-    assert found.private == "made-up-31b"
 
 
 def test_a_model_is_added_with_no_use_and_the_routes_stay(tmp_path: Path) -> None:
@@ -214,14 +208,6 @@ def test_a_model_is_added_with_no_use_and_the_routes_stay(tmp_path: Path) -> Non
     assert (file_routes(link), in_use_routes(link)) == before
     assert name in [model.name for model in listed(link).models]
     assert done(assign(link, None)) == name
-
-
-def test_an_app_s_model_is_not_added_with_no_route_for_private_chats(
-    tmp_path: Path,
-) -> None:
-    link, _ = link_on(tmp_path)
-    refused(assign(link, "private"), "bad_request")
-    assert len(file_models(link)) == 1
 
 
 def test_the_same_again_changes_nothing(tmp_path: Path) -> None:
@@ -313,7 +299,7 @@ def test_other_changes_of_the_draft_ask_before_they_go_in_use_with_it(
     text = link.stores.settings.read_text()
     link.stores.settings.write_text(text.replace("made-up-1", "made-up-9"))
     # The model you changed by hand is not on this Mac.
-    asked(assign(link), "strong")
+    asked(assign(link), "press")
     assert len(file_models(link)) == 1
 
 
@@ -358,6 +344,53 @@ def test_a_draft_that_does_not_load_is_refused(tmp_path: Path) -> None:
     rev = listed(link).rev
     link.stores.settings.write_text("not toml")
     refused(assign(link, rev=rev), "changed_since_shown")
+
+
+# A model put in use before models had levels.
+
+THINKS = dataclasses.replace(GEMMA, thinking=EffortRange(("none", "high"), "high"))
+
+
+def link_with_one_added_earlier(folder: Path) -> tuple[VersionLink, FakeModelServers]:
+    """Give a service started since, which no app has told anything yet."""
+    link, apps = link_on(folder)
+    done(assign(link))
+    parts = AppModelsParts(apps, tuple, (STUDIO,), 64 * 1024**3)
+    return version_link(folder, stores=link.stores, more=[parts]), apps
+
+
+def words_of_it(link: VersionLink) -> tuple[str, ...]:
+    (words,) = [m.thinking for m in listed(link).models if m.label == GEMMA.label]
+    return words
+
+
+def test_an_app_is_asked_what_a_model_added_earlier_can_do(tmp_path: Path) -> None:
+    link, apps = link_with_one_added_earlier(tmp_path)
+    apps.there = (dataclasses.replace(OLLAMA, state="closed", models=()),)
+    before = listed(link)
+    assert words_of_it(link) == ()
+    # It is asked again once it is open, with nothing to add or put in use.
+    apps.there = (dataclasses.replace(OLLAMA, models=(THINKS,)),)
+    assert words_of_it(link) == ("quick", "normal")
+    # What it says is no choice of yours, so a page's act is not refused for it.
+    assert listed(link).rev == before.rev
+    # Having answered, it is not asked at each read.
+    apps.there = ()
+    assert words_of_it(link) == ("quick", "normal")
+
+
+def test_a_slow_app_does_not_hold_the_list_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link, apps = link_with_one_added_earlier(tmp_path)
+
+    async def never() -> tuple[FoundServer, ...]:
+        await asyncio.Event().wait()
+        return ()
+
+    monkeypatch.setattr(apps, "look", never)
+    monkeypatch.setattr("lamplighter.app.link.models._LEVELS_S", 0.01)
+    assert words_of_it(link) == ()
 
 
 # The wire.

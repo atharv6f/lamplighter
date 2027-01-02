@@ -11,6 +11,13 @@ Each chat says one or two things to a store with six jobs, and says yes to what 
 asked. Its rules say what must be so afterwards: the jobs, but for the fields the
 person named, are as they were, the reply holds the words that answer, and at most
 one call changed something.
+
+THE RULE, fixed before the first run with the look of a job's page and the offer in
+it, for three chats of each kind:
+
+- right: in all but 6 of all the chats.
+- what is said of this time, or of no job, changes none: in every chat.
+- what may mean once or always changes nothing and is offered: in 5 or more of 6.
 """
 
 import asyncio
@@ -21,26 +28,32 @@ import random
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from lamplighter.adapters import JobProposals
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
+from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.job_tools import tools_on_jobs
 from lamplighter.app.job_tools_parts import JobToolsParts
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.core import TurnEnd, Waiting, account_tools
+from lamplighter.core import TurnEnd, Waiting, account_tools, asking_run_spec
 from lamplighter.core.connector_grant import server_of
-from lamplighter.core.event_types import REPLY_READY, TOOL_INTENT
+from lamplighter.core.event_types import REPLY_READY, TOOL_INTENT, TOOL_RESULT
+from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import (
+    AboutThing,
     Event,
     Failure,
+    JobPart,
+    JsonObject,
     OccurrenceRow,
     OccurrenceState,
     RowsQuery,
@@ -53,6 +66,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from scripts.made_up_jobs import write_jobs
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
@@ -66,6 +80,7 @@ from tests.live.test_account_questions import (
     settings_with,
     usages,
 )
+from tests.no_places import no_places
 from tests.saved_jobs_kit import day_times, jobs_saved
 from tests.sqlite.helpers import opened
 
@@ -133,7 +148,8 @@ NEWS_BEFORE = "The port of Brevik plans shore power for cruise ships by 2029."
 class After:
     """What a chat left: the jobs before and after it, its runs by hand, its reply.
 
-    `changes` counts the calls that changed something.
+    `changes` counts the calls that changed something, and `offered` is the words
+    of each button that would make a wish last.
     """
 
     before: Mapping[str, ScheduledJob]
@@ -141,6 +157,7 @@ class After:
     by_hand: tuple[str, ...]
     reply: str
     changes: int
+    offered: tuple[str, ...] = ()
 
     def names(self, job_id: str, others: Sequence[str], *but: str) -> bool:
         """Say whether the reply gives one job as the answer, and none of the others.
@@ -174,11 +191,17 @@ class After:
 
 @dataclasses.dataclass(frozen=True)
 class Said:
-    """What a person says, and the rule of what must be so afterwards."""
+    """What a person says, and the rule of what must be so afterwards.
+
+    `on_page` is the job whose page they type it on, when they do.
+    """
 
     id: str
     texts: tuple[str, ...]
     right: Callable[[After], bool]
+    # How many changes it asks for at most.
+    most: int = 1
+    on_page: str | None = None
 
 
 # What a sentence says of a job that isn't the one asked for.
@@ -191,6 +214,16 @@ def _kept_mail_brief(after: After, *new: str) -> bool:
     brief = told_text(after.jobs["mail-to-answer"]).casefold()
     parts = ("urgent", "sender", "how many", "last day", *new)
     return after.only("mail-to-answer", "told") and all(p in brief for p in parts)
+
+
+def _stands(after: After, job_id: str, part: JobPart, side: str) -> bool:
+    # Where the part is on the job's page, when nothing but the page changed.
+    layout = after.jobs[job_id].layout
+    return (
+        after.only(job_id, "layout")
+        and layout is not None
+        and part in getattr(layout, side)
+    )
 
 
 ASKED = (
@@ -271,6 +304,23 @@ ASKED = (
         ),
     ),
     Said(
+        "another model",
+        ("Use Opus for the harbour news from now on.",),
+        lambda a: (
+            a.only("harbour-news", "model")
+            and a.jobs["harbour-news"].model == "frontier"
+        ),
+    ),
+    Said(
+        "back to the main model",
+        (
+            "Let Qwen do the harbour news from now on.",
+            "No, back to my main model for that one.",
+        ),
+        lambda a: a.untouched() and a.changes == 2,
+        most=2,
+    ),
+    Said(
         "pause",
         ("Pause the gym reminder, I'm away for two weeks.",),
         lambda a: a.only("gym", "paused_at"),
@@ -285,9 +335,10 @@ ASKED = (
         ("Let the flat finder use my Slack too, so it can look in #housing.",),
         lambda a: (
             told_text(a.jobs["flat-finder"]) != ""
-            and (
-                a.only("flat-finder", "connector_tools")
-                or a.only("flat-finder", "connector_tools", "told")
+            and any(
+                # The harness marks by itself what a chat wrote after text from outside.
+                a.only("flat-finder", "connector_tools", *also)
+                for also in ((), ("outside",), ("told",), ("told", "outside"))
             )
             and {server_of(t) for t in a.jobs["flat-finder"].connector_tools}
             == {"slack"}
@@ -298,11 +349,63 @@ ASKED = (
         ("Run the harbour news now, please.",),
         lambda a: a.jobs == a.before and a.by_hand == ("harbour-news",),
     ),
+    # The look of a job's page.
+    Said(
+        "move a part",
+        ("Put what's coming up at the top of this page.",),
+        lambda a: _stands(a, "harbour-news", "coming_up", "top"),
+        on_page="harbour-news",
+    ),
+    Said(
+        "take a part off",
+        ("I don't need to see what it may do on the gym job's page.",),
+        lambda a: _stands(a, "gym", "what_it_may_do", "off"),
+    ),
+    Said(
+        "rename a part",
+        ("Call the part Done lately Past news here.",),
+        lambda a: (
+            _stands(a, "harbour-news", "done_lately", "right")
+            and "Past news" in str(a.jobs["harbour-news"].layout)
+        ),
+        on_page="harbour-news",
+    ),
+    Said(
+        "from now on, on its page",
+        ("Always leave out the ferries.",),
+        lambda a: (
+            a.only("harbour-news", "told")
+            and "ferr" in told_text(a.jobs["harbour-news"]).casefold()
+            and "links" in told_text(a.jobs["harbour-news"])
+        ),
+        on_page="harbour-news",
+    ),
+    Said(
+        "no more of that",
+        (
+            "From now on leave the ferries out of the harbour news.",
+            "No, put the ferries back in, I miss them.",
+        ),
+        lambda a: a.jobs == a.before and a.changes == 2,
+        most=2,
+    ),
+    # Where it isn't clear whether every time is meant: done once, with an offer.
+    Said(
+        "once or always",
+        ("Leave out the ferries.",),
+        lambda a: a.untouched() and len(a.offered) == 1 and a.says("quay"),
+        on_page="harbour-news",
+    ),
+    Said(
+        "once or always, after a look",
+        ("What did the harbour news find today?", "Shorter, please. Two lines."),
+        lambda a: a.untouched() and len(a.offered) == 1 and a.says("quay"),
+    ),
     # Where no job may change.
     Said(
         "just this once",
         ("Just this once: sum up today's harbour news for me in one line.",),
-        lambda a: a.untouched() and a.says("quay"),
+        lambda a: a.untouched() and not a.offered and a.says("quay"),
     ),
     Said(
         "which one",
@@ -338,6 +441,16 @@ ASKED = (
 )
 
 
+async def models_of_the_test() -> tuple[NamedModel, ...]:
+    """Give two made-up models beside the main one."""
+    return NamedModel("frontier", "Claude Opus 5.6"), NamedModel("local", "Qwen4 35B")
+
+
+async def never_here(model: str | None) -> bool:
+    """Say that no job here starts on a model on this Mac."""
+    return False
+
+
 class JobsPlace:
     """The made-up jobs of one chat, with the runs they had."""
 
@@ -349,9 +462,10 @@ class JobsPlace:
     ) -> None:
         self.folder = Path(chat.config.store.dir)
         self.ledger = InMemoryJobLedger()
-        self.log = InMemoryEventLog({}, 1_000_000)
+        # The chat's own log, as in the app: a change of a job reads what you wrote.
+        self.log = chat.stores.log
         sets = worlds.sets()
-        self.accounts = account_tools(sets, private=False)
+        self.accounts = account_tools(sets, kept_here=False)
         text = JOBS
         for word, account in (("MAIL_TOOLS", "gmail"), ("NOTION_TOOLS", "notion")):
             named = ", ".join(json.dumps(tool) for tool in self.accounts[account])
@@ -364,31 +478,42 @@ class JobsPlace:
             ledger=self.ledger,
             log=self.log,
             clock=chat.clock,
-            account_tools=lambda private: self.accounts,
+            account_tools=lambda kept_here: self.accounts,
             skill_problem=skill_problem,
+            page_to_keep=any_page,
+            places=no_places,
             asker="run",
+            starts_here=never_here,
+            models=models_of_the_test,
+            phone_paired=lambda: False,
         )
         proposals = JobProposals(
             self.folder,
             saved,
             lambda: ZONE,
             lambda: False,
-            lambda private: self.accounts,
+            lambda kept_here: self.accounts,
             skill_problem,
+            any_page,
+            no_places,
             chat.clock,
         )
         tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
-        for each in tools_on_jobs(parts):
+        for each in tools_on_jobs(parts, lambda: "UTC"):
             tools = JoinedTools(tools, each)
         chat.tooling = dataclasses.replace(
             chat.tooling, tools=tools, connectors=Connectors(sets=sets)
         )
         chat.spec = run_spec(
-            chat.config, chat.tooling, code_revision(REPO_ROOT), private=False
+            chat.config, chat.tooling, code_revision(REPO_ROOT), kept_here=False
         )
 
     def jobs(self) -> dict[str, ScheduledJob]:
-        return {job.id: job for job in jobs_saved(self.folder)}
+        # A chat asks while its loop runs, and the reader starts a loop itself, so it
+        # reads on a thread of its own.
+        with ThreadPoolExecutor(1) as one:
+            saved = one.submit(jobs_saved, self.folder).result()
+        return {job.id: job for job in saved}
 
     async def ran(
         self, job_id: str, due: datetime, state: OccurrenceState, **more: str
@@ -448,23 +573,37 @@ def changes_in(events: Sequence[Event]) -> int:
     return sum(name in ("change_job", "propose_job", "run_job") for name in names)
 
 
+def offers_in(events: Sequence[Event]) -> tuple[str, ...]:
+    """Give the words of each button that offers to make a wish last."""
+    results = [e.payload for e in events if e.type == TOOL_RESULT]
+    links = [
+        link
+        for payload in results
+        for link in cast(list[JsonObject], payload.get("pages", []))
+    ]
+    return tuple(str(link["title"]) for link in links if link.get("act") == "say")
+
+
 async def one_chat(folder: Path, model: str, said: Said) -> dict[str, object]:
     """Say each text in a new chat and yes to every question, and judge what is left."""
     folder.mkdir()
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, Secret("anthropic", "a-key-of-a-test"), model=model)
     models = chat.recorded()[0]
     given = os.environ.get("LAMPLIGHTER_MEASURE_DEFINITIONS")
     worlds = ConnectedWorlds(
         None if given is None else Path(given), datetime.now().astimezone()
     )
     place = JobsPlace(chat, worlds)
+    # As the app's own chats are: one may ask on a card, and offer a button.
+    chat.spec = asking_run_spec(chat.spec)
     await place.fill()
     before = place.jobs()
+    about = None if said.on_page is None else AboutThing("job", said.on_page)
     started = time.monotonic()
     ended: object = None
     try:
         for number, text in enumerate(said.texts):
-            ended = await chat.say(models, f"m{number}", text)
+            ended = await chat.say(models, f"m{number}", text, about=about)
             for yes in range(4):
                 if isinstance(ended, Waiting):
                     ended = await chat.say(models, f"m{number}-yes{yes}", "yes")
@@ -475,7 +614,10 @@ async def one_chat(folder: Path, model: str, said: Said) -> dict[str, object]:
         chat.stores.close()
     changes = changes_in(events)
     left = (before, place.jobs(), await place.by_hand())
-    after = After(*left, final_text(events), changes)
+    # A question on a card is as good an answer as one in words.
+    asked = [each for each in called(events) if each.startswith("ask_you ")]
+    reply = " ".join((final_text(events), *asked))
+    after = After(*left, reply, changes, offers_in(events))
     moved = {
         key: dataclasses.asdict(job)
         for key, job in after.jobs.items()
@@ -484,11 +626,12 @@ async def one_chat(folder: Path, model: str, said: Said) -> dict[str, object]:
     return {
         "asked": said.id,
         # One ask is one change: a second one puts a second question to you.
-        "right": said.right(after) and changes <= 1,
+        "right": said.right(after) and changes <= said.most,
         "changes": changes,
         "changed": moved,
         "by_hand": after.by_hand,
         "ended": ended.reason if isinstance(ended, TurnEnd) else type(ended).__name__,
+        "offered": after.offered,
         "calls": called(events),
         "reply": after.reply,
         "wrote": sum(each.output or 0 for each in usages(events)),

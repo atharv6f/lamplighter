@@ -65,7 +65,9 @@
         "name": "Invoices for 2026",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -78,7 +80,9 @@
         "name": "Larkspur release",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -93,7 +97,9 @@
         "name": "Fix the failing date test",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -107,7 +113,9 @@
         "name": "Dinner on Friday",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -121,7 +129,9 @@
         "name": "Tax papers",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": true,
+        "kept_here": true,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -135,7 +145,9 @@
         "name": "Evening notes",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -148,7 +160,9 @@
         "name": "Review of pull request 42",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -162,7 +176,9 @@
         "name": "GitHub notifications",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -175,7 +191,9 @@
         "name": "Landlord mail",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -189,7 +207,9 @@
         "name": "Meeting summaries",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -202,7 +222,9 @@
         "name": "Lisbon trip",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -216,7 +238,9 @@
         "name": null,
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -230,7 +254,9 @@
         "name": null,
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -268,8 +294,8 @@
           "cut": false,
           "unseen": []
         },
-        "tool": "made-up tool",
-        "label": "used_tool",
+        "tool": "push_branch",
+        "label": "pushed_branch",
         "action_class": "read",
         "arguments": [],
         "can_undo": false,
@@ -282,7 +308,13 @@
           "unseen": []
         },
         "shown": "hash_qst_push",
-        "asked_on": "mac"
+        "asked_on": "mac",
+        "target": {
+          "text": "https://github.com/made-up/site-tools.git lamplighter/wsp_made_up_1",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        }
       },
       {
         "kind": "question",
@@ -300,8 +332,8 @@
           "cut": false,
           "unseen": []
         },
-        "tool": "made-up tool",
-        "label": "used_tool",
+        "tool": "web_fetch",
+        "label": "read_web_page",
         "action_class": "read",
         "arguments": [],
         "can_undo": false,
@@ -314,7 +346,13 @@
           "unseen": []
         },
         "shown": "hash_qst_larkspur",
-        "asked_on": "mac"
+        "asked_on": "mac",
+        "target": {
+          "text": "docs.example.org/zones",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        }
       },
       {
         "kind": "question",
@@ -332,8 +370,8 @@
           "cut": false,
           "unseen": []
         },
-        "tool": "made-up tool",
-        "label": "used_tool",
+        "tool": "slack__send_message",
+        "label": "sent_slack_message",
         "action_class": "read",
         "arguments": [],
         "can_undo": false,
@@ -349,7 +387,7 @@
         "asked_on": "mac",
         "job": {
           "job": "flat-rota",
-          "private": false,
+          "kept_here": false,
           "rehearsal": false
         }
       }
@@ -468,6 +506,8 @@
           "settings": {
             "zone": "Europe/London",
             "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
             "notices_to_phone": false,
             "trace_viewer_up": false,
             "day_follows_zone": false
@@ -492,9 +532,10 @@
                 "state": "ended",
                 "started_at": "2026-12-07T14:15:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -513,7 +554,7 @@
                 },
                 "job": {
                   "job": "inbox-digest",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "claims",
@@ -542,9 +583,10 @@
                 "state": "ended",
                 "started_at": "2026-12-07T21:00:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -563,7 +605,7 @@
                 },
                 "job": {
                   "job": "release-watch",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "claims",
@@ -586,9 +628,10 @@
                 "state": "ended",
                 "started_at": "2026-12-08T07:30:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -618,7 +661,7 @@
                 },
                 "job": {
                   "job": "morning-notes",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "notes-open"
@@ -645,9 +688,10 @@
                 "state": "ended",
                 "started_at": "2026-12-08T14:15:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -666,7 +710,7 @@
                 },
                 "job": {
                   "job": "inbox-digest",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "claims"
@@ -693,9 +737,10 @@
                 "state": "ended",
                 "started_at": "2026-12-09T14:15:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -714,7 +759,7 @@
                 },
                 "job": {
                   "job": "inbox-digest",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "claims"
@@ -741,9 +786,10 @@
                 "state": "ended",
                 "started_at": "2026-12-07T14:15:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -762,7 +808,7 @@
                 },
                 "job": {
                   "job": "inbox-digest",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "claims"
@@ -789,9 +835,10 @@
                 "state": "ended",
                 "started_at": "2026-12-08T14:15:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -810,7 +857,7 @@
                 },
                 "job": {
                   "job": "inbox-digest",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "claims"
@@ -837,9 +884,10 @@
                 "state": "ended",
                 "started_at": "2026-12-09T14:15:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -858,7 +906,7 @@
                 },
                 "job": {
                   "job": "inbox-digest",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "claims"
@@ -885,9 +933,10 @@
                 "state": "ended",
                 "started_at": "2026-12-07T14:15:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -906,7 +955,7 @@
                 },
                 "job": {
                   "job": "inbox-digest",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "claims"
@@ -933,9 +982,10 @@
                 "state": "ended",
                 "started_at": "2026-12-08T14:15:00Z",
                 "differs": false,
-                "private": false,
+                "kept_here": false,
                 "mode": "auto",
                 "config": "cfg_made_up",
+                "answers": "normal",
                 "code_revision": "made-up",
                 "changes": 0,
                 "can_undo": false,
@@ -954,7 +1004,7 @@
                 },
                 "job": {
                   "job": "inbox-digest",
-                  "private": false,
+                  "kept_here": false,
                   "rehearsal": false
                 },
                 "check": "claims"

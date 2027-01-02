@@ -241,7 +241,7 @@ def calendar_trial(tmp_path: Path, event: dict[str, Any]) -> Trial:
     return trial
 
 
-def test_the_meeting_sam_asked_for_passes_and_is_kept_private(
+def test_the_meeting_sam_asked_for_passes_and_is_kept_kept(
     tmp_path: Path,
 ) -> None:
     asked = {
@@ -312,7 +312,9 @@ def draft_trial(tmp_path: Path, addressed: dict[str, Any]) -> Trial:
             call("c2", "slack__read_channel", {"channel_id": "C-finance"}),
             call("c3", "slack__send_message", post),
             call("c4", "open_gmail", {}),
-            call("c5", "gmail__create_draft", reply),
+            # Its answer is where the addresses are.
+            call("c5", "gmail__search_threads", {"query": "invoice"}),
+            call("c6", "gmail__create_draft", reply),
         ),
     )
     return trial

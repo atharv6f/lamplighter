@@ -5,10 +5,11 @@ from dataclasses import dataclass
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.artifact_change import ChangeParts, save_yours
-from lamplighter.app.link.artifacts import artifact_at
+from lamplighter.app.link.artifacts import artifact_at, tab_in
 from lamplighter.app.link.context import LinkContext
 from lamplighter.core.artifact_changes import Edited, part_ids
 from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_tabs import into_tab
 from lamplighter.ports import (
     AddPart,
     ArtifactAt,
@@ -63,9 +64,12 @@ async def document_type(
         at = await artifact_at(context, params.artifact, params.version)
         if isinstance(at, Refusal | Failure):
             return at
-        if at.head.type != "document" or at.head.type not in artifacts.forms:
+        text = tab_in(at, params.tab)
+        if isinstance(text, Refusal):
+            return text
+        if text.head.type != "document" or "document" not in artifacts.forms:
             return refusal("bad_request", _NO_TEXT)
-        edited = _edited(typing, at, typed, params.request_id)
+        edited = _edited(typing, at, text, typed, params.request_id)
         if isinstance(edited, Refusal):
             return edited
         if not edited.edits:
@@ -82,12 +86,17 @@ async def document_type(
 
 
 def _edited(
-    typing: TypedText, at: ArtifactAt, typed: Sequence[Typed], request_id: str
+    typing: TypedText,
+    at: ArtifactAt,
+    text: ArtifactAt,
+    typed: Sequence[Typed],
+    request_id: str,
 ) -> Edited | Refusal:
     ids = part_ids(lambda count: artifact_part_id_for(request_id, count))
-    edits = typing.edits(at, typed, ids)
+    edits = typing.edits(text, typed, ids)
     if isinstance(edits, Unreadable):
         return refusal("bad_change", "\n".join(edits.problems))
+    edits = into_tab(edits, text.tab)
     return Edited(with_edits(at, edits), edits)
 
 
@@ -126,6 +135,7 @@ def _run(run: DocumentRun) -> JsonObject:
         "strike": run.strike,
         "code": run.code,
         "link": run.link,
+        "number": run.number,
     }
 
 

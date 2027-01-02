@@ -23,9 +23,6 @@ public struct ChatState: Sendable, Equatable {
     public let title: SideChatName
     /// The quiet words beside the title.
     public let note: AppWords?
-    /// Whether it is a private chat, which a lock beside its name says, and
-    /// whose links open nothing.
-    public let isPrivate: Bool
     /// The rows, oldest first.
     public let rows: [ChatRow]
     /// The notice that a model gave the newest run no answer. It is said over
@@ -72,19 +69,26 @@ public enum ChatFoundPlace: Hashable, Sendable {
 extension ChatState {
     /// The row of a stretch that shows what the search found: the found
     /// item's own, or, when that is a reply whose words before a step hold
-    /// the word, the row of those. The search finds a reply by all of its
-    /// words, and the reply's row holds only the last of them.
+    /// the word, the row of those, which may be the row of the steps. The
+    /// search finds a reply by all of its words, and the reply's row holds only
+    /// the last of them.
     public func foundRow(word: String?) -> String? {
         guard let found = stretch?.found else { return nil }
-        func holds(_ row: ReplyRow, _ word: String) -> Bool {
-            !placesOfWord(word, in: row.text.text).isEmpty
+        func holds(_ words: MarkedText, _ word: String) -> Bool {
+            !placesOfWord(word, in: words.text).isEmpty
         }
         guard let word, case .reply(let reply)? = rows.first(where: { $0.id == found }),
-            !holds(reply, word)
+            !holds(reply.text, word)
         else { return found }
         let words = rows.first { row in
-            guard case .reply(let words) = row else { return false }
-            return words.beforeStep && words.run == reply.run && holds(words, word)
+            switch row {
+            case .reply(let words):
+                return words.beforeStep && words.run == reply.run && holds(words.text, word)
+            case .work(let work):
+                return work.run == reply.run
+                    && work.groups.contains { $0.said.map { holds($0, word) } ?? false }
+            default: return false
+            }
         }
         return words?.id ?? found
     }
@@ -177,14 +181,23 @@ public struct ChatInputs: Sendable, Equatable {
             sends: isNewest ? inputs.sends : [], runs: store.runs, session: session,
             ahead: workAhead(of: session, store: store),
             leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil,
-            writing: store.writing.calls[session.id], waitsForModel: inputs.waitsForModel,
+            writing: store.writing.calls[session.id], thinking: store.thinking.calls[session.id],
+            waitsForModel: inputs.waitsForModel,
             chats: chatsRead(in: shown.items, of: session, store: store)))
     let changeable = isNewest ? changeableMessages(shown.items, runs: store.runs) : []
-    for case (let index, .message(var message)) in rows.enumerated() {
-        let id = ItemId(rawValue: message.id)
-        message.versions = versions.versions(of: id)
-        message.canChange = changeable.contains(id)
-        rows[index] = .message(message)
+    for index in rows.indices {
+        switch rows[index] {
+        case .message(var message):
+            let id = ItemId(rawValue: message.id)
+            message.versions = versions.versions(of: id)
+            message.canChange = changeable.contains(id)
+            rows[index] = .message(message)
+        case .runLine(var line) where line.run == session.run:
+            line.tryAgain = messageToTryAgain(
+                line, in: session, items: shown.items, changeable: changeable)
+            rows[index] = .runLine(line)
+        default: continue
+        }
     }
     let stuck = takeStuck(from: &rows)
     if isNewest {
@@ -196,7 +209,7 @@ public struct ChatInputs: Sendable, Equatable {
         ChatState(
             session: session.id, title: chatTitle(session),
             note: headNote(session),
-            isPrivate: session.private, rows: rows, stuck: stuck,
+            rows: rows, stuck: stuck,
             earlier: timeline.earlier != nil, isEarlierVersion: shown.isEarlier,
             missesReplaced: shown.missesReplaced,
             composer: composer(session, waitsForModel: inputs.waitsForModel)))
@@ -253,7 +266,7 @@ private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
     var state = ChatState(
         session: session.id, title: chatTitle(session),
         note: headNote(session),
-        isPrivate: session.private, rows: rows, earlier: false,
+        rows: rows, earlier: false,
         isEarlierVersion: shown.isEarlier,
         composer: composer(session, waitsForModel: inputs.waitsForModel))
     state.stretch = ChatStretch(found: rows.first { $0.shows(item) }?.id)
@@ -282,14 +295,12 @@ private func chatTitle(_ session: Session) -> SideChatName {
 }
 
 /// What the chat's waiting message waits behind: nil when nothing is ahead
-/// of it, the job at work when one is and is not private, other work
-/// otherwise.
+/// of it, the job at work when one is, other work otherwise.
 @MainActor private func workAhead(of session: Session, store: Store) -> WorkAhead? {
     let place = store.placesInLine[session.id] ?? 0
     guard session.state == .waiting || place > 0 else { return nil }
     let job = store.status?.working.first { $0.session != session.id && $0.job != nil }?.job
-    // A private job's name stays inside its own chat.
-    guard let job, !job.private else { return .otherWork }
+    guard let job else { return .otherWork }
     return .job(RecordText(job.job.rawValue))
 }
 

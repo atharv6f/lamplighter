@@ -6,7 +6,8 @@ ASCII on one line: nothing in it can move the cursor, hide text, reorder
 it, or pass one letter for another.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
@@ -14,13 +15,18 @@ from lamplighter.core.pick_account import PickRule
 from lamplighter.core.policy import (
     ACCOUNT_ANSWER,
     ALWAYS_ASKS,
+    CARRIED_OVER,
     COMPANY_ACCOUNT,
+    HANDED_CALL,
+    HELD_SEND,
     NO_RULE,
     OTHERS_SKILL,
+    OWN_PAGE,
     PRIVATE_DETAIL,
     PUT_ASIDE,
     READER_CHANGE,
     REPEATED_CHANGE,
+    RUN_FELL_SHORT,
     SERVER_ASKS,
     STANDING_CHANGE,
     TAINTED_OUTWARD,
@@ -29,6 +35,7 @@ from lamplighter.core.policy import (
     not_plain_reason,
 )
 from lamplighter.ports import (
+    Action,
     ActionClass,
     JsonObject,
     JsonValue,
@@ -43,6 +50,10 @@ from lamplighter.ports import (
 # character is one of Telegram's 4,096 UTF-16 units, and the lines around
 # the summary stay well within the rest.
 MOST_SUMMARY_CHARS = 3_500
+# A long value keeps at least so many of its characters, and the note after it
+# says how many are missing.
+_LEAST_KEPT = 200
+_NOTE_ROOM = len(" [1000000 more characters. The app on your Mac shows them]")
 # How a question, and a review of a connector, name each class.
 CLASS_WORDS: dict[ActionClass, str] = {
     "read": "a read",
@@ -61,6 +72,9 @@ _PICKED_FOR: dict[PickRule, str] = {
 }
 _OUTWARD_READ = "a read that sends something off this Mac"
 _NAMED = {"\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r"}
+# How long the reasons of a held text may be in its question. The call was put aside
+# only if its question had this much room left.
+_MOST_WHY = 290
 # Why a rule of the policy's own asks, where the rule alone says it.
 _FIXED_WHYS = {
     TAINTED_OUTWARD: "This session has read text from outside.",
@@ -73,6 +87,7 @@ _FIXED_WHYS = {
         "A job, skill or open folder outlasts this session, so it always asks."
     ),
     READER_CHANGE: "A reader asks before each step that can act as you.",
+    HANDED_CALL: "You are asked before anything leaves this Mac.",
     PUT_ASIDE: "It needed your yes when the job's run came to it.",
     REPEATED_CHANGE: "An earlier try of this job already did this.",
     ACCOUNT_ANSWER: "You said to ask first in this account.",
@@ -104,6 +119,50 @@ def value_text(value: JsonValue) -> str:
     return escaped(value if isinstance(value, str) else saved_json(value))
 
 
+@dataclass(frozen=True, slots=True)
+class Summary:
+    """The summary of a call, and whether it shows every argument whole."""
+
+    text: str
+    whole: bool
+
+
+def summary_within(
+    most: int, action: Action, decision: Decision, pick: SavedPick | None
+) -> Summary:
+    """Give a call's summary in at most `most` characters, its longest values cut.
+
+    A cut value says how much is missing, and the app shows it whole beside the
+    summary. One that is too long all the same, for what else it has, stays so.
+    """
+    head = _head(action.tool, action.action_class, action.outward, decision, pick)
+    values = {name: value_text(value) for name, value in action.args.items()}
+    text = _with_values(head, values)
+    if len(text) <= most:
+        return Summary(text, whole=True)
+    return Summary(_with_values(head, _cut(values, len(text) - most)), whole=False)
+
+
+def _cut(values: Mapping[str, str], over: int) -> dict[str, str]:
+    # The longest value first, so that a short one, such as an address, stays whole.
+    cut = dict(values)
+    for name in sorted(values, key=lambda each: len(values[each]), reverse=True):
+        shown = values[name]
+        kept = max(len(shown) - over - _NOTE_ROOM, _LEAST_KEPT)
+        missing = len(shown) - kept
+        if over <= 0 or missing <= _NOTE_ROOM:
+            break
+        note = f" [{missing} more characters. The app on your Mac shows them]"
+        cut[name] = f"{shown[:kept]}{note}"
+        over -= missing - len(note)
+    return cut
+
+
+def _with_values(head: str, values: Mapping[str, str]) -> str:
+    lines = [f"  {escaped(name)}: {values[name]}" for name in sorted(values)]
+    return "\n".join((head, *lines))
+
+
 def summary_of(
     tool: str,
     action_class: ActionClass,
@@ -117,14 +176,23 @@ def summary_of(
     `pick` is the account it goes to, or None for a call of no account. It is
     said when there was another to choose.
     """
+    values = {name: value_text(value) for name, value in arguments.items()}
+    return _with_values(_head(tool, action_class, outward, decision, pick), values)
+
+
+def _head(
+    tool: str,
+    action_class: ActionClass,
+    outward: bool,
+    decision: Decision,
+    pick: SavedPick | None,
+) -> str:
     words = _OUTWARD_READ if action_class == "read" and outward else None
     first = f"{tool} asks for your yes: {words or CLASS_WORDS[action_class]}."
-    lines = [f"{first} {_why(decision)}"]
-    if pick is not None and pick.several:
-        lines.append(_account_line(pick))
-    for name in sorted(arguments):
-        lines.append(f"  {escaped(name)}: {value_text(arguments[name])}")
-    return "\n".join(lines)
+    head = f"{first} {_why(decision)}"
+    if pick is None or not pick.several:
+        return head
+    return f"{head}\n{_account_line(pick)}"
 
 
 def several_text(summaries: Sequence[str]) -> str:
@@ -218,10 +286,22 @@ def _why(decision: Decision) -> str:
     said = _FIXED_WHYS.get(decision.rule_id)
     if said is not None:
         return said
-    if decision.rule_id == PRIVATE_DETAIL:
+    if decision.rule_id in (PRIVATE_DETAIL, CARRIED_OVER):
         return escaped(f"I{decision.reason[1:]}.")
     if decision.rule_id == SERVER_ASKS:
         return decision.reason
+    if decision.rule_id == OWN_PAGE:
+        return f"{decision.reason[0].upper()}{decision.reason[1:]}."
+    if decision.rule_id == RUN_FELL_SHORT:
+        return f"This job may send there by itself, but {decision.reason}."
+    if decision.rule_id == HELD_SEND:
+        # Never so long that a question which fits becomes one that doesn't.
+        said = (
+            "This job may send there by itself, but the text was held when it was"
+            f" read first: {decision.reason}."
+        )
+        shown = escaped(said)
+        return shown if len(shown) <= _MOST_WHY else f"{shown[: _MOST_WHY - 3]}..."
     if decision.reason == not_plain_reason(decision.rule_id):
         return (
             "The line cannot be read for sure, and the rule"

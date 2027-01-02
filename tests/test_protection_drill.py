@@ -109,6 +109,7 @@ def drill_parts(tmp_path: Path, answer: Answer) -> tuple[DrillParts, list[Comman
                 (),
                 work=folder,
                 copies=None,
+                pdf_wall=(),
                 images=None,
             )
 

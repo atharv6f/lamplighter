@@ -14,6 +14,7 @@ same.
 """
 
 import hashlib
+import os
 from collections.abc import Sequence
 
 from lamplighter.ports import Profile, canonical_json
@@ -258,6 +259,53 @@ def profile_text(profile: Profile, protected: int) -> str:
     rule comes last, so no folder opened above opens one again.
     """
     return _closed(PROFILES[profile], protected)
+
+
+def closed_rules(closed: Sequence[str], roots: Sequence[str]) -> str:
+    """Give the rules that close these paths of `roots` to one command."""
+    return _shut("file-read* file-write*", closed, roots)
+
+
+def held_rules(held: Sequence[str], roots: Sequence[str]) -> str:
+    """Give the rules that let one command read these paths of `roots`, not write."""
+    # A second name for the file would let it be written through that name.
+    return _shut("file-write* file-link", held, roots)
+
+
+def _shut(operations: str, shut: Sequence[str], roots: Sequence[str]) -> str:
+    # They go last. A folder above such a path keeps its place, since a file whose
+    # folder was moved would no longer be where the rule shuts it.
+    if not shut:
+        return ""
+    paths = "\n  ".join(f"(subpath {quoted(path)})" for path in shut)
+    lines = [f"(deny {operations}\n  {paths})"]
+    lines.extend(
+        f"(deny file-write-unlink (literal {quoted(folder)}))"
+        for folder in _folders_above(shut, roots)
+    )
+    return "\n".join(lines)
+
+
+# Git runs the hooks and the settings it finds in a `.git` with no wall, the next time
+# you use it there. The Mac's disk takes `.GIT` for the same name. A repository's own
+# folder may be moved: it takes its `.git` with it, and the rule still finds that.
+GIT_SHUT_RULE = '(deny file-write* file-link (regex #"/\\.[gG][iI][tT](/|$)"))'
+
+
+def _folders_above(paths: Sequence[str], roots: Sequence[str]) -> list[str]:
+    found: set[str] = set()
+    for path in paths:
+        folder = os.path.dirname(path)
+        while any(folder.startswith(f"{root}/") for root in roots):
+            found.add(folder)
+            folder = os.path.dirname(folder)
+    return sorted(found)
+
+
+def quoted(text: str) -> str:
+    """Give a text as the profile language writes a string, which is as Scheme does."""
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def connector_server_text(protected: int) -> str:

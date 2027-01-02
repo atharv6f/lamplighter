@@ -11,6 +11,7 @@ from lamplighter.app.config_record import read_draft
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.link.rules import rule_list
 from lamplighter.app.link.sessions import ACTS
+from lamplighter.core import ProofsNow
 from lamplighter.core.signed_texts import always_text, question_text
 from lamplighter.ports import (
     ApprovalAsk,
@@ -21,6 +22,7 @@ from lamplighter.ports import (
     rollout_state,
 )
 from lamplighter.ports import owner_records as records
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.feeds import save_made
@@ -53,16 +55,19 @@ def _stores(bench: ChatBench) -> VersionStores:
     return bench.context.own.get(VersionStores)
 
 
-def _ask(bench: ChatBench, offered: Sequence[str] | None = COMMAND) -> None:
+def _ask(
+    bench: ChatBench, offered: Sequence[str] | None = COMMAND, **more: JsonValue
+) -> None:
     log = Log()
     events = [log.started(), log.run(), log.asked_model()]
     reply = log.replied(CALL, OTHER)
-    asked = log.question(
-        reply.seq,
-        code_reason="cannot_undo",
-        action_class="irreversible",
-        always=None if offered is None else list(offered),
-    )
+    said: dict[str, JsonValue] = {
+        "code_reason": "cannot_undo",
+        "action_class": "irreversible",
+        "always": None if offered is None else list(offered),
+        **more,
+    }
+    asked = log.question(reply.seq, 0, **said)
     run(save_made(bench.log, *events, reply, asked))
     ask = ApprovalAsk("q1", "Run it?", "cannot_undo", EXPIRES_AT, True)
     out = Outbound(
@@ -102,7 +107,7 @@ def _rules(bench: ChatBench) -> list[tuple[str, tuple[str, ...] | None]]:
     # The rules in force, with what each new one allows.
     found = run(rule_list(bench.context, records.RuleListParams()))
     assert not isinstance(found, Failure), found
-    return [(rule.id, rule.command) for rule in found.rules][2:]
+    return [(rule.id, rule.command) for rule in found.rules]
 
 
 def _edit(bench: ChatBench, text: str) -> None:
@@ -150,6 +155,16 @@ def test_a_code_or_no_proof_adds_no_rule(bench: ChatBench) -> None:
     code = records.CodeProof(kind="code", code=approval_code("q1"))
     _refused(bench, _answer(bench, code), "proof_refused")
     _refused(bench, _answer(bench, None, request_id="req-2"), "proof_needed")
+
+
+def test_a_rule_takes_your_presence_where_the_call_takes_a_press(
+    bench: ChatBench,
+) -> None:
+    _ask(bench, sensitive=False)
+    _refused(bench, _answer(bench, None), "proof_needed")
+    bench.service.proofs = ProofsNow(asked_at="never")
+    assert isinstance(_answer(bench, None, request_id="req-2"), dict)
+    assert _rules(bench) == [("always_sips", COMMAND)]
 
 
 def test_always_goes_only_with_a_yes_to_a_question_that_offers_it(

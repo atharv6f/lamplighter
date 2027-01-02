@@ -4,6 +4,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from types import MappingProxyType
 from typing import Literal
 
 from lamplighter.core.account_picks import SavedPick, pick_of
@@ -12,6 +13,11 @@ from lamplighter.core.attempts import (
     attempt_of,
     earlier_attempts,
     earlier_events,
+)
+from lamplighter.core.disagreement import (
+    DISAGREES,
+    Disagreement,
+    FoundAgainstYours,
 )
 from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.event_types import (
@@ -34,7 +40,9 @@ from lamplighter.core.event_types import (
     REPLY_SENT_BACK,
     ROUTE_DECIDED,
     SCREEN_RESULT,
+    SECOND_READING,
     SESSION_STARTED,
+    SPEND_NOTED,
     TOOL_INTENT,
     TOOL_RESULT,
     WORKSPACE_MARKED,
@@ -50,6 +58,7 @@ from lamplighter.core.refusal import UNRUN_ANSWERS, is_refusal
 from lamplighter.core.repeated_change import Repeats, repeats_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
+    final_text,
     is_cut,
     is_whole,
     said_beside_calls,
@@ -59,21 +68,26 @@ from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_reads import reads_of
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
+from lamplighter.core.sent_out_things import sent_out_things
 from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_files import session_files
 from lamplighter.core.session_images import session_images
 from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
-from lamplighter.core.taint import holds_others_skill, holds_outside_text
+from lamplighter.core.skill_news import SkillsTold, skills_told
+from lamplighter.core.steered import is_steered
+from lamplighter.core.taint import holds_outside_text, others_skills, skills_of_the_job
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
-from lamplighter.core.user_message import is_typed
+from lamplighter.core.user_message import before_of, is_typed
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
     WAKE_CHECKED,
+    AskedAbout,
     AttachedFile,
     BlobHandle,
+    ChangedCall,
     ChangedFile,
     CheckRef,
     CheckVerdict,
@@ -100,11 +114,11 @@ type RunReason = Literal["done", "limit", "cancelled", "failed"]
 type MessageKind = Literal["reply", "notice"]
 
 type Answer = Literal["yes", "no"]
-type WorkspaceMark = Literal["tainted", "private"]
+type WorkspaceMark = Literal["tainted", "kept_here"]
 
 _REASONS: tuple[RunReason, ...] = ("done", "limit", "cancelled", "failed")
 _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
-_MARKS: tuple[WorkspaceMark, ...] = ("tainted", "private")
+_MARKS: tuple[WorkspaceMark, ...] = ("tainted", "kept_here")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
 _CODE_REASONS = ("cannot_undo", "outside_text", "standing_change", "others_see")
@@ -150,7 +164,8 @@ class Request:
 
     `at` and `seq` are the time and the seq of the event. `answer` is your
     yes or no once it is saved, and `closed` is True once any event that
-    ends a question names it.
+    ends a question names it. `changed` is what you changed in the call as
+    you said yes, or None.
     """
 
     payload: JsonObject
@@ -158,6 +173,7 @@ class Request:
     seq: int
     answer: Answer | None
     closed: bool
+    changed: ChangedCall | None = None
 
     @property
     def approval_id(self) -> str:
@@ -220,6 +236,11 @@ class Request:
         return self.payload.get("whole")
 
     @property
+    def may_change(self) -> JsonValue:
+        """Give what was saved of how the call may be changed, or None if it may not."""
+        return self.payload.get("may_change")
+
+    @property
     def code_reason(self) -> CodeReason | None:
         """Give why only the question's code may say yes, or None when a press may."""
         value = self.payload.get("code_reason")
@@ -228,6 +249,15 @@ class Request:
         if value not in _CODE_REASONS:
             raise ValueError(f"approval_asked has no code reason {value}")
         return value
+
+    @property
+    def sensitive(self) -> bool:
+        """Say whether its yes is a strong one, which your setting may ask a proof for.
+
+        A question saved before this was kept is one when it needed its code.
+        """
+        saved = self.payload.get("sensitive")
+        return saved if isinstance(saved, bool) else self.code_reason is not None
 
     @property
     def always(self) -> tuple[str, ...] | None:
@@ -326,6 +356,8 @@ class Ending:
     footer: str | None = None
     # The calls, by seq, that a newer run of the job asks about instead.
     asked_instead: tuple[int, ...] = ()
+    # Whether it asks you something, as a job's run does at its end.
+    asks: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -381,10 +413,10 @@ class RunView:
     run has used is summed over its saved events, so a resumed run keeps
     counting from where it was.
 
-    `private` says the open run was started as private. It keeps to that to
-    its end: whether the session is private changes only between runs.
+    `kept_here` says the open run was kept here when it started. It keeps to that to
+    its end: whether the session is kept here changes only between runs.
     `images` and `files` are the session's, in the order of their numbers. They, the
-    `session_size` and `your_words` leave out what a message you changed
+    `sent_out`, `session_size` and `your_words` leave out what a message you changed
     replaced, as the model's requests do; every other field counts it.
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one, or on a newer
@@ -420,13 +452,20 @@ class RunView:
     `tainted` says a tool result or a message of the session, in any run,
     holds text you did not type, such as a forwarded message, or a run of
     it started in a copy marked tainted, and `tainted_from` is the seq of
-    the first such event, or None. `others_skill` says a result gave it a
-    skill someone else wrote. `workspace_marks` are the marks the
+    the first such event, or None. `steered` says that some of it is text
+    you didn't point the session to. `others_skills` are the skills
+    someone else wrote that a result gave it, and `jobs_skills` those that its
+    job's own briefs name. `workspace_marks` are the marks the
     session's `workspace_marked` events put on its copy. `tests` is the
     newest tests result a tool result of the session holds, in any run.
+    `second_readings` say whether you asked for a change on Lamplighter's own
+    pages, by the seq of the reply that wants it and the call's place in it. None
+    is one the model gave no answer for.
+
     `your_words` are the seq and the text of each of your messages in the
     session, oldest first. `memory_indexes` says for which runs the
-    session has saved a memory index: private ones, others, or both.
+    session has saved a memory index: kept ones, others, or both.
+    `skills` is what the session was told of the skills there are.
     `memory_count` is how many facts the open run has proposed for memory.
     `stamp` is when the open run's first message was sent and seen, for
     its reply. `open_requests` is the number of the session's questions
@@ -441,8 +480,8 @@ class RunView:
     from 1, as the footer and `undo` name it. `portable_config_id` is the
     stored config the open run started on, as its `run_started` saved it.
     `on_this_mac` says the open run was asked to use only the model on
-    this Mac, so it is routed as a private run is, though its session is
-    not private.
+    this Mac, so it is routed as a kept run is, though its session is
+    not kept here.
 
     `wake_checks` are the ids of the job's messages whose wake test has
     been run, so a test whose answer is saved is never run again.
@@ -474,7 +513,8 @@ class RunView:
     and `saved_copy` is the open run's newest save, or None.
     `said_before` is the visible text of each whole reply of the open run
     that also made calls, oldest first: what the model told you on its way,
-    which its last reply alone would leave out. `sent_back` is the seq of
+    which its last reply alone would leave out. A reply that was given back with
+    nothing wrong in it is among them. `sent_back` is the seq of
     the open run's `reply_sent_back`, or 0: the whole reply before it was
     given back to the model and answers nothing. `reads` says how often
     each tool that only reads worked and failed in the open run and, for a
@@ -484,6 +524,8 @@ class RunView:
     so late that the model looks first, each with the looks made since, until
     a call has used the yes, by the hash each yes is bound to. `put_aside`
     holds the seqs of the open run's results that put a change aside for you.
+    `disagrees` is what the open run found that isn't what you wrote by hand, and
+    `asked_about` what its job asked you about before.
     """
 
     last_seq: int
@@ -495,17 +537,23 @@ class RunView:
     server_questions: Mapping[str, AskedQuestion] = dataclasses.field(
         default_factory=dict[str, AskedQuestion]
     )
-    private: bool = False
+    kept_here: bool = False
     images: tuple[ImagePart, ...] = ()
     files: tuple[AttachedFile, ...] = ()
+    sent_out: Mapping[tuple[str, str], JsonObject] = dataclasses.field(
+        default_factory=dict[tuple[str, str], JsonObject]
+    )
     tainted: bool = False
     tainted_from: int | None = None
-    others_skill: bool = False
+    steered: bool = False
+    others_skills: frozenset[str] = frozenset()
+    jobs_skills: frozenset[str] = frozenset()
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
     tests: TestsOnTree | None = None
     your_words: tuple[tuple[int, str], ...] = ()
     open_requests: int = 0
     memory_indexes: frozenset[bool] = frozenset()
+    skills: SkillsTold = SkillsTold({})
     session_size: int | None = None
     unscreened: tuple[UnscreenedResult, ...] = ()
     had_run: bool = False
@@ -525,6 +573,7 @@ class RunView:
     first_attempt_config_id: str | None = None
     step: int = 0
     gave_way: int = 0
+    second_readings: Mapping[tuple[int, int], bool | None] = MappingProxyType({})
     used_ms: int = 0
     used_tokens: int = 0
     used_micro_dollars: int = 0
@@ -552,6 +601,8 @@ class RunView:
         default_factory=dict[str, tuple[Request, LateYes]]
     )
     put_aside: tuple[int, ...] = ()
+    disagrees: tuple[Disagreement, ...] = ()
+    asked_about: tuple[AskedAbout, ...] = ()
 
     @property
     def counted_steps(self) -> int:
@@ -591,6 +642,12 @@ class _Tally:
     said_before: list[str] = dataclasses.field(default_factory=list[str])
     sent_back: int = 0
     put_aside: list[int] = dataclasses.field(default_factory=list[int])
+    disagrees: list[Disagreement] = dataclasses.field(
+        default_factory=list[Disagreement]
+    )
+    second_readings: dict[tuple[int, int], bool | None] = dataclasses.field(
+        default_factory=dict[tuple[int, int], bool | None]
+    )
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -628,9 +685,12 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             server_questions=server_questions(events),
             images=session_images(live),
             files=session_files(live),
+            sent_out=sent_out_things(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
-            others_skill=any(holds_others_skill(event) for event in events),
+            steered=is_steered(events),
+            others_skills=others_skills(events),
+            jobs_skills=skills_of_the_job(events),
             workspace_marks=_workspace_marks(events),
             tests=_newest_tests(events),
             your_words=_your_words(live),
@@ -638,6 +698,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 {each.approval_id for each in requests.values() if not each.closed}
             ),
             memory_indexes=saved_indexes(events),
+            skills=skills_told(live),
             session_size=_session_size(*_outside_repairs(live)),
             had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
@@ -753,17 +814,21 @@ def _run_view(
         session_job=base.session_job,
         wake_checks=base.wake_checks,
         server_questions=base.server_questions,
-        private=first.payload.get("private") is True,
+        kept_here=first.payload.get("kept_here") is True,
         images=base.images,
         files=base.files,
+        sent_out=base.sent_out,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
-        others_skill=base.others_skill,
+        steered=base.steered,
+        others_skills=base.others_skills,
+        jobs_skills=base.jobs_skills,
         workspace_marks=base.workspace_marks,
         tests=base.tests,
         your_words=base.your_words,
         open_requests=base.open_requests,
         memory_indexes=base.memory_indexes,
+        skills=base.skills,
         session_size=base.session_size,
         unscreened=base.unscreened,
         had_run=True,
@@ -777,6 +842,7 @@ def _run_view(
         took_yours=any(_is_yours(event) for event in run),
         step=tally.step,
         gave_way=tally.gave_way,
+        second_readings=tally.second_readings,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
         used_micro_dollars=tally.used_micro_dollars,
@@ -793,6 +859,8 @@ def _run_view(
         newest_compaction=tally.newest_compaction,
         memory_count=tally.memory_count,
         put_aside=tuple(tally.put_aside),
+        disagrees=tuple(tally.disagrees),
+        asked_about=_asked_about(run),
         verdict=tally.verdict,
         stamp=_stamp_of(run),
         copy_saved=tally.copy_saved,
@@ -802,6 +870,11 @@ def _run_view(
         sign_in_need=sign_in_need(run),
         late_yeses=_late_yeses(run, requests),
     )
+
+
+def _asked_about(run: Sequence[Event]) -> tuple[AskedAbout, ...]:
+    told = (before_of(each.payload) for each in run if each.type == USER_MESSAGE)
+    return next((before.asked_about for before in told if before is not None), ())
 
 
 def _late_yeses(
@@ -939,6 +1012,9 @@ def _count_result(
         tally.copy_saved = False
     if event.payload.get("harness") == "put_aside":
         tally.put_aside.append(event.seq)
+    if DISAGREES in event.payload:
+        found = from_stored(FoundAgainstYours, event.payload)
+        tally.disagrees.extend(found.disagrees)
     _count_child(tally, event)
     place = _unanswered(tally, calls, _text(event, "call_id"))
     if place is not None:
@@ -997,9 +1073,7 @@ def _count_child(tally: _Tally, event: Event) -> None:
 
 def _count_mark(tally: _Tally, event: Event) -> None:
     # The events that mark where the run is: its choice, its verdict, its
-    # ending, how many facts it has proposed for memory, its copy's save,
-    # the reply given back to the model, and the time its screening took,
-    # which the first event of each batch carries.
+    # ending, and what it noted on its way.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -1011,14 +1085,14 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         )
         tally.bad_streak = 0
         tally.cut_streak = 0
+    elif event.type == SPEND_NOTED:
+        cost = event.payload.get("micro_dollars")
+        tally.used_micro_dollars += cost if type(cost) is int else 0
     elif event.type == CHECK_VERDICT:
         # Every run carries exactly one verdict, so a second is a broken log.
         if tally.verdict is not None:
             raise ValueError("a run has a second check_verdict")
-        verdict = from_stored(CheckVerdict, event.payload)
-        if verdict_problems(verdict):
-            raise ValueError("a saved verdict breaks the rules of a verdict")
-        tally.verdict = verdict
+        tally.verdict = _verdict(event)
     elif event.type == REPLY_READY:
         tally.ending = Ending(
             seq=event.seq,
@@ -1029,8 +1103,17 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             held=event.payload.get("held") is True,
             footer=_footer(event),
             asked_instead=_asked_instead(event),
+            asks=event.payload.get("question") is not None,
         )
-    elif event.type == MEMORY_CANDIDATE:
+    else:
+        _count_note(tally, event)
+
+
+def _count_note(tally: _Tally, event: Event) -> None:
+    # What a run noted on its way: a fact proposed, a screening, a save of its
+    # copy, a reply given back, and your words read again. The first event of
+    # each batch of a screening carries the time it took.
+    if event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1
     elif event.type == SCREEN_RESULT:
         tally.used_ms += event.duration_ms or 0
@@ -1038,7 +1121,24 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         tally.copy_saved = True
         tally.saved_copy = _saved_copy(event)
     elif event.type == REPLY_SENT_BACK:
-        tally.sent_back = event.seq
+        _give_back(tally, event)
+    elif event.type == SECOND_READING:
+        place = _whole(event, "reply_seq"), _whole(event, "call_index")
+        asked = event.payload.get("asked")
+        tally.second_readings[place] = asked if isinstance(asked, bool) else None
+
+
+def _give_back(tally: _Tally, event: Event) -> None:
+    tally.sent_back = event.seq
+    if event.payload.get("stands") is True and tally.whole is not None:
+        tally.said_before.append(final_text(tally.whole))
+
+
+def _verdict(event: Event) -> CheckVerdict:
+    verdict = from_stored(CheckVerdict, event.payload)
+    if verdict_problems(verdict):
+        raise ValueError("a saved verdict breaks the rules of a verdict")
+    return verdict
 
 
 def _asked_instead(event: Event) -> tuple[int, ...]:
@@ -1212,11 +1312,24 @@ def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:
                 if event.type == APPROVAL_ANSWERED
                 else None
             )
+            changed = _changes_of(event)
             for place in places:
                 by_place[place] = dataclasses.replace(
-                    by_place[place], answer=answer, closed=True
+                    by_place[place],
+                    answer=answer,
+                    closed=True,
+                    changed=changed.get(place[1]),
                 )
     return by_place
+
+
+def _changes_of(event: Event) -> dict[int, ChangedCall]:
+    # What you changed as you said yes, by the call's place in its reply.
+    saved = event.payload.get("changes", [])
+    if not isinstance(saved, list):
+        raise ValueError(f"{event.type} has a list of changes that is no list")
+    changes = [from_stored(ChangedCall, each) for each in saved]
+    return {each.call_index: each for each in changes}
 
 
 def _requests_put(event: Event) -> dict[tuple[int, int], Request]:

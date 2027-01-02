@@ -1,6 +1,7 @@
 """A chat makes, reads, changes and finds artifacts, and what a kill leaves."""
 
 import asyncio
+import json
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -9,9 +10,11 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
-from lamplighter.core import ArtifactParts, artifact_replies
+from lamplighter.adapters.scripted_model import ScriptedReply
+from lamplighter.core import ArtifactParts, artifact_replies, artifact_run_spec
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT, look_faults
+from lamplighter.core.artifact_replies import FOLLOWS_A_SHEET
 from lamplighter.core.artifact_tools import artifact_entries, with_artifacts
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
@@ -21,14 +24,17 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactChange,
     ArtifactEdit,
+    ArtifactForm,
+    ArtifactType,
     ByRun,
     Failure,
     JsonObject,
     Look,
-    NewArtifact,
     SavedVersion,
+    SentLink,
     SetLook,
     SetTitle,
+    TextPart,
     WritePart,
     look_problem,
 )
@@ -44,9 +50,12 @@ from tests.artifact_chat import (
 )
 from tests.artifact_kit import YOU
 from tests.documents.kit import id_of, whole
+from tests.dying_artifact_store import DiesOnce
 from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
-from tests.run_history import SESSION, SPEC
+from tests.page_kit import MadeUpTrial, page_form
+from tests.run_history import SESSION, SPEC, inbound
+from tests.sheet_kit import NO_EXCEL
 
 BRIEF = SubRunBrief("sess-child", "read_pages", "Look.", 10, 60, 1_000, 0, 1, {})
 PLAN = "# Picnic\n\nWe meet at noon.\n\n## Food\n\n- Bread\n- Soup"
@@ -153,7 +162,25 @@ def test_a_sheet_s_numbers_are_told_after_each_save(chat: ArtifactChat) -> None:
     row = next(line.split()[1] for line in made.splitlines() if "Taxi" in line)
     change = {"do": "write", "part": row, "text": '{"Cost": 24}'}
     saved = chat.one(call("change_artifact", id=at, version=1, changes=[change]))
-    assert "- the total of Cost: 54" in saved
+    assert "- the total of Cost: 54" in saved and "Taken out" not in saved
+    change = {"do": "remove", "part": row}
+    saved = chat.one(call("change_artifact", id=at, version=2, changes=[change]))
+    assert "Taken out now:\n- row: Taxi" in saved
+    assert "- the total of Cost: 30" in saved
+
+
+def test_a_document_beside_a_sheet_is_told_how_a_number_follows(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    read = call("read_artifact", id=artifact_id)
+    assert FOLLOWS_A_SHEET not in chat.one(read, session="first")
+    sheet = '{"name": "Costs", "columns": [{"name": "What"}], "rows": []}'
+    add: JsonObject = {"do": "add_tab", "type": "sheet", "name": "Costs", "text": sheet}
+    chat.run(change(artifact_id, 1, add))
+    once, again = chat.run(read, read, session="other")
+    assert FOLLOWS_A_SHEET in plain_text(once)
+    assert FOLLOWS_A_SHEET not in plain_text(again)
 
 
 @pytest.mark.parametrize(
@@ -189,6 +216,26 @@ def test_a_look_is_kept_as_asked_and_a_color_hard_to_read_is_told(
     at = now(chat, saved(result)[0])
     assert (at.look.text, at.look.heading_size) == ("#eeeeee", 30)
     assert "The look's text color #eeeeee is hard to read" in str(result["text"])
+
+
+def test_a_color_hard_to_read_is_told_though_the_rest_can_not_be_checked(
+    chat: ArtifactChat,
+) -> None:
+    parts = chat.loop.artifacts
+    assert parts is not None
+    closed = Failure(kind="unavailable", effect="none", message="No app.", source="app")
+    pages = page_form(chat.world.library, MadeUpTrial(closed))
+    forms: dict[ArtifactType, ArtifactForm] = {**FORMS, "page": pages}
+    chat.loop.artifacts = replace(parts, forms=forms)
+    chat.spec = artifact_run_spec(SPEC, forms)
+    page = {"type": "page", "title": "Plan", "text": "<p>Bring cups.</p>"}
+    (pale,) = chat.run(call("make_artifact", **page, look={"text": "#eeeeee"}))
+    said = plain_text(pale)
+    assert "The look's text color #eeeeee is hard to read" in said
+    assert "It could not be checked for mistakes (unavailable)" in said
+    (plain,) = chat.run(call("make_artifact", **page))
+    assert "It could not be checked for mistakes (unavailable)" in plain_text(plain)
+    assert "What is wrong in it:" not in plain_text(plain)
 
 
 def test_a_new_look_that_can_not_be_read_changes_nothing(chat: ArtifactChat) -> None:
@@ -228,8 +275,28 @@ def test_a_look_that_was_hard_to_read_already_can_change_in_the_rest(
     pale = {"text": "#eeeeee"}
     asked = call("make_artifact", type="document", title="Picnic", text=PLAN, look=pale)
     artifact_id = saved(chat.run(asked)[0])[0]
-    chat.run(change(artifact_id, 1, look={"heading_size": 40}))
+    (result,) = chat.run(change(artifact_id, 1, look={"heading_size": 40}))
     assert now(chat, artifact_id).look.heading_size == 40
+    assert "hard to read" not in str(result["text"])
+
+
+def test_a_color_hard_to_read_is_told_once_and_not_after_each_change(
+    chat: ArtifactChat,
+) -> None:
+    pale = {"text": "#eeeeee"}
+    text = '{"name": "Costs", "columns": [{"name": "What"}], "rows": []}'
+    asked = call("make_artifact", type="sheet", title="Costs", text=text, look=pale)
+    (made,) = chat.run(asked)
+    assert "hard to read" in str(made["text"])
+    artifact_id = saved(made)[0]
+    table = now(chat, artifact_id).parts[0].part_id
+    # What is wrong in the sheet itself is still told.
+    wrong = '{"columns": [{"name": "Twice", "formula": "=1/0"}], "rows": [{}]}'
+    more: JsonObject = {"do": "add", "after": table, "text": wrong}
+    (result,) = chat.run(change(artifact_id, 1, more))
+    said = str(result["text"])
+    assert said.startswith("Saved") and "What is wrong in it:" in said
+    assert "hard to read" not in said
 
 
 @pytest.mark.parametrize("look", [PLAIN, LETTER, REPORT])
@@ -261,14 +328,14 @@ def test_it_is_found_by_its_words_and_with_none_the_newest_are_given(
 
 
 @pytest.mark.parametrize("tool", ["read_artifact", "change_artifact"])
-def test_one_that_is_private_or_never_was_looks_the_same(
+def test_one_that_is_kept_or_never_was_looks_the_same(
     tmp_path: Path, tool: str
 ) -> None:
-    private = open_chat(tmp_path, on_this_mac(SPEC, private=True))
-    artifact_id = made_by(private)
-    assert now(private, artifact_id).head.private
-    assert artifact_id in private.one(call("find_artifacts", words="bread"))
-    open_one = replace(private, spec=open_chat(tmp_path / "x").spec)
+    kept_here = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
+    artifact_id = made_by(kept_here)
+    assert now(kept_here, artifact_id).head.kept_here
+    assert artifact_id in kept_here.one(call("find_artifacts", words="bread"))
+    open_one = replace(kept_here, spec=open_chat(tmp_path / "x").spec)
     more: dict[str, Any] = (
         {"version": 1, "title": "Mine"} if tool == "change_artifact" else {}
     )
@@ -280,6 +347,179 @@ def test_one_that_is_private_or_never_was_looks_the_same(
     found = open_one.one(call("find_artifacts", words="bread"), session="other")
     assert artifact_id not in found
     assert artifact_id not in open_one.one(call("find_artifacts"), session="other")
+
+
+@pytest.mark.parametrize("words", [None, "bread"])
+def test_one_kept_on_this_mac_is_named_to_you_and_not_to_the_model(
+    tmp_path: Path, words: str | None
+) -> None:
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
+    artifact_id = made_by(kept)
+    title = now(kept, artifact_id).head.title
+    asked = {} if words is None else {"words": words}
+    # To a chat on this Mac nothing is left out.
+    (found,) = kept.run(call("find_artifacts", **asked), session="third")
+    assert "left_out" not in found
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    named = [{"kind": "artifact", "id": artifact_id, "title": title}]
+    (found,) = paid.run(call("find_artifacts", **asked), session="other")
+    assert found["left_out"] == named
+    assert title not in plain_text(found) and artifact_id not in plain_text(found)
+    (read,) = paid.run(call("read_artifact", id=artifact_id), session="other")
+    assert read["left_out"] == named
+
+
+def test_a_chat_sent_out_goes_on_with_what_it_made(tmp_path: Path) -> None:
+    # The service starts a run that is not kept in such a chat only after your yes.
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
+    artifact_id = made_by(kept)
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    assert artifact_id in paid.one(call("find_artifacts", words="bread"))
+    assert "None found" not in paid.one(call("find_artifacts"))
+    warm: JsonObject = {"page": "#fff4e5"}
+    changed = paid.one(change(artifact_id, 1, title="Our picnic", look=warm))
+    assert "version 2" in changed
+    back = call("change_artifact", id=artifact_id, version=2, back_to=1)
+    assert "version 3" in paid.one(back)
+    # It stays kept from every other chat.
+    assert now(paid, artifact_id).head.kept_here
+    told = paid.one(call("read_artifact", id=artifact_id), session="other")
+    assert "No artifact has the id" in told
+
+
+def test_your_yes_opens_one_kept_here_as_it_was_then(tmp_path: Path) -> None:
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
+    artifact_id = made_by(kept)
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    link = SentLink("artifact", artifact_id, "Picnic", "", False, 1, sent_out="1")
+    look = call("read_artifact", id=artifact_id)
+    assert "We meet at noon" in paid.one(look, session="other", links=(link,))
+    # The yes is for that chat alone.
+    assert "No artifact has the id" in paid.one(look, session="third")
+    # The two share an inbox, which takes each message number once.
+    kept.messages, paid.messages = 10, 20
+    kept.run(change(artifact_id, 1, title="A secret picnic"), session="fourth")
+    assert now(kept, artifact_id).version == 2
+    told = paid.one(look, session="fifth", links=(link,))
+    assert "never make another one in its place" in told
+
+
+def test_what_another_chat_wrote_in_it_does_not_go_with_the_chat(
+    tmp_path: Path,
+) -> None:
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
+    artifact_id = made_by(kept)
+    kept.one(change(artifact_id, 1, title="Our secret picnic"), session="other")
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    told = paid.one(call("read_artifact", id=artifact_id))
+    assert "never make another one in its place" in told
+    refused = paid.one(change(artifact_id, 1, title="Mine"))
+    assert refused.startswith("Nothing was changed.")
+    assert "linking it with @" in refused
+    # What the other chat wrote is not told, nor that it was there.
+    assert "secret" not in told + refused
+    # A chat that never had the id is told what it is told of one never made.
+    never = paid.one(call("read_artifact", id=artifact_id), session="third")
+    assert "No artifact has the id" in never
+
+
+def told_how(chat: ArtifactChat, kind: str = "document") -> str:
+    return chat.one(call("make_artifact", type=kind))
+
+
+def test_a_later_run_is_told_of_what_is_there_before_it_makes_another(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    chat.run(change(artifact_id, 1, title="A secret picnic"))
+    told = told_how(chat, "sheet")
+    assert f"- {artifact_id}, document, version 2\n" in told
+    assert "Change that one with change_artifact" in told
+    assert "Nothing is made yet" not in told
+    # A title can hold words from outside, and the rules stand beside it.
+    assert "secret" not in told
+
+
+@pytest.mark.parametrize("was", ["document", "sheet"])
+def test_a_later_run_that_writes_at_once_makes_none_until_it_was_told(
+    chat: ArtifactChat, was: str
+) -> None:
+    sheet = '{"name": "Costs", "columns": [{"name": "Who"}], "rows": []}'
+    old = make(PLAN)
+    if was == "sheet":
+        old = call("make_artifact", type="sheet", title="Costs", text=sheet)
+    (first,) = chat.run(old)
+    artifact_id = saved(first)[0]
+    # A call worked out at its turn, so that nothing asks how to write one before it.
+    _, early, later = chat.run(
+        call(PAGE.name), lambda _: make(PLAN), lambda _: make(PLAN)
+    )
+    said = plain_text(early)
+    assert said.startswith("Nothing was made. Stop first.")
+    assert f"- {artifact_id}, {was}, version 1\n" in said
+    assert "a chat can have any number" in said
+    assert "artifact" not in early
+    # It was told, so the one it asks for now is one that is wanted.
+    assert saved(later)[0] != artifact_id
+
+
+def test_two_written_in_one_reply_are_both_stopped_until_it_was_told(
+    chat: ArtifactChat,
+) -> None:
+    made_by(chat)
+    asked = [replace(make(PLAN), id=f"two{place}") for place in (1, 2)]
+    said: list[ScriptedReply] = [
+        ScriptedReply(tuple(asked), "tool_calls"),
+        ScriptedReply((replace(asked[0], id="again"),), "tool_calls"),
+        ScriptedReply((TextPart("Done."),), "end"),
+    ]
+    chat.reply_with(said)
+    first, second, again = chat.results()[-3:]
+    assert plain_text(first).startswith("Nothing was made. Stop first.")
+    assert plain_text(second).startswith("Nothing was made. Stop first.")
+    assert plain_text(again).startswith("Saved. ")
+
+
+def test_what_this_run_made_does_not_stand_in_the_way_of_a_second_one(
+    chat: ArtifactChat,
+) -> None:
+    asked = call("make_artifact", type="sheet")
+    *_, told = chat.run(make(PLAN), asked)
+    assert "Nothing is made yet" in plain_text(told)
+
+
+def test_only_what_the_chat_has_and_may_read_is_told_before_a_new_one(
+    tmp_path: Path,
+) -> None:
+    kept = open_chat(tmp_path, on_this_mac(SPEC, kept_here=True))
+    artifact_id = made_by(kept)
+    assert "Nothing is made yet" in kept.one(
+        call("make_artifact", type="document"), session="other"
+    )
+    paid = replace(kept, spec=open_chat(tmp_path / "x").spec)
+    assert artifact_id in told_how(paid)
+    kept.messages = paid.messages
+    kept.one(change(artifact_id, 1, title="Our secret picnic"), session="fourth")
+    paid.messages = kept.messages
+    assert artifact_id not in told_how(paid)
+
+
+def test_one_made_after_a_message_you_changed_is_not_told(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    events = asyncio.run(chat.loop.events(SESSION))
+    (yours,) = (each for each in events if each.type == "user_message")
+    changed = replace(inbound("again", "Go on.", SESSION), replaces=yours.event_id)
+    assert not isinstance(asyncio.run(chat.loop.inbox.accept(changed)), Failure)
+    chat.carry_on(call("make_artifact", type="document"))
+    told = plain_text(chat.results()[-1])
+    assert "Nothing is made yet" in told
+    assert artifact_id not in told
+
+
+def test_a_deleted_one_is_not_told_before_a_new_one(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    asyncio.run(chat.world.store.delete(artifact_id, YOU, "you"))
+    assert "Nothing is made yet" in told_how(chat)
 
 
 def test_a_deleted_one_is_told_as_deleted(chat: ArtifactChat) -> None:
@@ -306,6 +546,10 @@ def test_text_from_outside_marks_what_is_made_and_what_reads_it(
     replaced: JsonObject = {"do": "replace", "old": "free", "new": "hot"}
     (result,) = chat.run(change(artifact_id, 1, replaced), session="fifth")
     assert result["tainted"] is True and "Soup is hot." in plain_text(result)
+    # So may the reason for not making one.
+    nowhere: JsonObject = {"do": "add", "text": "Bring a cup."}
+    (refused,) = chat.run(change(artifact_id, 2, nowhere), session="sixth")
+    assert refused["outside"] is True and refused["tainted"] is True
 
 
 def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
@@ -397,6 +641,23 @@ def test_a_text_that_can_not_be_read_gets_the_rules_with_what_is_wrong(
 def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
     (result,) = chat.run(make(PLAN))
     assert "read it once more" not in plain_text(result)
+
+
+def test_who_reads_a_page_is_told_once_what_a_page_can_do(chat: ArtifactChat) -> None:
+    parts = chat.loop.artifacts
+    assert parts is not None
+    pages = page_form(chat.world.library)
+    forms: dict[ArtifactType, ArtifactForm] = {**FORMS, "page": pages}
+    chat.loop.artifacts = replace(parts, forms=forms)
+    chat.spec = artifact_run_spec(SPEC, forms)
+    page = (
+        "<html><head><title>Plan</title></head><body><p>Bring cups.</p></body></html>"
+    )
+    (made,) = chat.run(call("make_artifact", type="page", title="Plan", text=page))
+    read = call("read_artifact", id=saved(made)[0])
+    first, again = chat.run(read, read, session="other")
+    assert pages.how_to in plain_text(first)
+    assert pages.how_to not in plain_text(again)
 
 
 # --- change
@@ -503,8 +764,6 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
 @pytest.mark.parametrize(
     ("asked", "says"),
     [
-        ({"do": "replace", "old": "supper", "new": "x"}, "aren't there"),
-        ({"do": "replace", "old": "e", "new": "x"}, "times"),
         (
             {"do": "replace", "old": "noon"},
             "replace needs old, the words in it now, and new",
@@ -512,9 +771,8 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
         ({"do": "write", "part": "p-000000000000", "text": "x"}, "No part has the id"),
         ({"do": "write", "part": "Food", "text": "x"}, "no part's id"),
         ({"do": "write"}, "needs text"),
-        ({"do": "add", "text": "x"}, "Give after or before"),
+        ({"do": "add"}, "needs text"),
         ({"do": "add", "after": "last", "before": "first", "text": "x"}, "no part's"),
-        ({"do": "remove"}, "needs part"),
         ({"do": "move", "after": "last"}, "needs part"),
     ],
 )
@@ -528,6 +786,80 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     assert text.startswith("Nothing was changed. Change 2: ") and says in text
     assert result["is_error"] is True and "artifact" not in result
     assert whole(now(chat, artifact_id)) == PLAN
+
+
+def test_a_remove_that_names_nothing_is_told_and_the_rest_is_saved(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    good: JsonObject = {"do": "replace", "old": "noon", "new": "one"}
+    (result,) = chat.run(change(artifact_id, 1, good, {"do": "remove"}))
+    text = str(result["text"])
+    assert "We meet at one." in text and "Change 2: remove needs part." in text
+
+
+@pytest.mark.parametrize(
+    ("wrong", "says"),
+    [
+        ({"old": "supper"}, 'The words "supper" aren\'t there.'),
+        ({"old": "e"}, "times"),
+    ],
+)
+def test_a_change_whose_words_are_not_found_is_the_only_one_to_make_again(
+    chat: ArtifactChat, wrong: JsonObject, says: str
+) -> None:
+    artifact_id = made_by(chat)
+    good: JsonObject = {"do": "replace", "old": "noon", "new": "one"}
+    last: JsonObject = {"do": "add", "after": "last", "text": "Bring cups."}
+    asked: JsonObject = {"do": "replace", "new": "x", **wrong}
+
+    (result,) = chat.run(change(artifact_id, 1, good, asked, last))
+
+    text = str(result["text"])
+    assert text.startswith("Saved. ") and result["is_error"] is False
+    told = text.split("All but this was changed. Make only this again:\n")[1]
+    assert told.startswith("Change 2: ") and says in told.split("\n")[0]
+    after = now(chat, artifact_id)
+    assert after.version == 2
+    assert whole(after) == PLAN.replace("noon", "one") + "\n\nBring cups."
+
+
+def test_words_looked_for_in_the_wrong_part_are_told_with_the_part_they_are_in(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    at = now(chat, artifact_id)
+    bread, meet = id_of(at, "Bread"), id_of(at, "We meet")
+    wrong: JsonObject = {"do": "replace", "part": bread, "old": "noon", "new": "one"}
+
+    (result,) = chat.run(change(artifact_id, 1, wrong))
+
+    assert result["is_error"] is True
+    assert result["text"] == (
+        f'Nothing was changed. The words "noon" aren\'t in {bread}. They are in {meet}.'
+    )
+    assert whole(now(chat, artifact_id)) == PLAN
+
+
+@pytest.mark.parametrize("earlier", ["remove", "write"])
+def test_a_change_that_an_earlier_one_is_in_the_way_of_is_told_so(
+    chat: ArtifactChat, earlier: str
+) -> None:
+    artifact_id = made_by(chat)
+    food = id_of(now(chat, artifact_id), "Food")
+    first: JsonObject = (
+        {"do": "remove", "part": food}
+        if earlier == "remove"
+        else {"do": "write", "text": "# Picnic\n\nCome along."}
+    )
+    bread: JsonObject = {"do": "replace", "old": "Bread", "new": "Cake"}
+    said = chat.one(change(artifact_id, 1, first, bread))
+    assert "aren't there" in said and "It could be made alone" in said
+    assert whole(now(chat, artifact_id)) == PLAN
+    never: JsonObject = {"do": "replace", "old": "supper", "new": "x"}
+    assert "made alone" not in chat.one(
+        change(artifact_id, 1, first, never), session="again"
+    )
 
 
 def test_the_new_words_of_a_replace_may_be_given_as_text(chat: ArtifactChat) -> None:
@@ -655,6 +987,29 @@ def test_nothing_new_is_told_as_no_change(chat: ArtifactChat) -> None:
     assert now(chat, artifact_id).version == 1
 
 
+def test_taking_off_a_color_a_row_does_not_have_says_how_it_stays_plain(
+    chat: ArtifactChat,
+) -> None:
+    text = json.dumps(
+        {
+            "name": "Costs",
+            "columns": [{"name": "What"}, {"name": "Amount", "type": "number"}],
+            "rows": [{"What": "Rail", "Amount": 64}],
+            "marks": [{"name": "High", "color": "red", "formula": "=[Amount]>50"}],
+        }
+    )
+    (made,) = chat.run(call("make_artifact", type="sheet", title="Costs", text=text))
+    artifact_id, _ = saved(made)
+    row = next(p.part_id for p in now(chat, artifact_id).parts if p.kind == "row")
+    plain: JsonObject = {"do": "write", "part": row, "text": '{"_mark": null}'}
+    (result,) = chat.run(change(artifact_id, 1, plain))
+    told = plain_text(result)
+    assert told.startswith("Nothing was changed. It already says that.")
+    assert '"_mark": "none" keeps the color of every mark off it.' in told
+    (result,) = chat.run(change(artifact_id, 1, {**plain, "text": '{"_mark": "none"}'}))
+    assert saved(result) == (artifact_id, 2)
+
+
 def test_a_part_you_changed_since_is_not_written_over(chat: ArtifactChat) -> None:
     artifact_id = made_by(chat)
     at = now(chat, artifact_id)
@@ -720,26 +1075,6 @@ def test_after_two_rounds_of_mending_the_model_is_told_to_stop(
 # --- a kill between the save and its result
 
 
-class DiesOnce:
-    """A store whose process dies right after it saved something, once."""
-
-    def __init__(self, store: Any) -> None:
-        self._store = store
-        self.alive = False
-
-    async def make(self, new: NewArtifact) -> SavedVersion | Failure:
-        return self._after(await self._store.make(new))
-
-    async def save(self, change: ArtifactChange) -> SavedVersion | Failure:
-        return self._after(await self._store.save(change))
-
-    def _after(self, done: SavedVersion | Failure) -> SavedVersion | Failure:
-        if not self.alive:
-            self.alive = True
-            raise Killed
-        return done
-
-
 def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObject:
     """Kill the process as the call has saved, start again, and give its result."""
     world = chat.world
@@ -751,6 +1086,7 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
         FORMS,
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     with pytest.raises(Killed):
         chat.run(asked)
@@ -825,4 +1161,4 @@ def test_the_config_id_follows_what_the_model_is_told(chat: ArtifactChat) -> Non
 def test_a_tool_of_the_same_name_is_refused() -> None:
     entries = artifact_entries(FORMS)
     with pytest.raises(ValueError, match="rename the tool"):
-        with_artifacts(entries[:1], FORMS)
+        with_artifacts(entries[:1], entries)

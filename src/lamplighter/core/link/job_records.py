@@ -8,36 +8,53 @@ import hashlib
 from collections.abc import Sequence
 from datetime import datetime
 
-from lamplighter.core.job_state import job_state
+from lamplighter.core.job_state import JobState, job_state
 from lamplighter.core.link.marked_text import marked, marked_up_to_limit
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     WEEKDAYS,
     AtTimes,
     Every,
+    Finding,
+    JobLayout,
     JobSkip,
+    JsonObject,
     Once,
     OnEmail,
+    SavedFinding,
     SavedJob,
     ScheduledJob,
+    SendLine,
     Standing,
     Start,
+    Watch,
     canonical_json,
     check_id_of_tests,
     job_hash,
     job_json,
+    layout_from_fields,
+    layout_problem,
     told_text,
     utc_text,
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_wire import to_wire
 
+# How many of the things a check found are given: more than come due at one time.
+MOST_FOUND = 5
 
-def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> records.Job:
+
+def job_record(
+    saved: SavedJob,
+    wake_script: str | None,
+    now: datetime,
+    found: Sequence[SavedFinding] = (),
+) -> records.Job:
     """Give a job as the link shows it, with its next due time after `now`.
 
     `wake_script` is the text of the job's wake test, which its first look
-    runs, or None when it has none. A job that is paused or over is due
+    runs, or None when it has none. `found` is what a check found, the newest
+    first. A job that is paused or over is due
     never, so its `next_due` is None.
     """
     job = saved.job
@@ -62,7 +79,7 @@ def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> recor
         once=only.at if isinstance(only, Once) else None,
         zone=job.zone,
         reply_place="mac" if job.channel == "terminal" else "phone",
-        private=job.private,
+        kept_here=job.kept_here,
         read_outside=job.outside,
         catch_up_hours=job.catch_up_hours,
         wait_hours=job.wait_hours,
@@ -82,14 +99,70 @@ def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> recor
         check=job.check if job.code is None else check_id_of_tests(job.code),
         first_look=_first_look(job, wake_script),
         connector_tools=job.connector_tools,
+        sends=tuple(map(_send, job.sends)) or None,
         repo=job.code,
         base=job.base,
         mode=job.permission_mode,
         telling=job.telling,
         skill=job.skill,
         from_chat=job.from_chat,
+        keeps=job.keeps,
+        layout=None if job.layout is None else layout_record(job.layout),
         next_due=None if due is None else utc_text(due),
+        watch=None if job.watch is None else _watch(job.watch, saved, state, found),
     )
+
+
+def _watch(
+    watch: Watch, saved: SavedJob, state: JobState, found: Sequence[SavedFinding]
+) -> records.JobWatch:
+    # One whose time has not come is not given: it is not to reach you yet.
+    due = [(each.finding, each.due_at) for each in found if each.dropped_at is None]
+    shown = [_found(one, at) for one, at in due if at is not None]
+    until = None if saved.job.until is None else saved.job.until.words
+    over = None if saved.standing is None else saved.standing.over
+    asks = over is not None and over == until != saved.job.kept_on and state == "on"
+    return records.JobWatch(
+        kind="web" if watch.account is None else "email",
+        found=tuple(shown[:MOST_FOUND]),
+        over=over if asks else None,
+    )
+
+
+def _found(finding: Finding, due_at: str) -> records.WatchFinding:
+    written = "outside" if finding.outside else "model"
+    return records.WatchFinding(
+        id=finding.id,
+        headline=marked(finding.headline, written),
+        words=marked(finding.words, written),
+        needs_owner=bool(finding.user_must) or finding.question is not None,
+        due_at=due_at,
+    )
+
+
+def layout_record(layout: JobLayout) -> records.JobLayout:
+    """Give how a job's page is laid out as the link shows it."""
+    return records.JobLayout(
+        top=layout.top,
+        left=layout.left,
+        right=layout.right,
+        off=layout.off,
+        names=tuple(
+            records.JobPartName(part=part, name=name) for part, name in layout.names
+        ),
+    )
+
+
+def layout_of(record: records.JobLayout) -> JobLayout | str:
+    """Give the layout that a record of the link asks for, or what is wrong with it."""
+    fields: JsonObject = {
+        "top": [*record.top],
+        "left": [*record.left],
+        "right": [*record.right],
+        "off": [*record.off],
+        "names": {each.part: each.name for each in record.names},
+    }
+    return layout_problem(fields) or layout_from_fields(fields)
 
 
 def _words(text: str, job: ScheduledJob) -> records.MarkedText:
@@ -104,6 +177,10 @@ def _told(job: ScheduledJob) -> tuple[records.ToldLine, ...]:
         )
         for line in job.told
     )
+
+
+def _send(line: SendLine) -> records.JobSend:
+    return records.JobSend(tool=line.tool, to=line.to, name=line.name, most=line.most)
 
 
 def _start(start: Start) -> records.JobStart:
@@ -130,7 +207,7 @@ def _standing(standing: Standing) -> records.JobStanding:
         ),
         due_at=standing.due_at,
         session=standing.session_id,
-        private=standing.private,
+        kept_here=standing.kept_here,
     )
 
 

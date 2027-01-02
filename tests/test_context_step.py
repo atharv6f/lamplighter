@@ -52,7 +52,7 @@ from lamplighter.ports import (
     output_id,
 )
 from tests.kill_kit import Killed
-from tests.ladder_kit import FRONTIER, LADDER, LOCAL, private
+from tests.ladder_kit import FRONTIER, LADDER, LOCAL, kept_here
 from tests.loop_kit import Loop, in_memory, stop_now
 from tests.model_by_request import ModelByRequest
 from tests.planned import planned
@@ -434,7 +434,7 @@ def test_a_kill_at_any_write_leaves_a_log_that_ends_as_with_no_kill() -> None:
             ), where
 
 
-# A stop, a failed summary, a refusal and a private run.
+# A stop, a failed summary, a refusal and a kept run.
 
 
 class StopDuringSummary:
@@ -603,12 +603,14 @@ def test_a_second_refusal_on_a_ladder_moves_the_run_up() -> None:
     asyncio.run(scenario())
 
 
-def test_a_private_run_asks_its_own_local_model_for_the_summary() -> None:
+def test_a_kept_run_asks_its_own_local_model_for_the_summary() -> None:
     async def scenario() -> None:
         local = ModelByRequest(Reader(24))
         frontier = ModelByRequest(Reader(24))
         loop = reading(local)
-        spec = private(dataclasses.replace(LADDER, context=SMALL.context, max_steps=60))
+        spec = kept_here(
+            dataclasses.replace(LADDER, context=SMALL.context, max_steps=60)
+        )
         deps = dataclasses.replace(loop.deps, models={LOCAL: local, FRONTIER: frontier})
         accepted = await loop.inbox.accept(inbound("n1", "Read the book."))
         assert not isinstance(accepted, Failure), accepted
@@ -668,12 +670,20 @@ def test_after_a_compaction_the_task_is_pinned_and_the_approved_call_is_recent()
 def test_only_the_summary_call_has_no_tools_and_asks_for_no_reasoning() -> None:
     async def scenario() -> None:
         model = ModelByRequest(Reader(24))
-        await asked(reading(model))
+        here = dataclasses.replace(
+            SMALL.models[0],
+            profile=dataclasses.replace(
+                SMALL.models[0].profile,
+                efforts=("none", "low", "high"),
+                usual_effort="high",
+            ),
+        )
+        await asked(reading(model), dataclasses.replace(SMALL, models=(here,)))
         summaries = [r for r in model.requests if is_summary(r)]
         steps = [r for r in model.requests if not is_summary(r)]
         assert summaries and steps
-        assert all(not r.tools and not r.reasoning_allowed for r in summaries)
-        assert all(r.tools and r.reasoning_allowed for r in steps)
+        assert all(not r.tools and r.effort == "none" for r in summaries)
+        assert all(r.tools and r.effort is None for r in steps)
 
     asyncio.run(scenario())
 

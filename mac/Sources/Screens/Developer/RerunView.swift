@@ -54,7 +54,7 @@ struct RerunPage: View {
                     .disabled(askAgain == nil)
                     if let askAgain {
                         DeveloperActLines(
-                            control: askAgain, zone: context.zone, pressAgain: pressAskAgain)
+                            control: askAgain, pressAgain: pressAskAgain)
                     }
                     DeveloperWorkLine(work: state.askAgain)
                     if case .done(let asked) = state.askAgain {
@@ -69,7 +69,7 @@ struct RerunPage: View {
                     .disabled(fromStep == nil)
                     if let fromStep {
                         DeveloperActLines(
-                            control: fromStep, zone: context.zone, pressAgain: pressFromStep)
+                            control: fromStep, pressAgain: pressFromStep)
                     }
                     DeveloperWorkLine(work: state.fromStep)
                     if case .done(let rehearsed) = state.fromStep {
@@ -243,5 +243,5 @@ private enum RerunWords {
     static let foot: AppWords =
         "Both are saved beside the first run, marked as re-runs, never mixed with real ones, and"
         + " can be compared with it step by step. Reads in a rehearsal see today's files, not the"
-        + " files as they were then. A re-run of a private chat uses only the model on this Mac."
+        + " files as they were then. A re-run of a chat that stayed on this Mac uses only the model on this Mac."
 }

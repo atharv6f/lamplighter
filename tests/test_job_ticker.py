@@ -17,7 +17,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryInbox,
     InMemoryOutbox,
 )
-from lamplighter.adapters.sqlite import SqliteJobStore
+from lamplighter.adapters.sqlite import SqliteFindingStore, SqliteJobStore
 from lamplighter.app import job_ticker
 from lamplighter.app.chat import Config, Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
@@ -67,6 +67,7 @@ from lamplighter.ports import (
     NewMail,
     OccurrenceRow,
     Outbound,
+    ScheduledJob,
     Secret,
     Standing,
     TextPart,
@@ -87,6 +88,7 @@ from tests.fake_clock import START, FakeClock
 from tests.kill_kit import Killed
 from tests.mail_start_kit import mail_job
 from tests.model_samples import PROFILE
+from tests.owner_link.no_search import NoArtifacts
 from tests.run_history import History
 from tests.saved_jobs_kit import jobs_saved
 from tests.schedule_kit import paused
@@ -109,7 +111,7 @@ NAMED = EVERY + 'connector_tools = ["notes__find"]\n'
 NOTES = GrantedSet("notes", "Made-up notes.", ("notes__add", "notes__find"))
 PRIVATE = (
     '[[jobs]]\nid = "diary"\nevery_minutes = 5\nbrief = "Read my made-up diary."\n'
-    'private = true\nchannel = "terminal"\n'
+    'kept_here = true\nchannel = "terminal"\n'
 )
 
 
@@ -179,12 +181,17 @@ class Jobs:
         self.connectors = connectors or Connectors()
         self.clock = FakeClock()
         self.ledger = SkippingLedger()
+        self.findings = SqliteFindingStore(opened(folder / "state.db"))
         self.inbox = InMemoryInbox(MOST)
         self.outbox = InMemoryOutbox(self.clock, MOST)
         self.log = InMemoryEventLog(UPCASTERS, MOST)
         self.health = Health(up)
-        # What the config a private job would run on gives, by test.
+        # What the config a kept job would run on gives, by test.
         self.local: dict[str, HealthCheck] | None | Failure = {"local": self.health}
+        # The answer for a job with a model of its own, where it is another.
+        self.local_of: dict[str | None, Mapping[str, HealthCheck]] = {}
+        # The own model of each job whose models were asked for.
+        self.asked_for: list[str | None] = []
         # The skills of the config in use, as a test sets them.
         self.skills: frozenset[str] | None | Failure = frozenset({"weekly-report"})
         # The models of the config in use, by name.
@@ -193,9 +200,12 @@ class Jobs:
         # Each row a start asked to rehearse, and what the asking gives.
         self.rehearsed: list[OccurrenceRow] = []
         self.rehearsal: Failure | None = None
+        # The models on this Mac, with None when your main one is, or a failure.
+        self.here: set[str | None] | Failure = set()
         self.rehearsed_with: CameBefore | None = None
         # Whether you have all work paused.
         self.paused = False
+        self.phone_paired = True
         # Every copy, as the workspace lists them, or its failure.
         self.copies: tuple[WorkspaceInfo, ...] | Failure = ()
         # What the watch of your email found, by job and account.
@@ -208,9 +218,11 @@ class Jobs:
                 folder=folder,
                 saved=SqliteJobStore(opened(folder / "state.db")),
                 ledger=self.ledger,
+                findings=self.findings,
                 inbox=self.inbox,
                 outbox=self.outbox,
                 log=self.log,
+                artifacts=NoArtifacts(),
                 clock=self.clock,
                 repos=REPOS,
                 local_models=self.local_models,
@@ -221,6 +233,8 @@ class Jobs:
                 connectors=lambda: self.connectors,
                 workspaces=self.workspaces,
                 paused=lambda: self.paused,
+                starts_here=self.starts_here,
+                phone_paired=lambda: self.phone_paired,
                 mail=self.mail_for,
             )
         )
@@ -234,6 +248,9 @@ class Jobs:
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
         return self.copies
 
+    async def starts_here(self, model: str | None) -> bool | Failure:
+        return self.here if isinstance(self.here, Failure) else model in self.here
+
     async def rehearse(
         self, row: OccurrenceRow, before: CameBefore | None
     ) -> Failure | None:
@@ -241,8 +258,11 @@ class Jobs:
         self.rehearsed_with = before
         return self.rehearsal
 
-    async def local_models(self) -> Mapping[str, HealthCheck] | None | Failure:
-        return self.local
+    async def local_models(
+        self, own_model: str | None
+    ) -> Mapping[str, HealthCheck] | None | Failure:
+        self.asked_for.append(own_model)
+        return self.local_of.get(own_model, self.local)
 
     async def skills_in_use(self) -> frozenset[str] | None | Failure:
         return self.skills
@@ -401,6 +421,23 @@ def test_a_coding_job_s_brief_asks_for_the_job_s_copy(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize("codes", [True, False])
+def test_only_a_coding_job_lets_go_of_its_copy_before_its_brief(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codes: bool
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY + 'code = "shop"\n' * codes)
+    started(jobs)
+    jobs.at(5)
+    with monkeypatch.context() as broken:
+        broken.setattr(job_ticker, "let_go_of_the_copy", _not_read)
+        done = run(jobs.ticker.tick())
+    # The next tick lets it go and puts the brief.
+    assert (done == MADE_UP_FAILURE) == codes and len(_waiting(jobs)) == (not codes)
+    jobs.tick()
+    assert len(_waiting(jobs)) == 1
+
+
 def test_a_tick_again_puts_no_second_brief_and_starts_no_second_run(
     tmp_path: Path,
 ) -> None:
@@ -474,7 +511,7 @@ STOOD = Standing(
     due_at="2026-11-26T07:30:00.000Z",
     session_id="s" * 64,
     outside=False,
-    private=False,
+    kept_here=False,
 )
 
 
@@ -523,7 +560,7 @@ async def _not_read(*_: object) -> Failure:
     return MADE_UP_FAILURE
 
 
-def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
+def test_a_job_kept_here_with_the_local_model_down_is_refused_and_says_so(
     tmp_path: Path,
 ) -> None:
     jobs = Jobs(tmp_path, up=False)
@@ -547,7 +584,7 @@ def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
     )
 
 
-def test_a_private_job_with_no_config_in_use_is_refused_and_says_so(
+def test_a_job_kept_here_with_no_config_in_use_is_refused_and_says_so(
     tmp_path: Path,
 ) -> None:
     jobs = Jobs(tmp_path)
@@ -566,8 +603,9 @@ def test_a_private_job_with_no_config_in_use_is_refused_and_says_so(
         row.session_id or "", row.key, "no_config"
     )
     assert notice.text == (
-        "Job diary, due 7:40 AM: not run, because no config is in use:"
-        " type lamplighter config use at the Mac."
+        "Job diary, due 7:40 AM: not run, because no settings are in use yet:"
+        " finish setting Lamplighter up in the app, or type lamplighter config use"
+        " at the Mac."
     )
 
 
@@ -755,7 +793,7 @@ def test_a_job_whose_model_is_gone_is_not_run_and_says_so(tmp_path: Path) -> Non
     assert "made-up-model" in told
 
 
-def test_a_private_job_never_runs_on_a_model_off_this_mac(tmp_path: Path) -> None:
+def test_a_job_kept_here_never_runs_on_a_model_elsewhere(tmp_path: Path) -> None:
     jobs = on_a_model(Jobs(tmp_path), "frontier", HEAD + PRIVATE)
     jobs.tick()
     (row,) = jobs.rows()
@@ -788,7 +826,7 @@ def test_a_job_naming_a_tool_no_reviewed_server_offers_is_refused(
     assert run(jobs.inbox.pending()) == ()
     assert notices(jobs) == [
         "Job notes, due 7:40 AM: not run, because it names notes__find, which no"
-        " reviewed server offers now: lamplighter connectors list."
+        " connected app offers now: see Connections in the app."
     ]
 
 
@@ -825,7 +863,7 @@ def of_account(server: str, name: str, use: AccountUse = "fits") -> GrantedSet:
     return GrantedSet(server, "Made-up notes.", (f"{server}__find",), account)
 
 
-def test_a_job_whose_account_you_kept_for_private_chats_says_so(
+def test_a_job_whose_account_you_kept_for_models_here_says_so(
     tmp_path: Path,
 ) -> None:
     sets = (of_account("notes", "Home", "private"), of_account("notes2", "Work"))
@@ -837,8 +875,9 @@ def test_a_job_whose_account_you_kept_for_private_chats_says_so(
     (row,) = jobs.rows()
     assert (row.state, row.reason) == ("refused", "connector_missing")
     assert notices(jobs) == [
-        "Job notes, due 7:40 AM: not run, because you use Notes: Home only in private"
-        " chats now. Give the job another account, or use that one in more chats."
+        "Job notes, due 7:40 AM: not run, because you use Notes: Home only with a"
+        " model on this Mac now. Give the job another account, or use that one in"
+        " more chats."
     ]
 
 
@@ -1081,7 +1120,8 @@ def test_a_job_naming_a_held_back_server_s_tool_is_refused_and_says_how(
     assert (row.state, row.reason) == ("refused", "connector_held_back")
     assert notices(jobs) == [
         "Job notes, due 7:40 AM: not run, because notes is held back until you"
-        " review it: lamplighter connectors review notes."
+        " review it in the app, under Connections, or with"
+        " lamplighter connectors review notes."
     ]
     assert broker.asked == []
 
@@ -1226,7 +1266,7 @@ def test_a_check_added_after_its_claim_still_leaves_the_row_refused(
     assert run(jobs.inbox.session_of(JOBS_CHANNEL, first.key)) is None
 
 
-def test_a_private_job_whose_check_is_gone_says_so_with_the_model_down(
+def test_a_job_kept_here_whose_check_is_gone_says_so_with_the_model_down(
     tmp_path: Path,
 ) -> None:
     jobs = Jobs(tmp_path, up=False)
@@ -1258,7 +1298,7 @@ def test_a_check_that_cannot_be_read_is_told_once_and_refused(
     assert len(told) == 1
 
 
-def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:
+def test_a_job_kept_here_with_the_local_model_up_runs(tmp_path: Path) -> None:
     jobs = Jobs(tmp_path)
     jobs.write(HEAD + PRIVATE)
     started(jobs)
@@ -1267,10 +1307,95 @@ def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:
     pending = run(jobs.inbox.pending())
     assert not isinstance(pending, Failure)
     (entry,) = pending
-    assert entry.inbound.private
+    assert entry.inbound.kept_here
 
 
-def test_private_jobs_that_start_in_one_tick_share_one_look_at_the_model(
+def saved_job(jobs: Jobs) -> ScheduledJob:
+    """Give the one job as it is saved now."""
+    (job,) = jobs_saved(jobs.folder)
+    return job
+
+
+def test_a_job_whose_run_starts_here_is_kept_here_before_its_brief_goes_in(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.here = {None}
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.kept_here for entry in pending] == [True]
+    (row,) = jobs.rows()
+    assert job_of(row).kept_here and saved_job(jobs).kept_here
+    # Another main model now changes nothing about what it wrote.
+    jobs.here = set()
+    jobs.at(5)
+    jobs.tick()
+    assert all(job_of(each).kept_here for each in jobs.rows())
+
+
+def test_a_job_given_a_model_elsewhere_while_a_run_here_waited_goes_on_there(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.here = {None}
+    # The run is claimed as one kept here, and does not start yet.
+    jobs.rehearsal = MADE_UP_FAILURE
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
+    elsewhere = dataclasses.replace(saved_job(jobs), model="frontier", kept_here=False)
+    write_jobs(jobs.folder, [elsewhere])
+    jobs.rehearsal = None
+    jobs.tick()
+    (row,) = jobs.rows()
+    # The run is kept, and the job is not: nothing would let its next one start.
+    assert job_of(row).kept_here and not saved_job(jobs).kept_here
+
+
+def test_a_run_claimed_here_stays_here_when_your_main_model_changes_first(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.here = {None}
+    # The tick stops between the claim and the brief, as at a kill.
+    jobs.rehearsal = MADE_UP_FAILURE
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
+    jobs.here, jobs.rehearsal = set(), None
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.kept_here for entry in pending] == [True]
+
+
+def test_a_job_elsewhere_is_not_kept(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert not job_of(row).kept_here and not saved_job(jobs).kept_here
+
+
+def test_with_no_answer_on_where_it_starts_nothing_is_claimed(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.here = MADE_UP_FAILURE
+    jobs.at(5)
+    assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
+    assert jobs.rows() == ()
+
+
+def test_jobs_kept_here_that_start_in_one_tick_share_one_look_at_the_model(
     tmp_path: Path,
 ) -> None:
     jobs = Jobs(tmp_path)
@@ -1288,7 +1413,23 @@ def test_private_jobs_that_start_in_one_tick_share_one_look_at_the_model(
     assert model.asked == 2
 
 
-def test_a_private_job_asks_the_local_models_of_its_config_at_its_start(
+def test_a_model_that_is_away_refuses_no_job_that_is_set_to_another(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.local = {"other": Health(False)}
+    jobs.local_of = {"local": {"local": Health(True)}}
+    own = PRIVATE.replace("diary", "album") + 'model = "local"\n'
+    jobs.write(HEAD + PRIVATE + own)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    # Both start in one tick, and one's answer is not the other's.
+    states = {row.key.split("@")[0]: row.reason for row in jobs.rows()}
+    assert states == {"diary": "local_model_down", "album": None}
+
+
+def test_a_job_kept_here_asks_the_local_models_of_its_config_at_its_start(
     tmp_path: Path,
 ) -> None:
     jobs = Jobs(tmp_path, up=False)
@@ -1300,6 +1441,20 @@ def test_a_private_job_asks_the_local_models_of_its_config_at_its_start(
     jobs.tick()
     pending = run(jobs.inbox.pending())
     assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+def test_a_job_kept_here_asks_for_the_models_its_own_run_may_call(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path, up=False)
+    jobs.write(HEAD + PRIVATE + 'model = "local"\n')
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    # It has a model of its own, which is away, so it doesn't start to fail.
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "local_model_down")
+    assert jobs.asked_for == ["local"]
 
 
 def test_a_failure_reading_the_local_models_ends_the_tick(tmp_path: Path) -> None:
@@ -1402,6 +1557,36 @@ def _new(history: History) -> tuple[NewEvent, ...]:
     )
 
 
+@pytest.mark.parametrize("by_mail", [False, True])
+def test_a_run_is_over_with_its_reply_on_the_mac_while_no_phone_is_paired(
+    tmp_path: Path, by_mail: bool
+) -> None:
+    if by_mail:
+        jobs = waits_for_mail(tmp_path)
+        mail_came(jobs, "m1")
+    else:
+        jobs = Jobs(tmp_path)
+        jobs.write(HEAD + EVERY)
+        started(jobs)
+        jobs.at(5)
+    jobs.phone_paired = False
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert job_of(row).channel == "telegram"
+    session = row.session_id or ""
+    history = History(session).start(trigger="job")
+    history.request()
+    ready = history.ready()
+    history.end()
+    assert not isinstance(run(jobs.log.append(session, _new(history), 0)), Failure)
+    # The reply is saved, and nobody has looked at it yet.
+    out_id = out_id_for(session, ready.seq)
+    reply = Outbound(out_id=out_id, session_id=session, kind="reply", text="x")
+    assert not isinstance(run(jobs.outbox.enqueue(reply)), Failure)
+    jobs.tick()
+    assert jobs.rows()[0].state == "ok"
+
+
 def test_a_row_already_settled_is_not_settled_again(tmp_path: Path) -> None:
     jobs = Jobs(tmp_path)
     jobs.write(HEAD + EVERY)
@@ -1479,6 +1664,29 @@ def test_a_change_of_the_limits_leaves_a_job_s_config_id(tmp_path: Path) -> None
     assert first.config_id == second.config_id
 
 
+def test_a_job_s_run_is_told_which_apps_to_do_without(tmp_path: Path) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    row = job_row('without = ["slack"]')
+    spec = job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
+    assert spec.go_without == ("slack",)
+
+
+def test_a_job_you_sent_out_has_your_yes_for_its_own_earlier_runs(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    row = job_row()
+    assert (
+        job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
+    ).own_job_sent_out is None
+    job = dataclasses.replace(job_of(row), sent_out_at="2026-11-26T07:00:00.000Z")
+    sent = dataclasses.replace(row, job_json=job_json(job))
+    spec = job_spec(config, sent, tooling, tooling, "rev", False, NO_LIMITS)
+    assert spec.own_job_sent_out == (row.job_id, "2026-11-26T07:00:00.000Z")
+
+
 def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:
     # Its check sees only its own session's changes, never a child's.
     config = service_config(tmp_path)
@@ -1507,10 +1715,10 @@ class OneTool(StubTools):
         return super().list_tools()[:1]
 
 
-def expected_of(settings: Config, each: Tooling, private: bool) -> RunSpec:
+def expected_of(settings: Config, each: Tooling, kept_here: bool) -> RunSpec:
     """Give the spec of a job's run on these settings and tools."""
     return job_run_spec(
-        run_spec(settings, each, "rev", private, max_repairs=MAX_REPAIRS)
+        run_spec(settings, each, "rev", kept_here, max_repairs=MAX_REPAIRS)
     )
 
 
@@ -1523,35 +1731,33 @@ def test_a_job_s_run_has_the_tool_that_says_how_the_job_went(tmp_path: Path) -> 
     assert not run_spec(config, tooling, "rev", False).for_job
 
 
-def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
+def test_a_job_kept_here_runs_on_the_tools_for_it(tmp_path: Path) -> None:
     config = service_config(tmp_path)
     blobs = InMemoryBlobStore(MOST)
     tooling = tooling_for(config, StubTools(FakeClock()))(blobs)
-    private_tooling = tooling_for(config, OneTool(FakeClock()))(blobs)
-    for fields, each, private in (
+    kept_tooling = tooling_for(config, OneTool(FakeClock()))(blobs)
+    for fields, each, kept_here in (
         ((), tooling, False),
-        (("private = true", 'channel = "terminal"'), private_tooling, True),
+        (("kept_here = true", 'channel = "terminal"'), kept_tooling, True),
     ):
         row = job_row(*fields)
-        spec = job_spec(config, row, tooling, private_tooling, "rev", False, NO_LIMITS)
+        spec = job_spec(config, row, tooling, kept_tooling, "rev", False, NO_LIMITS)
         settings = job_settings(config, row)
-        expected = expected_of(settings, each, private)
-        assert (spec.config_id, spec.private) == (expected.config_id, private)
-    # A session made private keeps the job's run private too.
+        expected = expected_of(settings, each, kept_here)
+        assert (spec.config_id, spec.kept_here) == (expected.config_id, kept_here)
+    # A session kept here since keeps the job's run here too.
     row = job_row()
-    spec = job_spec(config, row, tooling, private_tooling, "rev", True, NO_LIMITS)
+    spec = job_spec(config, row, tooling, kept_tooling, "rev", True, NO_LIMITS)
     settings = job_settings(config, row)
-    expected = expected_of(settings, private_tooling, True)
-    assert (spec.config_id, spec.private) == (expected.config_id, True)
+    expected = expected_of(settings, kept_tooling, True)
+    assert (spec.config_id, spec.kept_here) == (expected.config_id, True)
     # A job's run may be repaired, so its config id is not a chat's.
     assert spec.max_repairs == MAX_REPAIRS
-    chat = run_spec(settings, private_tooling, "rev", True)
+    chat = run_spec(settings, kept_tooling, "rev", True)
     assert chat.config_id != spec.config_id
     # The two tools differ, so the check above tells them apart.
     ordinary = run_spec(config, tooling, "rev", True)
-    assert (
-        ordinary.config_id != run_spec(config, private_tooling, "rev", True).config_id
-    )
+    assert ordinary.config_id != run_spec(config, kept_tooling, "rev", True).config_id
 
 
 def test_a_job_naming_no_connector_tool_is_granted_no_set_of_the_chat(
@@ -1740,6 +1946,17 @@ def test_new_email_starts_one_run_told_of_its_ids(tmp_path: Path) -> None:
     jobs.at(5)
     jobs.tick()
     assert len(jobs.rows()) == 1
+
+
+def test_a_run_that_new_email_starts_here_is_kept_here(tmp_path: Path) -> None:
+    jobs = waits_for_mail(tmp_path)
+    jobs.here = {None}
+    jobs.at(5)
+    mail_came(jobs, "m1")
+    jobs.tick()
+    (row,) = jobs.rows()
+    (brief,) = briefs(jobs)
+    assert job_of(row).kept_here and saved_job(jobs).kept_here and brief.kept_here
 
 
 def test_the_watch_is_told_which_jobs_could_start(tmp_path: Path) -> None:

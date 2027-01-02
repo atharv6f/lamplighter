@@ -48,7 +48,10 @@
     "add": "Puts `text` after or before a part.",
     "remove": "Takes the part out, with what is under it.",
     "move": "Puts the part after or before another.",
-    "arrange": "Lays the part out as `settings` says, such as where a box was dragged to or what was typed in it."
+    "arrange": "Lays the part out as `settings` says, such as where a box was dragged to or what was typed in it.",
+    "add_tab": "Adds a tab of `type`, with `text` in it, or empty when that is left out. It goes last, or after the tab of `after`. An artifact without tabs first gets one for what is in it.",
+    "name_tab": "Gives the tab another name, which no other tab has.",
+    "copy_tab": "Adds a copy of the tab after it. With no part it copies all of an artifact without tabs."
    }
   },
   "CommentState": {
@@ -84,6 +87,13 @@
     "title": "Gave it another title.",
     "went_back": "Put an earlier version back.",
     "undid": "Took back what an earlier version changed."
+   }
+  },
+  "CommentStep": {
+   "doc": "One thing done for a comment while it is worked on.",
+   "values": {
+    "wrote_change": "A change that fits is written. It is made together with the answer.",
+    "change_did_not_fit": "A change was written and could not be taken, so it is written again."
    }
   }
  },
@@ -167,9 +177,9 @@
      "Its title."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
-     "Whether it was made in a private chat or job, or from something private."
+     "Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other model is given it without the owner's yes."
     ],
     [
      "outside",
@@ -180,6 +190,26 @@
      "version",
      "int",
      "Its newest version."
+    ]
+   ]
+  },
+  "ArtifactTab": {
+   "doc": "A tab of an artifact.",
+   "fields": [
+    [
+     "id",
+     "PartId",
+     "Its id."
+    ],
+    [
+     "name",
+     "string",
+     "What stands on it."
+    ],
+    [
+     "type",
+     "ArtifactType",
+     "What it holds."
     ]
    ]
   },
@@ -209,12 +239,12 @@
     [
      "text",
      "string?",
-     "For `write` and `add`: the text."
+     "For `write`, `add` and `add_tab`: the text."
     ],
     [
      "after",
      "string?",
-     "For `add` and `move`: the id of the part to go after, or `first` or `last`."
+     "For `add`, `move` and `add_tab`: the id of the part to go after, or `first` or `last`. In an artifact with tabs, `first` and `last` are the ends of the tab of `part`."
     ],
     [
      "before",
@@ -225,11 +255,21 @@
      "settings",
      "string?",
      "For `arrange`: the settings that change, as the JSON text of an object."
+    ],
+    [
+     "type",
+     "ArtifactType?",
+     "For `add_tab`: what the tab holds."
+    ],
+    [
+     "name",
+     "string?",
+     "For `add_tab`, `name_tab` and `copy_tab`: what stands on the tab. Left out for a new one, it is a name with a number."
     ]
    ]
   },
   "MarkedWords": {
-   "doc": "The words of a part that a comment is about, with a few on each side to find them by.",
+   "doc": "The words of a part that a comment is about, with a few on each side to find them by. Or one thing in a page, and what it says.",
    "fields": [
     [
      "before",
@@ -245,6 +285,11 @@
      "after",
      "string",
      "What stands after them."
+    ],
+    [
+     "at",
+     "string?",
+     "For one thing in a page: where it stands there, as a CSS selector of names and places only, at most 400 characters. Its `words` may then be empty."
     ]
    ]
   },
@@ -302,6 +347,11 @@
      "The part it is on, which may be gone by now. Null for all of it."
     ],
     [
+     "tab",
+     "PartId?",
+     "The tab it is in. Null for an artifact without tabs."
+    ],
+    [
      "label",
      "string?",
      "A few words that name the part, such as its heading. Null for all of it, and while the service is down."
@@ -315,6 +365,11 @@
      "session",
      "SessionId?",
      "The chat it is shown in."
+    ],
+    [
+     "written_in_chat",
+     "bool",
+     "Whether you wrote it in the chat, where its answer is read too. False for one written at the part itself."
     ],
     [
      "changed",
@@ -333,8 +388,28 @@
     ]
    ]
   },
+  "CommentWork": {
+   "doc": "What is being done for a comment now.",
+   "fields": [
+    [
+     "since",
+     "Time",
+     "When this work on it began."
+    ],
+    [
+     "thinking",
+     "ThoughtSoFar?",
+     "What the model thinks, or last thought. Null while nothing is known of it."
+    ],
+    [
+     "steps",
+     "[CommentStep]",
+     "What it did so far, oldest first."
+    ]
+   ]
+  },
   "FolderArtifact": {
-   "doc": "An artifact made in a chat of a folder.",
+   "doc": "An artifact and the chat it was made in.",
    "fields": [
     [
      "artifact",
@@ -387,6 +462,56 @@
      "For `went_back`: when the version it put back was saved."
     ]
    ]
+  },
+  "ArtifactJob": {
+   "doc": "The job an artifact is of.",
+   "fields": [
+    [
+     "id",
+     "JobId",
+     "Which job."
+    ],
+    [
+     "name",
+     "string",
+     "Its name."
+    ],
+    [
+     "keeps",
+     "bool",
+     "True when it keeps the artifact up to date. Otherwise one of its runs made it."
+    ]
+   ]
+  },
+  "ListedArtifact": {
+   "doc": "An artifact in the list of everything made.",
+   "fields": [
+    [
+     "artifact",
+     "Artifact",
+     "What it is."
+    ],
+    [
+     "changed_at",
+     "Time",
+     "When its newest version was saved."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The chat or the job's run it was made in. Null once that is deleted."
+    ],
+    [
+     "job",
+     "ArtifactJob?",
+     "Its job, while there is one."
+    ],
+    [
+     "line",
+     "MarkedText?",
+     "For a search, the words in their surroundings. Null when they are in the title."
+    ]
+   ]
   }
  },
  "capability": {
@@ -401,13 +526,17 @@
   "bad_change": {
    "kind": "invalid_input",
    "doc": "The change can't be made. The message says why, in words for the owner."
+  },
+  "look_up_failed": {
+   "kind": "unavailable",
+   "doc": "What filled the sheet couldn't be looked up again, so nothing was changed. The message says why, in words for the owner."
   }
  },
  "method": {
   "artifact.get": {
    "kind": "read",
    "needs": "artifacts",
-   "doc": "One artifact with its look and its parts, as it is now or as it was at a version. A long one comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact is `no_such`.",
+   "doc": "One artifact with its look and its parts, or those of one of its tabs, as it is now or as it was at a version. A long one comes in pieces: ask again with the `version` and the `tab` of the first answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact is `no_such`.",
    "params": [
     [
      "artifact",
@@ -418,6 +547,11 @@
      "version",
      "int?",
      "The version to give. Left out, the newest."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab to give, by its id. Left out, or when it isn't there, the first one."
     ],
     [
      "offset",
@@ -442,9 +576,19 @@
      "The look at that version."
     ],
     [
+     "tabs",
+     "[ArtifactTab]",
+     "Its tabs at that version, in their order. None when it has no tabs."
+    ],
+    [
+     "tab",
+     "PartId?",
+     "The tab given. Null for an artifact without tabs."
+    ],
+    [
      "parts",
      "string",
-     "A piece of the parts as JSON text. Whole, it is a list in reading order, each part before the parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top), `name`, `settings` and `body`."
+     "A piece of the parts as JSON text. The parts of a tab are given as those of an artifact without tabs. Whole, it is a list in reading order, each part before the parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top), `name`, `settings` and `body`."
     ],
     [
      "next_offset",
@@ -525,6 +669,60 @@
    "safe_mode": "works",
    "reasons": [
     "bad_change",
+    "changed_since_shown"
+   ]
+  },
+  "artifact.look_up": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "When the rows of a sheet, or of the sheet a page shows, were last looked up in the owner's accounts by a job's run or by `artifact.update_now`.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which sheet or page."
+    ]
+   ],
+   "result": [
+    [
+     "looked_at",
+     "Time?",
+     "When. The oldest, when several look-ups fill it. Null when no run filled it with a look-up, so there is nothing to look up again."
+    ]
+   ]
+  },
+  "artifact.update_now": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Make the last look-ups that filled a sheet, or the sheet a page shows, once more, and write what they find now. Each is the very read a job's run made. No model is asked, and what the owner typed by hand stays. All of it is written, or nothing is.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which sheet or page."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The sheet's version that holds it. The one before, when nothing was new."
+    ],
+    [
+     "changed",
+     "bool",
+     "Whether a row changed."
+    ],
+    [
+     "looked_at",
+     "Time",
+     "When it was looked up."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "look_up_failed",
     "changed_since_shown"
    ]
   },
@@ -615,6 +813,11 @@
      "session",
      "SessionId?",
      "The chat it is shown in."
+    ],
+    [
+     "written_in_chat",
+     "bool",
+     "Whether you wrote it in the chat, or at the part itself."
     ]
    ],
    "result": [
@@ -746,6 +949,50 @@
    "confirm": "press",
    "safe_mode": "works"
   },
+  "artifact.all": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "Everything Lamplighter made that is not deleted, the newest change first. With words it gives what `search.find` finds, those with the words in the title first.",
+   "params": [
+    [
+     "type",
+     "ArtifactType?",
+     "Only these. Left out, all."
+    ],
+    [
+     "words",
+     "string?",
+     "What to look for, at most 256 characters. Left out, everything."
+    ],
+    [
+     "cursor",
+     "Cursor?",
+     "From the last page's `next`. Left out for the first page."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many. Left out, 200, the most."
+    ]
+   ],
+   "result": [
+    [
+     "artifacts",
+     "[ListedArtifact]",
+     "A page of the list."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts. Null at the end."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `artifacts` collection."
+    ]
+   ]
+  },
   "artifact.list": {
    "kind": "read",
    "needs": "artifacts",
@@ -755,6 +1002,25 @@
      "folder",
      "FolderId",
      "Which folder."
+    ]
+   ],
+   "result": [
+    [
+     "artifacts",
+     "[FolderArtifact]",
+     "The artifacts. Deleted ones are left out."
+    ]
+   ]
+  },
+  "artifact.of_chat": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The artifacts made in a chat, the newest change first. A chat that made none has an empty list, and so has one that is deleted.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which chat."
     ]
    ],
    "result": [
@@ -781,13 +1047,18 @@
      "versions",
      "[ArtifactVersion]",
      "The versions. `artifact.get` gives any of them whole."
+    ],
+    [
+     "rows_stay",
+     "bool",
+     "Whether going back leaves the rows as they are now: so it is with a page, and with a sheet a job keeps up to date. Of such a sheet the versions that changed only rows are left out, but for the newest."
     ]
    ]
   },
   "artifact.go_back": {
    "kind": "act",
    "needs": "artifacts",
-   "doc": "Put an earlier version back exactly, look included, as the artifact's next version. Every version in between is kept, and the title stays.",
+   "doc": "Put an earlier version back exactly, look included, as the artifact's next version. Every version in between is kept, and the title stays. When `artifact.versions` said `rows_stay`, only the layout goes back.",
    "params": [
     [
      "artifact",
@@ -818,10 +1089,38 @@
     "changed_since_shown"
    ]
   },
+  "artifact.rename": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Give an artifact another title, as its next version. What links it, such as a page that keeps its rows in it, goes by its id and stays linked.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "before",
+     "string",
+     "The title the owner was shown. Another one there now refuses it."
+    ],
+    [
+     "title",
+     "string",
+     "The new title."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_change",
+    "changed_since_shown"
+   ]
+  },
   "artifact.delete": {
    "kind": "act",
    "needs": "artifacts",
-   "doc": "Delete an artifact with every version of it and its comments. It is kept for 30 days, and `deleted.bring_back` puts it back.",
+   "doc": "Delete an artifact with every version of it and its comments. It is kept for 30 days, and `deleted.bring_back` puts it back. `run_open` while the owner is asked about sending it out.",
    "params": [
     [
      "artifact",
@@ -830,7 +1129,10 @@
     ]
    ],
    "confirm": "press",
-   "safe_mode": "works"
+   "safe_mode": "works",
+   "reasons": [
+    "run_open"
+   ]
   }
  },
  "collection": {

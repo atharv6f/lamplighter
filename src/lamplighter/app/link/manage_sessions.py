@@ -31,7 +31,7 @@ from lamplighter.app.chat_delete import (
     delete_change,
     helps_a_chat,
     title_of,
-    was_private,
+    was_kept,
 )
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext
@@ -211,7 +211,7 @@ async def session_delete(
     if name is None:
         return refusal("no_such", "No session has that id.")
     # Read first: the save holds the log to this read, so nothing saved
-    # after it, such as a run that made the session private, is passed over.
+    # after it, such as a run that made it a kept session, is passed over.
     events = await context.log.read(params.session, 0)
     if isinstance(events, Failure):
         return events
@@ -239,7 +239,7 @@ async def session_delete(
     chat = ChatToDelete(
         name=name,
         title=title_of(session),
-        private=was_private(session, events),
+        kept_here=was_kept(session, events),
         folder=session.folder,
         events=events,
         helpers=helpers,

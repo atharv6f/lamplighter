@@ -10,7 +10,7 @@ from lamplighter.ports.thing_name import ThingName
 # chat is `in` a folder. A message of a chat `used` what it links, and is
 # `about` what was open where you typed it. An artifact is `made_in` a chat, and
 # `made_from` what its text was taken from. A job was `set_up_in` a chat,
-# `works_by` a skill and works `with` an account.
+# `works_by` a skill, works `with` an account and `keeps` one artifact up to date.
 type HowLinked = Literal[
     "in",
     "used",
@@ -20,6 +20,7 @@ type HowLinked = Literal[
     "set_up_in",
     "works_by",
     "with",
+    "keeps",
 ]
 
 

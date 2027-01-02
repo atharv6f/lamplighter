@@ -46,7 +46,7 @@ from lamplighter.ports import (
 from tests.ladder_kit import on_this_mac
 from tests.loop_kit import Loop, in_memory
 from tests.memory_kit import YOU
-from tests.model_by_request import ModelByRequest
+from tests.model_by_request import Choose, ModelByRequest
 from tests.model_samples import PROFILE
 from tests.run_history import SPEC, inbound
 from tests.saved_jobs_kit import store_of
@@ -93,16 +93,20 @@ class JobLife:
         self.spec = spec
         self.caps = NONE_REACHED
         self.script: list[ScriptedReply] = []
+        # The next reply of the script, or for a test that sets it, by the request.
+        self.choose: Choose = lambda _request: self.script.pop(0)
         clock = self.clock = JumpingClock()
-        on_mac = dataclasses.replace(PROFILE, stays_on_mac=job.private)
+        on_mac = dataclasses.replace(PROFILE, stays_on_mac=job.kept_here)
         self.model = ModelByRequest(
-            lambda _request: self.script.pop(0), clock, profile=on_mac
+            lambda request: self.choose(request), clock, profile=on_mac
         )
         self.loop: Loop = in_memory(
             self.model, clock, None if tools is None else tools(clock)
         )
         self.saved = store_of(job)
-        self.stores = JobStores(self.saved, self.loop.jobs, self.loop.log)
+        self.stores = JobStores(
+            self.saved, self.loop.jobs, self.loop.log, artifacts=None
+        )
         self.days = 0
 
     @property
@@ -148,7 +152,9 @@ class JobLife:
     def carry_on(self, row: OccurrenceRow, *replies: ScriptedReply) -> None:
         brief = job_inbound(row, None, self.before(row))
         _of(asyncio.run(self.loop.inbox.accept(brief)))
-        spec = on_this_mac(self.spec, private=True) if self.job.private else self.spec
+        spec = (
+            on_this_mac(self.spec, kept_here=True) if self.job.kept_here else self.spec
+        )
         self.turn(row, job_run_spec(spec), *replies)
 
     def rehearse(self, row: OccurrenceRow) -> CameBefore | None:

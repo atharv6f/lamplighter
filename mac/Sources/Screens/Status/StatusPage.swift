@@ -78,8 +78,8 @@ private struct StatusContent: View {
                     StatusProgramRow(program: state.programs[index])
                 }
                 ListRow(
-                    title: { Phrase(StatusWords.heartbeat, .itemTitle) },
-                    detail: { Phrase(state.heartbeat.detail, .itemDetail) },
+                    title: { Phrase(StatusWords.heartbeat, .settingName) },
+                    detail: { Phrase(state.heartbeat.detail, .note) },
                     trailing: { Phrase(state.heartbeat.state, .said) })
             }
             SettingsCard {
@@ -87,19 +87,19 @@ private struct StatusContent: View {
                 // settings the app can show.
                 if context.opens(.settings(.usage)) {
                     SettingsLinkRow(
-                        title: { Phrase(state.today.line, .itemTitle) },
+                        title: { Phrase(state.today.line, .settingName) },
                         detail: { todayDetail },
                         action: { context.navigation.open(.settings(.usage)) })
                 } else {
                     SettingsRow(
-                        title: { Phrase(state.today.line, .itemTitle) }, detail: { todayDetail })
+                        title: { Phrase(state.today.line, .settingName) }, detail: { todayDetail })
                 }
             }
             if let notices = state.notices {
                 LatestNotices(notices: notices, context: context)
             }
             if pause.press.drawn {
-                PauseRow(shown: pause, pauseSwitch: pauseSwitch, zone: context.zone)
+                PauseRow(shown: pause, pauseSwitch: pauseSwitch)
             }
             // Only where its page opens: switching off is done there.
             if context.opens(.keepHere) {
@@ -108,11 +108,11 @@ private struct StatusContent: View {
             if let log = state.log {
                 SettingsCard {
                     SettingsRow(
-                        title: { Phrase(StatusWords.log, .itemTitle) },
+                        title: { Phrase(StatusWords.log, .settingName) },
                         // Selectable, so the path can be copied into Finder's
                         // Go to Folder or a Terminal.
                         detail: {
-                            RecordTextView(log, role: TextRole.itemDetail.inMono)
+                            RecordTextView(log, role: TextRole.note.inMono)
                                 .textSelection(.enabled)
                         })
                 }
@@ -126,7 +126,7 @@ private struct StatusContent: View {
     }
 
     @ViewBuilder private var todayDetail: some View {
-        if let detail = state.today.detail { Phrase(detail, .itemDetail) }
+        if let detail = state.today.detail { Phrase(detail, .note) }
     }
 }
 
@@ -166,21 +166,20 @@ private struct ServicePressRow: View {
 private struct PauseRow: View {
     let shown: PauseShown
     let pauseSwitch: PauseSwitch
-    let zone: DrawingZone
 
     var body: some View {
         SettingsCard {
             SettingsRow(
-                title: { Phrase(PauseWords.title, .itemTitle) },
-                detail: { Phrase(shown.line, .itemDetail) },
+                title: { Phrase(PauseWords.title, .settingName) },
+                detail: { Phrase(shown.line, .note) },
                 control: { PauseToggle(shown: shown, pauseSwitch: pauseSwitch) })
         }
         if let pause = pauseSwitch.pause, let resume = pauseSwitch.resume {
             SettingsActAfter(
-                control: pause, zone: zone, confirm: { await pause.pressConfirming() },
+                control: pause, confirm: { await pause.pressConfirming() },
                 pressAgain: { await pauseSwitch.flipped(to: true) })
             SettingsActAfter(
-                control: resume, zone: zone, confirm: { await resume.pressConfirming() },
+                control: resume, confirm: { await resume.pressConfirming() },
                 pressAgain: { await pauseSwitch.flipped(to: false) })
         }
     }
@@ -196,8 +195,8 @@ private struct KeepHereRow: View {
     var body: some View {
         SettingsCard {
             SettingsLinkRow(
-                title: { Phrase(KeepHereWords.title, .itemTitle) },
-                detail: { Phrase(card.line, .itemDetail) },
+                title: { Phrase(KeepHereWords.title, .settingName) },
+                detail: { Phrase(card.line, .note) },
                 control: {
                     Toggle(isOn: switchedTo) { Text(verbatim: KeepHereWords.title.text) }
                         .toggleStyle(.canvasSwitch)
@@ -206,7 +205,7 @@ private struct KeepHereRow: View {
                 action: { context.navigation.open(.keepHere) })
         }
         if let control = keepSwitch.control {
-            KeepHereAfter(keepSwitch: keepSwitch, control: control, zone: context.zone)
+            KeepHereAfter(keepSwitch: keepSwitch, control: control)
         }
     }
 
@@ -256,19 +255,19 @@ private struct StatusProgramRow: View {
         ListRow(
             title: {
                 switch program.name {
-                case .words(let words): Phrase(words, .itemTitle)
-                case .notKnown(let name): RecordTextView(name, role: .itemTitle)
+                case .words(let words): Phrase(words, .settingName)
+                case .notKnown(let name): RecordTextView(name, role: .settingName)
                 }
             },
             detail: {
                 switch program.detail {
-                case .words(let words): Phrase(words, .itemDetail)
+                case .words(let words): Phrase(words, .note)
                 case .model(let name, let allWorkRunsOnIt):
                     // The model's name, then the app's own sentence on the
                     // same line.
                     HStack(spacing: 0) {
-                        RecordTextView(name, role: .itemDetail)
-                        if allWorkRunsOnIt { Phrase(StatusWords.allWorkRunsOnIt, .itemDetail) }
+                        RecordTextView(name, role: .note)
+                        if allWorkRunsOnIt { Phrase(StatusWords.allWorkRunsOnIt, .note) }
                     }
                 case nil: EmptyView()
                 }

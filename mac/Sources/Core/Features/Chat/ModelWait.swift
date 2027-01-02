@@ -21,7 +21,8 @@ func modelWait(
     _ session: Session, working: [Working], models: ModelListReturns, downloads: [ModelDownload]
 ) -> ModelWait? {
     guard standsStill(session, working: working) else { return nil }
-    let asked = session.private ? [models.private] : [models.main, models.backup]
+    // The backup never takes over what is kept on this Mac by itself.
+    let asked = session.keptHere ? [models.main] : [models.main, models.backup]
     let names = asked.compactMap(\.self)
     let coming = downloads.first { download in
         download.state != .failed && download.model.map(names.contains) == true

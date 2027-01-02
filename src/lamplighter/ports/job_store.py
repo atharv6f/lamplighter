@@ -32,10 +32,15 @@ class JobPut:
 
 @dataclass(frozen=True, slots=True)
 class JobRemoval:
-    """A job to take away, by its id, and who decided it."""
+    """A job to take away, by its id, and who decided it.
+
+    `page` is the id of the page or sheet that goes with it, or None. It is kept
+    with the deleted job, so bringing that back brings the page back too.
+    """
 
     job_id: str
     by: ChangedBy
+    page: str | None = None
 
 
 class JobStore(Protocol):
@@ -55,6 +60,10 @@ class JobStore(Protocol):
     - `stand` saves where a job stands. One of a run due earlier than the
       saved one's changes nothing, and neither does one for a job that is
       gone.
+    - `keep_here` marks a job as kept on this Mac, once a run of it is to be.
+      It is no decision of yours, so it adds no line to the list of changes.
+      One you said to send out at `sent_out_at` is marked only for a run
+      claimed after that. A job that is kept already, or is gone, is left.
     - `used_ids` gives every id that a job has or had, or that a run was
       ever due for.
     - A setup or a standing that breaks a rule of its form is
@@ -65,7 +74,7 @@ class JobStore(Protocol):
     """
 
     async def all(self) -> tuple[SavedJob, ...] | Failure:
-        """Give every job, oldest first."""
+        """Give every job, oldest first, but no check whose chat is deleted."""
         ...
 
     async def put(self, put: JobPut, at: str) -> None | Failure:
@@ -74,6 +83,10 @@ class JobStore(Protocol):
 
     async def stand(self, job_id: str, standing: Standing) -> None | Failure:
         """Save where a job stands, as one of its runs wrote it."""
+        ...
+
+    async def keep_here(self, job_id: str, claimed_at: str) -> None | Failure:
+        """Mark the job as kept on this Mac, for a run of it claimed at `claimed_at`."""
         ...
 
     async def used_ids(self) -> frozenset[str] | Failure:

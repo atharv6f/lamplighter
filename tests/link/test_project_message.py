@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from lamplighter.core.connect_app import connected_text
 from lamplighter.core.event_types import REPLY_READY
 from lamplighter.core.link import (
     Folded,
@@ -16,6 +17,7 @@ from lamplighter.core.link import (
 )
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import first_words
+from lamplighter.core.link.session_fold import NewestReply
 from lamplighter.core.routing import session_started
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
@@ -32,7 +34,7 @@ from lamplighter.ports import (
     to_plain,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
     BlobRef,
     ItemChange,
@@ -150,7 +152,9 @@ def test_a_message_shows_what_it_links_and_is_named_by_it_with_no_words() -> Non
 def test_a_reply_under_a_job_does_not_say_again_which_job(
     job: str, shown: records.OpenThing | None
 ) -> None:
-    outside = Outside(job=records.JobName(job="notes", private=False, rehearsal=False))
+    outside = Outside(
+        job=records.JobName(job="notes", kept_here=False, rehearsal=False)
+    )
     log = Log()
     began = fold(new_fold(SESSION, outside), log.started("jobs")).fold
     folded = fold(began, _said(log, about=to_plain(AboutThing("job", job))))
@@ -179,6 +183,16 @@ def test_a_changed_message_names_the_one_it_replaces_as_it_waits_and_after() -> 
         _row(replaces="in_earlier"), new_fold(SESSION, Outside()), "auto"
     )
     assert waiting.message.replaces == "in_earlier"
+
+
+def test_the_message_says_how_long_the_answers_of_its_run_are() -> None:
+    log = Log()
+    folded = fold(_started(log), log.run())
+    assert folded.fold.run is not None and folded.fold.run.answers == "normal"
+    how: JsonObject = {"thinking": "normal", "answers": "short", "model": None}
+    said = fold(folded.fold, _said(log, how=how))
+    assert said.fold.run is not None and said.fold.run.answers == "short"
+    assert RunChange(run=said.fold.run) in said.changes
 
 
 def test_a_forwarded_message_is_marked_outside() -> None:
@@ -356,8 +370,25 @@ def test_a_waiting_message_has_the_id_its_saved_message_will_have() -> None:
     assert waiting.session.id == SESSION
 
 
+@pytest.mark.parametrize(
+    ("text", "answers", "whose"),
+    [
+        (connected_text("Slack"), "asked", "harness"),
+        # The same words typed as a message of their own are yours.
+        (connected_text("Slack"), None, "you"),
+        ("Tuesday", "asked", "you"),
+    ],
+)
+def test_a_waiting_message_that_an_app_is_connected_is_not_yours(
+    text: str, answers: str | None, whose: str
+) -> None:
+    row = _row(text=text, answers=answers)
+    waiting = waiting_message(row, new_fold(SESSION, Outside()), "auto")
+    assert waiting.message.text.source == whose
+
+
 def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None:
-    row = _row(private=True)
+    row = _row(kept_here=True)
     # Shown in your default mode while it waits, and saved in it when routed.
     waiting = waiting_message(row, new_fold(SESSION, Outside()), "ask")
     log = Log()
@@ -368,7 +399,7 @@ def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None
         event_id=inbound_event_id(row.channel, row.native_id),
     )
     state = fold(new_fold(SESSION, Outside()), started).fold
-    state = fold(state, log.run(private=True)).fold
+    state = fold(state, log.run(kept_here=True)).fold
     folded = fold(state, said)
     session = _session(folded)
     # A waiting session has no event, so no newest place, until it begins.
@@ -422,6 +453,57 @@ def test_a_reply_says_what_the_model_wrote_after_the_words_its_steps_hold() -> N
     assert answer("Made-up answer.") is None
     assert answer(f"{on_the_way} And more.") is None
     assert answer(on_the_way, "notice") is None
+
+
+RESULT = (
+    "Three mails need you today: Priya asks about Thursday, the library wants its"
+    " atlas back, and Marcus sent the garden's budget."
+)
+
+
+@pytest.mark.parametrize(
+    ("trigger", "last", "text"),
+    [
+        # Left out as the last text tells it again.
+        ("job", RESULT, f"I look.\n\n{RESULT}"),
+        ("repair", f"{RESULT}\n\nMore.", f"I look.\n\n{RESULT}\n\nMore."),
+        ("job", "Done.", f"I look.\n\n{RESULT}\n\nDone."),
+        # A chat's reply leaves nothing out.
+        ("message", RESULT, f"I look.\n\n{RESULT}\n\n{RESULT}"),
+    ],
+)
+def test_the_answer_of_a_job_is_its_last_text_whatever_its_reply_left_out(
+    trigger: str, last: str, text: str
+) -> None:
+    log = Log()
+    state = fold(_started(log, trigger), log.run(trigger=trigger)).fold
+    newest = NewestReply(seq=9, calls=(), said="", last_words=last)
+    state = replace(state, said=("I look.", RESULT), reply=newest)
+    event = _ready(log)
+    event = replace(event, payload={**event.payload, "text": text})
+    assert _item(fold(state, event), ReplyItem).answer == marked(last, "model")
+
+
+@pytest.mark.parametrize(
+    ("last", "text", "answer"),
+    [
+        # Saved before a job's reply left anything out.
+        (RESULT, f"{RESULT}\n\n{RESULT}\n\n{RESULT}", RESULT),
+        # Stopped as it wrote the result once more, and stopped between two steps.
+        (RESULT[:60], f"{RESULT}\n\n{RESULT}\n\n{RESULT[:60]}", RESULT[:60]),
+        ("", f"{RESULT}\n\n{RESULT}", ""),
+    ],
+)
+def test_the_answer_of_a_job_whose_reply_left_nothing_out_is_its_last_text(
+    last: str, text: str, answer: str
+) -> None:
+    log = Log()
+    state = fold(_started(log, "job"), log.run(trigger="job")).fold
+    newest = NewestReply(seq=9, calls=(), said="", last_words=last)
+    state = replace(state, said=(RESULT, RESULT), reply=newest)
+    event = _ready(log)
+    event = replace(event, payload={**event.payload, "text": text})
+    assert _item(fold(state, event), ReplyItem).answer == marked(answer, "model")
 
 
 def test_a_reply_of_a_run_whose_steps_hold_no_words_is_all_answer() -> None:

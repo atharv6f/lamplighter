@@ -33,17 +33,28 @@ class AskingTools:
     A call runs only when it is given the hash of the question the server
     asks now, which a test may change. `given` notes the `confirmed` of
     every call, and `ran` the names of the calls that ran. With
-    `dies_on_yes`, the process dies once as a confirmed call starts.
+    `dies_on_yes`, the process dies once as a confirmed call starts. With
+    `others_see`, others see that the read was made.
     """
 
     question: ServerQuestion = QUESTION
     given: list[str | None] = field(default_factory=list[str | None])
     ran: list[str] = field(default_factory=list[str])
     dies_on_yes: bool = False
+    others_see: bool = False
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return (
-            ToolEntry(LOOK, "read", 1_000, True, True, True, False, beside_others=True),
+            ToolEntry(
+                LOOK,
+                "read",
+                1_000,
+                True,
+                True,
+                True,
+                self.others_see,
+                beside_others=True,
+            ),
             ToolEntry(PUT, "reversible_write", 1_000, True, True, True, False),
         )
 

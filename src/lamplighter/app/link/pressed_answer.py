@@ -32,12 +32,27 @@ async def why_not_pressed(
         row.inbound.answers == params.answers and not row.taken_back for row in pending
     ):
         return refusal("not_open", ALREADY_CLOSED)
-    if params.text not in fitting:
+    if not _fits(session, params, fitting):
         return refusal("bad_request", NOT_AN_ANSWER)
     attached = params.images or params.files or params.links
     if attached or params.skill or params.replaces:
         return refusal("bad_request", NOTHING_WITH_IT)
     return None
+
+
+def _fits(
+    session: records.Session,
+    params: records.SessionSendParams,
+    fitting: tuple[str, ...],
+) -> bool:
+    picked = params.picked
+    if not picked:
+        return params.text in fitting
+    # What is typed beside the answers is kept apart from them, as your own words.
+    choice = session.choice
+    several = choice is not None and choice.several is True
+    ready = set(fitting) - {SKIPPED}
+    return several and set(picked) <= ready and len(set(picked)) == len(picked)
 
 
 def _words_to_press(

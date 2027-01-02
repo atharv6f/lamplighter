@@ -68,6 +68,20 @@ def test_what_turns_a_call_or_a_reply_back_is_pinned() -> None:
         " and leave out what you don't. If you can do it once you have the"
         " answer, ask again."
     )
+    assert asking_checks.STILL_THEIRS == (
+        "If this is about what only the user can finish, they choose it there:"
+        " call hand_over now with the words you have. If it's about something"
+        " else, ask again."
+    )
+    assert asking_checks.SEARCH_FIRST == (
+        "A web search may find the page. Call web_search with what they said, and"
+        " ask only if more than one of what it finds could be meant, or none."
+    )
+    assert asking_checks.FIRST_VERSION == (
+        "The user can change all of it later. Make a first version with what you"
+        " know, and say what you assumed. If it would be no use without the"
+        " answer, ask again."
+    )
     assert asking_checks.NO_ADDRESS == "Give an address, or words for a search."
     assert asking_checks.NOT_A_GIVEN_ADDRESS == (
         "The address must start with https:// and be one the user typed,"

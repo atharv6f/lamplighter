@@ -20,7 +20,8 @@ extension ShellServices {
             steps: nil, stepSource: .of(shell, at: route), setUpDone: {}, setUp: nil,
             keepHere: nil, keySetUp: nil, update: nil, seen: seen,
             trial: trial, switches: switches, alerting: nil, opener: nil, icons: nil,
-            copies: nil,
-            appVersion: appVersion, ids: ids, homeFolder: homeFolder)
+            copies: nil, documents: nil, loginItem: LoginItemInMemory(.opens),
+            installed: nil, uninstalling: nil, updates: nil, appVersion: appVersion, ids: ids,
+            homeFolder: homeFolder)
     }
 }

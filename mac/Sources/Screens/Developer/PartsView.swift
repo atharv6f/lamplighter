@@ -64,7 +64,7 @@ private struct PartsPoints: View {
                 }
             }
             if let control {
-                DeveloperActLines(control: control, zone: context.zone) {
+                DeveloperActLines(control: control) {
                     if let ran { pickAndRun(ran) }
                 }
             }

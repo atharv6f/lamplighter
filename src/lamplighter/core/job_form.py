@@ -12,15 +12,18 @@ the words alone keeps the check, and a new time, limit or account waits for
 no drafter, unless the form asks for a new check or for none.
 """
 
-import dataclasses
 import re
 from collections.abc import Set
+from dataclasses import replace
 
+from lamplighter.core.job_change import sends_that_stay
+from lamplighter.core.job_told import with_brief
 from lamplighter.ports import (
     JsonValue,
     OnEmail,
     ScheduledJob,
     Start,
+    ToldLine,
     job_fields,
     job_from_fields,
     starts_asked,
@@ -76,6 +79,14 @@ def form_job(
     fields.update(starts)
     fields.update(_words(form, before))
     fields.update(_the_rest(form))
+    if before is not None:
+        # The form adds no place to send to. It keeps those there were.
+        tools = form.connector_tools
+        fields["sends"] = sends_that_stay(
+            before,
+            "told" not in _words(form, before) and fields.get("skill") == before.skill,
+            before.connector_tools if tools is None else tools,
+        )
     made = job_from_fields({k: v for k, v in fields.items() if v is not None})
     if (
         isinstance(made, str)
@@ -83,7 +94,7 @@ def form_job(
         or not _keeps_its_check(form, before, made)
     ):
         return made
-    return dataclasses.replace(made, check=before.check)
+    return replace(made, check=before.check)
 
 
 def _keeps_its_check(form: JobForm, before: ScheduledJob, after: ScheduledJob) -> bool:
@@ -114,9 +125,12 @@ def _is_shown(starts: tuple[Start, ...]) -> bool:
 
 def _words(form: JobForm, before: ScheduledJob | None) -> dict[str, JsonValue]:
     found = _given(name=form.name)
+    if before is None:
+        return {**found, "told": [{"text": form.brief}]}
     # The same words back keep the lines they are, and where each came from.
-    if before is None or form.brief.strip() != told_text(before):
-        found["told"] = [{"text": form.brief}]
+    if form.brief.strip() != told_text(before):
+        told = with_brief(before.told, ToldLine(form.brief))
+        found["told"] = job_fields(replace(before, told=told))["told"]
     return found
 
 
@@ -124,7 +138,6 @@ def _the_rest(form: JobForm) -> dict[str, JsonValue]:
     # Each field the form sets, None for one it takes away.
     found: dict[str, JsonValue] = {
         "channel": "terminal" if form.reply_place == "mac" else "telegram",
-        "private": form.private,
         "permission_mode": form.mode,
     }
     found.update(

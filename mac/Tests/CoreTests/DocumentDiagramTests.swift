@@ -24,7 +24,7 @@ private func shown() -> ShownArtifact {
     ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Post",
-            private: false, outside: false, version: 1), version: 1, look: boardLook, parts: parts)
+            keptHere: false, outside: false, version: 1), version: 1, look: boardLook, parts: parts)
 }
 
 @Test func aDiagramIsDrawnAsOnePartOfItsDocument() {
@@ -32,7 +32,7 @@ private func shown() -> ShownArtifact {
     for words in [
         #"<figure class="diagram" contenteditable="false" data-part="p-000000000001">"#,
         "<figcaption>Parcels &lt;in&gt;</figcaption>", ">Parcel &amp; letter</text>",
-        ">Hall</text>", ">then</text>", #"class="arrow about""#, ".diagram .box rect",
+        ">Hall</text>", ">then</text>", #"class="arrow about""#, ".diagram .form",
         "This diagram can't be drawn", "<code>no &lt;board&gt;</code>",
     ] { #expect(page.contains(words), "\(words)") }
     // A comment on it is on the whole diagram, since a box is no part.

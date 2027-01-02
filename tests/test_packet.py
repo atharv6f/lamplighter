@@ -1,6 +1,7 @@
 """A failure case's packet: what the proposer sees of a run, and what it never does."""
 
 import json
+from dataclasses import replace
 from typing import Any, cast
 
 import pytest
@@ -28,7 +29,7 @@ CASE = Case(
     run="made-up--baseline/made-up-task/0",
     when="2026-11-29",
     config="a" * 12,
-    private=False,
+    kept_here=False,
     from_outside=False,
     held_out_source=False,
     failure_type="read-before-write",
@@ -95,6 +96,14 @@ def test_a_packet_holds_the_case_the_message_the_steps_and_the_end() -> None:
         "ended": {"reason": "done", "detail": ""},
         "verdict": {"output": "FAILED: the port is still 80\n"},
     }
+
+
+def test_the_answers_you_marked_are_in_the_first_message() -> None:
+    message = said(1, "Two rooms.")
+    marks = {"answers": "s/1/0/asked", "picked": ["Rent", "Days"]}
+    marked = replace(message, payload={**message.payload, **marks})
+    found = made(marked, replied(2, TextPart(text="Done."), end=END), ended(3))
+    assert found["first_message"] == "Rent\nDays\nTwo rooms."
 
 
 def unknown(seq: int, call_id: str) -> Event:

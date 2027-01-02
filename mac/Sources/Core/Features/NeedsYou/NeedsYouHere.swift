@@ -33,7 +33,7 @@ public enum NeedsYouHere: Sendable, Equatable {
 }
 
 /// The card for a thing with no card of its own, which only a question for a
-/// yes and one with ready answers have.
+/// yes, one with ready answers and an app to connect have.
 public struct NeedsYouCard: Sendable, Equatable {
     /// What it needs.
     public let title: NeedsYouText
@@ -49,7 +49,8 @@ public struct NeedsYouCard: Sendable, Equatable {
 /// The card of the entry, or nil when a card of its own asks it.
 @MainActor public func needsYouCard(_ entry: AttentionEntry, store: Store) -> NeedsYouCard? {
     switch entry.kind {
-    case .question, .choice: return nil
+    case .question, .choice, .jobOver: return nil
+    case .connect where entry.app != nil: return nil
     default: break
     }
     let ofARun = [.failedRun, .unfinishedRun, .yoursToDo].contains(entry.kind)

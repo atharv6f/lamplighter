@@ -5,7 +5,11 @@ the reader both have, so the jobs are wired in both. Only the wiring
 imports this file: the job ticker imports the link.
 """
 
-from lamplighter.adapters.sqlite import SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteFindingStore,
+    SqliteJobStore,
+)
 from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.own_parts import WireSources
@@ -19,4 +23,6 @@ def wire_jobs(sources: WireSources) -> JobsParts:
         sources.folder,
         code_repos(sources.config),
         sources.rollout,
+        SqliteChangeStore(sources.stores.connection),
+        SqliteFindingStore(sources.stores.connection),
     )

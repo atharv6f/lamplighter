@@ -24,6 +24,7 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
+    GoesTo,
     ItemChange,
     JobName,
     Question,
@@ -278,6 +279,30 @@ def test_each_change_says_whether_others_would_see_it() -> None:
     assert _question(_asked(Log())).seen_by_others is None
 
 
+def test_a_question_names_where_each_change_goes_in_words_from_outside() -> None:
+    second: JsonObject = {
+        "call_index": 1,
+        "call_id": "call-2",
+        "action_hash": "b" * 64,
+        "action_class": "external_message",
+        "outward": True,
+        "seen_by_others": True,
+        "target": "one second",
+        "rule_id": "ask_wait",
+        "reason": "It waits.",
+        "goes_to": {"id": "C2", "name": None},
+    }
+    first: JsonObject = {"id": "C1", "name": "#lau\u200bnch"}
+    question = _question(_asked(Log(), goes_to=first, also=[second]))
+    assert question.goes_to is not None and question.goes_to.name is not None
+    assert question.goes_to.id == "C1"
+    assert question.goes_to.name.source == "outside"
+    assert question.goes_to.name.unseen
+    assert question.also is not None
+    assert question.also[0].goes_to == GoesTo(id="C2", name=None)
+    assert _question(_asked(Log())).goes_to is None
+
+
 def test_a_question_whose_call_is_not_found_is_not_placed() -> None:
     log = Log()
     state, seq = _asking(log)
@@ -486,7 +511,7 @@ def test_a_question_cannot_name_a_call_of_an_earlier_run() -> None:
 
 def test_a_jobs_or_helpers_question_names_its_job_or_parent() -> None:
     log = Log()
-    job = JobName(job="digest", private=False, rehearsal=False)
+    job = JobName(job="digest", kept_here=False, rehearsal=False)
     parent: JsonValue = {"session_id": "p" * 64, "run_id": "r", "intent_seq": 3}
     state = new_fold(SESSION, Outside(job=job, place="mac"))
     for event in (log.started("sub_run", parent=parent), log.run(), log.asked_model()):
@@ -528,6 +553,7 @@ def test_a_question_that_sets_up_a_job_shows_the_job_whole() -> None:
     assert draft.check_text is not None and draft.first_look_script is not None
     assert draft.check_text.text == "grep -q walk out.txt\n"
     assert draft.first_look_script.text == "test -e due\n"
+    assert draft.page is None
     # Never tried on planted answers before it is saved.
     assert (draft.planted, draft.strength, draft.changed) == ((), None, ())
 
@@ -536,12 +562,14 @@ def test_a_question_that_changes_a_job_shows_the_job_as_it_is_too() -> None:
     before = _whole(check=None)["job"]
     assert isinstance(before, str)
     after = before.replace("18:00", "19:30").replace("to walk", "to walk far")
-    question = _question(_asked(Log(), whole={"job": after, "replaces": before}))
+    whole: JsonObject = {"job": after, "replaces": before, "page": "Training log"}
+    question = _question(_asked(Log(), whole=whole))
     draft = question.proposes_job
     assert draft is not None and draft.before is not None
     assert (draft.before.times, draft.job.times) == (("18:00",), ("19:30",))
     assert draft.before.brief.text == "Remind me to walk."
     assert draft.changed == ("brief", "times")
+    assert draft.page == "Training log"
     assert draft.replaces == draft.before.job_hash != draft.job.job_hash
 
 

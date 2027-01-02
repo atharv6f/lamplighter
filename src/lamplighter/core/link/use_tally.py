@@ -76,7 +76,7 @@ class ChatFacts:
 
     title: str
     folder: str | None
-    private: bool
+    kept_here: bool
     outside: bool
 
 
@@ -86,7 +86,7 @@ class _Session:
     parent: str | None = None
     parent_run: str | None = None
     job: str | None = None
-    once_private: bool = False
+    once_kept: bool = False
     runs: dict[str, RunUse] = field(default_factory=dict[str, RunUse])
 
 
@@ -132,6 +132,19 @@ class UseTally:
             yield from (PlacedSpend(DELETED, spent) for spent in rows)
         yield from (PlacedSpend(OTHER, spent) for spent in self._noted)
 
+    def model_labels(self) -> dict[str, str]:
+        """Give what each model is called now, by its name in the settings.
+
+        A model can be given another label, and each call keeps the one it was
+        made under. The newest call's counts for all, so a model is one row.
+        """
+        calls = [call for placed in self.runs() for call in placed.run.models]
+        named = [*calls, *(each.spent for each in self.spends())]
+        return {
+            each.model.name: each.model.label
+            for each in sorted(named, key=lambda each: each.at)
+        }
+
     def chat(self, session_id: str) -> ChatFacts | None:
         """Give what a chat is called, or None for one the log doesn't have."""
         found = self._sessions.get(session_id)
@@ -143,7 +156,7 @@ class UseTally:
         return ChatFacts(
             title=title_of(session),
             folder=session.folder,
-            private=session.private or found.once_private,
+            kept_here=session.kept_here or found.once_kept,
             outside=theirs,
         )
 
@@ -222,8 +235,8 @@ class UseTally:
             return
         if event.type == USER_MESSAGE:
             _first_message(session, event)
-        elif event.type == RUN_STARTED and event.payload.get("private") is True:
-            session.once_private = True
+        elif event.type == RUN_STARTED and event.payload.get("kept_here") is True:
+            session.once_kept = True
         take_in(session.runs, event)
 
 

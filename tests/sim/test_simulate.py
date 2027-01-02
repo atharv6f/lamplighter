@@ -32,6 +32,7 @@ from tests.sim.stretch import (
     Call,
     Message,
     Stretch,
+    StretchCheck,
     StretchJob,
     Turn,
     draw_stretch,
@@ -135,13 +136,13 @@ def test_you_answer_each_question_at_the_terminal_as_drawn(root: Path) -> None:
     assert [change for change, _ in outside.made.changed] == ["book", "launch"]
 
 
-def test_a_private_job_s_reply_is_read_at_the_terminal(root: Path) -> None:
+def test_a_kept_job_s_reply_is_read_at_the_terminal(root: Path) -> None:
     job = StretchJob(
         job_id="job-1",
         every_minutes=None,
         daily_at=SOON_THERE,
         catch_up_hours=0,
-        private=True,
+        kept_here=True,
         check=None,
         brief="[job-1] A made-up chore, number 1.",
     )
@@ -172,7 +173,7 @@ def test_the_open_jobs_at_a_tick_are_read_from_its_unsettled_rows(
         every_minutes=30,
         daily_at=None,
         catch_up_hours=0,
-        private=False,
+        kept_here=False,
         check=None,
         brief="[job-1] A made-up chore, number 1.",
     )
@@ -240,9 +241,9 @@ def test_wrong_digits_for_what_a_job_put_aside_bring_one_more_question(
 ) -> None:
     # Your line of digits ends the run that asks, and you are asked again after it.
     # You say no then, or every line would bring the next question.
-    # A private job's question is answered on the Mac, by a line in its own session.
+    # A kept job's question is answered on the Mac, by a line in its own session.
     job = _job("job-1", every_minutes=None, daily_at="14:00")
-    job = dataclasses.replace(job, private=True)
+    job = dataclasses.replace(job, kept_here=True)
     stretch = asking([("telegram", "book", "yes")], jobs=(job,))
     book = Call("call-9", "book", {"slot": "job-slot"}, "wrong")
     turns = tuple(
@@ -267,7 +268,7 @@ def _job(job_id: str, every_minutes: int | None, daily_at: str | None) -> Stretc
         every_minutes=every_minutes,
         daily_at=daily_at,
         catch_up_hours=0,
-        private=False,
+        kept_here=False,
         check=None,
         brief=f"[{job_id}] A made-up chore.",
     )
@@ -403,6 +404,41 @@ def test_a_run_still_open_is_seen_without_reading_the_whole_store(
     assert not is_quiet(outside)
 
 
+CHECKED = dataclasses.replace(
+    asking([("telegram", "book", "yes")]), check=StretchCheck((HOUR_S,), (1,))
+)
+
+
+def _write(outside: Outside, *statements: str) -> None:
+    connection = sqlite3.connect(outside.store / "state.db", isolation_level=None)
+    for statement in statements:
+        assert connection.execute(statement).rowcount == 1, statement
+    connection.close()
+
+
+@pytest.mark.parametrize(
+    "still_to_do",
+    [
+        # A message that came and that no look has taken.
+        "UPDATE mail_marks SET place = '0'",
+        "UPDATE mail_marks SET place = NULL, at = '2026-01-01T00:00:00Z'",
+        # The service has not seen the check yet.
+        "DELETE FROM mail_marks",
+        # A look that failed long ago is made again.
+        "UPDATE occurrences SET state = 'failed'",
+        # What was found has not been told, and it's day.
+        "UPDATE findings SET due_at = NULL, told_at = NULL",
+    ],
+)
+def test_what_the_check_still_has_to_begin_is_not_quiet(
+    root: Path, still_to_do: str
+) -> None:
+    outside = _played(CHECKED, root)
+    assert is_quiet(outside)
+    _write(outside, still_to_do)
+    assert not is_quiet(outside)
+
+
 def test_a_job_s_time_due_and_not_yet_ticked_is_not_quiet(root: Path) -> None:
     # The ticker writes a time at its next tick after the time is due, and
     # starts its run then, which may be at the very moment the world looks.
@@ -411,7 +447,7 @@ def test_a_job_s_time_due_and_not_yet_ticked_is_not_quiet(root: Path) -> None:
         every_minutes=60,
         daily_at=None,
         catch_up_hours=0,
-        private=False,
+        kept_here=False,
         check=None,
         brief="[job-1] A made-up chore, number 1.",
     )

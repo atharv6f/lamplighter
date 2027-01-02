@@ -19,7 +19,7 @@ private func document(_ words: String, version: Int) -> Json {
     return .object([
         "artifact": .object([
             "id": .string("a-00000000000a"), "type": .string("document"),
-            "title": .string("Boat trip"), "private": .bool(false), "outside": .bool(false),
+            "title": .string("Boat trip"), "kept_here": .bool(false), "outside": .bool(false),
             "version": .int(2),
         ]),
         "version": .int(version),
@@ -30,7 +30,8 @@ private func document(_ words: String, version: Int) -> Json {
             "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
             "spacing": .string("normal"), "corners": .int(6),
         ]),
-        "parts": .string(parts), "next_offset": .null, "rev": .string("0"), "at_pos": .int(1),
+        "tabs": .array([]), "parts": .string(parts), "next_offset": .null, "rev": .string("0"),
+        "at_pos": .int(1),
     ])
 }
 
@@ -45,7 +46,8 @@ private func version(_ number: Int, _ work: String) -> Json {
 /// The reads of the document and its versions, each with its answer.
 private func answers() -> [HeldAnswer] {
     let versions: Json = .object([
-        "versions": .array([version(2, "changed"), version(1, "made")]), "at_pos": .int(1),
+        "versions": .array([version(2, "changed"), version(1, "made")]),
+        "rows_stay": .bool(false), "at_pos": .int(1),
     ])
     return [
         HeldAnswer(

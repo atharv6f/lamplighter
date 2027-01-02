@@ -17,7 +17,13 @@ from lamplighter.app.app_models import (
     window_for,
 )
 from lamplighter.app.model_settings import read_model_behaviour
-from lamplighter.ports import FoundModel, FoundServer, ServerKind, ServerState
+from lamplighter.ports import (
+    EffortRange,
+    FoundModel,
+    FoundServer,
+    ServerKind,
+    ServerState,
+)
 
 GIB = 1024**3
 MODEL = FoundModel(
@@ -102,6 +108,15 @@ def test_the_settings_take_the_entry_of_each_kind(kind: ServerKind, most: int) -
     assert (entry.name, entry.profile.model) == ("made-up", "made-up:30b")
     assert entry.profile.tool_calls and entry.profile.stays_on_mac
     assert entry.profile.max_output == min(16_000, entry.profile.window // 4)
+
+
+def test_the_entry_says_how_hard_a_model_can_think_when_that_is_known() -> None:
+    said = EffortRange(("low", "high"), "high")
+    known = dataclasses.replace(MODEL, thinking=said)
+    for model, efforts in ((known, said.efforts), (MODEL, ())):
+        fields = entry_fields("ollama", model, "made-up", 64 * GIB)
+        [entry] = read_model_behaviour([fields])
+        assert entry.profile.efforts == efforts
 
 
 @pytest.mark.parametrize(

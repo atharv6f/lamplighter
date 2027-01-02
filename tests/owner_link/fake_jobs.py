@@ -50,6 +50,8 @@ from lamplighter.ports.owner_records import (
     JobKeepOnReturns,
     JobListParams,
     JobListReturns,
+    JobNewestParams,
+    JobNewestReturns,
     JobPauseParams,
     JobPauseReturns,
     JobResumeParams,
@@ -62,6 +64,8 @@ from lamplighter.ports.owner_records import (
     JobSkipReturns,
     JobUseParams,
     JobUseReturns,
+    JobWatchAgainParams,
+    JobWatchAgainReturns,
     ResumeFacts,
 )
 from tests.schedule_kit import job
@@ -95,6 +99,9 @@ def jobs_calls(service: "FakeService") -> Mapping[str, "Handler"]:
     return _Jobs(service).handlers()
 
 
+NOT_A_CHECK = "That job is no check."
+
+
 class _Jobs:
     # The jobs, the skips and the runs by hand, held between calls.
 
@@ -109,6 +116,7 @@ class _Jobs:
             "job.list": self.list,
             "job.get": self.get,
             "job.runs": self.runs,
+            "job.newest": self.newest,
             "job.day": self.day,
             "activity.board": self.board,
             "job.use": self.use,
@@ -117,6 +125,7 @@ class _Jobs:
             "job.pause": self.pause,
             "job.end": self.end,
             "job.keep_on": self.keep_on,
+            "job.watch_again": self.watch_again,
             "job.resume": self.resume,
         }
 
@@ -180,6 +189,11 @@ class _Jobs:
             rev=job_runs_mark(len(self.rows), [(row, None) for row in self.rows]),
             at_pos=self.at_pos(),
         )
+
+    async def newest(self, params: JobNewestParams) -> JobNewestReturns:
+        # Its only runs are those you start by hand, and none of them ends.
+        del params
+        return JobNewestReturns(occurrences=(), runs=(), at_pos=self.at_pos())
 
     async def day(self, params: JobDayParams) -> JobDayReturns:
         start = datetime.fromisoformat(params.day).replace(tzinfo=UTC)
@@ -270,6 +284,20 @@ class _Jobs:
             self.swap(dataclasses.replace(found, kept_on=words))
             self.changed(found.id, "job_kept_on")
         return JobKeepOnReturns(at_pos=self.at_pos())
+
+    async def watch_again(
+        self, params: JobWatchAgainParams
+    ) -> JobWatchAgainReturns | Refusal:
+        found = self.find(params.job)
+        if found is None:
+            return refusal("no_such", NO_SUCH_JOB)
+        if found.watch is None:
+            return refusal("bad_job", NOT_A_CHECK)
+        on = turned_on(found, self.world.clock.now())
+        if on != found:
+            self.swap(on)
+            self.changed(found.id, "job_resumed")
+        return JobWatchAgainReturns(at_pos=self.at_pos())
 
     async def resume(self, params: JobResumeParams) -> JobResumeReturns | Refusal:
         found = self.find(params.job)

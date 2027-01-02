@@ -27,7 +27,7 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "DeletedStore/sqlite"
-_COLUMNS = "kind, thing_id, title, private, deleted_at, emptied_at, kept"
+_COLUMNS = "kind, thing_id, title, kept_here, deleted_at, emptied_at, kept"
 
 # A row put back into one of these gives way to one made in the meantime: a
 # conversation has moved on to another session, or a message arrived again.
@@ -124,7 +124,7 @@ def set_aside(
             name.kind,
             name.id,
             thing.title,
-            int(thing.private),
+            int(thing.kept_here),
             thing.at,
             saved_json(kept),
         ),
@@ -170,9 +170,10 @@ def empty(c: sqlite3.Connection, name: ThingName, at: str) -> Failure | None:
     """
     if not _is_kept(c, name):
         return _not_kept(name)
-    _drop_rows(c, name)
     if name.kind == "chat":
+        _forget_checks_of(c, name)
         _forget_in_jobs(c, name.id)
+    _drop_rows(c, name)
     c.execute(
         "UPDATE deleted_things SET title = NULL, emptied_at = ?,"
         " kept = CASE WHEN json_type(kept, '$.helpers') IS NULL THEN '{}'"
@@ -181,6 +182,17 @@ def empty(c: sqlite3.Connection, name: ThingName, at: str) -> Failure | None:
         (at, name.kind, name.id),
     )
     return None
+
+
+def _forget_checks_of(c: sqlite3.Connection, chat: ThingName) -> None:
+    # A check goes with its chat, and each line of its changes holds its setup,
+    # which was written from what the chat said.
+    c.execute(
+        "UPDATE changes SET was = NULL, became = NULL WHERE kind = 'job'"
+        " AND thing_id IN (SELECT row ->> '$.job_id' FROM deleted_rows"
+        " WHERE kind = ? AND thing_id = ? AND from_table = 'jobs')",
+        (chat.kind, chat.id),
+    )
 
 
 def _forget_in_jobs(c: sqlite3.Connection, session_id: str) -> None:
@@ -241,14 +253,14 @@ def _drop_rows(c: sqlite3.Connection, name: ThingName) -> None:
 def _thing_of(
     row: tuple[str, str, str | None, int, str, str | None, str],
 ) -> DeletedThing:
-    kind, thing_id, title, private, at, emptied_at, kept = row
+    kind, thing_id, title, kept_here, at, emptied_at, kept = row
     fields = read_saved_json(kept)
     if not isinstance(fields, dict):
         raise ValueError("what is kept of a thing is an object")
     return DeletedThing(
         name=ThingName(cast(ThingKind, kind), thing_id),
         title=title,
-        private=bool(private),
+        kept_here=bool(kept_here),
         at=at,
         emptied_at=emptied_at,
         kept=fields,

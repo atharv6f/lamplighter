@@ -2,15 +2,23 @@
 
 import asyncio
 import dataclasses
+from itertools import pairwise
 from pathlib import Path
+
+import pytest
 
 from lamplighter.core import comment_texts as words
 from lamplighter.core.event_types import PRIVACY_CHANGED, READ_VERSION
 from lamplighter.ports import (
+    LAST,
     RUN_END,
     RUN_STARTED,
+    AddPart,
+    ArtifactAt,
     ByRun,
     Failure,
+    Inbound,
+    JsonObject,
     NewCommentLine,
     NewEvent,
     TakeOutPart,
@@ -18,9 +26,10 @@ from lamplighter.ports import (
     comment_session_id,
     side_log_id,
 )
-from tests.artifact_kit import ARTIFACT, YOU, change, ids, text
+from tests.artifact_kit import ARTIFACT, YOU, change, ids, part_id, text
 from tests.comment_kit import CHAT, Desk, Does, desk, part_shown
 from tests.ladder_kit import on_this_mac
+from tests.model_samples import REASONING
 from tests.run_history import SPEC
 
 ONE, TWO, THREE = ids(1, 2, 3)
@@ -318,8 +327,9 @@ def test_one_look_asks_once_for_all_the_comments_of_a_chat(tmp_path: Path) -> No
         for number in range(1, 6):
             await kit.add(number, "Louder", ONE)
         await kit.until(asked)
-        # Once for the look, and once for the turn of the one that began.
-        assert len(kit.private_spec) == 2
+        # Once for the look. The other three are of the one that began: before
+        # its message, before its turn, and for the turn itself.
+        assert len(kit.kept_spec) == 4
 
     asyncio.run(scenario())
 
@@ -344,7 +354,47 @@ def test_everything_of_a_long_document_is_not_replaced(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_a_private_chat_or_artifact_makes_its_helpers_private(tmp_path: Path) -> None:
+def test_a_helper_on_a_model_here_keeps_what_it_changed_here(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+    kit.spec = on_this_mac(SPEC, kept_here=False)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Louder", ONE)
+        await kit.until_answered()
+        (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
+        assert began.payload["kept_here"] is True
+        head = await kit.world.library.head(ARTIFACT)
+        assert head is not None and not isinstance(head, Failure)
+        assert head.kept_here
+
+    asyncio.run(scenario())
+
+
+def test_a_helper_goes_on_here_once_you_choose_a_main_model_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kit = made(tmp_path)
+    kit.spec = on_this_mac(SPEC, kept_here=False)
+    accept = kit.loop.inbox.accept
+
+    async def accept_then_choose(message: Inbound) -> object:
+        accepted = await accept(message)
+        kit.spec = SPEC
+        return accepted
+
+    monkeypatch.setattr(kit.loop.inbox, "accept", accept_then_choose)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Louder", ONE)
+        # Its message waits for a run that is kept, and gets one.
+        await kit.until_answered()
+        (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
+        assert began.payload["kept_here"] is True
+
+    asyncio.run(scenario())
+
+
+def test_a_chat_or_artifact_kept_here_keeps_its_helpers_here(tmp_path: Path) -> None:
     kit = made(tmp_path)
 
     async def scenario() -> None:
@@ -354,18 +404,18 @@ def test_a_private_chat_or_artifact_makes_its_helpers_private(tmp_path: Path) ->
         assert await kit.loop.log.append(side_log_id(CHAT), (turned,), 0) == 1
         comment_id = await kit.add(1, "Louder", ONE)
         await kit.until_answered()
-        assert set(kit.private_spec) == {True}
+        assert set(kit.kept_spec) == {True}
         (began,) = [e for e in await kit.helper(comment_id) if e.type == RUN_STARTED]
-        assert began.payload["private"] is True
+        assert began.payload["kept_here"] is True
         head = await kit.world.library.head(ARTIFACT)
         assert head is not None and not isinstance(head, Failure)
-        assert head.private
+        assert head.kept_here
 
-        # In another chat, the artifact alone keeps its helpers private now.
-        kit.private_spec.clear()
+        # In another chat, the artifact alone keeps its helpers here now.
+        kit.kept_spec.clear()
         await kit.add(2, "Louder", TWO, chat=None)
         await kit.until_answered()
-        assert set(kit.private_spec) == {True}
+        assert set(kit.kept_spec) == {True}
 
     asyncio.run(scenario())
 
@@ -387,11 +437,11 @@ def test_two_at_once_on_this_mac_and_none_while_a_chat_has_the_model(
     tmp_path: Path,
 ) -> None:
     kit = made(tmp_path, seconds=10)
-    kit.spec = on_this_mac(SPEC, private=False)
+    kit.spec = on_this_mac(SPEC, kept_here=False)
 
     async def scenario() -> None:
-        for number, part_id in enumerate((ONE, TWO, THREE), start=1):
-            await kit.add(number, "Louder", part_id)
+        for number, part in enumerate((ONE, TWO, THREE), start=1):
+            await kit.add(number, "Louder", part)
 
         most = 0
 
@@ -487,3 +537,152 @@ def test_a_comment_let_go_stops_and_starts_again_once_it_is_taken_up(
 
     held, after = asyncio.run(asyncio.wait_for(scenario(), 20))
     assert after > held
+
+
+PLAN_TAB, FOOD_TAB = part_id(801), part_id(802)
+_DOCUMENT: JsonObject = {"type": "document"}
+
+
+def tabbed(tmp_path: Path) -> Desk:
+    """Give a desk on two tabs: what to bring, and when to meet."""
+    first, second, third = PARTS
+    parts = (
+        AddPart(FOOD_TAB, "tab", None, LAST, name="Food", settings=_DOCUMENT),
+        dataclasses.replace(first, parent=FOOD_TAB),
+        dataclasses.replace(second, parent=FOOD_TAB),
+        AddPart(PLAN_TAB, "tab", None, LAST, name="Plan", settings=_DOCUMENT),
+        dataclasses.replace(third, parent=PLAN_TAB),
+    )
+    return desk(tmp_path, parts, DOES)
+
+
+async def under(kit: Desk, tab: str) -> list[str]:
+    at = await kit.world.library.get(ARTIFACT)
+    assert isinstance(at, ArtifactAt)
+    return [str(part.body["md"]) for part in at.parts if part.parent == tab]
+
+
+def test_a_comment_in_a_tab_changes_that_tab_alone(tmp_path: Path) -> None:
+    kit = tabbed(tmp_path)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Split it", ONE)
+        await kit.until_answered()
+        # What it added is in the tab, and a reply reaches it there.
+        food = ["Bring bread.", "And butter.", "Bring cheese."]
+        assert await under(kit, FOOD_TAB) == food
+        assert "Meet at noon." not in str(kit.model.requests[0].messages)
+        reply = NewCommentLine(comment_id, 2, "waiting", "Louder")
+        assert await kit.world.comments.add_line(reply, YOU, "you", False) is None
+        await kit.until_answered()
+        assert await under(kit, FOOD_TAB) == ["Bring bread!", "And butter!", food[2]]
+        assert await under(kit, PLAN_TAB) == ["Meet at noon."]
+
+    asyncio.run(scenario())
+
+
+def test_a_comment_on_a_tab_is_on_all_of_it(tmp_path: Path) -> None:
+    kit = tabbed(tmp_path)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Start over", FOOD_TAB)
+        await kit.until_answered()
+        asked = str(kit.model.requests[0].messages)
+        assert words.ON_ALL in asked and "Bring cheese." in asked
+        assert "Meet at noon." not in asked
+        assert await under(kit, FOOD_TAB) == ["Bring nothing."]
+        assert await under(kit, PLAN_TAB) == ["Meet at noon."]
+        assert (await kit.comment(comment_id)).lines[-1].state == "done"
+
+    asyncio.run(scenario())
+
+
+def test_a_reply_still_finds_its_tab_when_the_commented_part_has_gone(
+    tmp_path: Path,
+) -> None:
+    kit = tabbed(tmp_path)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Split it", THREE)
+        await kit.until_answered()
+        await kit.world.store.save(change(TakeOutPart(THREE, 2), change_id="take"))
+        reply = NewCommentLine(comment_id, 2, "waiting", "Louder")
+        assert await kit.world.comments.add_line(reply, YOU, "you", False) is None
+        await kit.until_answered()
+        assert await under(kit, PLAN_TAB) == ["And butter!"]
+        assert (await under(kit, FOOD_TAB))[0] == "Bring bread."
+
+    asyncio.run(scenario())
+
+
+def test_a_comment_on_a_tab_that_is_gone_asks_no_model(tmp_path: Path) -> None:
+    kit = tabbed(tmp_path)
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Louder", FOOD_TAB)
+        await kit.world.store.save(change(TakeOutPart(FOOD_TAB, 1)))
+        await kit.until_answered()
+        assert (await kit.comment(comment_id)).lines[-1].text == words.PART_GONE
+        assert kit.model.requests == []
+
+    asyncio.run(scenario())
+
+
+def test_the_work_on_a_comment_is_told_as_it_goes_and_when_it_is_over(
+    tmp_path: Path,
+) -> None:
+    thought = dataclasses.replace(REASONING, text="It has to be louder, so an !.")
+    does = {"Louder": Does("It's louder now.", louder, thinks=thought)}
+    kit = desk(tmp_path, PARTS, does, 1.0)
+
+    async def scenario() -> str:
+        comment_id = await kit.add(1, "Louder", ONE)
+        await kit.until_answered()
+        return comment_id
+
+    comment_id = asyncio.run(scenario())
+    *going, over = kit.told
+    assert over == {}
+    works = [each[comment_id] for each in going]
+    assert (works[0].thinking, works[0].steps) == (None, ())
+    assert {work.since for work in works} == {works[0].since}
+    first = [work.thinking for work in works if not work.steps][1:]
+    texts = [thinking.text.text for thinking in first if thinking is not None]
+    assert len(texts) == len(first) > 1
+    assert texts[-1] == thought.text
+    assert all(later.startswith(earlier) for earlier, later in pairwise(texts))
+    assert [thinking.until is None for thinking in first if thinking] == [
+        *[True] * (len(first) - 1),
+        False,
+    ]
+    assert works[-1].steps == ("wrote_change",)
+
+
+def test_a_change_that_does_not_fit_is_told_as_such(tmp_path: Path) -> None:
+    does = {"Louder": Does("It's louder now.", part_shown)}
+    kit = desk(tmp_path, PARTS, does, 1.0)
+
+    async def scenario() -> None:
+        await kit.add(1, "Louder", ONE)
+        await kit.until_answered()
+
+    asyncio.run(scenario())
+    steps = [work.steps for each in kit.told for work in each.values()]
+    # The made-up helper gives the same text back, which changes nothing.
+    assert steps[-1][0] == "change_did_not_fit"
+    assert "wrote_change" not in steps[-1]
+
+
+def test_a_comment_that_has_to_wait_is_not_told_as_worked_on(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+
+    async def scenario() -> None:
+        await kit.add(1, "Louder", ONE)
+        kit.paused = True
+        task = asyncio.ensure_future(kit.made().run())
+        await asyncio.sleep(0.05)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(scenario())
+    assert kit.told == []

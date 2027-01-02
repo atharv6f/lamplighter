@@ -247,15 +247,16 @@ def test_the_trial_s_safe_mode_says_how_to_resume_the_trial() -> None:
         == SAFE_NOTICE
         == (
             "The service crashed again and again, so it is in safe mode. It runs"
-            " nothing until you type lamplighter service resume on the Mac. Its log"
-            " is ~/Library/Logs/Lamplighter/service.log."
+            " nothing until you press Leave safe mode in the app, or type lamplighter"
+            " service resume on the Mac. Its log is"
+            " ~/Library/Logs/Lamplighter/service.log."
         )
     )
     assert safe_notice("trial") == (
         "The service crashed again and again, so it is in safe mode. It runs"
-        " nothing until you type lamplighter --config"
-        " ~/lamplighter-service/trial.toml service resume on the Mac. Its log"
-        " is ~/Library/Logs/Lamplighter/trial/service.log."
+        " nothing until you press Leave safe mode in the app, or type"
+        " lamplighter --config ~/lamplighter-service/trial.toml service resume"
+        " on the Mac. Its log is ~/Library/Logs/Lamplighter/trial/service.log."
     )
 
 

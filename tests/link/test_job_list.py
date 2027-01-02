@@ -34,9 +34,11 @@ from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.mail_start_kit import mail_job
+from tests.no_changes import NoChanges
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS, paused
 from tests.skipping_ledger import SkippingLedger
+from tests.watch_kit import NoFindings
 
 LIMIT = 200_000
 # The fake clock starts on Thursday 2026-11-26 at 07:35:12 UTC.
@@ -49,11 +51,12 @@ times = ["07:30", "18:00"]
 days = ["mon", "tue", "wed", "thu", "fri"]
 brief = "Sum up my made-up notes."
 channel = "mac"
-private = true
+kept_here = true
 permission_mode = "read_only"
 telling = "news_or_problem"
 skill = "weekly-report"
 from_chat = "chat-1"
+keeps = "a-00000000000a"
 max_steps = 12
 
 [[jobs]]
@@ -93,6 +96,8 @@ class Bench:
             self.folder,
             NO_REPOS,
             InMemoryRolloutLedger(),
+            NoChanges(),
+            NoFindings(),
         )
         return LinkContext(
             log=log,
@@ -140,7 +145,7 @@ def test_the_jobs_come_in_the_order_they_were_set_up_with_every_default_filled_i
     notes = found.jobs[0]
     assert notes.times == ("07:30", "18:00")
     assert notes.days == ("mon", "tue", "wed", "thu", "fri")
-    assert (notes.zone, notes.reply_place, notes.private) == (
+    assert (notes.zone, notes.reply_place, notes.kept_here) == (
         "Europe/Lisbon",
         "mac",
         True,
@@ -149,6 +154,7 @@ def test_the_jobs_come_in_the_order_they_were_set_up_with_every_default_filled_i
     assert found.jobs[1].telling == "always"
     assert [job.skill for job in found.jobs[:2]] == ["weekly-report", None]
     assert [job.from_chat for job in found.jobs[:2]] == ["chat-1", None]
+    assert [job.keeps for job in found.jobs[:2]] == ["a-00000000000a", None]
     assert notes.limits == records.JobLimits(steps=12, seconds=None, cost=None)
     assert (notes.catch_up_hours, notes.wait_hours) == (12, 72)
     assert notes.check == "claims"

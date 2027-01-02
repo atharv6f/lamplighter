@@ -11,6 +11,8 @@ public struct MessageRow: Sendable, Equatable {
     public let id: String
     /// The message.
     public let text: MessageText
+    /// The ready answers the owner marked, over what they typed beside them.
+    public let picked: [MessageText]
     /// Its images, in order.
     public let images: [MessageImage]
     /// Its files, in order.
@@ -30,10 +32,15 @@ public struct MessageRow: Sendable, Equatable {
     public let send: Int?
     /// The message it stands in for, when the owner changed one.
     var replaces: ItemId? = nil
+    /// What Lamplighter asked, when the owner's message answers it.
+    public internal(set) var asked: MarkedText? = nil
     /// Its versions, once the owner changed it.
     public internal(set) var versions: MessageVersions? = nil
     /// Whether the owner can change it.
     public internal(set) var canChange = false
+    /// Whether the owner can take it back, to change it or to leave it out.
+    /// Only one that no run has read.
+    public private(set) var canTakeBack = false
 }
 
 /// The words of a message.
@@ -51,10 +58,10 @@ public enum MessageMoment: Sendable, Equatable {
     /// Saved and waiting for a worker, with the work ahead of it when
     /// another session is ahead in the line.
     case waiting(WorkAhead?)
+    /// Sent while a run works, which reads it before it asks its model again.
+    case next(RunId)
     /// Held by safe mode. Nothing has run.
     case kept
-    /// The owner took it back before it ran.
-    case takenBack
     /// On its way, with no answer yet.
     case sending
     /// The service answered with its id, and nothing more has come.
@@ -68,7 +75,14 @@ public enum MessageMoment: Sendable, Equatable {
 
 extension MessageRow {
     /// Whether it has any words to draw. One of images or files alone has none.
-    public var hasWords: Bool {
+    public var hasWords: Bool { !picked.isEmpty || hasTyped }
+
+    /// What the owner said, a line for each: the answers they marked, then what
+    /// they typed.
+    public var said: [MessageText] { picked + (hasTyped ? [text] : []) }
+
+    /// Whether the owner typed any of them.
+    public var hasTyped: Bool {
         switch text {
         case .saved(let saved): !saved.text.isEmpty
         case .typed(let typed): !typed.drawnPieces.isEmpty
@@ -76,24 +90,30 @@ extension MessageRow {
     }
 
     /// The row of a message item. One with no run is waiting, unless safe
-    /// mode holds it or it was taken back.
-    init(saved message: MessageItem, ahead: WorkAhead?) {
+    /// mode holds it: for the open run, if there is one, or for a worker.
+    init(saved message: MessageItem, ahead: WorkAhead?, openRun: RunId? = nil) {
         let moment: MessageMoment =
-            if message.takenBack {
-                .takenBack
-            } else if message.kept {
+            if message.kept {
                 .kept
-            } else if message.run == nil {
-                .waiting(ahead)
-            } else {
+            } else if message.run != nil {
                 .saved
+            } else if let openRun, message.standsInFor == nil {
+                .next(openRun)
+            } else {
+                .waiting(ahead)
             }
         self.init(
             id: message.id.rawValue, text: .saved(asChatText(message.text)),
+            picked: (message.picked ?? []).map { .saved(asChatText($0)) },
             images: message.images ?? [], files: message.files ?? [],
             links: message.links ?? [],
             moment: moment, skill: message.skill, about: message.about.flatMap(PageThing.init),
             send: nil, replaces: message.standsInFor)
+        // A press on an answer, a message about a thing on a page, and one in
+        // place of another can't be written again in the message box.
+        canTakeBack =
+            message.run == nil && !message.kept && message.answers == nil
+            && message.about == nil && message.replaces == nil
     }
 }
 

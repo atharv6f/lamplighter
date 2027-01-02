@@ -1,6 +1,6 @@
 """A memory item as the owner link shows it, the order of its pages, and its marks.
 
-The link shows you every item, private ones too, as a command at your
+The link shows you every item, kept ones too, as a command at your
 terminal does: you are the owner of every fact.
 """
 
@@ -66,7 +66,7 @@ def fact_of(item: MemoryItem) -> records.Fact:
         text=marked(item.text, "you" if item.source == "you" else "model"),
         said_by=item.source,
         read_outside=item.tainted,
-        private=item.private,
+        kept_here=item.kept_here,
         session=item.session_id,
         # The model wrote the quote, which the gate found in your words.
         quote=None if item.quote is None else marked(item.quote, "model"),

@@ -1,9 +1,10 @@
 // The app's own items in the Mac's menus, with their usual keys: Settings in
 // the app's menu (Command-comma), New Chat in the File menu (Command-N), Find
-// in the Edit menu (Command-F), which opens Search, and the text's size in
-// the View menu (Command-plus, Command-minus, Command-0), with Command-= for
-// Bigger as well. Each that opens a
-// page brings the window forward first, so it works with the window closed.
+// in the Edit menu (Command-F), which opens Search, the ways to Search, to what
+// needs the owner and to Jobs in the Go menu, and the text's size in the View
+// menu (Command-plus, Command-minus, Command-0), with Command-= for
+// Bigger as well. Each that opens a page brings the window forward first, so it
+// works with the window closed.
 
 import Core
 import Design
@@ -13,16 +14,20 @@ import Words
 /// The app's items in the Mac's menus.
 public struct ShellCommands: Commands {
     let navigation: @MainActor () -> Navigation
+    let needsYouFirst: @MainActor () -> Route?
     let bringForward: @MainActor () -> Void
     @Binding var textScale: Double
 
     /// The items, opening pages in the shell the window shows, bringing the
-    /// window forward, and setting the text's size.
+    /// window forward, and setting the text's size. `needsYouFirst` is the
+    /// page of the first thing that needs the owner, if anything does.
     public init(
         navigation: @escaping @MainActor () -> Navigation,
+        needsYouFirst: @escaping @MainActor () -> Route?,
         bringForward: @escaping @MainActor () -> Void, textScale: Binding<Double>
     ) {
         self.navigation = navigation
+        self.needsYouFirst = needsYouFirst
         self.bringForward = bringForward
         _textScale = textScale
     }
@@ -37,6 +42,11 @@ public struct ShellCommands: Commands {
         }
         CommandGroup(after: .textEditing) {
             item(ShellCommandWords.find, key: "f") { open(.search) }
+        }
+        CommandMenu(ShellCommandWords.go.text) {
+            item(ShellCommandWords.search, key: "k") { open(.search) }
+            item(ShellCommandWords.needsYou, key: "1") { openWhatNeedsYou() }
+            item(ShellCommandWords.jobs, key: "2") { open(.jobs) }
         }
         CommandGroup(before: .toolbar) {
             item(ShellCommandWords.bigger, key: "+") {
@@ -56,6 +66,15 @@ public struct ShellCommands: Commands {
         Button(words.text, action: action).keyboardShortcut(key, modifiers: .command)
     }
 
+    /// Brings the window forward, and shows what needs the owner first, with
+    /// the rest listed beside it. With nothing to show, the window stays as it
+    /// is.
+    func openWhatNeedsYou() {
+        guard let page = needsYouFirst() else { return bringForward() }
+        open(page)
+        ChatsInOrderWindow.of(navigation(), local: [:]).list = .needsYou
+    }
+
     /// Brings the window forward, then shows the page as the side menu
     /// would.
     func open(_ route: Route) {
@@ -69,6 +88,10 @@ enum ShellCommandWords {
     static let settings: AppWords = "Settings…"
     static let newChat: AppWords = "New Chat"
     static let find: AppWords = "Find…"
+    static let go: AppWords = "Go"
+    static let search: AppWords = "Search"
+    static let needsYou: AppWords = "The First Thing That Needs You"
+    static let jobs: AppWords = "Jobs"
     static let bigger: AppWords = "Bigger"
     static let smaller: AppWords = "Smaller"
     static let actualSize: AppWords = "Actual Size"

@@ -11,6 +11,8 @@ import Observation
     public let message: ItemId
     /// Its words.
     public var text: String
+    /// The words as they were sent, which tells the new ones.
+    private let sent: String
     /// What goes with it: the message's own images and files, less those taken
     /// out.
     public private(set) var attachments: [Attachment]
@@ -29,11 +31,17 @@ import Observation
     /// again.
     let skill: SkillName?
 
-    /// Opens the message with its own words, images, files and skill.
-    init(_ message: MessageItem, since: ChangesSince?) {
+    /// Opens the message with its own words, images, files and skill. `linked`
+    /// is what the service says of the things the chat links.
+    init(_ message: MessageItem, since: ChangesSince?, linked: LinkListReturns? = nil) {
         self.message = message.id
         self.since = since
-        text = message.text.text
+        // What the owner marked is part of what they said, and a changed message
+        // presses nothing: it is all their own words then.
+        let words = ((message.picked ?? []).map(\.text) + [message.text.text])
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+        text = words
+        sent = words
         let images = (message.images ?? []).map {
             Attachment(id: $0.blob.id, name: nil, kind: .image, state: .image($0))
         }
@@ -42,9 +50,12 @@ import Observation
                 id: $0.blob.id, name: RecordText($0.name), kind: .file, state: .file($0))
         }
         attachments = images + files
-        links = (message.links ?? []).map(DraftLink.init(sent:))
+        links = (message.links ?? []).map { DraftLink(sent: $0, now: linked) }
         skill = message.skill
     }
+
+    /// The words that were not in the message before, as ranges of UTF-16 units.
+    public var added: [Range<Int>] { addedWords(in: text, since: sent) }
 
     /// Whether it holds anything to send, and is not on its way already.
     public var canSend: Bool {

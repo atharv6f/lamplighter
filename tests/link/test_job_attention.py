@@ -16,7 +16,9 @@ from tests.link.feeds import quiet_feed
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
+from tests.no_changes import NoChanges
 from tests.schedule_kit import NO_REPOS
+from tests.watch_kit import NoFindings
 
 UNTIL = "The venue is booked."
 
@@ -27,14 +29,20 @@ async def _no_status() -> Status | Failure:
 
 async def _of_the_job(session_id: str, own: Sequence[Event]) -> Outside:
     del session_id, own
-    return Outside(job=JobName(job="venue", private=False, rehearsal=False))
+    return Outside(job=JobName(job="venue", kept_here=False, rehearsal=False))
 
 
 def link_context(life: JobLife, folder: Path) -> LinkContext:
     log, hub = life.loop.log, SignalHub()
     feed = Feed(dataclasses.replace(quiet_feed(log).parts, outside=_of_the_job), 0)
     jobs = JobsParts(
-        life.loop.jobs, life.saved, folder, NO_REPOS, InMemoryRolloutLedger()
+        life.loop.jobs,
+        life.saved,
+        folder,
+        NO_REPOS,
+        InMemoryRolloutLedger(),
+        NoChanges(),
+        NoFindings(),
     )
     return LinkContext(
         log=log,

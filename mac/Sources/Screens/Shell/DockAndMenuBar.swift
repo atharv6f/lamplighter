@@ -53,12 +53,19 @@ import SwiftUI
         // the window closed the lamp still follows the service.
         if watching == nil {
             watching = Task { await app.watcher.run() }
+            // An update or a move of the app took the service out.
+            Task { await app.installed?.look() }
+            Task { await app.updates?.seeWhetherThisVersionWorks() }
+            Task { await app.updates?.keepUpToDate() }
             Task { await app.followMacEvents() }
             // The notifications, too, follow the service with the window
             // closed, and a click opens it.
             Task { await app.alerting.run() }
             Task { await app.followFront() }
             Task { await app.followSetUp() }
+            // Option-Space opens the window also while it is closed.
+            Task { await app.followAnywhereSwitch() }
+            Task { await app.openOnAnywhereKey() }
             Task { await app.offerModels() }
             // A job may make slides with the window closed.
             Task { await layPagesOut(for: app) }

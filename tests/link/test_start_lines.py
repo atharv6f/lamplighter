@@ -18,7 +18,9 @@ def recorded(job: ScheduledJob) -> Job:
 
 def lines(before: ScheduledJob | None, after: ScheduledJob) -> list[str]:
     old, new = None if before is None else recorded(before), recorded(after)
-    return [line.text for line in save_lines(old, new, job_differences(old, new))]
+    return [
+        line.text for line in save_lines(old, new, job_differences(old, new), False)
+    ]
 
 
 def test_a_new_job_s_question_says_whose_email_starts_it() -> None:

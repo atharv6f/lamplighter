@@ -71,6 +71,7 @@ from lamplighter.bench import (
 )
 from lamplighter.core import SCREEN_RESULT, Deps, RunSpec, run_summary
 from lamplighter.core.asking import ASKING_TOOLS
+from lamplighter.core.connect_app import CONNECT_APP
 from lamplighter.core.harness_texts import ASKING_RULE, EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     BlobStore,
@@ -254,7 +255,7 @@ class Trial:
         executor = parts.executor(request.as_root, request.user, self.work)
         tooling = parts.tools(config, InMemoryBlobStore(1 << 20), executor)
         try:
-            spec = run_spec(config, tooling, REVISION, private=False)
+            spec = run_spec(config, tooling, REVISION, kept_here=False)
         finally:
             tooling.close()
         return spec.portable_config_id
@@ -288,6 +289,7 @@ class Trial:
                 config.own.loadable(),
                 work=folder,
                 copies=None,
+                pdf_wall=(),
                 images=image_use(config, blobs),
             )
             return Tooling(built, wall, close=folder.close)
@@ -1100,8 +1102,9 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
     trial_front, chat_front = in_trial.requests[0], in_chat.requests[0]
     # Nobody is there to answer in a trial, so only the chat can ask.
     chat_system = [text for text in chat_front.system if text != ASKING_RULE]
-    chat_tools = [tool for tool in chat_front.tools if tool.name not in ASKING_TOOLS]
-    assert len(chat_front.tools) == len(chat_tools) + len(ASKING_TOOLS)
+    only_in_chat = {*ASKING_TOOLS, CONNECT_APP}
+    chat_tools = [tool for tool in chat_front.tools if tool.name not in only_in_chat]
+    assert len(chat_front.tools) == len(chat_tools) + len(only_in_chat)
     assert list(trial_front.system) == chat_system
     assert canonical_json(list(trial_front.tools)) == canonical_json(chat_tools)
 

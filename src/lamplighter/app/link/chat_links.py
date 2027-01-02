@@ -16,16 +16,13 @@ from lamplighter.core.link.project_session import title_of
 from lamplighter.core.live_path import live_path
 from lamplighter.ports import (
     ArtifactLibrary,
-    Asker,
     Failure,
     JobStore,
     LinkedKind,
     LinkStore,
     MemoryStore,
     ThingName,
-    may_know,
     read_thing_link,
-    run_asker,
     thing_link,
     thing_name,
 )
@@ -63,22 +60,16 @@ async def link_find(
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
-    may_be_private = True
     if params.session is not None:
         session = await _session(context, params.session)
         if not isinstance(session, records.Session):
             return session
-        may_be_private = session.private
     linkable = await _linkable(context)
     if isinstance(linkable, Failure):
         return linkable
     fits = _fitting(params.words)
     fitting = [
-        choice
-        for choice in linkable
-        if may_know(run_asker(may_be_private), choice.private)
-        and choice.id != params.session
-        and fits(choice)
+        choice for choice in linkable if choice.id != params.session and fits(choice)
     ]
     fitting.sort(key=lambda choice: (choice.at, choice.id), reverse=True)
     # Cut only now, so a word further on in a long fact finds it too.
@@ -105,7 +96,7 @@ async def link_list(
     told = told_of(live_path(events))
     for (kind, thing_id), at in linked_in(events).items():
         newest = told.get(thing_id, 0)
-        used = await _used(context, session, (kind, thing_id), at, newest)
+        used = await _used(context, (kind, thing_id), at, newest)
         if isinstance(used, Failure):
             return used
         uses.append(used)
@@ -143,7 +134,7 @@ async def _chats(context: LinkContext) -> list[records.LinkChoice] | Failure:
             fold.session.id,
             title_of(fold.session),
             fold.session.last_at,
-            fold.session.private or fold.once_private,
+            fold.session.kept_here or fold.once_kept,
         )
         for fold in folds
         if fold.session is not None and fold.session.session_kind in LISTED_KINDS
@@ -151,7 +142,7 @@ async def _chats(context: LinkContext) -> list[records.LinkChoice] | Failure:
 
 
 async def _linkable(context: LinkContext) -> list[records.LinkChoice] | Failure:
-    """Give everything that can be linked, the private things too."""
+    """Give everything that can be linked, the kept things too."""
     choices: list[records.LinkChoice] = []
     for read in (_chats, _facts, _jobs, _artifacts):
         found = await read(context)
@@ -172,7 +163,7 @@ async def _facts(context: LinkContext) -> list[records.LinkChoice] | Failure:
             item.id,
             item.text,
             item.changed_at,
-            item.private,
+            item.kept_here,
         )
         for item in saved.items
         if item.status == "active"
@@ -180,11 +171,13 @@ async def _facts(context: LinkContext) -> list[records.LinkChoice] | Failure:
 
 
 async def _artifacts(context: LinkContext) -> list[records.LinkChoice] | Failure:
-    heads = await context.own.get(ChatLinkParts).artifacts.all(private=True)
+    heads = await context.own.get(ChatLinkParts).artifacts.all(kept_here=True)
     if isinstance(heads, Failure):
         return heads
     return [
-        _choice("artifact", head.artifact_id, head.title, head.changed_at, head.private)
+        _choice(
+            "artifact", head.artifact_id, head.title, head.changed_at, head.kept_here
+        )
         for head in heads
     ]
 
@@ -199,14 +192,14 @@ async def _jobs(context: LinkContext) -> list[records.LinkChoice] | Failure:
             each.job.id,
             each.job.name,
             each.made_at,
-            each.job.private,
+            each.job.kept_here,
         )
         for each in saved
     ]
 
 
 def _choice(
-    kind: LinkedKind, thing_id: str, title: str, at: str, private: bool
+    kind: LinkedKind, thing_id: str, title: str, at: str, kept_here: bool
 ) -> records.LinkChoice:
     return records.LinkChoice(
         thing_kind=kind,
@@ -214,7 +207,7 @@ def _choice(
         link=thing_link(ThingName(kind, thing_id)),
         title=title,
         at=at,
-        private=private,
+        kept_here=kept_here,
     )
 
 
@@ -237,7 +230,6 @@ def _has_words(title: str, words: Iterable[str]) -> bool:
 
 async def _used(
     context: LinkContext,
-    session: records.Session,
     linked: tuple[LinkedKind, str],
     at: str,
     told: int,
@@ -250,11 +242,12 @@ async def _used(
         return thing
     if not isinstance(thing, Thing):
         return records.LinkInUse(
-            thing_kind=kind, id=name.id, state="deleted", at=at, newer_turns=0
-        )
-    if not may_know(run_asker(session.private), thing.private):
-        return records.LinkInUse(
-            thing_kind=kind, id=name.id, state="hidden", at=at, newer_turns=0
+            thing_kind=kind,
+            id=name.id,
+            state="deleted",
+            at=at,
+            newer_turns=0,
+            kept_here=False,
         )
     newer = 0
     if kind == "chat":
@@ -269,6 +262,7 @@ async def _used(
         title=on_one_line(thing.title),
         at=at,
         newer_turns=newer,
+        kept_here=thing.kept_here,
     )
 
 
@@ -278,7 +272,7 @@ async def _used_in(
     name = thing_name("chat", session.id)
     if name is None:
         return []
-    chats = await chats_that_link(context, name, run_asker(session.private))
+    chats = await chats_that_link(context, name)
     if isinstance(chats, Failure):
         return chats
     return [
@@ -289,25 +283,26 @@ async def _used_in(
             title=on_one_line(chat.title),
             at=at,
             newer_turns=0,
+            kept_here=chat.kept_here,
         )
         for chat, at in chats
     ]
 
 
 async def chats_that_link(
-    context: LinkContext, name: ThingName, asker: Asker
+    context: LinkContext, name: ThingName
 ) -> list[tuple[Thing, str]] | Failure:
     """Give each chat whose messages link the thing, and when it did so last.
 
-    One the asker may not know of is left out, and so is one whose message was
-    changed since and links the thing no more.
+    One whose message was changed since and links the thing no more is left out.
+    You see them all, so this is not for a model.
     """
     links = await context.own.get(ChatLinkParts).links.linked_to(name)
     if isinstance(links, Failure):
         return links
     found: list[tuple[Thing, str]] = []
     for user in dict.fromkeys(link.source.id for link in links if link.how == "used"):
-        chat = await context.own.get(Things).look(ThingName("chat", user), asker)
+        chat = await context.own.get(Things).look(ThingName("chat", user), "you")
         if isinstance(chat, Failure):
             return chat
         if not isinstance(chat, Thing):

@@ -26,6 +26,14 @@ public enum PlanSignInStage: Sendable, Equatable {
     /// The account is there.
     case added
 
+    /// Whether the row that signs in says what it waits for.
+    public var isWaiting: Bool {
+        switch self {
+        case .inBrowser, .checking, .notTold: true
+        case .ready, .failed, .notUsable, .welcome, .added: false
+        }
+    }
+
     /// Whether the owner waits, so nothing else can be started.
     var isBusy: Bool { self == .inBrowser || self == .checking }
 }
@@ -150,10 +158,9 @@ func planUsagePage(_ sources: ModelSources) -> String? {
 
 extension Source {
     /// The page about the plan's usage, for a chat that uses the plan. A
-    /// private chat never does.
+    /// chat kept on this Mac never does.
     public func planUsagePage(of session: SessionId) -> String? {
-        guard let chat = store.sessions[session], !chat.private else { return nil }
-        return modelSources(of: session).flatMap(Core.planUsagePage)
+        modelSources(of: session).flatMap(Core.planUsagePage)
     }
 }
 

@@ -77,12 +77,12 @@ private func written<Value: Encodable>(_ value: Value) throws -> Json {
 
 @Test func aFieldNamedWithASwiftWordIsReadAndWritten() throws {
     let name = try read(
-        JobName.self, #"{"job": "made-up-job", "private": true, "rehearsal": false}"#)
-    #expect(name.`private`)
+        JobName.self, #"{"job": "made-up-job", "kept_here": true, "rehearsal": false}"#)
+    #expect(name.keptHere)
     #expect(
         try written(name)
             == .object([
-                "job": .string("made-up-job"), "private": .bool(true), "rehearsal": .bool(false),
+                "job": .string("made-up-job"), "kept_here": .bool(true), "rehearsal": .bool(false),
             ]))
 }
 

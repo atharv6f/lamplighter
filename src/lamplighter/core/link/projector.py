@@ -19,7 +19,9 @@ from lamplighter.core.event_types import (
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
     CANCELLED,
+    CHAT_ANSWERING_SET,
     CHAT_MODEL_SET,
+    CHAT_SENT_OUT,
     CHECK_VERDICT,
     COMPACTION,
     COMPACTION_REQUEST,
@@ -61,6 +63,7 @@ from lamplighter.core.link import (
     project_undo,
 )
 from lamplighter.core.link.session_fold import Case, Folded, SessionFold
+from lamplighter.core.questions_in_a_row import with_event
 from lamplighter.ports import (
     ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
@@ -79,6 +82,8 @@ SIDE_LOG_TYPES = frozenset(
         MODE_CHANGED,
         PRIVACY_CHANGED,
         CHAT_MODEL_SET,
+        CHAT_ANSWERING_SET,
+        CHAT_SENT_OUT,
         RUN_SEEN,
         MESSAGE_TAKEN_BACK,
         ANSWER_SAVED,
@@ -93,6 +98,7 @@ SIDE_LOG_TYPES = frozenset(
 OWN_CASES: Mapping[str, Case] = {
     SESSION_STARTED: project_session.session_started,
     RUN_STARTED: project_run.run_started,
+    MODEL_REQUEST: project_run.model_request,
     MODEL_RESPONSE: project_run.model_response,
     ACCOUNT_PICKED: project_run.account_picked,
     ROUTE_DECIDED: project_run.route_decided,
@@ -137,7 +143,9 @@ SUMMED_TYPES = frozenset(
 SIDE_CASES: Mapping[str, Case] = {
     MODE_CHANGED: project_session.mode_changed,
     PRIVACY_CHANGED: project_session.privacy_changed,
+    CHAT_SENT_OUT: project_session.chat_sent_out,
     CHAT_MODEL_SET: project_session.chat_model_set,
+    CHAT_ANSWERING_SET: project_session.chat_answering_set,
     ANSWER_SAVED: project_question.answer_saved,
     SESSION_NAMED: project_owner.session_named,
     SESSION_MOVED: project_owner.session_moved,
@@ -156,6 +164,10 @@ def fold(state: SessionFold, event: Event) -> Folded:
     """
     if event.session_id not in (state.session_id, state.side_log):
         raise ValueError(f"event {event.event_id} is not of session {state.session_id}")
+    if state.outside.look:
+        # What a look found is told in its check's chat, and nothing else of it
+        # is for you. With no session in its fold, no list and no page has it.
+        return Folded(state, (), True)
     unplaced = Folded(state, (), False)
     if not _fits_its_stream(state, event):
         return unplaced
@@ -171,6 +183,8 @@ def fold(state: SessionFold, event: Event) -> Folded:
         folded = unplaced
     if on_side:
         return folded
+    counted = with_event(folded.fold.in_a_row, event)
+    folded = replace(folded, fold=replace(folded.fold, in_a_row=counted))
     # Each of these reads any event, whatever its own case made of it.
     for also in (
         project_session.read_outside,

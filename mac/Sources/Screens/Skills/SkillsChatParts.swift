@@ -1,14 +1,8 @@
 // The skills' parts in a chat. Over the composer, the list a "/" opens, and
 // in the composer the skill picked for the next message ("ChatSkillPick").
 // The home page's composer has the same two, for a chat's first message.
-// On the card of a question that saves a skill, the skill's text, and by
-// the card "Write it yourself", "All skills" and "Put it in use now, without
-// a trial" ("SkillNew", "SkillUnmeasured").
-//
-// The canvas draws the two links above the card and the control on it, by
-// its answers. A body on the card is made once with no way to open a page,
-// and the chat hands the question on as its own item, whose parts are drawn
-// under the card: so all three sit there, as the jobs' links do.
+// On the card of a question that makes a skill, the line that says when it is
+// used, and its text behind a press ("SkillNew").
 
 import Core
 import Design
@@ -38,12 +32,7 @@ extension SkillsViews {
         AnyView(SkillsHomePicked())
     }
 
-    /// The links and the control by the card.
-    @MainActor static let byTheCard = PartViewLine(line: SkillsRoutes.byTheCard) { context in
-        AnyView(SkillsByTheCard(context: context))
-    }
-
-    /// The skill's text on the card.
+    /// The skill on the card.
     @MainActor static let cardBody = CardBodyLine(
         line: SkillsRoutes.cardBodyPart, field: .skill
     ) { question, _ in
@@ -82,9 +71,12 @@ struct SkillsHomePickList: View {
 private struct SkillsPickOver: View {
     let picking: any SkillPicking
     let context: ScreenContext
+    /// What was typed when the owner closed the list. It opens again once they
+    /// type on.
+    @State private var closedAt: String?
 
     var body: some View {
-        if let typed = skillPickQuery(picking.draft) {
+        if let typed = skillPickQuery(picking.draft), typed != closedAt {
             // The host lays the list over the composer's top edge. A line of
             // no height there carries the card above it, foot down, so the
             // typed "/" stays in sight. An alignment guide on the card would
@@ -92,9 +84,14 @@ private struct SkillsPickOver: View {
             Color.clear
                 .frame(width: 420, height: 0)
                 .overlay(alignment: .bottomLeading) {
-                    SkillsPickCard(typed: typed, picking: picking, context: context)
-                        .padding(.bottom, Space.blocks)
-                        .fixedSize(horizontal: false, vertical: true)
+                    SkillsPickCard(
+                        typed: typed, picking: picking, context: context,
+                        close: { closedAt = typed }
+                    )
+                    .padding(.bottom, Space.blocks)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Typed anew later, the same word opens the list.
+                    .onAppear { closedAt = nil }
                 }
         }
     }
@@ -105,24 +102,30 @@ private struct SkillsPickCard: View {
     let typed: String
     let picking: any SkillPicking
     let context: ScreenContext
+    let close: () -> Void
+    /// The row that Return picks.
+    @State private var highlighted = 0
 
     var body: some View {
         let loader = context.source.loader
+        let read = skillsPickRead(
+            loader.state(Calls.skillList, SkillListParams()), typed: typed)
         let shape = RoundedRectangle(cornerRadius: Radius.card)
         VStack(alignment: .leading, spacing: Space.inControl) {
             Phrase(SkillsWords.useASkill, .groupNote)
                 .padding(.horizontal, Space.blocks)
                 .padding(.vertical, Space.related)
             SkillsShown(
-                read: skillsPickRead(
-                    loader.state(Calls.skillList, SkillListParams()), typed: typed),
+                read: read,
                 tryAgain: { Task { await loader.tryAgain(Calls.skillList, SkillListParams()) } }
             ) { rows in
                 if rows.isEmpty {
                     Phrase(SkillsWords.noSkillFits, .itemDetail).padding(Space.blocks)
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    SkillsPickRowView(row: row, isFirst: index == 0) { picking.pick(row.name) }
+                    SkillsPickRowView(row: row, isHighlighted: index == highlighted) {
+                        picking.pick(row.name)
+                    }
                 }
             }
             Rectangle().fill(Palette.line2).frame(height: 1).padding(.vertical, Space.related)
@@ -142,14 +145,22 @@ private struct SkillsPickCard: View {
         .overlay(shape.strokeBorder(Palette.line))
         .liesOverThePage()
         .holdingRead(Calls.skillList, SkillListParams(), in: loader)
+        .onChange(of: typed) { highlighted = 0 }
+        .takesListKeys(
+            close: close, move: { move($0, in: read) },
+            press: skillsReturn(read, highlighted: highlighted, picking: picking))
+    }
+
+    private func move(_ step: Int, in read: SkillsRead<[SkillPickRow]>) {
+        guard case .shown(let rows) = read else { return }
+        highlighted = highlightMoved(highlighted, by: step, among: rows.count) ?? 0
     }
 }
 
-/// One skill the list offers: its name and its one line. The first is
-/// drawn as the one a press would pick first.
+/// One skill the list offers: its name and its one line.
 private struct SkillsPickRowView: View {
     let row: SkillPickRow
-    let isFirst: Bool
+    let isHighlighted: Bool
     let pick: () -> Void
 
     var body: some View {
@@ -164,11 +175,13 @@ private struct SkillsPickRowView: View {
             .padding(.vertical, Space.blocks)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: Radius.control).fill(isFirst ? Palette.fill : .clear)
+                RoundedRectangle(cornerRadius: Radius.control).fill(
+                    isHighlighted ? Palette.fill : .clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.press(.card(radius: Radius.control)))
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     }
 }
 
@@ -201,9 +214,9 @@ private struct SkillsPickedLine: View {
 
     var body: some View {
         if let skill = picking.pickedSkill {
-            HStack(spacing: Space.related) {
-                Phrase(SkillsWords.pickedFor, .said)
-                RecordTextView(RecordText(skill.rawValue), role: .said)
+            LinkChipFace(icon: .book) {
+                Phrase(SkillsWords.pickedFor, .linkChipDetail)
+                RecordTextView(RecordText(skill.rawValue), role: .linkChip)
                 IconButton(.close, SkillsWords.dropPick, size: .small) {
                     picking.pickedSkill = nil
                 }
@@ -212,63 +225,23 @@ private struct SkillsPickedLine: View {
     }
 }
 
-/// The skill's text on its question's card, as it came.
+/// A new skill on its question's card. The card's heading has its name.
 struct SkillsCardBodyView: View {
-    let skill: SkillsCardBody
+    @Bindable var skill: SkillsCardBody
 
     var body: some View {
         if let text = skill.text {
-            MarkedTextView(text, role: .exact, outsideLabel: ShellWords.fromOutside)
-        }
-    }
-}
-
-/// "Write it yourself", "All skills", and "Put it in use now, without a
-/// trial" with the lines after its act, under the card of a question that
-/// saves a skill.
-struct SkillsByTheCard: View {
-    let context: ScreenContext
-    @Environment(\.chatItem) private var item
-    @State private var unmeasured: SkillUnmeasured
-
-    init(context: ScreenContext) {
-        self.context = context
-        _unmeasured = State(
-            initialValue: SkillUnmeasured(
-                acts: context.acts, suggestion: skillsLocalSuggestion(context.local)))
-    }
-
-    var body: some View {
-        if case .question(let question) = item, question.proposesSkill != nil {
-            VStack(alignment: .leading, spacing: Space.blocks) {
-                HStack(spacing: Space.inCard) {
-                    if context.opens(.newSkill) {
-                        ChatLink(SkillsWords.writeItYourself) { context.navigation.open(.newSkill) }
-                    }
-                    if context.opens(.skills) {
-                        ChatLink(SkillsWords.allSkills) { context.navigation.openTop(.skills) }
-                    }
-                    ChatLink(SkillsWords.putInUseNow) { Task { await unmeasured.press() } }
-                        .disabled(unmeasured.control == nil)
+            VStack(alignment: .leading, spacing: Space.inCard) {
+                if let usedWhen = skill.usedWhen {
+                    MarkedTextView(usedWhen, role: .pairValue, outsideLabel: ShellWords.fromOutside)
                 }
-                if let off = unmeasured.offBecause { Phrase(off, .note) }
-                if let control = unmeasured.control {
-                    PageActAfter(control: control, zone: context.zone) {
-                        Task { await unmeasured.press() }
-                    }
+                TextLink(skill.showsText ? SkillsWords.hideItsText : SkillsWords.showItsText) {
+                    skill.showsText.toggle()
+                }
+                if skill.showsText {
+                    MarkedTextView(text, role: .exact, outsideLabel: ShellWords.fromOutside)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onDisappear { unmeasured.control?.leave() }
         }
     }
-}
-
-/// The suggestion a fixture of the scripted link names for the control, or
-/// none, as on a live service.
-private func skillsLocalSuggestion(_ local: [String: Json]) -> (id: ConfigId, rev: Rev)? {
-    guard case .string(let id) = local["skills.unmeasured_candidate"],
-        case .string(let rev) = local["skills.unmeasured_candidate_rev"]
-    else { return nil }
-    return (ConfigId(rawValue: id), Rev(rawValue: rev))
 }

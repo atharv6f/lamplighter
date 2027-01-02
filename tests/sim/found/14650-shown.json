@@ -16,7 +16,7 @@
     "target": "jobs.record_tick"
    },
    {
-    "at": 11517,
+    "at": 11627,
     "kind": "kill",
     "side": "before",
     "size": 6462.689469314862,
@@ -82,6 +82,7 @@
     "text": "[last-terminal] A made-up last word."
    }
   ],
+  "check": null,
   "days": 2,
   "jobs": [
    {
@@ -91,7 +92,7 @@
     "daily_at": null,
     "every_minutes": 15,
     "job_id": "job-1",
-    "private": true
+    "kept_here": true
    }
   ],
   "messages": [

@@ -183,6 +183,16 @@ def _added(items: Json, kind: str, item: Json) -> Json:
     return made
 
 
+def _gone(items: Json, kind: str, item_id: str) -> Json:
+    """Take an item away, as the undo of its making does."""
+    kept = cast(list[Json], items.get(kind, []))
+    left = [each for each in kept if each["id"] != item_id]
+    if len(left) == len(kept):
+        raise Refused(f"There is nothing named {item_id}.")
+    items[kind] = left
+    return {"deleted": item_id}
+
+
 # Calendar
 
 
@@ -190,11 +200,50 @@ def _create_event(arguments: Json, items: Json) -> Json:
     return _added(items, "events", arguments)
 
 
+def _delete_event(arguments: Json, items: Json) -> Json:
+    return _gone(items, "events", arguments["id"])
+
+
 # Gmail
 
 
 def _create_draft(arguments: Json, items: Json) -> Json:
-    return _added(items, "drafts", arguments)
+    made = _added(items, "drafts", arguments)
+    # As the real one answers: the message inside the draft has its own id.
+    return {**made, "messageId": f"message-of-{made['id']}"}
+
+
+def _delete_draft(arguments: Json, items: Json) -> Json:
+    return _gone(items, "drafts", arguments["id"])
+
+
+def _send_email(arguments: Json, items: Json) -> Json:
+    return _added(items, "emails", arguments)
+
+
+def _send_file(arguments: Json, items: Json) -> Json:
+    return _added(items, "emails", arguments)
+
+
+# Drive
+
+
+def _create_file(arguments: Json, items: Json) -> Json:
+    # As the real one, it tells of the file and never gives its bytes back.
+    named = {"title": arguments["title"], "mimeType": arguments["contentMimeType"]}
+    made = _added(
+        items, "files", {**named, "base64Content": arguments["base64Content"]}
+    )
+    return {"id": made["id"], **named, "viewUrl": f"https://drive.example/{made['id']}"}
+
+
+def _save_copy(arguments: Json, items: Json) -> Json:
+    # The app's own tool, which the real server never sees.
+    return _added(items, "files", arguments)
+
+
+def _trash_file(arguments: Json, items: Json) -> Json:
+    return _gone(items, "files", arguments["fileId"])
 
 
 def _label_message(arguments: Json, items: Json) -> Json:
@@ -315,9 +364,21 @@ def _send_message(arguments: Json, items: Json) -> Json:
 
 # The tools of each service that change something. Every other tool reads.
 CHANGES: dict[str, dict[str, Callable[[Json, Json], Json]]] = {
-    "calendar": {"create_event": _create_event},
+    "calendar": {
+        "create_event": _create_event,
+        "google_api/delete_event": _delete_event,
+    },
+    "drive": {
+        "create_file": _create_file,
+        "google_api/save_copy": _save_copy,
+        "trash_file": _trash_file,
+    },
     "gmail": {
         "create_draft": _create_draft,
+        "google_api/delete_draft": _delete_draft,
+        "google_api/draft_with_file": _create_draft,
+        "google_api/send_email": _send_email,
+        "google_api/send_file": _send_file,
         "label_message": _label_message,
         "unlabel_message": _unlabel_message,
     },

@@ -1,4 +1,4 @@
-"""Saving a job's draft, removing a job, and throwing a draft away.
+"""Saving a job's draft, and throwing a draft away.
 
 A save writes exactly the draft you were shown: the saved job must still
 be the one the draft replaces, or no job may have had the id of a new one,
@@ -42,7 +42,6 @@ from lamplighter.ports import (
     Failure,
     FailureEffect,
     JobPut,
-    JobRemoval,
     JsonObject,
     SavedJob,
     job_hash,
@@ -54,8 +53,6 @@ from lamplighter.ports.owner_records import (
     JobDiscardDraftParams,
     JobDiscardDraftReturns,
     JobDraft,
-    JobRemoveParams,
-    JobRemoveReturns,
     JobSaveParams,
     JobSaveReturns,
 )
@@ -66,7 +63,6 @@ JOB_CHANGED = "The job changed since this was drafted. Draft it again."
 ID_TAKEN = "A job of this id was set up since this was drafted. Draft it again."
 NO_REPO = "The job can't be saved: {}."
 CHECK_TAKEN = "A check named {name} with other words is in the checks folder already."
-JOB_RUNNING = "A run of this job is going on. Wait for it to end."
 
 _log = logging.getLogger(__name__)
 
@@ -116,7 +112,7 @@ async def job_save(
         state=shown.draft_hash,
         shown=params.draft_hash,
         differences=differences,
-        statement=save_lines(before, shown.job, differences),
+        statement=save_lines(before, shown.job, differences, shown.sends_out is True),
     )
 
 
@@ -205,49 +201,21 @@ def _check_moved(folder: Path, draft: StoredDraft) -> Refusal | None:
     return None
 
 
-async def job_remove(
-    context: LinkContext, params: JobRemoveParams, client: str
-) -> Plan | Unchanged | Refusal | Failure:
-    """Plan removing a job.
-
-    Its runs stay in the ledger, so its id is never used again. A run of
-    it going on is refused, so a run never ends with its job gone. One that
-    still waits to start is no such run, and with its job gone it never
-    starts. A job that is not there is removed already.
-    """
-    saved = await context.own.get(JobsParts).saved.all()
-    if isinstance(saved, Failure):
-        return saved
-    result = JobRemoveReturns(at_pos=0)
-    if saved_as(saved, params.job) is None:
-        return Unchanged(result)
-    removal = Saved(
-        ActChange(remove_job=JobRemoval(params.job, ByYou(client))),
-        result,
-        clash=refusal("job_running", JOB_RUNNING),
-    )
-    return Plan(removal, state=params.job)
-
-
 async def _saved_drafts_gone(
     context: LinkContext, params: JobSaveParams, answer: JsonObject
 ) -> JsonObject:
     job = answer.get("job")
     if isinstance(job, dict):
-        await _drafts_gone(context, str(job.get("id")))
+        await drafts_gone(context, str(job.get("id")))
     return answer
 
 
-async def _removed_drafts_gone(
-    context: LinkContext, params: JobRemoveParams, answer: JsonObject
-) -> JsonObject:
-    await _drafts_gone(context, params.job)
-    return answer
+async def drafts_gone(context: LinkContext, job_id: str) -> None:
+    """Take away every draft of a job that was saved or deleted just now.
 
-
-async def _drafts_gone(context: LinkContext, job_id: str) -> None:
-    # The job is saved or removed whatever happens here, so a drive that
-    # refuses is logged. A draft left behind can't be saved any more.
+    That holds whatever happens here, so a drive that refuses is logged. A draft
+    left behind can't be saved any more.
+    """
     folder = context.own.get(JobsParts).folder
     drafts: Sequence[StoredDraft] = await asyncio.to_thread(read_drafts, folder)
     for draft in drafts:
@@ -288,6 +256,5 @@ def _unavailable(error: OSError, effect: FailureEffect) -> Failure:
 
 ACTS: Mapping[str, ActRow] = {
     "job.save": ActRow(handler=job_save, after_save=_saved_drafts_gone),
-    "job.remove": ActRow(handler=job_remove, after_save=_removed_drafts_gone),
     "job.discard_draft": ActRow(handler=job_discard_draft),
 }

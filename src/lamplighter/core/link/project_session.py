@@ -1,4 +1,4 @@
-"""The fold's cases for a session itself: its start, its mode, Private, outside text.
+"""The fold's cases for a session itself: its start, its mode, its model, outside text.
 
 A session waiting for its first event, which has only an inbox row and a
 side log, is built here too, so the two kinds of `Session` agree.
@@ -21,13 +21,15 @@ from lamplighter.core.link.session_fold import (
     session_mode,
 )
 from lamplighter.core.mode_in_force import as_mode, looser, mode_change
+from lamplighter.core.session_answering import chat_answering
 from lamplighter.core.session_model import chat_model
-from lamplighter.core.session_privacy import privacy_change
+from lamplighter.core.session_privacy import is_sent_out, privacy_change
 from lamplighter.core.sign_in_wait import ENDS_THE_NEED, servers_of
-from lamplighter.core.status_text import job_name_of
+from lamplighter.core.status_text import is_look, job_name_of
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     JOBS_CHANNEL,
     Event,
     ImagePart,
@@ -70,11 +72,13 @@ def session_started(fold: SessionFold, event: Event) -> Folded | None:
         name=fold.named,
         began_on=began,
         reply_place=fold.moved_to or fold.outside.place or began,
-        private=False,
+        kept_here=False,
         read_outside=False,
         mode=session_mode(started),
         folder=fold.filed,
         model=fold.chosen_model,
+        thinking=fold.chosen_thinking,
+        answers=fold.chosen_answers,
         job=fold.outside.job,
         parent=parent,
         started_at=event.at,
@@ -128,27 +132,31 @@ def _mode_line(
 
 
 def privacy_changed(fold: SessionFold, event: Event) -> Folded | None:
-    """Turn Private on or off for the session, and mark it in its timeline.
+    """Keep the session on this Mac once the old switch for it was turned on.
 
-    You change it only once the session has begun, so one before that
-    cannot be placed.
+    Turning it off again was no yes to send the chat anywhere, so it changes
+    nothing. The switch worked only once a session had begun, so one before
+    that cannot be placed.
     """
     to = privacy_change(event.payload, fold.session_id)
     if to is None or fold.session is None:
         return None
-    session = replace(fold.session, private=to)
-    line = harness_texts.PRIVATE_ON if to else harness_texts.PRIVATE_OFF
-    marker = records.MarkerItem(
-        id=event.event_id,
-        at=event.at,
-        marker="privacy_changed",
-        line=marked(line, "harness"),
-    )
-    changes = (
-        records.SessionChange(session=session),
-        records.ItemChange(session=session.id, item=marker),
-    )
-    return Folded(replace(fold, session=session), changes, True)
+    if not to:
+        return Folded(fold, (), True)
+    return _kept(fold, fold.session, True)
+
+
+def chat_sent_out(fold: SessionFold, event: Event) -> Folded | None:
+    """Stop keeping the session on this Mac, since you said to send it elsewhere."""
+    if fold.session is None or not is_sent_out(event, fold.session_id):
+        return None
+    return _kept(fold, fold.session, False)
+
+
+def _kept(fold: SessionFold, session: records.Session, kept_here: bool) -> Folded:
+    changed = replace(session, kept_here=kept_here)
+    change = records.SessionChange(session=changed)
+    return Folded(replace(fold, session=changed), (change,), True)
 
 
 def chat_model_set(fold: SessionFold, event: Event) -> Folded | None:
@@ -163,6 +171,30 @@ def chat_model_set(fold: SessionFold, event: Event) -> Folded | None:
     if chosen.session is None:
         return Folded(chosen, (), True)
     session = replace(chosen.session, model=found.name)
+    change = records.SessionChange(session=session)
+    return Folded(replace(chosen, session=session), (change,), True)
+
+
+def chat_answering_set(fold: SessionFold, event: Event) -> Folded | None:
+    """Give the chat how much its model thinks and how long its answers are.
+
+    What was set before the chat began is kept for its first event.
+    """
+    found = chat_answering(event.payload, fold.session_id)
+    if found is None:
+        return None
+    chosen = replace(
+        fold,
+        chosen_thinking=found.thinking or fold.chosen_thinking,
+        chosen_answers=found.answers or fold.chosen_answers,
+    )
+    if chosen.session is None:
+        return Folded(chosen, (), True)
+    session = replace(
+        chosen.session,
+        thinking=chosen.chosen_thinking,
+        answers=chosen.chosen_answers,
+    )
     change = records.SessionChange(session=session)
     return Folded(replace(chosen, session=session), (change,), True)
 
@@ -280,11 +312,13 @@ def waiting_session(
         ),
         began_on=began,
         reply_place=side.moved_to or side.outside.place or began,
-        private=row.private,
+        kept_here=row.kept_here,
         read_outside=False,
         mode=side.changed_mode or default_mode,
         folder=side.filed,
         model=side.chosen_model,
+        thinking=side.chosen_thinking,
+        answers=side.chosen_answers,
         job=side.outside.job,
         workspace=row.workspace.workspace_id if row.workspace is not None else None,
         parent=parent,
@@ -346,9 +380,10 @@ def outside_of(own: Sequence[Event], channel: str | None) -> Outside:
         job=None
         if job is None
         else records.JobName(
-            job=job.job_id, private=job.private, rehearsal=job.rehearsal
+            job=job.job_id, kept_here=job.kept_here, rehearsal=job.rehearsal
         ),
         place=None if channel is None else place_of_channel(channel),
+        look=is_look(own),
     )
 
 
@@ -376,7 +411,7 @@ def _kind(
     # review; until it starts, a session that is none of these is a chat.
     if channel == SERVICE_CHANNEL:
         return "service"
-    if parent is not None or channel == COMMENT_CHANNEL:
+    if parent is not None or channel in (COMMENT_CHANNEL, HANDED_CHANNEL):
         return "helper"
     if channel == JOBS_CHANNEL or job is not None:
         return "job"

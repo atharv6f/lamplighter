@@ -58,7 +58,7 @@ private struct ChatExportPanel: View {
                 }
             }
             if let control = export.control {
-                ChatsInOrderActAfter(control: control, zone: context.zone) {
+                ChatsInOrderActAfter(control: control) {
                     await export.export()
                 }
             }

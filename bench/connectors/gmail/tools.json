@@ -228,5 +228,240 @@
     "annotations": {
       "readOnlyHint": false
     }
+  },
+  {
+    "name": "google_api/delete_draft",
+    "description": "Delete a draft that nobody changed since it was made.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "messageId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "google_api/draft_with_file",
+    "description": "Save a draft in this account with a sheet attached as an Excel file. Nothing is sent. For a draft with nothing attached, use create_draft.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "media_type": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "name",
+            "size",
+            "sha256",
+            "media_type"
+          ],
+          "additionalProperties": false
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses, with no names."
+        },
+        "cc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "bcc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "subject": {
+          "type": "string",
+          "description": "One line."
+        },
+        "body": {
+          "type": "string",
+          "description": "Plain text, with no Markdown.",
+          "minLength": 1
+        },
+        "replyToMessageId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the email this one answers."
+        }
+      },
+      "required": [
+        "file",
+        "subject",
+        "body"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "google_api/send_email",
+    "description": "Send an email from this account. It is shown to the user first, who can change it and says whether it goes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses, with no names.",
+          "minItems": 1
+        },
+        "cc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "bcc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "subject": {
+          "type": "string",
+          "description": "One line."
+        },
+        "body": {
+          "type": "string",
+          "description": "Plain text, with no Markdown.",
+          "minLength": 1
+        },
+        "replyToMessageId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the email this one answers."
+        }
+      },
+      "required": [
+        "to",
+        "subject",
+        "body"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "google_api/send_file",
+    "description": "Send an email with a file from this account.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses, with no names.",
+          "minItems": 1
+        },
+        "cc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "bcc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "Plain email addresses."
+        },
+        "subject": {
+          "type": "string",
+          "description": "One line."
+        },
+        "body": {
+          "type": "string"
+        },
+        "file": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "media_type": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "name",
+            "size",
+            "sha256",
+            "media_type"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "to",
+        "subject",
+        "body",
+        "file"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

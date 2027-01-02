@@ -9,14 +9,25 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core.arguments_check import problems
-from lamplighter.core.asking import ASK_YOU, ASKED, ASKING_TOOLS, asked_in, asked_text
+from lamplighter.core.asking import (
+    ASK_YOU,
+    ASKED,
+    ASKING_TOOLS,
+    Asked,
+    asked_in,
+    asked_text,
+)
 from lamplighter.core.button_answers import (
     NotTaken,
     has_buttons,
     is_code,
     is_typed_yes_or_no,
 )
+from lamplighter.core.changed_call import changed_hash
+from lamplighter.core.connect_app import CONNECT_APP, AppAsk, app_asked_in
 from lamplighter.core.day_tally import CapsReached
+from lamplighter.core.disagreement_question import AskedAtTheEnd, asked_at_the_end
+from lamplighter.core.handed_call import HANDED
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
     CONFIG_REVERTED_NOTICE,
@@ -45,6 +56,7 @@ from lamplighter.core.harness_texts import (
     reply_cut_notice,
 )
 from lamplighter.core.job_ending import JobQuestion, job_ending
+from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     MOST_CALLS_OF_A_REPLY,
@@ -69,10 +81,11 @@ from lamplighter.core.reply_shape import (
     is_refused,
     is_stopped,
     is_whole,
+    may_be_cut,
     tool_calls,
 )
 from lamplighter.core.route_signals import ending_signal
-from lamplighter.core.route_step import is_private, next_call_is_free, profiles
+from lamplighter.core.route_step import is_kept, next_call_is_free, profiles
 from lamplighter.core.run_spec import RunSpec, WakePages
 from lamplighter.core.run_view import (
     Answer,
@@ -91,17 +104,18 @@ from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.sign_in_wait import SignInState
 from lamplighter.core.signed_texts import always_text, question_text, read_only_text
+from lamplighter.core.told_again import without_what_comes_again
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    AskedAbout,
     CheckRef,
     ErrorEvent,
     Failure,
     Inbound,
     InboxEntry,
     SavedProof,
-    StopEvent,
     ToolEntry,
     inbound_event_id,
 )
@@ -215,8 +229,8 @@ class EndRun:
     `repair` says a repair of the job's attempt follows this end, and
     `held` that the reply is saved and not sent, since that repair answers
     instead. `question` is what a job's run asks you, which its end leaves
-    open. `asked_instead` are the calls of a follow-up, by seq, that a newer run
-    of the job asks about.
+    open, and `asked_about` the cells you wrote that it is about. `asked_instead`
+    are the calls of a follow-up, by seq, that a newer run of the job asks about.
     """
 
     reason: RunReason
@@ -227,6 +241,7 @@ class EndRun:
     repair: bool = False
     held: bool = False
     question: JobQuestion | None = None
+    asked_about: tuple[AskedAbout, ...] = ()
     asked_instead: tuple[int, ...] = ()
 
 
@@ -879,7 +894,7 @@ def _in_open_run(
     if first is not None and first.intents:
         return _for_started_call(view, first, spec, entries, stop_pending, out_of_use)
     if first is None:
-        ending = _after_the_context_step(view, spec)
+        ending = _after_the_context_step(view, spec) or _after_a_handed_call(view)
         if ending is None:
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
@@ -915,8 +930,6 @@ def _in_copy(
     # session that starts on it later knows what may have written it.
     if view.tainted and not handle.tainted and "tainted" not in view.workspace_marks:
         return MarkWorkspace("tainted")
-    if spec.private and not handle.private and "private" not in view.workspace_marks:
-        return MarkWorkspace("private")
     # Each run ends with a save of the copy as its last call left it, so a
     # stop or a failure still leaves a snapshot to look at. An end the
     # model step makes on its own saves first there, so every end batch
@@ -953,31 +966,37 @@ def _ending_move(
     if ending.reason == "done" and view.verdict is None and not asks:
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
-        private = is_private(view, spec) or keep_here
-        may = not stop_pending and _may_send_back(view, spec, private, caps, out_of_use)
+        kept_here = is_kept(view, spec) or keep_here
+        may = not stop_pending and _may_send_back(
+            view, spec, kept_here, caps, out_of_use
+        )
         return RunCheck(ending, stop_pending, may)
     if stop_pending:
         # A stop asks for no more work, so no repair follows: the reply is
         # sent with its failed check, and the stop is used up by the end.
         # What a repair would have asked, or found out, is asked now.
-        asked = _asked_of_you(view, spec) if ending.repair else ending.question
-        ending = replace(ending, repair=False, held=False, question=asked)
+        if ending.repair:
+            asked = _asked_of_you(view, spec)
+            ending = replace(ending, question=asked.question, asked_about=asked.about)
+        ending = replace(ending, repair=False, held=False)
     return _or_escalate(view, spec, ending, stop_pending, caps, out_of_use)
 
 
 def _may_send_back(
     view: RunView,
     spec: RunSpec,
-    private: bool,
+    kept_here: bool,
     caps: CapsReached,
     out_of_use: frozenset[str],
 ) -> bool:
     # Once in a run: a second reply is sent whatever it says, so no model
     # is asked for ever. Whatever would end the run before its next model
     # call comes first, or a whole reply would be lost to a notice.
+    # A handed call's reply is code's, and no model is there to take it back.
     return (
         not view.sent_back
-        and (_spent_end(spec, caps) is None or next_call_is_free(view, spec, private))
+        and view.trigger != HANDED
+        and (_spent_end(spec, caps) is None or next_call_is_free(view, spec, kept_here))
         and _config_end(view, spec, out_of_use) is None
         and first_limit_reached(view, spec) is None
     )
@@ -1069,7 +1088,7 @@ def _for_open_call(
         return _for_asked_call(view, first, first.request, rows, read)
     if must_report(view, spec):
         return AnswerCall(first, "must_report")
-    if rows and first.call.name == ASK_YOU:
+    if rows and _ends_with_an_ask(view, first.call.name):
         # Your message may be the answer, so it is read before you are asked.
         return MakeWay()
     return RunCall(first, None, messages_waiting=bool(rows))
@@ -1087,7 +1106,8 @@ def calls_after(
     found: list[OpenCall] = []
     ids = {call.call.id for call in view.open_calls[:1]}
     for call in view.open_calls[1:]:
-        if call.call.id in ids or call.call.name in ASKING_TOOLS:
+        name = call.call.name
+        if call.call.id in ids or name in ASKING_TOOLS or name == CONNECT_APP:
             break
         if why_never_run(view, call, entries) is not None:
             break
@@ -1100,7 +1120,7 @@ def why_never_run(
     view: RunView, first: OpenCall, entries: Mapping[str, ToolEntry]
 ) -> HarnessKind | None:
     """Say what is wrong with the call itself or its place in the reply, or None."""
-    if asked_in(view.calls, first.reply_seq) is not None:
+    if _asked_by(view, first.reply_seq) is not None:
         return "after_question"
     if first.asked_place >= MOST_CALLS_OF_A_REPLY:
         return "over_the_most"
@@ -1126,13 +1146,14 @@ def _for_asked_call(
     # Expiry comes before any waiting message: once its notice may be out,
     # nothing that arrives later can run the call.
     now, proofs = read
+    left_out = request.changed is not None and request.changed.left_out
+    if request.answer == "no" or left_out:
+        return AnswerCall(first, "declined")
     if request.answer == "yes":
         if request.shared and any(_stops_the_rest(row) for row in rows):
             # "Wait, not the second one" still stops those not started.
             return MakeWay()
         return RunCall(first, request, messages_waiting=bool(rows))
-    if request.answer == "no":
-        return AnswerCall(first, "declined")
     if now >= request.expires_at:
         return Expire(first)
     if rows:
@@ -1176,8 +1197,8 @@ def _for_mac_press(
     row: InboxEntry,
     proofs: ProofsNow,
 ) -> Move:
-    # The link checked the press before it saved it. A yes to a strong
-    # question is checked again here, as it is taken: a key anchored while
+    # The link checked the press before it saved it. A yes that takes a proof
+    # is checked again here, as it is taken: a key anchored while
     # it waited changes the proofs taken, and then it is used up unanswered.
     # A signature is checked again too, against the question as it was
     # asked, so a yes written into the store by hand is never acted on.
@@ -1188,17 +1209,24 @@ def _for_mac_press(
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
     # The inbox takes a proof only with a yes.
     proof = inbound.proof
-    needs_proof = request.code_reason is not None and inbound.answer == "yes"
-    if needs_proof and (proof is None or not _proof_holds(proofs, proof, request)):
+    level = proofs.level("strong" if request.sensitive else "press")
+    needs_proof = level == "strong" and inbound.answer == "yes"
+    shown = changed_hash(request.shown, inbound.changes)
+    if needs_proof and (
+        proof is None or not _proof_holds(proofs, proof, request, shown)
+    ):
         return UseUp(row, request.approval_id, "no_proof")
     return SaveAnswer(row, first, inbound.answer, proof)
 
 
-def _proof_holds(proofs: ProofsNow, proof: SavedProof, request: Request) -> bool:
+def _proof_holds(
+    proofs: ProofsNow, proof: SavedProof, request: Request, shown: str
+) -> bool:
     # The text a signature says yes to: the question's id, the hash of all it
-    # shows, and its expiry. "Always allow" signs a text of its own, and so does a
-    # yes that opens a folder only to read. Each says yes to this call as well.
-    asked = (request.approval_id, request.shown, request.expires_at)
+    # shows with your changes to it, and its expiry. "Always allow" signs a text of
+    # its own, and so does a yes that opens a folder only to read. Each says yes to
+    # this call as well.
+    asked = (request.approval_id, shown, request.expires_at)
     texts = [question_text(*asked)]
     if request.opens_folder:
         texts.append(read_only_text(*asked))
@@ -1219,7 +1247,7 @@ def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
         return UseUp(row, request.approval_id, "closed")
     if inbound.answer is None:
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
-    if inbound.answer == "yes" and request.code_reason is not None:
+    if inbound.answer == "yes" and _takes_more(request):
         return UseUp(row, request.approval_id, _what_it_needs(request))
     return SaveAnswer(row, first, inbound.answer, None)
 
@@ -1240,9 +1268,14 @@ def _typed_with_buttons(
             return UseUp(row, request.approval_id, "only_on_mac")
         return SaveAnswer(row, first, "yes", SavedProof(kind="code"))
     if is_typed_yes_or_no(row):
-        reason = _what_it_needs(request) if needs_code else "typed"
+        reason = _what_it_needs(request) if _takes_more(request) else "typed"
         return UseUp(row, request.approval_id, reason)
     return SetAside(view.open_calls, request)
+
+
+def _takes_more(request: Request) -> bool:
+    # Whether the phone's button alone gives no yes.
+    return request.code_reason is not None or request.only_on_mac
 
 
 def _what_it_needs(request: Request) -> NotTaken:
@@ -1300,11 +1333,11 @@ def _before_the_call(
     messages = tuple(row for row in rows if row.inbound.kind == "message")
     if messages:
         return TakeMessages(messages)
-    private = is_private(view, spec) or keep_here
-    # A private run asks no paid model in any case, so it is told what any
-    # private run is when no model on this Mac is up.
-    spent = None if private else _spent_end(spec, caps)
-    if spent is not None and not next_call_is_free(view, spec, private):
+    kept_here = is_kept(view, spec) or keep_here
+    # A kept run asks no paid model in any case, so it is told what any
+    # kept run is when no model on this Mac is up.
+    spent = None if kept_here else _spent_end(spec, caps)
+    if spent is not None and not next_call_is_free(view, spec, kept_here):
         return spent
     if spec.kind == "shadow":
         return CallModel(spent=spent)
@@ -1356,8 +1389,8 @@ def _or_escalate(
         or first_limit_reached(view, spec) is not None
     ):
         return ending
-    private = is_private(view, spec)
-    if not has_model_above(spec.routes, profiles(spec), private, view.route.position):
+    kept_here = is_kept(view, spec)
+    if not has_model_above(spec.routes, profiles(spec), kept_here, view.route.position):
         return ending
     # A rehearsal the budget kept from moving up ends on the budget, so the
     # shadow report does not hold the candidate to an end it did not reach.
@@ -1424,18 +1457,35 @@ def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
     )
     held = repair and not view.took_yours
     # A repair may find the answer by itself, or asks for itself.
-    question = None if repair else _asked_of_you(view, spec)
+    asked = AskedAtTheEnd() if repair else _asked_of_you(view, spec)
     return EndRun(
-        "done", "", "reply", text, repair=repair, held=held, question=question
+        "done",
+        "",
+        "reply",
+        text,
+        repair=repair,
+        held=held,
+        question=asked.question,
+        asked_about=asked.about,
     )
 
 
-def _asked_of_you(view: RunView, spec: RunSpec) -> JobQuestion | None:
-    # What a job's own run asks you, and not a run of yours in its session.
-    if not spec.for_job or view.trigger not in ("job", "repair"):
-        return None
+def _asked_of_you(view: RunView, spec: RunSpec) -> AskedAtTheEnd:
+    # What a job's own run asks you, and not a run of yours in its session. A
+    # look's questions go with what it found.
+    if not spec.for_job or spec.look or view.trigger not in ("job", "repair"):
+        return AskedAtTheEnd()
     said = job_ending(view.calls)
-    return None if said is None else said.question
+    own = None if said is None else said.question
+    return asked_at_the_end(own, view.disagrees, view.asked_about)
+
+
+def _after_a_handed_call(view: RunView) -> EndRun | None:
+    # No model is asked what to do with the result. Whatever it is, the run is
+    # over, and where you pressed shows how the call itself went.
+    if view.trigger != HANDED or not view.calls:
+        return None
+    return EndRun("done", "", "notice", view.calls[-1].result or "")
 
 
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
@@ -1484,11 +1534,24 @@ def _after_a_whole_reply(
 def _asked_end(view: RunView, reply_seq: int) -> EndRun | None:
     # What the model wrote on the way is told with the question: it often
     # answers the first half of what you asked.
-    asked = asked_in(view.calls, reply_seq)
+    asked = _asked_by(view, reply_seq)
     if asked is None:
         return None
     told = "\n\n".join((*view.said_before, asked_text(asked)))
     return EndRun("done", ASKED, "reply", told)
+
+
+def _asked_by(view: RunView, reply_seq: int) -> Asked | AppAsk | None:
+    # What that reply ended the run with: a question to you, or an app to
+    # connect. A job's own run asks for an app and goes on.
+    question = asked_in(view.calls, reply_seq)
+    if question is not None or view.trigger != "message":
+        return question
+    return app_asked_in(view.calls, reply_seq)
+
+
+def _ends_with_an_ask(view: RunView, name: str) -> bool:
+    return name == ASK_YOU or (name == CONNECT_APP and view.trigger == "message")
 
 
 def _stopped(said: Sequence[str]) -> EndRun:
@@ -1501,14 +1564,19 @@ def _said(view: RunView, reply: Reply) -> str:
     # What the model wrote beside its calls on the way is part of what it
     # tells you: a reply may answer a question, then call a tool, and say
     # only what the tool did at the end.
-    return "\n\n".join(text for text in (*view.said_before, _shown(reply)) if text)
+    said, shown = view.said_before, _shown(reply)
+    if view.trigger in JOB_TRIGGERS and not may_be_cut(reply):
+        # A job's model is asked for its whole reply after it said how the job went,
+        # and often had written it already. One that may be cut replaces nothing.
+        said = without_what_comes_again(said, shown)
+    return "\n\n".join(text for text in (*said, shown) if text)
 
 
 def _shown(reply: Reply) -> str:
     # A reply that stopped for a reason the server did not name may be
     # whole or not, so it is sent with a line saying it may be cut.
     text = final_text(reply)
-    if isinstance(reply.end, StopEvent) and reply.end.reason == "other":
+    if may_be_cut(reply):
         return f"{text}\n\n{CUT_REPLY_LINE}"
     return text
 

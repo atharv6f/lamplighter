@@ -21,7 +21,7 @@ from lamplighter.app.link.job_rehearsing import (
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.rehearsal_wait import rehearsal_shown
-from lamplighter.app.link.saved_job import saved_job
+from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.core import (
     JobStores,
     came_before,
@@ -41,8 +41,7 @@ from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import JobRehearseParams
 
 LOCAL_MODEL_DOWN = (
-    "This job is private, so its rehearsal runs only on a model of this Mac,"
-    " and none is up."
+    "This job runs on a model of this Mac, and so does its rehearsal, but none is up."
 )
 SKILL_GONE = (
     "The skill {} this job works by is not in use. Put it back, or change the job."
@@ -59,27 +58,28 @@ async def job_rehearse(
     It is refused with `cap_reached` once half the day's dollars are spent and
     it would begin on a paid model, since it ends there, with `no_such` when
     the job's skill, repository or own model is not in use, and with
-    `local_model_down` for a private job when no model of this Mac is up.
+    `local_model_down` for a job kept on this Mac when no model it may call is up.
     """
     parts = context.own.get(JobsParts)
     rehearsing = context.own.get(JobRehearsing)
-    found = await saved_job(parts, params.job)
+    found = await job_with_a_page(parts, params.job)
     if not isinstance(found, SavedJob):
         return found
     job = found.job
-    cannot = await cap_reached(context, rehearsing, job.private, job.model)
+    cannot = await cap_reached(context, rehearsing, job.kept_here, job.model)
     if cannot is None and job.skill is not None:
         cannot = await _skill_gone(rehearsing, job.skill)
     if cannot is None:
         cannot = await _repo_or_model_gone(parts, rehearsing, job)
-    if cannot is None and job.private:
-        cannot = await no_local_model(rehearsing, LOCAL_MODEL_DOWN)
+    if cannot is None and job.kept_here:
+        cannot = await no_local_model(rehearsing, job.model, LOCAL_MODEL_DOWN)
     if cannot is not None:
         return cannot
     second = context.clock.now().replace(microsecond=0)
     hashes = check_hashes(parts.folder, (job,), file_bytes)
     row = facts_of(job, hashes, second).rehearsed(second)
-    before = await came_before(row, JobStores(parts.saved, parts.ledger, context.log))
+    stores = JobStores(parts.saved, parts.ledger, context.log, artifacts=None)
+    before = await came_before(row, stores)
     if isinstance(before, Failure):
         return before
     brief = owner_rehearsal_inbound(row, before)

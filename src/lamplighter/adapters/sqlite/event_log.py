@@ -42,13 +42,13 @@ _INSERT = (
 )
 
 # The last event of each session, and the last run mark of each session.
-# When a query has one MAX(), SQLite takes the other plain columns from the
-# row that holds the maximum.
 # The last of these in a session says whether it has work a kill cut off.
 _OPEN_MARKS = (RUN_STARTED, UNDO_PLANNED)
-# It goes from one session id to the next by the index, and looks at the end of each
-# session only. Reading every event for it, on a store of thousands, took most of the
-# time of each change the app was told of.
+# It goes from one session id to the next by the index, and reads each session from its
+# end back to its last mark. That is a step or two for a run that ended, the whole run
+# for one still open, and every event of a session that never has a run, such as the
+# service's own notices. Reading every event of every session, on a store of thousands,
+# took most of the time of each change the app was told of.
 _SESSIONS = """
 WITH RECURSIVE ids (id) AS (
   SELECT MIN(session_id) FROM events

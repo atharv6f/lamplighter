@@ -2,9 +2,10 @@
 // to the core, opens the window and puts the lamp in the menu bar. It is the only place, with the trial
 // app, where an adapter is built. It reads no launch argument and nothing
 // from the environment: the checkout's folder is written into it when it is
-// built.
+// built. An installed app has none, and carries the service inside it.
 
 import AppKit
+import AppUpdating
 import Core
 import Foundation
 import MacAdapters
@@ -19,27 +20,20 @@ struct LamplighterApp: App {
     /// The owner's text size from the View menu, kept between runs.
     @KeptTextScale private var textScale
 
-    /// This Mac's signing keys, and the mark on a card whose touch signs with them.
-    private static let signer = EnclaveKey()
-    @MainActor private static let mark = makeMark(signer)
-    @MainActor private static let markSource = FingerMarkSource { mark.view }
-
     init() {
         putBackNoKeptWindows()
     }
 
     var body: some Scene {
         Window("Lamplighter Hand Test", id: "main") {
-            MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
-                .keepsItsWindowFrame(as: "Lamplighter main window")
+            content
                 .drawsText(atScale: textScale)
                 .biggerOnCommandEquals($textScale)
-                .environment(\.fingerMark, Self.markSource)
         }
         .commands {
             ShellCommands(
-                navigation: { app.frame.navigation }, bringForward: { app.bringWindowForward() },
-                textScale: $textScale)
+                navigation: { app.frame.navigation }, needsYouFirst: { app.frame.needsYouFirst },
+                bringForward: { app.bringWindowForward() }, textScale: $textScale)
         }
         // At first, the canvas's size; the screen makes it smaller if need be.
         .defaultSize(width: 1440, height: 900)
@@ -48,36 +42,55 @@ struct LamplighterApp: App {
         .restorationBehavior(.disabled)
     }
 
-    /// Made in a function, since a start value may not use the signer, an actor.
-    @MainActor private static func makeMark(_ signer: EnclaveKey) -> FingerMark {
-        FingerMark(
-            holdsKey: { await signer.heldKeys().contains($0) },
-            sign: { await signer.sign($0, withKey: $1, confirmedIn: $2) })
+    /// The app, or the one page it shows until it is in the Applications folder.
+    @ViewBuilder private var content: some View {
+        if let movingIn = app.movingIn {
+            MovingInPage(moving: movingIn)
+        } else {
+            MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
+        }
     }
 
     @MainActor private static func makeApp() -> OwnersApp {
         let info = Bundle.main.infoDictionary ?? [:]
-        // Written by the build from the project's own folder. An app built
-        // without it finds no command, and says it is not set up.
-        let given = info["LamplighterCheckout"] as? String ?? ""
+        // Written by the build from the project's own folder, and taken out of
+        // an app that is packed with the service.
+        let checkout = (info["LamplighterCheckout"] as? String)
+            .map { URL(fileURLWithPath: $0).standardizedFileURL.path }
         // Every build has the same version number, so the commit it was built
         // from is what tells two apps apart. A build from Xcode names none.
         let revision = (info["LamplighterRevision"] as? String ?? "").prefix(8)
         let version = info["CFBundleShortVersionString"] as? String ?? ""
         let built = BuiltWith(
-            checkoutFolder: given.isEmpty
-                ? "" : URL(fileURLWithPath: given).standardizedFileURL.path,
-            appVersion: revision.isEmpty ? version : String(revision))
+            code: checkout.map(ServiceCode.checkout) ?? .app(Bundle.main.bundlePath),
+            appVersion: checkout == nil || revision.isEmpty ? version : String(revision))
         let files = DiskFacts()
         let ports = AppPorts(
             transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
             log: SystemLog(subsystem: "io.github.atharv6f.lamplighter.handtest"),
             commands: ProcessRunner(), files: files, presence: TouchPresence(),
-            signer: signer, finger: mark, events: WorkspaceEvents.fromThisMac(),
-            settings: DefaultsSettings(suite: nil), notifier: UserNotifier(),
-            opener: WorkspaceOpener(settingsFile: built.settingsFile), icons: WorkspaceIcons(),
-            copies: DiskCopies(under: files.temporaryFolder()))
+            signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac(),
+            settings: DefaultsSettings(suite: nil),
+            notifier: UserNotifier(whenHidden: AlertRules.whenHidden.map(\.text)),
+            opener: WorkspaceOpener(
+                settingsFile: built.settingsFile(home: files.homeFolder() ?? "")),
+            icons: WorkspaceIcons(),
+            copies: DiskCopies(under: files.temporaryFolder()),
+            documents: OpenedDocuments.ofThisApp(), loginItem: ServiceLoginItem(),
+            anywhereKey: OptionSpaceKey(),
+            installed: checkout == nil ? installedPorts(info) : nil)
         return OwnersApp(ports: ports, built: built)
+    }
+
+    /// The adapters of an app that carries the service.
+    @MainActor private static func installedPorts(_ info: [String: Any]) -> InstalledPorts {
+        let number = (info["CFBundleVersion"] as? String).flatMap { Int($0) } ?? 0
+        return InstalledPorts(
+            number: number,
+            agent: AgentInApp(
+                plistName: "io.github.atharv6f.lamplighter.service.plist", version: number),
+            updater: SparkleUpdater.ofThisApp(), kept: KeptVersionOnDisk(number: number),
+            place: AppPlaceOnDisk())
     }
 }
 
@@ -90,10 +103,11 @@ private struct MainWindow: View {
 
     var body: some View {
         ShellWindow(
-            frame: app.frame, showsDeveloper: app.switches.value(of: .showDeveloper),
+            frame: app.frame,
             startService: startService, backToMine: backToMine,
             tryAgain: { app.watcher.tryAgain() }
         )
+        .keepsItsWindowFrame(as: "Lamplighter main window", settingUp: app.isSettingUp)
         .onAppear {
             app.bringWindowForward = open
             dockAndMenuBar.windowOpened(

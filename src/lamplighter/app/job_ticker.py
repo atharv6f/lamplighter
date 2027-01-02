@@ -7,7 +7,7 @@ keeps once, and settling reads only what is saved.
 
 import dataclasses
 import logging
-from collections.abc import Awaitable, Callable, Mapping, Set
+from collections.abc import Awaitable, Callable, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -16,6 +16,7 @@ from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
+from lamplighter.app.look_keeper import LookKeeper, LookParts
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.app.sign_in_state import signed_in_at
 from lamplighter.core import (
@@ -51,9 +52,16 @@ from lamplighter.core import (
     tick,
     told_before,
 )
+from lamplighter.core.follow_up import AskingStores, let_go_of_the_copy
+from lamplighter.core.job_kept import row_kept_here
+from lamplighter.core.job_runs import Settled
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
 from lamplighter.core.job_state import job_state
+from lamplighter.core.look_ending import look_run_spec
+from lamplighter.core.look_result import CALLED_OFF
 from lamplighter.core.occurrence_facts import facts_of
+from lamplighter.core.reply_places import row_that_reaches_you
+from lamplighter.core.run_spec import LookRules
 from lamplighter.core.session_model import with_chat_model
 from lamplighter.ports import (
     CLAIMS,
@@ -61,12 +69,15 @@ from lamplighter.ports import (
     MISSING_CHECK,
     MODEL_HEALTH_SECONDS,
     SIGN_IN_NEEDED,
+    ArtifactLibrary,
     CameBefore,
     CheckRef,
     Clock,
     CredentialBroker,
+    Event,
     EventLog,
     Failure,
+    FindingStore,
     HealthCheck,
     Inbound,
     Inbox,
@@ -84,12 +95,14 @@ from lamplighter.ports import (
     sign_in_wait_reason,
     told_text,
     utc_text,
+    where_to_review,
     where_to_sign_in,
 )
+from lamplighter.ports.job_ledger import UNSETTLED
 
 # The words of each refusal's notice, after "not run, because".
 LOCAL_MODEL_DOWN = "the local model is not answering"
-NOT_OFFERED = "which no reviewed server offers now: lamplighter connectors list"
+NOT_OFFERED = "which no connected app offers now: see Connections in the app"
 # The most of a wait for your yes that a sign-in must hold through.
 SIGN_IN_WAIT_HOURS = 12
 # How long a job's run is taken to need, to judge a sign-in by, where the job
@@ -97,15 +110,13 @@ SIGN_IN_WAIT_HOURS = 12
 USUAL_JOB_SECONDS = 3_600
 NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
-ONLY_PRIVATE = (
-    "you use {account} only in private chats now. Give the job another account, or"
-    " use that one in more chats"
+ONLY_KEPT = (
+    "you use {account} only with a model on this Mac now. Give the job another"
+    " account, or use that one in more chats"
 )
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
 SKILL_MISSING = "its skill {skill} is not in use. Put it back, or change the job"
 CHANGE_THE_JOB = "{problem}. Put it back, or change the job"
-# The reason of a job you paused, ended or removed while it waited to start.
-CALLED_OFF = "called_off"
 # Every reason a job is refused before it starts, each told by its own notice.
 REFUSAL_REASONS = (
     "check_missing",
@@ -140,10 +151,12 @@ class JobParts:
     """What the jobs are read from, written to and started through.
 
     `folder` is the store's, which holds the checks folder. `saved` keeps the
-    jobs, and `repos` are the repositories a job may code in. `local_models()`
-    gives the health checks of the models on this Mac that runs may call on
-    the config a private job would run on now, one of which it needs, or None
-    when no config is in use. `skills()` gives the names of the skills of the
+    jobs, `artifacts` has what they keep up to date, `findings` what the looks of
+    the checks among them found, and `repos` are the repositories a job may code in.
+    `local_models(own_model)` gives the health checks of the models that a run
+    kept on this Mac may call on the config in use, one of which it needs, or
+    None when no config is in use. `own_model` is the job's own, or None for
+    your main one. `skills()` gives the names of the skills of the
     config in use, and `profiles()` its models, each None when there is none.
     `wake` wakes the workers and
     the sender once a tick has put work in. `rehearse(row, before)` puts the
@@ -155,6 +168,9 @@ class JobParts:
     says whether you have all work paused, read at each tick. `mail(could_start)`
     gives what the watch of your email found in each account since its mark. The
     mail of a job among `could_start` is given only when a run of it would start.
+    `starts_here(model)` says whether a job with this model of its own, or
+    None for your main one, starts on a model on this Mac now. `phone_paired()`
+    says whether a phone is there to get a reply.
     """
 
     folder: Path
@@ -163,9 +179,15 @@ class JobParts:
     inbox: Inbox
     outbox: Outbox
     log: EventLog
+    artifacts: ArtifactLibrary
     clock: Clock
+    findings: FindingStore
     repos: CodeRepos
-    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
+    local_models: Callable[
+        [str | None], Awaitable[Mapping[str, HealthCheck] | None | Failure]
+    ]
+    starts_here: Callable[[str | None], Awaitable[bool | Failure]]
+    phone_paired: Callable[[], bool]
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
@@ -195,20 +217,23 @@ class JobTicker:
     def __init__(self, parts: JobParts) -> None:
         """Start with nothing read: each tick reads the jobs as they are saved."""
         self._parts = parts
+        self._looks = LookKeeper(
+            LookParts(parts.saved, parts.findings, parts.ledger, parts.log, parts.clock)
+        )
         # Why each check that cannot be read could not be, until it can.
         self._unreadable: dict[Path, str | None] = {}
         # The accounts whose sign-in the last tick found ended, for a job
         # that is due and waits to start.
         self.awaited_accounts: frozenset[str] = frozenset()
-        # Whether a model on this Mac answered in this tick, once one was asked.
-        self._model_is_up: bool | None = None
+        # Whether each model on this Mac that was asked in this tick answered.
+        self._models_up: dict[str, bool] = {}
         # When the sign-in was made that did not hold for this long, by its
         # server, so its provider is not asked again at each tick.
         self._did_not_hold: dict[tuple[str, timedelta], datetime] = {}
 
     async def tick(self) -> Failure | None:
         """Write the tick's rows, then start and settle each open row."""
-        self._model_is_up = None
+        self._models_up = {}
         failed = None if self._parts.paused() else await self._record()
         if failed is None:
             failed = await self._start_and_settle()
@@ -257,9 +282,22 @@ class JobTicker:
         looks = await self._parts.mail({job.id for job in jobs} - busy)
         if isinstance(looks, Failure):
             return looks
-        mail = mail_plan(jobs, marks, looks, now, busy, newest, hashes)
-        rows = (*plan.rows, *mail.rows)
-        return await ledger.record_tick(rows, plan.horizons, plan.removed, mail.marks)
+        owed = await self._looks.owed(jobs)
+        if isinstance(owed, Failure):
+            return owed
+        mail = mail_plan(jobs, marks, looks, now, busy, newest, hashes, owed)
+        paired = self._parts.phone_paired()
+        found = [row_that_reaches_you(r, paired) for r in (*plan.rows, *mail.rows)]
+        rows = [await self._kept_or_not(row) for row in found]
+        failed = next((row for row in rows if isinstance(row, Failure)), None)
+        if failed is not None:
+            return failed
+        kept = [row for row in rows if isinstance(row, OccurrenceRow)]
+        return await ledger.record_tick(kept, plan.horizons, plan.removed, mail.marks)
+
+    async def _kept_or_not(self, row: OccurrenceRow) -> OccurrenceRow | Failure:
+        here = await self._parts.starts_here(job_of(row).model)
+        return here if isinstance(here, Failure) else row_kept_here(row, here)
 
     async def why_not_now(self, job: ScheduledJob) -> tuple[str, str] | None | Failure:
         """Give why a run of the job could not start now, as a reason and its words."""
@@ -277,7 +315,8 @@ class JobTicker:
         if isinstance(jobs, Failure):
             return jobs
         hashes = check_hashes(self._parts.folder, jobs, file_bytes)
-        return rehearsal_row(key, jobs, hashes)
+        row = rehearsal_row(key, jobs, hashes)
+        return None if row is None else await self._kept_or_not(row)
 
     async def _open_jobs(self) -> set[str] | Failure:
         unsettled = await self._parts.ledger.unsettled()
@@ -288,7 +327,9 @@ class JobTicker:
             events = await self._parts.log.read(row.session_id or "", 0)
             if isinstance(events, Failure):
                 return events
-            if run_is_open(events):
+            # A check's next look waits for this one's row to be settled too: only
+            # then is it known whether it owes the email it was to read.
+            if run_is_open(events) or job_of(row).watch is not None:
                 found.add(row.job_id)
         return found
 
@@ -362,16 +403,43 @@ class JobTicker:
         paused = job_state(job, self._parts.clock.now()) == "paused"
         return paused or job.ended_at is not None
 
+    async def _keep_job_here(self, row: OccurrenceRow) -> Failure | None:
+        # A job you gave a model elsewhere while this run waited goes on there.
+        # The run is kept all the same, and no later one is told of it.
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
+            return jobs
+        job = job_with_id(jobs, row.job_id)
+        if job is not None and job.model is not None:
+            here = await self._parts.starts_here(job.model)
+            if isinstance(here, Failure):
+                return here
+            if not here:
+                return None
+        return await self._parts.saved.keep_here(row.job_id, row.claimed_at)
+
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
-        before = await came_before(row, JobStores(parts.saved, parts.ledger, parts.log))
+        before = await self._came_before(row, job)
         if isinstance(before, Failure):
             return before
-        # The rehearsal goes in before the brief, so a kill between them
-        # puts it again with the brief at the next tick.
-        rehearsed = await parts.rehearse(row, before)
-        if rehearsed is not None:
-            return rehearsed
+        if job.code is not None:
+            stores = AskingStores(parts.log, parts.inbox, parts.ledger, parts.clock)
+            freed = await let_go_of_the_copy(row, stores)
+            if freed is not None:
+                return freed
+        if job.kept_here:
+            # Before the run can write anything. A kill here does it again at the
+            # next tick.
+            kept = await self._keep_job_here(row)
+            if kept is not None:
+                return kept
+        if job.watch is None:
+            # The rehearsal goes in before the brief, so a kill between them
+            # puts it again with the brief at the next tick.
+            rehearsed = await parts.rehearse(row, before)
+            if rehearsed is not None:
+                return rehearsed
         brief = await self._brief(self._as_it_starts(row), job, before)
         if isinstance(brief, Failure):
             return brief
@@ -381,6 +449,16 @@ class JobTicker:
         # It waited for a sign-in until now. A kill before this move leaves
         # it shown as waiting until its run's first turn settles it.
         return await parts.ledger.move(row.key, "running", None, self._now_text())
+
+    async def _came_before(
+        self, row: OccurrenceRow, job: ScheduledJob
+    ) -> CameBefore | None | Failure:
+        # What the run is told of the past: a look's is what its check found.
+        if job.watch is not None:
+            return await self._looks.before(job)
+        parts = self._parts
+        stores = JobStores(parts.saved, parts.ledger, parts.log, parts.artifacts)
+        return await came_before(row, stores)
 
     def _as_it_starts(self, row: OccurrenceRow) -> OccurrenceRow:
         # One that waited for your sign-in starts later than it was claimed,
@@ -477,9 +555,10 @@ class JobTicker:
     async def _model_refusal(
         self, job: ScheduledJob
     ) -> tuple[str, str] | Failure | None:
-        if not job.private:
+        if not job.kept_here:
+            # Which of its models is up, its run finds out, and says so.
             return None
-        answers = await self._local_model_answers()
+        answers = await self._local_model_answers(job.model)
         if answers is None:
             return NO_CONFIG_REASON, NO_CONFIG_WHY
         if isinstance(answers, Failure):
@@ -493,22 +572,22 @@ class JobTicker:
         if not job.connector_tools:
             return None
         connectors = self._parts.connectors()
-        # An account you since made only for private chats is not there for
+        # An account you since made only for a model on this Mac is not there for
         # any other job.
-        sets = sets_for(connectors.sets, job.private)
+        sets = sets_for(connectors.sets, job.kept_here)
         offered = {tool for each in sets for tool in each.tools}
         # One you switched off since the job was saved is left out of its
         # runs, as it is out of your chats. A server that offers none of
         # those named is not connected, so its part of the job can't be done.
         there = {server_of(tool) for tool in job.connector_tools if tool in offered}
         missing = [each for each in job.connector_tools if server_of(each) not in there]
-        only_private = {each.server for each in connectors.sets} - {
+        only_kept = {each.server for each in connectors.sets} - {
             each.server for each in sets
         }
-        gone = [each for each in missing if server_of(each) in only_private]
+        gone = [each for each in missing if server_of(each) in only_kept]
         if gone:
             account = named_account(connectors.sets, server_of(gone[0]))
-            return "connector_missing", ONLY_PRIVATE.format(account=account)
+            return "connector_missing", ONLY_KEPT.format(account=account)
         if missing:
             return "connector_missing", f"it names {', '.join(missing)}, {NOT_OFFERED}"
         # A server whose tools changed refuses every call until you review
@@ -516,9 +595,9 @@ class JobTicker:
         named = {server_of(tool) for tool in job.connector_tools}
         held = sorted(named & connectors.held_back.servers())
         if held:
-            review = f"lamplighter connectors review {held[0]}"
+            review = where_to_review(held[0])
             account = named_account(connectors.sets, held[0])
-            return "connector_held_back", f"{account} {HELD_BACK}: {review}"
+            return "connector_held_back", f"{account} {HELD_BACK} {review}"
         return await self._sign_in_refusal(job, connectors, awaited)
 
     async def _sign_in_refusal(
@@ -574,18 +653,20 @@ class JobTicker:
             self._did_not_hold[server, wait] = made_at
         return False
 
-    async def _local_model_answers(self) -> bool | None | Failure:
+    async def _local_model_answers(
+        self, own_model: str | None
+    ) -> bool | None | Failure:
         # None when no config is in use, so no model of this Mac is either.
-        checks = await self._parts.local_models()
+        # Another model that is up is no help: the run would not call it.
+        checks = await self._parts.local_models(own_model)
         if checks is None or isinstance(checks, Failure):
             return checks
-        if self._model_is_up is not None:
-            return self._model_is_up
         # Asked at once. A tick that takes too long is taken for the Mac
-        # waking up, so jobs that start in one tick share one long wait.
-        told = await ask_health(checks, list(checks), MODEL_HEALTH_SECONDS)
-        self._model_is_up = None in told.values()
-        return self._model_is_up
+        # waking up, so jobs that start in one tick share each model's wait.
+        new = [name for name in checks if name not in self._models_up]
+        told = await ask_health(checks, new, MODEL_HEALTH_SECONDS)
+        self._models_up |= {name: down is None for name, down in told.items()}
+        return any(self._models_up[name] for name in checks)
 
     async def _refusal_told(self, row: OccurrenceRow) -> str | None | Failure:
         # The reason of the refusal already told for this row, if one was.
@@ -610,6 +691,9 @@ class JobTicker:
         # The notice goes in before the move, so a kill between them sends
         # it once, and the next tick finds it and only moves the row.
         parts = self._parts
+        if job_of(row).watch is not None:
+            # A check says only that it can't look, after more than one time.
+            return await self._look_ended(row, Settled("refused", reason), ())
         notice = refusal_notice(row, reason, why)
         queued = await parts.outbox.enqueue(notice)
         if isinstance(queued, Failure):
@@ -639,8 +723,21 @@ class JobTicker:
             repair = repair_inbound(row, found, told_before(events))
             accepted = await parts.inbox.accept(repair)
             return accepted if isinstance(accepted, Failure) else None
+        if job_of(row).watch is not None and found.state not in UNSETTLED:
+            return await self._look_ended(row, found, events)
         at = self._now_text()
         return await parts.ledger.move(row.key, found.state, found.reason, at)
+
+    async def _look_ended(
+        self, row: OccurrenceRow, ended: Settled, events: Sequence[Event]
+    ) -> Failure | None:
+        # What it found is kept before the row is settled, so a kill between them
+        # keeps it again, under the same ids.
+        failed = await self._looks.keep(row, ended, events)
+        if failed is not None:
+            return failed
+        at = self._now_text()
+        return await self._parts.ledger.move(row.key, ended.state, ended.reason, at)
 
     def _read(self, path: Path) -> bytes | None | OSError:
         # The bytes, None for a missing file, or why it could not be read,
@@ -713,27 +810,27 @@ def job_spec(
     config: Config,
     row: OccurrenceRow,
     tooling: Tooling,
-    private_tooling: Tooling,
+    kept_tooling: Tooling,
     code_revision: str,
-    session_private: bool,
+    session_kept: bool,
     yours: RunLimits,
 ) -> RunSpec:
-    """Give a job's run spec: its settings, its check, and the private tools if private.
+    """Give a job's run spec: its settings and check, and a kept run's own tools.
 
     `yours` are the limits you set for any run, which hold where the job
     has none of its own.
 
-    It is private when the job is, or when the session has become private,
-    as when you attach to it with --private. The hashes of the check and
+    It is kept here when the job is, or when the session is by now, as
+    when a chat's run in it started on a model on this Mac. The hashes of the check and
     the wake test are the ones its row kept at the claim, never the files'
     now, so every run of the occurrence is judged by the same scripts. A
     call it holds while you keep all work on this Mac is given up once
     the occurrence's time to catch up ends. Its runs have the tool that
-    says how the job went.
+    says how the job went, and the one that asks for an app it needs.
     """
     job = job_of(row)
-    private = job.private or session_private
-    each = private_tooling if private else tooling
+    kept_here = job.kept_here or session_kept
+    each = kept_tooling if kept_here else tooling
     # A job runs with no one watching, so it is granted only the connector
     # tools it names, with their sets loaded from the start: it never has
     # the chat's whole grant, nor a load to make.
@@ -743,8 +840,11 @@ def job_spec(
     check = _check_of(row, job)
     settings = job_settings(config, row)
     spec = job_run_spec(
-        run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
+        run_spec(settings, each, code_revision, kept_here, check, MAX_REPAIRS)
     )
+    if job.watch is not None:
+        topics = tuple(topic.about for topic in job.watch.tells)
+        spec = look_run_spec(spec, LookRules(topics, job.wake_on_change or ()))
     spec = with_chat_model(spec, job.model)
     lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
     spec = held_to(spec, job_limits(job, yours))
@@ -752,6 +852,8 @@ def job_spec(
         spec,
         wake=_wake_of(row, job),
         hold_lapses_at=lapses_at,
+        go_without=job.without,
+        own_job_sent_out=None if job.sent_out_at is None else (job.id, job.sent_out_at),
         started_by_mail=bool(row.mail),
     )
 

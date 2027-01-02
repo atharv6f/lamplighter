@@ -74,3 +74,9 @@ def test_a_press_is_not_enough_after_outside_text() -> None:
     assert yes_needed(final) == YesNeeded(None)
     tainted = dataclasses.replace(final, tainted=True)
     assert yes_needed(tainted) == YesNeeded("outside_text", only_on_mac=True)
+
+
+def test_a_thing_that_only_reads_and_tells_you_takes_a_press_always() -> None:
+    for tainted in (False, True):
+        check = dataclasses.replace(JOB, only_tells=True, tainted=tainted)
+        assert yes_needed(check) == YesNeeded(None)

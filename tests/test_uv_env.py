@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeWallProcesses, SystemClock
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.git_workspace.uv_env import (
     exclude_lines,
@@ -461,7 +461,7 @@ def fetched_pull(shop: UvShop, origin: Path, workspace_id: str) -> PullHeads:
         {"shop": origin.as_uri()},
         GIT,
         PATH,
-        sys.executable,
+        script_helper(sys.executable),
         signed_out,
     )
     heads = run(remote.fetch_pull("shop", 4, "main", workspace_id))

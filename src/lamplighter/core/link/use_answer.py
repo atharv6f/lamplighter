@@ -19,14 +19,16 @@ from lamplighter.core.link.use_names import UseNames
 from lamplighter.core.link.use_question import Only, UseQuestion
 from lamplighter.core.link.use_rows import Row, has_row, rows_of_facts
 from lamplighter.core.link.use_tally import PlaceKind, UseTally
-from lamplighter.ports import UseCard, UseRow
+from lamplighter.ports import LeftOut, UseCard, UseRow
 
 # What each count is, as the tool's description and each answer say it.
 MEANS = {
     "money": "Dollars spent on paid models, at list price. Models on this Mac are"
     " free. Use it for spend, cost, price, paid, expensive.",
-    "work_time": "How long the work took. Waiting for the person's answer is not in"
-    " it and is given apart. Things done side by side count once.",
+    "work_time": "How long the work took. Not for what was spent, which is money"
+    " unless the question says time. Waiting for the person's answer is not in"
+    " it and is given apart. Things done side by side count once. By"
+    " tool, it says how long each tool took.",
     "messages": "Messages the person sent in chats, and how many failed to get an"
     " answer. Runs of jobs are not messages.",
     "job_runs": "How often jobs ran and failed. Messages in chats are not in it.",
@@ -55,12 +57,14 @@ _NAMES_IN = ("chat", "job", "run", "step")
 class UseAnswer:
     """The text, whether it repeats somebody else's words, and the app's rows.
 
-    `card` is None when there is nothing to draw, such as one total.
+    `card` is None when there is nothing to draw, such as one total. `left_out`
+    are the chats and jobs whose names the one who asks may not know.
     """
 
     text: str
     outside: bool
     card: UseCard | None
+    left_out: tuple[LeftOut, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +117,28 @@ def answer(
         text="\n".join(lines),
         outside=(has_names or nothing) and _holds_outside(tally, names),
         card=_card(counted),
+        left_out=_left_out(question, tally, names, zone) if has_names else (),
     )
+
+
+def _left_out(
+    question: UseQuestion, tally: UseTally, names: UseNames, zone: ZoneInfo
+) -> tuple[LeftOut, ...]:
+    # What you would be told by name, and the one who asks is not.
+    yours = facts_of(tally, replace(names, asker="you"), question, zone)
+    hidden = {
+        fact.told.name: fact.told.label
+        for fact in yours
+        if fact.told.name is not None
+        and counts(fact, question)
+        and names.told(fact.place, tally).name is None
+    }
+    found = [
+        LeftOut(name.kind, name.id, label)
+        for name, label in hidden.items()
+        if name.kind == "chat" or name.kind == "job"
+    ]
+    return tuple(found[: question.rows])
 
 
 def _head(question: UseQuestion, today: date) -> str:
@@ -132,10 +157,12 @@ def _head(question: UseQuestion, today: date) -> str:
 
 def _all_together(counted: _Counted) -> list[str]:
     by, facts = counted.question.by, counted.in_rows
-    if by in ("total", "run", "step") or not facts:
+    if by in ("total", "step") or not facts:
         return []
     who = {"job": "Jobs", "chat": "Chats", "folder": "Chats"}.get(by, "All")
-    whole = measured(facts, replace(counted.question, by="total"))
+    # The time of tools is counted from their calls, and any other from the runs.
+    of_all = counted.question if by == "tool" else replace(counted.question, by="total")
+    whole = measured(facts, of_all)
     return [f"{who} together: {whole.text}"]
 
 
@@ -208,7 +235,7 @@ def _near(only: Only, tally: UseTally, names: UseNames) -> str:
         )
     jobs = {told.label for each, told in placed if each.place.kind == "job"}
     tools = {call.name for each, _ in placed for call in each.run.tools}
-    models = {call.model.label for each, _ in placed for call in each.run.models}
+    models = {label for name, label in tally.model_labels().items() if name}
     for key, wanted, known in (
         ("job", only.job, jobs),
         ("tool", only.tool, tools),

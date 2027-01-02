@@ -14,6 +14,13 @@ public enum AccountIcon: Sendable, Equatable, CaseIterable {
     case other
 }
 
+extension AccountIcon {
+    /// The icon of an account, from its id.
+    public init(ofAccount server: String) {
+        self = accountEntry(serviceOfAccount(server))?.icon ?? .other
+    }
+}
+
 /// The icon beside what a tool does.
 public enum ToolIcon: Sendable, Equatable, CaseIterable {
     case look, write, star, add, send, code
@@ -109,12 +116,12 @@ public func clientRemovedWith(account server: String, in accounts: ReadState<Con
     }
 }
 
-private let accountTable = [gmail, calendar, notion, slack, github]
+private let accountTable = [gmail, calendar, drive, notion, slack, github]
 
 private let gmail = AccountEntry(
     service: "gmail", name: "Gmail", icon: .mail, company: "Google",
     example: "Which emails from this week still need a reply?",
-    limit: "Can't send or delete email",
+    limit: "Can't delete email",
     kept: nil, typedClient: .idAndSecret,
     groups: [
         ToolGroup(
@@ -126,7 +133,31 @@ private let gmail = AccountEntry(
             ]),
         ToolGroup(
             title: "Write drafts", detail: nil,
-            icon: .write, tools: [KnownTool(name: "create_draft", actionClass: .irreversible)]),
+            icon: .write,
+            tools: [
+                KnownTool(name: "create_draft", actionClass: .compensable, canUndo: true)
+            ]),
+        // Of its own, so that a job with drafts alone is still said to write them.
+        ToolGroup(
+            title: "Attach sheets to drafts", detail: "As Excel files",
+            icon: .write,
+            tools: [
+                KnownTool(name: "draft_with_sheet", actionClass: .compensable, canUndo: true)
+            ]),
+        ToolGroup(
+            title: "Send email", detail: "Sent as you, and can't be undone",
+            icon: .send,
+            tools: [
+                KnownTool(name: "send_email", actionClass: .externalMessage, seenByOthers: true)
+            ]),
+        // Apart from "Send email", since no chat or job is given it. A job's card
+        // says a group only when the job has every tool in it.
+        ToolGroup(
+            title: "Email a file you send from here", detail: "Only when you press for it",
+            icon: .send,
+            tools: [
+                KnownTool(name: "send_file", actionClass: .externalMessage, seenByOthers: true)
+            ]),
         ToolGroup(
             title: "Star messages", detail: nil,
             icon: .star, tools: [KnownTool(name: "star", actionClass: .compensable, canUndo: true)]),
@@ -146,8 +177,21 @@ private let calendar = AccountEntry(
                 .read("suggest_time"),
             ]),
         ToolGroup(
-            title: "Add private events", detail: "Can only be deleted in Google Calendar",
-            icon: .add, tools: [KnownTool(name: "add_event", actionClass: .irreversible)]),
+            title: "Add private events", detail: nil,
+            icon: .add,
+            tools: [KnownTool(name: "add_event", actionClass: .compensable, canUndo: true)]),
+    ])
+
+private let drive = AccountEntry(
+    service: "drive", name: "Google Drive", icon: .page, company: "Google",
+    example: "Open a document and press Send or save",
+    limit: "Can't see the files you didn't send from here",
+    kept: "The copies you made there stay.", typedClient: .idAndSecret,
+    groups: [
+        ToolGroup(
+            title: "Put copies there", detail: "Only when you press for one",
+            icon: .add,
+            tools: [KnownTool(name: "save_copy", actionClass: .compensable, canUndo: true)])
     ])
 
 private let notion = AccountEntry(

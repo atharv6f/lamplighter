@@ -42,6 +42,9 @@ extension FixtureRecords {
             store.applyNewestPage(
                 SessionTimelineReturns(items: items, runs: [], earlier: nil, atPos: place), of: id)
         }
+        for signal in signals {
+            store.applySignal(signal)
+        }
         if caughtUp {
             store.applyCaughtUp(WatchCaughtUpParams(pos: place))
         }
@@ -93,14 +96,15 @@ extension Fixture {
             navigation: navigation, clock: clock, services: services, local: local)
     }
 
-    /// Sets the switches the owner left as the fixture's `local` says. A jobs
-    /// page shows the week by `jobs.week`, and a memory page its facts by date
-    /// by `memory.byDate`.
+    /// Sets the switches the owner left as the fixture's `local` says: a memory
+    /// page shows its facts by date by `memory.byDate`.
     @MainActor func setSwitches(in switches: AppSwitches) {
-        if case .bool(let asWeek) = local["jobs.week"] { switches.set(.jobsAsWeek, to: asWeek) }
         if case .bool(let byDate) = local["memory.byDate"] {
             switches.set(.memoryByDate, to: byDate)
         }
+        // A fixture of a set-up's step is part way through it, so its presses
+        // go on to the next one.
+        if case .setUp = route.route { switches.set(.settingUp, to: true) }
     }
 
     /// The fixture's route open. A home page whose `local` names a start in

@@ -37,7 +37,7 @@ struct ImprovementPage: View {
             SkillsWords.improvement,
             back: {
                 SkillsBack(
-                    words: DeveloperWords.title, route: .developer,
+                    words: DeveloperWords.title, route: .settings(.developer),
                     navigation: context.navigation)
             },
             lead: { Phrase(SkillsWords.improvementLead, .lead) }
@@ -111,7 +111,7 @@ private struct ImprovementParts: View {
                     }
                 }
                 if let goBack = acts.goBack {
-                    PageActAfter(control: goBack, zone: context.zone) {
+                    PageActAfter(control: goBack) {
                         if let to = page.changes.compactMap(\.goBackTo).first {
                             Task { await goBack.press(ImprovementGoBackParams(to: to)) }
                         }
@@ -120,19 +120,19 @@ private struct ImprovementParts: View {
             }
         }
         ImprovementLimits(page: page, set: acts.setHours, context: context)
-        ImprovementWaitGroup(wait: page.wait, set: acts.setWait, zone: context.zone)
+        ImprovementWaitGroup(wait: page.wait, set: acts.setWait)
         if context.opens(.configs) || context.opens(.experiments) {
             SettingsGroup(SkillsWords.theEvidence) {
                 if context.opens(.configs) {
                     SettingsLinkRow(
-                        title: { Phrase(SkillsWords.versions, .itemTitle) },
-                        detail: { Phrase(SkillsWords.versionsRow, .itemDetail) },
+                        title: { Phrase(SkillsWords.versions, .settingName) },
+                        detail: { Phrase(SkillsWords.versionsRow, .note) },
                         action: { context.navigation.open(.configs) })
                 }
                 if context.opens(.experiments) {
                     SettingsLinkRow(
-                        title: { Phrase(SkillsWords.experiments, .itemTitle) },
-                        detail: { Phrase(SkillsWords.experimentsRow, .itemDetail) },
+                        title: { Phrase(SkillsWords.experiments, .settingName) },
+                        detail: { Phrase(SkillsWords.experimentsRow, .note) },
                         action: { context.navigation.open(.experiments) })
                 }
             }
@@ -189,11 +189,11 @@ private struct ImprovementLimits: View {
         SettingsGroup(SkillsWords.limitsThisMonth, note: page.limitsNote) {
             ForEach(Array(page.limits.enumerated()), id: \.offset) { _, limit in
                 SettingsRow(
-                    title: { Phrase(limit.title, .itemTitle) },
-                    detail: { Phrase(limit.detail, .itemDetail) },
+                    title: { Phrase(limit.title, .settingName) },
+                    detail: { Phrase(limit.detail, .note) },
                     control: { control(limit.control) })
                 if limit.control == .changeHours, changingHours, let set {
-                    ImprovementHoursForm(hours: $hours, set: set, zone: context.zone) {
+                    ImprovementHoursForm(hours: $hours, set: set) {
                         changingHours = false
                     }
                 }
@@ -221,7 +221,6 @@ private struct ImprovementLimits: View {
 private struct ImprovementHoursForm: View {
     @Binding var hours: String
     let set: ActControl<ImprovementSetParams, ImprovementSetReturns>
-    let zone: DrawingZone
     let done: () -> Void
 
     private var number: Int? {
@@ -242,7 +241,7 @@ private struct ImprovementHoursForm: View {
                     .buttonStyle(.canvas(.line, height: .small))
             }
             Phrase(SkillsWords.hoursRule, .note)
-            PageActAfter(control: set, zone: zone) { save() }
+            PageActAfter(control: set) { save() }
         }
         // Done however the act got there: at once, after its card, or by
         // "Try again".
@@ -261,13 +260,12 @@ private struct ImprovementHoursForm: View {
 private struct ImprovementWaitGroup: View {
     let wait: ImprovementWait
     let set: ActControl<ImprovementSetParams, ImprovementSetReturns>?
-    let zone: DrawingZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
             waitGroup
             if let set {
-                PageActAfter(control: set, zone: zone) {
+                PageActAfter(control: set) {
                     turn(!wait.isOn)
                 }
             }
@@ -277,8 +275,8 @@ private struct ImprovementWaitGroup: View {
     private var waitGroup: some View {
         SettingsGroup(SkillsWords.puttingInUse, note: wait.note) {
             SettingsRow(
-                title: { Phrase(SkillsWords.putInUseByTheWait, .itemTitle) },
-                detail: { Phrase(wait.detail, .itemDetail) },
+                title: { Phrase(SkillsWords.putInUseByTheWait, .settingName) },
+                detail: { Phrase(wait.detail, .note) },
                 control: {
                     // A closure, not the method itself: Swift 6.3.3 crashes
                     // making the thunk that passes `turn` as the setter.

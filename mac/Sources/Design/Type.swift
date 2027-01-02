@@ -63,11 +63,11 @@ public struct TextStyle: Sendable, Equatable {
     /// only Newsreader's big lines set one.
     let tracking: CGFloat
 
-    // The eight styles. Each has one job, so a screen picks the job, not a
+    // The nine styles. Each has one job, so a screen picks the job, not a
     // size, and two screens that show the same kind of thing cannot drift
-    // apart. Seven sizes and two weights in all: titles 38, 31 and 20, a
-    // group's heading and long text 15, body text 13, small text 12, and the
-    // app's name 19.
+    // apart. Eight sizes and two weights in all: titles 38, 31 and 20, an
+    // answer 16, a group's heading and long text 15, body text 13, small text
+    // 12, and the app's name 19.
 
     /// The home page's greeting and each step of setting up.
     public static let greeting = TextStyle(
@@ -81,7 +81,10 @@ public struct TextStyle: Sendable, Equatable {
     /// A group inside a page, and a reply's smaller headings.
     public static let heading = TextStyle(
         family: .words, weight: .semibold, size: 15, lineHeight: 20, tracking: 0)
-    /// Text read at length: a message, a reply, the lead line under a title.
+    /// Lamplighter's answer in a chat, which is what the page is for.
+    public static let answer = TextStyle(
+        family: .words, weight: .regular, size: 16, lineHeight: 25, tracking: 0)
+    /// Text read at length: a message, the lead line under a title.
     /// The lines stand 1.6 times the size apart, which long text needs.
     public static let reading = TextStyle(
         family: .words, weight: .regular, size: 15, lineHeight: 24, tracking: 0)
@@ -100,9 +103,28 @@ public struct TextStyle: Sendable, Equatable {
     public static let brand = TextStyle(
         family: .titles, weight: .regular, size: 19, lineHeight: 24, tracking: 0)
 
-    /// The eight styles and the app's name, for the tests and the gallery.
+    // The set-up's own five. Its window shows one sentence and a button or
+    // two on a drawing, so it sets them larger than any page does.
+
+    /// The first words the app ever says.
+    public static let hello = TextStyle(
+        family: .titles, weight: .regular, size: 46, lineHeight: 52, tracking: 0)
+    /// What the man on the street says.
+    public static let spoken = TextStyle(
+        family: .titles, weight: .regular, size: 36, lineHeight: 42, tracking: 0)
+    /// The line after his first words, and what he says on the tour.
+    public static let spokenAfter = TextStyle(
+        family: .titles, weight: .regular, size: 33, lineHeight: 41, tracking: 0)
+    /// The words of a button and of a sign there.
+    public static let streetButton = TextStyle(
+        family: .words, weight: .semibold, size: 21, lineHeight: 26, tracking: 0)
+    /// The smaller lines there.
+    public static let streetSmall = TextStyle(
+        family: .words, weight: .regular, size: 18, lineHeight: 26, tracking: 0)
+
+    /// The nine styles and the app's name, for the tests and the gallery.
     public static let all: [TextStyle] = [
-        .greeting, .pageTitle, .title, .heading, .reading, .body, .small, .code, .brand,
+        .greeting, .pageTitle, .title, .heading, .answer, .reading, .body, .small, .code, .brand,
     ]
 
     /// The same style in semibold: a row's name, a group's label, the

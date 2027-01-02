@@ -69,7 +69,9 @@
         "name": "Invoices for 2026",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -82,7 +84,9 @@
         "name": "Larkspur release",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -97,7 +101,9 @@
         "name": "Fix the failing date test",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -111,7 +117,9 @@
         "name": "Dinner on Friday",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -125,7 +133,9 @@
         "name": "Tax papers",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": true,
+        "kept_here": true,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -139,7 +149,9 @@
         "name": "Evening notes",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -152,7 +164,9 @@
         "name": "Review of pull request 42",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -166,7 +180,9 @@
         "name": "GitHub notifications",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -179,7 +195,9 @@
         "name": "Landlord mail",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -193,7 +211,9 @@
         "name": "Meeting summaries",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -206,7 +226,9 @@
         "name": "Lisbon trip",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -385,9 +407,10 @@
         "state": "ended",
         "started_at": "2026-12-09T09:00:00Z",
         "differs": false,
-        "private": false,
+        "kept_here": false,
         "mode": "auto",
         "config": "cfg-made-up",
+        "answers": "normal",
         "code_revision": "made-up",
         "changes": 0,
         "can_undo": false,
@@ -406,7 +429,7 @@
         },
         "job": {
           "job": "release-watch",
-          "private": false,
+          "kept_here": false,
           "rehearsal": false
         },
         "job_ending": {
@@ -433,6 +456,8 @@
           "settings": {
             "zone": "Europe/London",
             "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
             "notices_to_phone": true,
             "trace_port": null,
             "trace_viewer_up": false,
@@ -461,7 +486,7 @@
             },
             "zone": "Europe/London",
             "reply_place": "mac",
-            "private": false,
+            "kept_here": false,
             "read_outside": false,
             "catch_up_hours": 12,
             "wait_hours": 12,
@@ -483,7 +508,45 @@
                 "https://larkspur.example.org/changelog"
               ]
             },
-            "next_due": "2026-12-09T15:00:00Z"
+            "next_due": "2026-12-09T15:00:00Z",
+            "standing": {
+              "headline": {
+                "source": "model",
+                "text": "Larkspur 4.2 is out",
+                "cut": false,
+                "unseen": []
+              },
+              "line": {
+                "source": "model",
+                "text": "It fixes the sign-in loop, and reads only the new config file.",
+                "cut": false,
+                "unseen": []
+              },
+              "next": [
+                {
+                  "text": {
+                    "source": "model",
+                    "text": "Look for the 4.2.1 fix the makers promised",
+                    "cut": false,
+                    "unseen": []
+                  },
+                  "date": "2026-12-11"
+                },
+                {
+                  "text": {
+                    "source": "model",
+                    "text": "Compare the new config file with yours",
+                    "cut": false,
+                    "unseen": []
+                  },
+                  "date": null
+                }
+              ],
+              "due_at": "2026-12-09T09:00:00Z",
+              "session": "ses_release_9",
+              "kept_here": false
+            },
+            "from_chat": "ses_made_up_2"
           },
           "upcoming": [],
           "if_resumed": null,
@@ -503,7 +566,7 @@
               "key": "release-watch@2026-12-09T13:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T13:00:00Z",
@@ -517,7 +580,7 @@
               "key": "release-watch@2026-12-09T11:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T11:00:00Z",
@@ -531,7 +594,7 @@
               "key": "release-watch@2026-12-09T09:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T09:00:00Z",
@@ -546,7 +609,7 @@
               "key": "release-watch@2026-12-09T07:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T07:00:00Z",
@@ -560,7 +623,7 @@
               "key": "release-watch@2026-12-09T05:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T05:00:00Z",
@@ -574,7 +637,7 @@
               "key": "release-watch@2026-12-09T03:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T03:00:00Z",
@@ -588,7 +651,7 @@
               "key": "release-watch@2026-12-09T01:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-09T01:00:00Z",
@@ -602,7 +665,7 @@
               "key": "release-watch@2026-12-08T21:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-08T21:00:00Z",
@@ -617,7 +680,7 @@
               "key": "release-watch@2026-12-07T15:00:00Z",
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "due_at": "2026-12-07T15:00:00Z",
@@ -638,9 +701,10 @@
               "state": "ended",
               "started_at": "2026-12-09T09:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
+              "answers": "normal",
               "code_revision": "made-up",
               "changes": 0,
               "can_undo": false,
@@ -659,7 +723,7 @@
               },
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -680,9 +744,10 @@
               "state": "ended",
               "started_at": "2026-12-08T21:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
+              "answers": "normal",
               "code_revision": "made-up",
               "changes": 0,
               "can_undo": false,
@@ -701,7 +766,7 @@
               },
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -722,9 +787,10 @@
               "state": "ended",
               "started_at": "2026-12-07T15:00:00Z",
               "differs": false,
-              "private": false,
+              "kept_here": false,
               "mode": "auto",
               "config": "cfg-made-up",
+              "answers": "normal",
               "code_revision": "made-up",
               "changes": 0,
               "can_undo": false,
@@ -743,7 +809,7 @@
               },
               "job": {
                 "job": "release-watch",
-                "private": false,
+                "kept_here": false,
                 "rehearsal": false
               },
               "job_ending": {
@@ -778,7 +844,7 @@
               },
               "zone": "Europe/London",
               "reply_place": "mac",
-              "private": false,
+              "kept_here": false,
               "read_outside": false,
               "catch_up_hours": 12,
               "wait_hours": 12,

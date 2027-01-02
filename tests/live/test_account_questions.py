@@ -199,7 +199,7 @@ async def one_chat(
         chat.tooling, tools=tools, connectors=Connectors(sets=sets_of(given))
     )
     revision = code_revision(REPO_ROOT)
-    chat.spec = run_spec(chat.config, chat.tooling, revision, private=False)
+    chat.spec = run_spec(chat.config, chat.tooling, revision, kept_here=False)
     try:
         ended = await chat.say(models, "m0", asked.text)
         events = await chat.events()

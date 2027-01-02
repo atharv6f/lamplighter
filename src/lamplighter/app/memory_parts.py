@@ -54,7 +54,7 @@ class MemoryParts:
 
 def item_line(item: MemoryItem) -> str:
     """Give an item as `list` shows it: id, status, type, privacy, date and text."""
-    privacy = "private" if item.private else "not private"
+    privacy = "this Mac only" if item.kept_here else "every chat"
     day = item.confirmed_at[:10]
     return (
         f"{item.id}  {item.status}  {item.type}  {privacy}  {day}  {escaped(item.text)}"

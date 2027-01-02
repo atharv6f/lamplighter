@@ -23,6 +23,7 @@ from lamplighter.adapters.markdown_documents.runs import (
     saved_runs,
     tidy,
 )
+from lamplighter.core.sheet_numbers import NUMBER
 from lamplighter.ports import ArtifactPart, JsonObject, JsonValue, Unreadable
 
 _LINES = {"left": ":--", "right": "--:", "center": ":-:"}
@@ -31,7 +32,7 @@ _INSET = 4
 # Markdown reads no longer number as one of a list.
 _MOST_NUMBER = 999_999_999
 # The marks that go, one set after another, when not all can be written.
-_LOSABLE = ("bold", "italic", "strike", "code", "link")
+_LOSABLE = ("bold", "italic", "strike", "code", "link", NUMBER)
 
 
 def write_parts(parts: Sequence[ArtifactPart]) -> list[str]:

@@ -16,7 +16,7 @@ private let look = ArtifactLook(
 
 private func artifact(_ type: ArtifactType = .page, version: Int = 1) -> Artifact {
     Artifact(
-        id: id, type: type, title: "Picnic plan", private: false, outside: false,
+        id: id, type: type, title: "Picnic plan", keptHere: false, outside: false,
         version: version)
 }
 
@@ -28,7 +28,7 @@ private func onePage(_ html: String) -> String {
 
 private func piece(_ parts: String, version: Int = 1, next: Int? = nil) -> ArtifactGetReturns {
     ArtifactGetReturns(
-        artifact: artifact(version: version), version: version, look: look, parts: parts,
+        artifact: artifact(version: version), version: version, look: look, tabs: [], parts: parts,
         nextOffset: next, rev: Rev(rawValue: "r\(version)"), atPos: 1)
 }
 
@@ -93,6 +93,17 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(shownText(opened.open) == "<p>Où?</p>")
     // Nothing more was asked for.
     #expect(await opened.rig.nextIsOnlyARead(opened.farEnd))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func anArtifactInOnePieceIsThereBeforeTheScreenIsDrawnAgain() async {
+    let opened = await Opened()
+    await opened.answerFirst(piece(onePage("<p>Kites</p>")))
+    // What is asked of the main actor second runs once the first lets go of it.
+    let follows = Task { await opened.open.follow() }
+    let seen = Task { shownText(opened.open) }
+    #expect(await seen.value == "<p>Kites</p>")
+    await follows.value
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
@@ -238,6 +249,16 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     }
 }
 
+@Test func aPageWithRowsInASheetDoesNotLookRightStill() throws {
+    let page = onePage("<p>Miles in all: 0</p>")
+    #expect(ArtifactPages.looksRightStill(try shown(.page, page)))
+    let withRows = page.replacing(
+        "\"settings\":{}", with: #""settings":{"rows_in":"a-00000000000b"}"#)
+    #expect(!ArtifactPages.looksRightStill(try shown(.page, withRows)))
+    // Only its picture goes: it opens as before.
+    #expect(ArtifactPages.text(of: try shown(.page, withRows)) != nil)
+}
+
 @MainActor @Test func anArtifactOpensBesideItsChatAndClosesBackToIt() {
     let chat = SessionId(rawValue: "s1")
     let navigation = Navigation()
@@ -260,8 +281,8 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     let opened = await Opened()
     await opened.answerFirst(
         ArtifactGetReturns(
-            artifact: artifact(.sheet, version: 3), version: 3, look: look, parts: "[",
-            nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
+            artifact: artifact(.sheet, version: 3), version: 3, look: look, tabs: [],
+            parts: "[", nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
     // The screen follows the answer, and so does a change saved from it.
     async let rest: Void = opened.open.follow()
     async let same: Void = opened.open.follow()

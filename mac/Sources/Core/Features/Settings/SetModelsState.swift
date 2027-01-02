@@ -22,6 +22,9 @@ public struct SetModelsListed: Sendable, Equatable {
     /// The backup model. Nil with no account and no backup: one more model on
     /// this Mac would fail where the first did.
     public let backup: SetModelsUse?
+    /// Whether the owner is asked before the backup answers: what the main model
+    /// read is on this Mac, and the backup isn't.
+    public let asksBeforeBackup: Bool
     /// The list of the use the owner opened, while it is open.
     public let list: ModelPickList?
     /// The accounts, one for each key in the Keychain, then those at another
@@ -91,7 +94,8 @@ public struct SetModelsLocal: Sendable, Equatable {
     /// What its "Rename" starts from. None for one that cannot have another
     /// name now.
     public let names: ModelNames?
-    /// What runs it, or how much of it is here.
+    /// How big its file is, or how much of it is here. What runs it, when
+    /// that says no size.
     public let place: AppWords?
     /// Why it cannot be used, when it cannot.
     public let why: AppWords?
@@ -191,6 +195,7 @@ extension SetModelsInputs {
         main: use(sources.models.main, sources),
         backup: accounts.isEmpty && sources.models.backup == nil
             ? nil : use(sources.models.backup, sources),
+        asksBeforeBackup: asksBeforeBackup(sources),
         list: presses.picking.map { modelPickList(for: $0, from: sources, typed: presses.typed) },
         accounts: accounts.map { account in
             let row = presses.account(account.name)
@@ -243,7 +248,7 @@ private func localModels(_ sources: ModelSources, canRename: Bool, mayTest: Bool
             names: canRename && model.unfit == nil
                 ? ModelNames(model: model.pick(in: app), own: model.label, given: model.shownAs)
                 : nil,
-            place: SetModelsWords.app.known(app),
+            place: model.sizeBytes.map(modelSizeWords) ?? SetModelsWords.app.known(app),
             why: model.unfit.flatMap(SetModelsWords.unfit.known),
             act: model.canDelete && !inUse ? .delete(model.name) : nil,
             pick: model.unfit == nil ? model.pick(in: app) : nil,
@@ -308,7 +313,6 @@ extension ModelListReturns {
     func model(for use: ModelUse) -> String? {
         switch use {
         case .backup: backup
-        case .private: `private`
         default: main
         }
     }
@@ -316,7 +320,7 @@ extension ModelListReturns {
 
 extension ReadState {
     /// The answer, once it came.
-    var answer: Answer? {
+    public var answer: Answer? {
         if case .loaded(let answer) = self { answer } else { nil }
     }
 
@@ -330,4 +334,11 @@ extension WordTable {
     /// The app's words for a value, or nil for a value this app does not
     /// know: beside a name that is there to read, its code says nothing.
     func known(_ value: Value) -> AppWords? { words[value] }
+}
+
+private func asksBeforeBackup(_ sources: ModelSources) -> Bool {
+    let models = sources.models
+    let main = models.models.first { $0.name == models.main }
+    let backup = models.models.first { $0.name == models.backup }
+    return main?.onThisMac == true && backup?.onThisMac == false
 }

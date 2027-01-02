@@ -43,6 +43,6 @@ func thePanelCountsWhatTheSideMenuLists(path: String) throws {
             chatsRead: frame.source.loader.list(Calls.sessionList, SessionListParams())),
         now: now, lamp: frame.lamp, live: frame.live,
         route: frame.navigation.current,
-        showsDeveloper: false, opens: { _ in true })
+        opens: { _ in true })
     #expect(side.needsYou.count == count)
 }

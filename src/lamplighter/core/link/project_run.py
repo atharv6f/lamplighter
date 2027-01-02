@@ -7,6 +7,7 @@ from lamplighter.core.account_picks import pick_of
 from lamplighter.core.asking import ASKED
 from lamplighter.core.copy_footer import tests_said
 from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.found_run import FOUND
 from lamplighter.core.job_ending import JobEnding, is_yours_to_do
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.link.marked_text import marked
@@ -20,7 +21,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.next_move import CALLS_REFUSED, REPEATED_CALL
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import said_beside_calls, tool_calls
+from lamplighter.core.reply_shape import final_text, said_beside_calls, tool_calls
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_summary import run_summary, sub_runs_cost
 from lamplighter.ports import CheckVerdict, Event, TestsOnTree, from_stored
@@ -64,14 +65,14 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     """Make the run, and make it the session's run.
 
     A session's first run decides between a chat, a coding session and a
-    review, by the copy it works in. A private run makes the session
-    private, until you turn that off.
+    review, by the copy it works in. A run that is kept on this Mac keeps the
+    session here too, until you send it elsewhere.
     """
     payload = event.payload
     session = fold.session
     config, code_revision = payload.get("config_id"), payload.get("code_revision")
     trigger, attempt = payload.get("trigger"), payload.get("attempt")
-    check, private = payload.get("check"), payload.get("private")
+    check, kept_here = payload.get("check"), payload.get("kept_here")
     name = check.get("name") if isinstance(check, dict) else None
     if session is None or event.run_id is None or not isinstance(name, str):
         return None
@@ -79,7 +80,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if trigger not in records.RUN_TRIGGER_VALUES or not _whole(attempt):
         return None
-    if not isinstance(private, bool) or not isinstance(attempt, int):
+    if not isinstance(kept_here, bool) or not isinstance(attempt, int):
         return None
     run = records.Run(
         id=event.run_id,
@@ -90,8 +91,9 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         started_at=event.at,
         check=name,
         differs=False,
-        private=private,
+        kept_here=kept_here,
         mode=session_mode(fold),
+        answers="normal",
         config=config,
         code_revision=code_revision,
         changes=0,
@@ -101,7 +103,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         job=session.job,
     )
     first_run = session.run is None
-    session = replace(session, run=run.id, private=session.private or private)
+    session = replace(session, run=run.id, kept_here=session.kept_here or kept_here)
     if first_run:
         session = _with_copy(session, payload.get("workspace"))
     started = replace(
@@ -113,10 +115,25 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         steps={},
         said=(),
         older_undoable=_with_older(fold),
-        once_private=fold.once_private or private,
+        once_kept=fold.once_kept or kept_here,
+        # What you go on from, you have read.
+        found_runs=fold.found_runs if trigger == FOUND else (),
     )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
     return Folded(started, changes, True)
+
+
+def model_request(fold: SessionFold, event: Event) -> Folded | None:
+    """Say how much the run's model thinks, as its newest call was told."""
+    run = _own_run(fold, event)
+    thinking = event.payload.get("thinking")
+    if run is None or (
+        thinking is not None and thinking not in records.THINKING_VALUES
+    ):
+        return None
+    if thinking == run.thinking:
+        return Folded(fold, (), True)
+    return _with_run(fold, replace(run, thinking=thinking))
 
 
 def model_response(fold: SessionFold, event: Event) -> Folded | None:
@@ -130,8 +147,12 @@ def model_response(fold: SessionFold, event: Event) -> Folded | None:
         reply = from_stored(Reply, event.payload)
     except ValueError:
         return None
+    calls = tool_calls(reply)
     newest = NewestReply(
-        seq=event.seq, calls=tool_calls(reply), said=said_beside_calls(reply)
+        seq=event.seq,
+        calls=calls,
+        said=said_beside_calls(reply),
+        last_words="" if calls else final_text(reply),
     )
     return totals_moved(replace(fold, reply=newest, steps={}), event)
 
@@ -286,7 +307,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         verdict=None if detail == ASKED else run.verdict,
     )
     job_run = run if run.trigger in JOB_TRIGGERS else fold.job_run
-    ended = replace(fold, run=run, job_run=job_run)
+    ended = _with_found(replace(fold, run=run, job_run=job_run), run)
     changes: list[records.Change] = [records.RunChange(run=run)]
     if ended.question is not None:
         closed = end_question(ended, "run_ended", event.at)
@@ -295,6 +316,16 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def _with_found(fold: SessionFold, run: records.Run) -> SessionFold:
+    # What a check found comes into the chat by itself, so it never hides how the
+    # chat's own run ended, nor what an earlier finding left you to do.
+    if run.trigger != FOUND:
+        return replace(fold, own_run=run)
+    if run.job_ending is None or run.job_ending.user_must is None:
+        return fold
+    return replace(fold, found_runs=(*fold.found_runs, run))
 
 
 def _job_ending(saved: JsonValue) -> records.JobEnding | None:
@@ -364,21 +395,29 @@ def run_seen(fold: SessionFold, event: Event) -> Folded | None:
     names is marked by the timeline, which holds every run of the session.
     An older run the fold keeps to send again is marked here too, so it is
     sent as it now is. So is the job's newest run, which stays in the list of
-    what needs you while a follow-up of it is the newest.
+    what needs you while a follow-up of it is the newest, and the chat's own
+    before a check told what it found.
     """
     named = seen_runs(event)
     older = {
         run_id: replace(run, seen=True) if run_id in named else run
         for run_id, run in fold.older_undoable.items()
     }
-    job_run = fold.job_run
-    if job_run is not None and job_run.id in named:
-        job_run = replace(job_run, seen=True)
-    marked_older = replace(fold, older_undoable=older, job_run=job_run)
+    marked_older = replace(
+        fold,
+        older_undoable=older,
+        job_run=_seen_in(named, fold.job_run),
+        own_run=_seen_in(named, fold.own_run),
+        found_runs=tuple(run for run in fold.found_runs if run.id not in named),
+    )
     run = fold.run
     if run is None or run.seen or run.id not in named:
         return None if marked_older == fold else Folded(marked_older, (), True)
     return _with_run(marked_older, replace(run, seen=True))
+
+
+def _seen_in(named: frozenset[str], run: records.Run | None) -> records.Run | None:
+    return replace(run, seen=True) if run is not None and run.id in named else run
 
 
 def seen_runs(event: Event) -> frozenset[str]:

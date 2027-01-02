@@ -350,8 +350,8 @@ def test_the_list_says_a_server_changed_a_tool_until_it_is_reviewed(
     assert ready.startswith("notes: ready, ")
     changed_a_tool(commands)
     held = (
-        "notes: held back: notes changed its tools since you approved them:"
-        " lamplighter connectors review notes, "
+        "notes: held back: notes changed its tools since you approved them. Review it"
+        " in the app, under Connections, or with lamplighter connectors review notes, "
     )
     assert _listed(commands) == ready.replace("notes: ready, ", held)
     # A kill between an approval and its tidying leaves a read of the same tools.
@@ -379,8 +379,9 @@ def test_the_list_says_each_state(tmp_path: Path) -> None:
     commands.said = []
     asyncio.run(list_command(commands.parts()))
     assert commands.said == [
-        "notes: held back: notes is held back until you review it: lamplighter"
-        " connectors review notes, signed in; 1 sets, 2 rows"
+        "notes: held back: notes is held back until you review it in the app, under"
+        " Connections, or with lamplighter connectors review notes, signed in;"
+        " 1 sets, 2 rows"
     ]
 
 
@@ -426,7 +427,8 @@ def test_the_check_says_ready_or_why_not(tmp_path: Path) -> None:
     assert asyncio.run(check_command(commands.parts())) == 1
     assert commands.said == [
         "notes: notes changed its tools since you approved them, so it is held"
-        " back until you review it: lamplighter connectors review notes."
+        " back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes."
     ]
 
 

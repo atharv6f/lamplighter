@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 from collections.abc import Mapping
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from lamplighter.app.connector_file import MappingFile, mapping_path, read_mappi
 from lamplighter.app.connector_review import ReviewParts, review_command, review_lines
 from lamplighter.app.connector_switches import read_answers, switches_path
 from lamplighter.ports import (
+    HANDED_FILE_SCHEMA,
     ConfirmRule,
     ConnectorServer,
     Failure,
@@ -34,8 +36,15 @@ from lamplighter.ports import (
     utc_text,
 )
 from tests.fake_clock import START, FakeClock
-from tests.test_connector_approval import TOOLS
-from tests.test_connector_file import HTTP_FILE, URL, limits, with_confirm
+from tests.test_connector_approval import BOARD_NAME, NAMED_FILE, TOOLS
+from tests.test_connector_file import (
+    HTTP_FILE,
+    SENDS,
+    SHEET_INTO,
+    URL,
+    limits,
+    with_confirm,
+)
 from tests.test_mcp_provider import NotesServer
 
 TOKEN = "made-up-token-1"
@@ -108,7 +117,7 @@ class Review:
 
 
 def tool_named(name: str) -> dict[str, Any]:
-    return dict(TOOLS[name])
+    return deepcopy(TOOLS[name])
 
 
 def test_a_yes_writes_the_copy_that_lets_the_server_start(tmp_path: Path) -> None:
@@ -237,7 +246,8 @@ def test_an_edit_during_the_review_is_not_covered_by_the_yes(tmp_path: Path) -> 
     assert copy is not None and copy.file_text == HTTP_FILE
     held = read_connector(str(review.own), str(review.store), "notes", review.limits)
     assert held == (
-        "notes is held back until you review it: lamplighter connectors review notes"
+        "notes is held back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes"
     )
 
 
@@ -433,6 +443,15 @@ def test_a_tool_with_no_hints_says_so(tmp_path: Path) -> None:
     assert "  Its hints: none stated." in review.said
 
 
+def test_the_review_says_which_tool_names_a_target(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    review.answer = "no"
+    review.server.tools.append(BOARD_NAME)
+    review.write(NAMED_FILE)
+    review.run()
+    assert "  Its title is named by: board_name." in review.said
+
+
 def test_an_undo_says_where_each_of_its_values_comes_from(tmp_path: Path) -> None:
     review = Review(tmp_path)
     review.answer = "no"
@@ -454,6 +473,37 @@ def test_an_undo_says_where_each_of_its_values_comes_from(tmp_path: Path) -> Non
         in review.said
     )
     assert '  The undo\'s fixed values: {"kind":"made-up"}' in review.said
+
+
+def test_a_tool_a_job_may_send_with_says_how(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    review.answer = "no"
+    note = tool_named("create_note")
+    note["inputSchema"]["properties"]["body"] = {"type": "string"}
+    review.server.tools[1] = note
+    review.write(HTTP_FILE + SENDS)
+    review.run()
+    said = (
+        "  A job may send with it by itself, to a place you agree to with the job:"
+        " title names the place, and body is what it says there."
+    )
+    found = "  notes__list_notes looks the place up."
+    assert said in review.said and found in review.said
+
+
+def test_a_tool_that_attaches_a_sheet_says_what_goes_out(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    review.answer = "no"
+    note = tool_named("create_note")
+    note["inputSchema"]["properties"]["file"] = HANDED_FILE_SCHEMA
+    note["inputSchema"]["required"].append("file")
+    review.server.tools[1] = note
+    review.write(HTTP_FILE.replace('target = ["title"]', SHEET_INTO))
+    review.run()
+    assert (
+        "  The model names a sheet. The app makes its Excel file and sends that as"
+        " file."
+    ) in review.said
 
 
 def test_an_undo_says_which_list_of_its_result_it_gathers_from(
@@ -588,7 +638,10 @@ def test_a_changed_confirm_word_is_marked_and_holds_the_server_back(
     review.write(with_confirm().replace('"MADE_UP_ONCE"', '"MADE_UP_TWICE"'))
     assert read_connector(
         str(review.own), str(review.store), "notes", review.limits
-    ) == ("notes is held back until you review it: lamplighter connectors review notes")
+    ) == (
+        "notes is held back until you review it in the app, under Connections, or with"
+        " lamplighter connectors review notes"
+    )
     review.answer = "no"
     review.run()
     assert '* server.confirm.yes = "MADE_UP_TWICE"' in review.said

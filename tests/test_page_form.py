@@ -14,6 +14,7 @@ from lamplighter.adapters.sqlite import SqliteArtifactLibrary
 from lamplighter.core.page_rows import sheet_named
 from lamplighter.ports import (
     ArtifactAt,
+    ArtifactEdit,
     ArtifactPart,
     ByYou,
     Failure,
@@ -116,6 +117,46 @@ def test_another_sheet_is_saved_with_the_new_text(world: World) -> None:
     assert write.read_at == shape.read_at == 4
 
 
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "<h1>What we lifted</h1>",
+        "```html\n<h1>What we lifted</h1>\n```",
+        "<body></body>",
+    ],
+)
+def test_a_piece_never_takes_the_place_of_a_whole_file(
+    world: World, piece: str
+) -> None:
+    refused = rewritten(world, LOG, piece)
+    assert isinstance(refused, Unreadable)
+    assert "only a piece of the page" in refused.problems[0]
+
+
+@pytest.mark.parametrize(
+    ("now", "text"),
+    [
+        # A page may be made small, if what is sent is a file.
+        (LOG, "<HTML><h1>Nothing yet</h1></HTML>"),
+        (LOG, "<!DOCTYPE html><h1>Nothing yet</h1>"),
+        ("<p>Hello</p>", "<p>Bye</p>"),
+    ],
+)
+def test_a_page_written_anew_is_taken(world: World, now: str, text: str) -> None:
+    edits = rewritten(world, now, text)
+    assert isinstance(edits, tuple)
+    assert isinstance(edits[0], WritePart) and edits[0].body == {"html": text}
+
+
+def rewritten(
+    world: World, now: str, text: str
+) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+    """Give what the form answers when a page that reads `now` is to say `text`."""
+    form = page_form(world.library)
+    at = made(form, now)
+    return asyncio.run(form.rewrite(at, form.scope(at, None), text, lambda: ""))
+
+
 # --- what is wrong with it
 
 
@@ -124,7 +165,7 @@ def test_a_page_whose_sheet_is_there_has_no_faults_and_was_tried(world: World) -
     make_page(world.store, world.library)
     trial = MadeUpTrial()
     assert faults(world, trial) == ""
-    assert trial.tried == [("a-00000000000a", 1)]
+    assert trial.tried == [("a-00000000000a", 1, None)]
 
 
 @pytest.mark.parametrize(
@@ -286,13 +327,13 @@ def test_a_column_named_as_the_row_s_own_id_is_told(world: World) -> None:
     assert isinstance(said, str) and "has a column named id" in said
 
 
-def test_a_private_sheet_looks_to_an_open_page_as_if_it_was_never_made(
+def test_a_kept_sheet_looks_to_an_open_page_as_if_it_was_never_made(
     world: World,
 ) -> None:
     make_page(world.store, world.library)
     never = faults(world)
     assert isinstance(never, str) and f"No sheet has the id {SHEET_ID}" in never
-    make_sheet(world.store, asker="private_run")
+    make_sheet(world.store, asker="kept_run")
     assert faults(world) == never
 
 
@@ -310,9 +351,9 @@ def test_a_page_can_t_name_what_is_no_sheet(world: World) -> None:
     assert isinstance(said, str) and f"No sheet has the id {ARTIFACT}" in said
 
 
-def test_a_private_page_may_have_its_rows_in_a_private_sheet(world: World) -> None:
-    make_sheet(world.store, asker="private_run")
-    make_page(world.store, world.library, asker="private_run")
+def test_a_kept_page_may_have_its_rows_in_a_kept_sheet(world: World) -> None:
+    make_sheet(world.store, asker="kept_run")
+    make_page(world.store, world.library, asker="kept_run")
     assert faults(world) == ""
 
 

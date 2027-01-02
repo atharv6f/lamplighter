@@ -1,13 +1,14 @@
 """Lets a chat go first, and holds all other work while you have it paused."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.core.interruptible import StopSignal
+from lamplighter.ports import Failure
 
-type Until = Literal["the_chat_is_done", "you_resume"]
+type Until = Literal["the_chat_is_done", "you_resume", "your_answer_is_taken"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,7 +17,7 @@ class GaveWay:
 
     `session_id` is the run's own, which is a sub-run's when it was the
     sub-run that had to wait. `until` says what it waits for: a chat's turn to
-    be over, or your Resume.
+    be over, your Resume, or the turn of the chat whose question you answered.
     """
 
     session_id: str
@@ -79,9 +80,14 @@ class RightOfWay:
 
 @dataclass(frozen=True, slots=True)
 class GoesFirst:
-    """What a chat's run is given: its first call of a model here takes them all."""
+    """What a chat's run is given: its first call of a model here takes them all.
+
+    `answered` says you have answered another chat's question since this turn
+    began, whose call then waits only for this run's step to end.
+    """
 
     way: RightOfWay
+    answered: Callable[[], Awaitable[bool | Failure]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +109,11 @@ def may_call_here(way: Way) -> bool:
     if isinstance(way, GoesFirst):
         way.way.take()
     return not isinstance(way, GivesWay) or not way.way.is_taken()
+
+
+async def another_was_answered(way: Way) -> bool | Failure:
+    """Say whether a chat's run must let another chat, which you answered, go on."""
+    return isinstance(way, GoesFirst) and await way.answered()
 
 
 def is_paused(way: Way) -> bool:

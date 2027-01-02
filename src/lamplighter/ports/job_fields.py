@@ -14,6 +14,11 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any, cast
 
+from lamplighter.ports.job_layout import (
+    layout_fields,
+    layout_from_fields,
+    layout_problem,
+)
 from lamplighter.ports.job_starts import (
     MOST_STARTS,
     WEEKDAYS,
@@ -31,10 +36,12 @@ from lamplighter.ports.scheduled_job import (
     DEFAULT_CATCH_UP_HOURS,
     DEFAULT_WAIT_HOURS,
     ScheduledJob,
+    SendLine,
     ToldLine,
     Until,
 )
 from lamplighter.ports.value_rules import (
+    is_artifact_id,
     is_branch_name,
     is_id,
     is_job_id,
@@ -42,6 +49,7 @@ from lamplighter.ports.value_rules import (
     is_time_text,
 )
 from lamplighter.ports.verdict import CLAIMS, is_check_name
+from lamplighter.ports.watch import Watch, watch_fields, watch_from_fields
 from lamplighter.ports.zones import is_zone
 
 _MODES: tuple[PermissionMode, ...] = ("auto", "ask", "read_only")
@@ -58,8 +66,14 @@ _MOST_SECONDS = 604_800
 _MOST_DOLLARS = 10_000
 # Room for every tool of several accounts of each app.
 _MOST_CONNECTOR_TOOLS = 512
+# More than the apps there are to connect.
+_MOST_APPS = 32
 _MICRO = 1_000_000
 MOST_WAKE_URLS = 5
+MOST_SEND_LINES = 10
+# How many times one run may send to one place.
+MOST_SENDS = 10
+MOST_PLACE_CHARS = 200
 MOST_URL_CHARS = 2_000
 _WRONG_DOLLARS = f"max_dollars must be a number above 0 and at most {_MOST_DOLLARS:,}"
 # A connector tool's model name: a server's name, two underscores, and a
@@ -83,7 +97,7 @@ def job_fields(job: ScheduledJob) -> JsonObject:
         "starts": [start_fields(start) for start in job.starts],
         "told": [_told_fields(line) for line in job.told],
         "channel": job.channel,
-        "private": job.private,
+        "kept_here": job.kept_here,
         "outside": job.outside,
         "catch_up_hours": job.catch_up_hours,
         "wait_hours": job.wait_hours,
@@ -98,10 +112,16 @@ def job_fields(job: ScheduledJob) -> JsonObject:
     }
     if job.connector_tools:
         fields["connector_tools"] = list(job.connector_tools)
+    if job.without:
+        fields["without"] = list(job.without)
     if job.permission_mode != "auto":
         fields["permission_mode"] = job.permission_mode
     if job.telling != "always":
         fields["telling"] = job.telling
+    if job.sends:
+        fields["sends"] = [_send_fields(line) for line in job.sends]
+    if job.layout is not None:
+        fields["layout"] = layout_fields(job.layout)
     if job.until is not None:
         fields["until"] = _not_none(date=job.until.date, words=job.until.words)
     fields.update(
@@ -110,11 +130,14 @@ def job_fields(job: ScheduledJob) -> JsonObject:
             base=job.base,
             skill=job.skill,
             from_chat=job.from_chat,
+            keeps=job.keeps,
             model=job.model,
             paused_at=job.paused_at,
             paused_until=job.paused_until,
             ended_at=job.ended_at,
+            sent_out_at=job.sent_out_at,
             kept_on=job.kept_on,
+            watch=None if job.watch is None else watch_fields(job.watch),
         )
     )
     return fields
@@ -126,7 +149,17 @@ def job_json(job: ScheduledJob) -> str:
 
 
 def job_hash(text: str) -> str:
-    """Give the SHA-256 of a job's JSON text, as 64 hex characters."""
+    """Give the SHA-256 of a job's JSON text, as 64 hex characters.
+
+    `kept_here` counts under its first name, `private`. So a job saved before
+    the name changed has the same hash as it has now, and no open question or
+    undo of it goes stale.
+    """
+    fields: object = json.loads(text)
+    if isinstance(fields, dict) and "kept_here" in fields:
+        named = cast(dict[str, JsonValue], fields)
+        named["private"] = named.pop("kept_here")
+        text = canonical_json(named)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -152,8 +185,14 @@ def job_from_fields(fields: Mapping[str, object]) -> ScheduledJob | str:
 
     The checks run in a fixed order: each field by itself, then the rules
     between fields. What comes back for a job that breaks one is a sentence
-    that names the field.
+    that names the field. A job saved before `kept_here` had that name calls
+    it `private`.
     """
+    if "private" in fields and "kept_here" not in fields:
+        fields = {
+            "kept_here" if key == "private" else key: value
+            for key, value in fields.items()
+        }
     for key, check in _CHECKS:
         if key in fields:
             wrong = check(fields[key])
@@ -192,6 +231,15 @@ def _told_fields(line: ToldLine) -> JsonObject:
     return _not_none(text=line.text, chat=line.chat, message=line.message)
 
 
+def _send_fields(line: SendLine) -> JsonObject:
+    return {
+        "tool": line.tool,
+        "to": line.to,
+        "name": line.name,
+        "most": line.most,
+    }
+
+
 def _not_none(**values: JsonValue) -> dict[str, JsonValue]:
     return {key: value for key, value in values.items() if value is not None}
 
@@ -228,6 +276,8 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
     values = cast(Mapping[str, Any], fields)
     urls = values.get("wake_on_change")
     until = values.get("until")
+    layout = values.get("layout")
+    watch = values.get("watch")
     return ScheduledJob(
         id=values["id"],
         name=values["name"].strip(),
@@ -238,7 +288,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
             for one in values["told"]
         ),
         channel=values.get("channel", "telegram"),
-        private=values.get("private", False),
+        kept_here=values.get("kept_here", False),
         outside=values.get("outside", False),
         catch_up_hours=values.get("catch_up_hours", DEFAULT_CATCH_UP_HOURS),
         wait_hours=values.get("wait_hours", DEFAULT_WAIT_HOURS),
@@ -255,18 +305,22 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         telling=values.get("telling", "always"),
         skill=values.get("skill"),
         from_chat=values.get("from_chat"),
+        keeps=values.get("keeps"),
         model=values.get("model"),
         until=None if until is None else Until(until.get("date"), until.get("words")),
         paused_at=values.get("paused_at"),
         paused_until=values.get("paused_until"),
         ended_at=values.get("ended_at"),
+        sent_out_at=values.get("sent_out_at"),
+        without=tuple(sorted(values.get("without", ()))),
         kept_on=values.get("kept_on"),
+        sends=tuple(SendLine(**one) for one in values.get("sends", ())),
+        layout=None if layout is None else layout_from_fields(layout),
+        watch=None if watch is None else cast(Watch, watch_from_fields(watch)),
     )
 
 
 def _between_fields(job: ScheduledJob) -> str | None:
-    if job.private and job.channel != "terminal":
-        return "a private job replies only on this Mac, so its channel is terminal"
     if job.wake_test is not None and job.wake_on_change is not None:
         return "wake_test and wake_on_change cannot both be set"
     if job.base is not None and job.code is None:
@@ -276,9 +330,29 @@ def _between_fields(job: ScheduledJob) -> str | None:
         return "a job with code may not have check"
     if job.paused_until is not None and job.paused_at is None:
         return "paused_until is only allowed with paused_at"
+    if any(line.tool not in job.connector_tools for line in job.sends):
+        return "a job sends only with a tool it may use, so sends names one of those"
     if job.ended_at is not None and job.paused_at is not None:
         return "a job that ended is not paused too"
-    return _wrong_mail_starts(job)
+    return _wrong_mail_starts(job) or _wrong_watch(job)
+
+
+def _wrong_watch(job: ScheduledJob) -> str | None:
+    watch = job.watch
+    if watch is None:
+        return None
+    if job.from_chat is None:
+        return "a check lives in a chat, so from_chat is needed with watch"
+    if job.code is not None or job.wake_test is not None or job.skill is not None:
+        return "a check may not have code, wake_test or skill"
+    # What it says it looks at is what it reads, and nothing else starts it.
+    ats = tuple(one.at for one in watch.looks_at)
+    if watch.account is None:
+        same = job.wake_on_change == ats
+    else:
+        senders = tuple(sorted(at.lower() for at in ats))
+        same = job.starts == (OnEmail(watch.account, senders),)
+    return None if same else "a check looks at what its watch names, and no more"
 
 
 def _wrong_mail_starts(job: ScheduledJob) -> str | None:
@@ -393,6 +467,77 @@ def _is_told_line(value: object) -> bool:
     )
 
 
+def _is_sends(value: object) -> bool:
+    if not isinstance(value, list):
+        return False
+    lines = cast(list[object], value)
+    if not 1 <= len(lines) <= MOST_SEND_LINES or not all(map(_is_send_line, lines)):
+        return False
+    places = {(each["tool"], each["to"]) for each in cast(list[dict[str, str]], lines)}
+    return len(places) == len(lines)
+
+
+def _is_send_line(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    line = cast(dict[str, object], value)
+    tool, most = line.get("tool"), line.get("most")
+    return (
+        set(line) == {"tool", "to", "name", "most"}
+        and isinstance(tool, str)
+        and bool(_CONNECTOR_TOOL.fullmatch(tool))
+        and all(is_place(line[key]) for key in ("to", "name"))
+        and type(most) is int
+        and 1 <= most <= MOST_SENDS
+    )
+
+
+def send_places_schema(description: str) -> JsonObject:
+    """Give the schema by which a tool's call names the places a job may send to."""
+    text: JsonObject = {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": MOST_PLACE_CHARS,
+    }
+    return {
+        "type": "array",
+        "description": description,
+        "maxItems": MOST_SEND_LINES,
+        "items": {
+            "type": "object",
+            "properties": {
+                "account": {**text, "description": "One of the job's accounts."},
+                "to": {
+                    **text,
+                    "description": "Its id, as looked up, or the email address.",
+                },
+                "name": {
+                    **text,
+                    "description": "What the account calls it, or the address again.",
+                },
+                "most": {
+                    "type": "integer",
+                    "description": "The most messages in one run. Left out, 1.",
+                    "minimum": 1,
+                    "maximum": MOST_SENDS,
+                },
+            },
+            "required": ["account", "to", "name"],
+            "additionalProperties": False,
+        },
+    }
+
+
+def is_place(value: object) -> bool:
+    """Say whether a text can be a place to send to, or its name: short and one line."""
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= MOST_PLACE_CHARS
+        and value == value.strip()
+        and value.isprintable()
+    )
+
+
 def _is_until(value: object) -> bool:
     if not isinstance(value, dict):
         return False
@@ -404,6 +549,11 @@ def _is_until(value: object) -> bool:
         and ("date" not in until or is_date(date))
         and ("words" not in until or _is_until_words(words))
     )
+
+
+def _check_watch(value: object) -> str | None:
+    found = watch_from_fields(value)
+    return found if isinstance(found, str) else None
 
 
 def _is_until_words(value: object) -> bool:
@@ -456,7 +606,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("starts", _check_starts),
     ("told", _check_told),
     ("channel", _one_of("channel", ("telegram", "terminal"))),
-    ("private", _flag("private")),
+    ("kept_here", _flag("kept_here")),
     ("outside", _flag("outside")),
     (
         "code",
@@ -521,6 +671,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
             _text(is_id), "from_chat must be the id of the chat that set the job up"
         ),
     ),
+    ("keeps", _where(_text(is_artifact_id), "keeps must be the id of an artifact")),
     ("model", _where(_text(bool), "model must be the name of a model in the settings")),
     (
         "until",
@@ -530,9 +681,25 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
             f" {MOST_UNTIL_CHARS} characters on a line, or both",
         ),
     ),
+    (
+        "sends",
+        _where(
+            _is_sends,
+            f"sends must be a list of 1 to {MOST_SEND_LINES} different places, each a"
+            f" tool, the place, its name, and most from 1 to {MOST_SENDS}",
+        ),
+    ),
     ("paused_at", _where(_text(is_time_text), f"paused_at {_A_TIME}")),
     ("paused_until", _where(is_date, "paused_until must be a date YYYY-MM-DD")),
     ("ended_at", _where(_text(is_time_text), f"ended_at {_A_TIME}")),
+    ("sent_out_at", _where(_text(is_time_text), f"sent_out_at {_A_TIME}")),
+    (
+        "without",
+        _where(
+            _is_set_of(_MOST_APPS, is_job_id),
+            f"without must be a list of 0 to {_MOST_APPS} different apps",
+        ),
+    ),
     (
         "kept_on",
         _where(
@@ -540,6 +707,8 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
             f"kept_on must be words of 1 to {MOST_UNTIL_CHARS} characters on a line",
         ),
     ),
+    ("layout", layout_problem),
+    ("watch", _check_watch),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "name", "zone", "starts", "told"})

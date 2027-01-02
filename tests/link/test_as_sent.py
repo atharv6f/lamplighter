@@ -21,6 +21,7 @@ from lamplighter.core.link import (
 from lamplighter.ports import Event, Inbound, Sender, ToolCallPart, approval_code
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
+    AUTHENTICATION_VALUES,
     ItemChange,
     Question,
     SessionChange,
@@ -111,6 +112,44 @@ def test_always_has_a_sign_text_of_its_own_only_where_it_is_offered() -> None:
     assert _sent_question(_question_change(**strong), now).sign_always is None
     unsigned = _sent_question(offered, Now(states={}, proofs=("presence",)))
     assert (unsigned.always, unsigned.sign_always) == (("sips", "*"), None)
+
+
+def test_the_level_sent_is_the_one_your_setting_gives() -> None:
+    strong = _question_change(sensitive=True, deletes=True)
+    press = _question_change(code_reason="others_see", sensitive=False)
+    proofs = ("presence", "code")
+    found = {
+        asked_at: tuple(
+            (sent.level, sent.accepts)
+            for sent in (
+                _sent_question(change, Now({}, proofs, asked_at))
+                for change in (strong, press)
+            )
+        )
+        for asked_at in AUTHENTICATION_VALUES
+    }
+    assert found == {
+        "sensitive": (("strong", proofs), ("press", ())),
+        "all": (("strong", proofs), ("strong", proofs)),
+        "never": (("press", ()), ("press", ())),
+    }
+    assert isinstance(strong.item, Question) and strong.item.deletes is True
+
+
+def test_always_takes_a_proof_though_the_call_itself_takes_a_press() -> None:
+    offered = _question_change(sensitive=False, always=["sips", "*"])
+    sent = _sent_question(offered, Now({}, ("presence", "code")))
+    assert (sent.level, sent.accepts, sent.accepts_always) == (
+        "press",
+        (),
+        ("presence",),
+    )
+    signed = _sent_question(offered, Now({}, ("signature",)))
+    assert signed.sign is None and signed.sign_always is not None
+    never = _sent_question(offered, Now({}, ("signature",), "never"))
+    assert (never.accepts_always, never.sign_always) == ((), None)
+    plain = _question_change(sensitive=False)
+    assert _sent_question(plain, Now({}, ("presence",))).accepts_always is None
 
 
 def test_a_strong_question_names_a_sign_text_or_code_only_when_taken() -> None:

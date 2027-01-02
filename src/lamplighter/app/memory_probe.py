@@ -209,11 +209,11 @@ async def seed_problem(parts: ProbeParts, seed: Path, folder: Path) -> str | Non
         return f"The seed could not be read: {stored.message}"
     if stored.skipped:
         return "The seed has files the store passes over:\n" + "\n".join(stored.skipped)
-    private = [item.id for item in stored.items if item.private]
-    if private:
+    kept_here = [item.id for item in stored.items if item.kept_here]
+    if kept_here:
         return (
-            f"The seed item {private[0]} is private. A probe set's seed holds"
-            " no private fact, since its runs go to the model in the settings."
+            f"The seed item {kept_here[0]} is kept on this Mac. A probe set's seed"
+            " holds no such fact, since its runs go to the model in the settings."
         )
     return None
 
@@ -310,7 +310,7 @@ async def _session(
     try:
         # A trial's kind, since no person is there to answer a question:
         # code answers it as the bench does.
-        chat_spec = run_spec(config, tooling, parts.code_revision, private=False)
+        chat_spec = run_spec(config, tooling, parts.code_revision, kept_here=False)
         limited = held_to(chat_spec, trial_limits(config))
         spec = dataclasses.replace(limited, kind="trial")
         at = utc_text(parts.clock.now())

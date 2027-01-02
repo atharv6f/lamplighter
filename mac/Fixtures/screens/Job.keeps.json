@@ -1,0 +1,814 @@
+{
+  "screen": "Job",
+  "route": {
+    "job": {
+      "job": "training-log"
+    }
+  },
+  "now": "2026-12-09T14:16:00Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "artifacts",
+      "checks",
+      "folders",
+      "job_edit",
+      "jobs",
+      "link",
+      "models",
+      "sessions",
+      "settings",
+      "watch"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:16:00Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    },
+    "sessions": [
+      {
+        "id": "ses_made_up_1",
+        "session_kind": "chat",
+        "name": "Invoices for 2026",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:59:00Z",
+        "state": "idle",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_2",
+        "session_kind": "chat",
+        "name": "Larkspur release",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:55:00Z",
+        "state": "asking",
+        "folder": "fld_made_up_1",
+        "question": "qst_made_up_1",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_3",
+        "session_kind": "coding",
+        "name": "Fix the failing date test",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:51:00Z",
+        "state": "asking",
+        "question": "qst_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_4",
+        "session_kind": "chat",
+        "name": "Dinner on Friday",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:47:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_5",
+        "session_kind": "chat",
+        "name": "Tax papers",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": true,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:43:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_6",
+        "session_kind": "chat",
+        "name": "Evening notes",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:39:00Z",
+        "state": "idle",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_7",
+        "session_kind": "review",
+        "name": "Review of pull request 42",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:35:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_1",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_8",
+        "session_kind": "chat",
+        "name": "GitHub notifications",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:31:00Z",
+        "state": "idle",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_9",
+        "session_kind": "chat",
+        "name": "Landlord mail",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:27:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_10",
+        "session_kind": "chat",
+        "name": "Meeting summaries",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:23:00Z",
+        "state": "idle",
+        "thinking": "normal",
+        "answers": "normal"
+      },
+      {
+        "id": "ses_made_up_11",
+        "session_kind": "chat",
+        "name": "Lisbon trip",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "kept_here": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:19:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2",
+        "thinking": "normal",
+        "answers": "normal"
+      }
+    ],
+    "folders": [
+      {
+        "id": "fld_made_up_1",
+        "name": "Larkspur",
+        "sessions": 2
+      },
+      {
+        "id": "fld_made_up_2",
+        "name": "Home",
+        "sessions": 4
+      }
+    ],
+    "attention": [
+      {
+        "id": "att_made_up_1",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Larkspur release asks to push to main",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_2",
+        "question": "qst_made_up_1"
+      },
+      {
+        "id": "att_made_up_2",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Fix the failing date test asks to run the tests",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_3",
+        "question": "qst_made_up_2"
+      },
+      {
+        "id": "att_made_up_3",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "flat-rota asks to send to your phone",
+          "cut": false,
+          "unseen": []
+        },
+        "job": "flat-rota",
+        "question": "qst_made_up_3"
+      },
+      {
+        "id": "att_made_up_4",
+        "kind": "failed_run",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "bills-reminder failed at 09:00",
+          "cut": false,
+          "unseen": []
+        },
+        "job": "bills-reminder",
+        "run": "run_bills_3"
+      },
+      {
+        "id": "att_made_up_5",
+        "kind": "unchecked_run",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A run could not be checked",
+          "cut": false,
+          "unseen": []
+        },
+        "run": "run_made_up_2"
+      },
+      {
+        "id": "att_made_up_6",
+        "kind": "candidate_ready",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A skill finished its trial",
+          "cut": false,
+          "unseen": []
+        },
+        "candidate": "cfg_made_up_1"
+      },
+      {
+        "id": "att_made_up_7",
+        "kind": "held_fact",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A fact waits for your yes",
+          "cut": false,
+          "unseen": []
+        },
+        "memory": "mem_made_up_1"
+      },
+      {
+        "id": "att_made_up_8",
+        "kind": "connector_held_back",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A connector was held back",
+          "cut": false,
+          "unseen": []
+        },
+        "connector": "made-up-connector",
+        "account": "Made up connector"
+      }
+    ],
+    "timelines": {
+      "ses_release_9": [
+        {
+          "kind": "reply",
+          "id": "item_release_1",
+          "run": "run_release_9",
+          "at": "2026-12-09T09:01:10Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "Rowing yesterday, 45 minutes",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        },
+        {
+          "kind": "reply",
+          "id": "item_release_2",
+          "run": "run_release_9",
+          "at": "2026-12-09T09:01:10Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "You went rowing yesterday, for 45 minutes. It's in the log now.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        }
+      ],
+      "ses_made_up_6": [
+        {
+          "kind": "message",
+          "id": "item_log_1",
+          "at": "2026-12-09T13:38:00Z",
+          "text": {
+            "source": "you",
+            "text": "Make a page for my training log, over a sheet I can add to.",
+            "cut": false,
+            "unseen": []
+          },
+          "sent_from": "mac",
+          "run": "run_log_1",
+          "kept": false,
+          "taken_back": false
+        },
+        {
+          "kind": "reply",
+          "id": "item_log_2",
+          "run": "run_log_1",
+          "at": "2026-12-09T13:39:00Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "Here it is. Each class is a row, and the months add up by themselves.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        }
+      ]
+    },
+    "runs": [
+      {
+        "id": "run_release_9",
+        "session": "ses_release_9",
+        "trigger": "job",
+        "attempt": 1,
+        "state": "ended",
+        "started_at": "2026-12-09T09:00:00Z",
+        "differs": false,
+        "kept_here": false,
+        "mode": "auto",
+        "config": "cfg-made-up",
+        "code_revision": "made-up",
+        "changes": 0,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "ended_at": "2026-12-09T09:01:10Z",
+        "reason": "done",
+        "verdict": {
+          "outcome": "pass",
+          "strength": "verifies",
+          "measured": "clean",
+          "check": "check-made-up",
+          "check_hash": "hash-check",
+          "read_outside": false,
+          "evidence": []
+        },
+        "job": {
+          "job": "training-log",
+          "kept_here": false,
+          "rehearsal": false
+        },
+        "job_ending": {
+          "ending": "done",
+          "headline": {
+            "source": "model",
+            "text": "Rowing yesterday, 45 minutes",
+            "cut": false,
+            "unseen": []
+          }
+        },
+        "answers": "normal"
+      },
+      {
+        "id": "run_log_1",
+        "session": "ses_made_up_6",
+        "trigger": "message",
+        "attempt": 1,
+        "state": "ended",
+        "started_at": "2026-12-09T13:38:00Z",
+        "differs": false,
+        "kept_here": false,
+        "mode": "auto",
+        "config": "cfg-made-up",
+        "code_revision": "made-up",
+        "changes": 2,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "ended_at": "2026-12-09T13:39:00Z",
+        "reason": "done",
+        "answers": "normal"
+      }
+    ]
+  },
+  "app": {
+    "width": 1440,
+    "height": 900
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "default_thinking": "normal",
+            "default_answers": "normal",
+            "notices_to_phone": true,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.get",
+      "params": {
+        "job": "training-log"
+      },
+      "answer": {
+        "result": {
+          "job": {
+            "id": "training-log",
+            "job_hash": "hash-training-log",
+            "brief": {
+              "source": "you",
+              "text": "Read my gym emails each morning and keep my training log up to date.",
+              "cut": false,
+              "unseen": []
+            },
+            "zone": "Europe/London",
+            "reply_place": "mac",
+            "kept_here": false,
+            "read_outside": false,
+            "catch_up_hours": 12,
+            "wait_hours": 12,
+            "limits": {
+              "steps": 40,
+              "seconds": 1200,
+              "cost": 1000000
+            },
+            "enabled": true,
+            "check": "check-training-log",
+            "connector_tools": [],
+            "mode": "auto",
+            "telling": "always",
+            "next_due": "2026-12-10T07:00:00Z",
+            "standing": {
+              "headline": {
+                "source": "model",
+                "text": "Rowing yesterday, 45 minutes",
+                "cut": false,
+                "unseen": []
+              },
+              "line": {
+                "source": "model",
+                "text": "That makes three hours this month.",
+                "cut": false,
+                "unseen": []
+              },
+              "next": [
+                {
+                  "text": {
+                    "source": "model",
+                    "text": "Adds up the month",
+                    "cut": false,
+                    "unseen": []
+                  },
+                  "date": "2026-12-31"
+                }
+              ],
+              "due_at": "2026-12-09T07:00:00Z",
+              "session": "ses_release_9",
+              "kept_here": false
+            },
+            "from_chat": "ses_made_up_2",
+            "name": "Training log",
+            "keeps": "a-000000000001",
+            "times": [
+              "07:00"
+            ]
+          },
+          "upcoming": [],
+          "if_resumed": null,
+          "at_pos": 1,
+          "kept": {
+            "artifact": {
+              "id": "a-000000000001",
+              "type": "page",
+              "title": "Training log",
+              "kept_here": false,
+              "outside": false,
+              "version": 1
+            },
+            "changed_at": "2026-12-09T13:58:00Z",
+            "session": "ses_made_up_6",
+            "job": {
+              "id": "training-log",
+              "name": "Training log",
+              "keeps": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "method": "job.runs",
+      "params": {
+        "job": "training-log"
+      },
+      "answer": {
+        "result": {
+          "occurrences": [
+            {
+              "key": "training-log@2026-12-09T07:00:00Z",
+              "job": {
+                "job": "training-log",
+                "kept_here": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T07:00:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T07:00:00Z",
+              "run": "run_release_9",
+              "session": "ses_release_9"
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_release_9",
+              "session": "ses_release_9",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T09:00:00Z",
+              "differs": false,
+              "kept_here": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-09T09:01:10Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "training-log",
+                "kept_here": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Rowing yesterday, 45 minutes",
+                  "cut": false,
+                  "unseen": []
+                }
+              },
+              "answers": "normal"
+            }
+          ],
+          "rev": "made-up-runs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.list",
+      "answer": {
+        "result": {
+          "jobs": [
+            {
+              "id": "training-log",
+              "job_hash": "hash-training-log",
+              "brief": {
+                "source": "you",
+                "text": "Read my gym emails each morning and keep my training log up to date.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "kept_here": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-training-log",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "next_due": "2026-12-10T07:00:00Z",
+              "name": "Training log",
+              "keeps": "a-000000000001",
+              "times": [
+                "07:00"
+              ],
+              "standing": {
+                "headline": {
+                  "source": "model",
+                  "text": "Rowing yesterday, 45 minutes",
+                  "cut": false,
+                  "unseen": []
+                },
+                "line": {
+                  "source": "model",
+                  "text": "That makes three hours this month.",
+                  "cut": false,
+                  "unseen": []
+                },
+                "next": [
+                  {
+                    "text": {
+                      "source": "model",
+                      "text": "Adds up the month",
+                      "cut": false,
+                      "unseen": []
+                    },
+                    "date": "2026-12-31"
+                  }
+                ],
+                "due_at": "2026-12-09T07:00:00Z",
+                "session": "ses_release_9",
+                "kept_here": false
+              }
+            }
+          ],
+          "drafts": [],
+          "rev": "made-up-jobs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "artifact.get",
+      "params": {
+        "artifact": "a-000000000001"
+      },
+      "answer": {
+        "result": {
+          "artifact": {
+            "id": "a-000000000001",
+            "type": "page",
+            "title": "Training log",
+            "kept_here": false,
+            "outside": false,
+            "version": 1
+          },
+          "version": 1,
+          "look": {
+            "name": "Plain",
+            "page_color": "#ffffff",
+            "text_color": "#111111",
+            "quiet_color": "#777777",
+            "accent_color": "#3355cc",
+            "heading_font": "Avenir Next",
+            "text_font": "Georgia",
+            "heading_size": 22,
+            "text_size": 12,
+            "spacing": "normal",
+            "corners": 6
+          },
+          "tabs": [],
+          "parts": "[{\"id\":\"p-00000000000a\",\"kind\":\"page\",\"parent\":null,\"name\":\"\",\"settings\":{\"rows_in\":\"a-000000000002\"},\"body\":{\"html\":\"<title>Training log</title><meta name=\\\"rows\\\" content=\\\"a-000000000002\\\">\\n<style>body{margin:0;padding:36px;background:#fff;color:#2b2d2e;font:15px/1.5 -apple-system,sans-serif}h1{font:400 26px/1.2 Newsreader,serif;margin:0 0 20px}\\n.row{display:grid;grid-template-columns:120px 1fr 80px;align-items:center;padding:12px 0;border-top:1px solid #ecebe7}.bar{height:8px;border-radius:4px;background:#406a77}.day{color:#6c7072}.min{text-align:right}</style>\\n<h1>Training log</h1><div id=\\\"log\\\"></div>\\n<script>\\nasync function draw(){const rows=await lamplighter.rows(\\\"Training\\\");log.innerHTML=\\\"\\\";for(const r of rows){const d=document.createElement(\\\"div\\\");d.className=\\\"row\\\";const day=document.createElement(\\\"span\\\");day.className=\\\"day\\\";day.textContent=r.Class;const bar=document.createElement(\\\"div\\\");bar.className=\\\"bar\\\";bar.style.width=(r.Minutes*1.5)+\\\"%\\\";bar.style.maxWidth=\\\"100%\\\";const m=document.createElement(\\\"span\\\");m.className=\\\"min\\\";m.textContent=r.Minutes+\\\" min\\\";d.append(day,bar,m);log.append(d)}}\\nlamplighter.onChange(draw);draw()</script>\"}}]",
+          "next_offset": null,
+          "rev": "made-up-1",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "page.rows",
+      "params": {
+        "page": "a-000000000001"
+      },
+      "answer": {
+        "result": {
+          "sheet": "a-000000000002",
+          "version": 1,
+          "tables": "{\"Training\":[{\"Day\":\"2026-12-08\",\"Class\":\"Rowing\",\"Minutes\":45,\"id\":\"p-000000000005\"},{\"Day\":\"2026-12-06\",\"Class\":\"Weights\",\"Minutes\":50,\"id\":\"p-000000000006\"},{\"Day\":\"2026-12-04\",\"Class\":\"Swimming\",\"Minutes\":40,\"id\":\"p-000000000007\"},{\"Day\":\"2026-12-02\",\"Class\":\"Rowing\",\"Minutes\":45,\"id\":\"p-000000000008\"},{\"Day\":\"2026-11-30\",\"Class\":\"Weights\",\"Minutes\":55,\"id\":\"p-000000000009\"}]}",
+          "next_offset": null,
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "artifact.look_up",
+      "params": {
+        "artifact": "a-000000000001"
+      },
+      "answer": {
+        "result": {
+          "looked_at": "2026-12-09T07:00:40Z",
+          "at_pos": 120
+        }
+      }
+    }
+  ]
+}

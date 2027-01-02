@@ -34,6 +34,7 @@ from lamplighter.ports import (
     ActStore,
     ByRun,
     ByYou,
+    ChangedCall,
     CurrentSession,
     DeletedThing,
     DeliveryReceipt,
@@ -713,6 +714,17 @@ def test_a_planted_secret_is_not_in_the_file(tmp_path: Path) -> None:
     assert reached == ["act store"] * 4
 
 
+def test_a_yes_whose_changes_hold_a_secret_saves_nothing(world: World) -> None:
+    acts = RedactingActStore(world.acts, Redaction((SECRET,), lambda _s, _n: None))
+    yes = dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        changes=(ChangedCall(0, {"body": f"the key is {SECRET.reveal()}"}),),
+    )  # fmt: skip
+    refused = failure_of(run(acts.save(act(), ActChange(accept=(yes,)))))
+    assert refused.kind == "invalid_input"
+    assert run(world.inbox.pending()) == ()
+
+
 # --- a job, set up, changed or removed by an act
 
 
@@ -748,7 +760,7 @@ def test_a_removed_job_is_kept_with_its_links_and_what_changed_until_it_is_empti
     world: World,
 ) -> None:
     first = dataclasses.replace(
-        job(), skill="tidy", from_chat="sess-a", channel="terminal", private=True
+        job(), skill="tidy", from_chat="sess-a", channel="terminal", kept_here=True
     )
     name = ThingName("job", first.id)
     chat = ByRun("sess-a", "run-1")

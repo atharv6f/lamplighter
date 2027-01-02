@@ -1,14 +1,14 @@
 """Gathers what the service's status says, from the store and from its own state."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
-from lamplighter.app.saved_jobs import set_up_jobs
+from lamplighter.app.saved_jobs import jobs_with_a_page
 from lamplighter.app.worker_lanes import working_sessions
 from lamplighter.core import (
     Asking,
@@ -20,6 +20,7 @@ from lamplighter.core import (
     StatusFacts,
     Working,
     asking_of,
+    is_look,
     next_jobs,
     results_waiting,
     status_text,
@@ -29,7 +30,9 @@ from lamplighter.core.conversation_routing import OpenQuestion
 from lamplighter.core.link import status_record
 from lamplighter.ports import (
     COMMENT_CHANNEL,
+    HANDED_CHANNEL,
     Clock,
+    Event,
     EventLog,
     Failure,
     Inbox,
@@ -74,10 +77,12 @@ class AskedKept:
     ) -> tuple[int, Asking | None] | Failure:
         held = self._kept.get(question)
         if held is not None:
-            newer = await log.read(question.session_id, held[0])
-            if isinstance(newer, Failure):
-                return newer
-            if not newer:
+            # From the last event it had, so that a session deleted since, which
+            # gives nothing at all, isn't taken for one with nothing new.
+            tail = await log.read(question.session_id, max(held[0] - 1, 0))
+            if isinstance(tail, Failure):
+                return tail
+            if [event.seq for event in tail] == [held[0]]:
                 return held
         events = await log.read(question.session_id, 0)
         if isinstance(events, Failure):
@@ -119,16 +124,12 @@ class StatusParts:
     jobs: JobStore
     unused_copies: int | None
     paused_since: str | None
-    asked: AskedKept = field(default_factory=AskedKept)
+    asked: AskedKept
 
 
-async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> str:
-    """Give the status text as it is now, or say why it could not be read.
-
-    `leaves_mac` says it goes to a channel off this Mac, so it names no
-    private job.
-    """
-    facts = await facts_of(parts, safe_mode, leaves_mac)
+async def status_of(parts: StatusParts, safe_mode: bool) -> str:
+    """Give the status text as it is now, or say why it could not be read."""
+    facts = await facts_of(parts, safe_mode)
     if isinstance(facts, Failure):
         return NOT_READ.format(message=facts.message)
     return status_text(facts)
@@ -143,7 +144,7 @@ async def link_status(
     `keep_here` that all work is kept on this Mac, and `log` where the
     service writes its log.
     """
-    facts = await facts_of(parts, safe_mode, leaves_mac=False)
+    facts = await facts_of(parts, safe_mode)
     if isinstance(facts, Failure):
         return facts
     waiting = await results_waiting(parts.outbox, parts.places)
@@ -153,9 +154,7 @@ async def link_status(
     return replace(record, log=log)
 
 
-async def facts_of(
-    parts: StatusParts, safe_mode: bool, leaves_mac: bool
-) -> StatusFacts | Failure:
+async def facts_of(parts: StatusParts, safe_mode: bool) -> StatusFacts | Failure:
     """Gather what the status says now, or give the store's failure."""
     used = await parts.caps.used()
     if isinstance(used, Failure):
@@ -170,7 +169,7 @@ async def facts_of(
     kept = await parts.inbox.pending() if safe_mode else ()
     if isinstance(kept, Failure):
         return kept
-    jobs = await set_up_jobs(parts.jobs)
+    jobs = await jobs_with_a_page(parts.jobs)
     if isinstance(jobs, Failure):
         return jobs
     caps = parts.caps.caps
@@ -198,13 +197,13 @@ async def facts_of(
         last_ping=None if parts.heartbeat is None else parts.heartbeat.last_ping,
         health=() if parts.health is None else parts.health.states(),
         next_jobs=next_jobs(jobs, parts.clock.now()),
-        leaves_mac=leaves_mac,
         unused_copies=parts.unused_copies,
         paused_since=parts.paused_since,
         # A message you took back is no longer kept: the lanes use it up. What
-        # a comment's helper gets is no message of yours.
+        # a comment's helper gets is no message of yours, nor is a handed call.
         kept_messages=sum(
-            not row.taken_back and row.inbound.channel != COMMENT_CHANNEL
+            not row.taken_back
+            and row.inbound.channel not in (COMMENT_CHANNEL, HANDED_CHANNEL)
             for row in kept
         ),
     )
@@ -216,7 +215,12 @@ async def _working(parts: StatusParts) -> tuple[Working, ...] | Failure:
         events = await parts.log.read(session_id, 0)
         if isinstance(events, Failure):
             return events
-        found = working_of(session_id, events)
+        found = working_in(session_id, events)
         if found is not None:
             working.append(found)
     return tuple(working)
+
+
+def working_in(session_id: str, events: Sequence[Event]) -> Working | None:
+    """Give what a session works on now, or None for nothing, and for a check's look."""
+    return None if is_look(events) else working_of(session_id, events)

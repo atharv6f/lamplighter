@@ -1,8 +1,6 @@
-// The permissions page: the mode a new chat starts in, the owner's rules
-// with what each decides, "Add a rule" with its form, the rules the service
-// offers, the three fixed rules, when the stronger confirmation is asked,
-// and the standing instructions. A new or offered rule is tried first, on
-// its own page, before it is added.
+// The permissions page: what each kind of work may do, what always asks, which
+// approvals need authentication, then the opened folders and what the owner
+// always allows, each with "Remove", and their own other rules when they have any.
 
 import Core
 import Design
@@ -22,448 +20,294 @@ struct SetPermissionsPage: View {
 
     init(context: ScreenContext) {
         self.context = context
-        _presses = State(
-            initialValue: SetPermissionsPresses(acts: context.acts))
+        _presses = State(initialValue: SetPermissionsPresses(acts: context.acts))
     }
 
     var body: some View {
         let loader = context.source.loader
-        let settings = loader.state(Calls.settingsGet, SettingsGetParams())
         let state = setPermissionsState(
             SetPermissionsInputs(
-                state: context.state, settings: settings,
-                rules: loader.state(Calls.ruleList, RuleListParams()),
-                instructions: loader.state(Calls.instructionsGet, InstructionsGetParams()),
-                facts: context.source.store.facts,
-                ruleTryOpens: context.opens(.settings(.ruleTry(nil)))),
-            presses: presses)
-        PlacePage(SetPermissionsWords.title) {
-            SetPermissionsModeGroup(
-                mode: state.mode, settings: settings, presses: presses, context: context)
-            SetPermissionsRulesGroups(rules: state.rules, presses: presses, context: context)
-            SetPermissionsStronger(note: SetPermissionsWords.strongerNote)
-            SetPermissionsInstructionsGroup(
-                instructions: state.instructions, presses: presses, context: context)
-            if context.opens(.questionHistory) {
-                SettingsGroup {
-                    SettingsLinkRow(
-                        title: { Phrase(LookingBackWords.pastQuestionsTitle, .itemTitle) },
-                        detail: { Phrase(LookingBackWords.pastQuestionsLink, .itemDetail) },
-                        action: { context.navigation.open(.questionHistory) })
+                state: context.state, rules: loader.state(Calls.ruleList, RuleListParams()),
+                folders: loader.state(Calls.diskFolderList, DiskFolderListParams()),
+                settings: loader.state(Calls.settingsGet, SettingsGetParams()),
+                facts: context.source.store.facts))
+        PlacePage(SetPermissionsWords.title, width: .settings) {
+            switch state.rules {
+            case .loading: EmptyView()
+            case .couldNotRead:
+                SettingsNotRead {
+                    Task { await loader.tryAgain(Calls.ruleList, RuleListParams()) }
                 }
+            case .listed(let listed):
+                SetPermissionsWorkGroup(listed: listed, presses: presses, context: context)
+            }
+            if let authentication = state.authentication {
+                SetPermissionsAuthenticationGroup(
+                    state: authentication, presses: presses, context: context)
+            }
+            SetPermissionsFoldersGroup(folders: state.folders, presses: presses, context: context)
+            SetPermissionsAllowedGroup(state: state, presses: presses, context: context)
+            if case .listed(let listed) = state.rules, !listed.others.isEmpty {
+                SettingsGroup(SetPermissionsWords.yourRules) {
+                    ForEach(listed.others, id: \.id) { rule in
+                        SetPermissionsRuleRow(
+                            rule: rule, listed: listed, presses: presses, context: context)
+                    }
+                }
+            }
+            if let removing = presses.removing {
+                SettingsActAfter(
+                    control: removing,
+                    confirm: { await removing.pressConfirming() })
             }
         }
         .holdingRead(Calls.ruleList, RuleListParams(), in: loader)
-        .holdingRead(Calls.instructionsGet, InstructionsGetParams(), in: loader)
-        .onDisappear {
-            presses.mode?.leave()
-            presses.put?.leave()
-            presses.remove?.leave()
-            presses.instructions?.leave()
-        }
+        .holdingRead(Calls.diskFolderList, DiskFolderListParams(), in: loader)
+        .holdingRead(Calls.settingsGet, SettingsGetParams(), in: loader)
+        .onDisappear { presses.leave() }
     }
 }
 
-/// "A new chat starts in": the mode, what it does, and its menu.
-private struct SetPermissionsModeGroup: View {
-    let mode: SetPermissionsMode
-    let settings: ReadState<SettingsGetReturns>
+/// What each kind of work may do, then what always asks.
+private struct SetPermissionsWorkGroup: View {
+    let listed: SetPermissionsListed
     let presses: SetPermissionsPresses
     let context: ScreenContext
 
     var body: some View {
-        SettingsGroup(note: SetPermissionsWords.modeNote) {
-            SettingsRow(
-                title: { Phrase(SetPermissionsWords.newChat, .itemTitle) },
-                detail: { if let detail = mode.detail { Phrase(detail, .itemDetail) } },
-                control: { control })
+        SettingsGroup {
+            ForEach(listed.work, id: \.kind) { work in
+                SettingsRow(work.name) { choice(work) }
+            }
+            ForEach(SetPermissionsWords.alwaysAsks, id: \.self) { name in
+                SettingsRow(name) {
+                    SettingsShown(SettingsRuleWords.decision.shown(.ask), role: .settingValue)
+                }
+            }
         }
-        if case .disabled(let off) = mode.pick {
+        Phrase(SetPermissionsWords.jobs, .note)
+        if case .disabled(let off) = listed.set {
             Phrase(off.controlsOffWords, .note)
         }
-        if let control = presses.mode {
+        if let setting = presses.setting {
             SettingsActAfter(
-                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+                control: setting,
+                confirm: { await setting.pressConfirming() })
         }
     }
 
-    @ViewBuilder private var control: some View {
-        if let picked = mode.picked, case .loaded(let answer) = settings {
-            if mode.pick.sends, mode.act != .sending {
-                let loader = context.source.loader
-                let rev = answer.rev
-                SettingsPicker(
-                    shown: picked,
-                    choices: pickerChoices(PermissionMode.known, SharedWords.permissionMode),
-                    chosen: answer.settings.defaultMode
-                ) { chosen in
-                    Task {
-                        await presses.pickMode(chosen, shownRev: rev) {
-                            guard
-                                case .loaded(let now) = loader.state(
-                                    Calls.settingsGet, SettingsGetParams())
-                            else { return false }
-                            return now.rev == rev
-                        }
-                    }
+    @ViewBuilder private func choice(_ work: SetPermissionsWork) -> some View {
+        if listed.set.drawn {
+            SettingsPicker(
+                shown: work.shown,
+                choices: pickerChoices(SettingsRuleWords.decisions, SettingsRuleWords.decision),
+                chosen: work.decision, spoken: AttributedString(spoken(work))
+            ) { picked in
+                guard picked != work.decision else { return }
+                let draftHash = listed.draftHash
+                Task {
+                    await presses.decide(
+                        picked, for: work.kind, draftHash: draftHash,
+                        stillAsShown: rulesStillHave(draftHash, in: context))
                 }
-            } else {
-                SettingsShown(picked, role: .said)
             }
+            .disabled(!listed.set.sends || presses.isChangingRules)
+        } else {
+            SettingsShown(work.shown, role: .settingValue)
         }
+    }
+
+    /// The choice with its row's name, since a page of choices that all read
+    /// "Allow" says nothing to someone who hears it.
+    private func spoken(_ work: SetPermissionsWork) -> String {
+        guard case .words(let words) = work.shown else { return work.name.text }
+        return work.name.text + ", " + words.text
     }
 }
 
-/// "Your rules" with "Add a rule", the rules offered, and the fixed rules.
-private struct SetPermissionsRulesGroups: View {
-    let rules: SetPermissionsRules
+/// Which approvals macOS asks the owner to confirm, with their fingerprint or the
+/// Mac's password.
+private struct SetPermissionsAuthenticationGroup: View {
+    let state: SetPermissionsAuthentication
     let presses: SetPermissionsPresses
     let context: ScreenContext
 
     var body: some View {
-        // The form lives with the window, not this page, so it is still as
-        // typed when "Try a rule" goes back here.
-        @Bindable var window = SettingsWindow.of(context.navigation)
-        switch rules {
-        case .loading: EmptyView()
+        SettingsGroup {
+            SettingsRow(
+                SetPermissionsWords.authentication, detail: SetPermissionsWords.sensitiveActions
+            ) {
+                if state.set.drawn {
+                    SettingsPicker(
+                        shown: state.shown,
+                        choices: pickerChoices(
+                            Authentication.known, SetPermissionsWords.authenticationChoice),
+                        chosen: state.chosen, spoken: AttributedString(spoken), pick: pick
+                    )
+                    .disabled(
+                        !state.set.sends || presses.authentication?.state.isAtAnEnd != true)
+                } else {
+                    SettingsShown(state.shown, role: .settingValue)
+                }
+            }
+        }
+        if let control = presses.authentication {
+            SettingsActAfter(
+                control: control,
+                confirm: { await control.pressConfirming() })
+        }
+    }
+
+    private var spoken: String {
+        guard case .words(let words) = state.shown else {
+            return SetPermissionsWords.authentication.text
+        }
+        return SetPermissionsWords.authentication.text + ", " + words.text
+    }
+
+    private func pick(_ picked: Authentication) {
+        guard picked != state.chosen else { return }
+        let rev = state.rev
+        let loader = context.source.loader
+        Task {
+            await presses.require(picked, shownRev: rev) {
+                loader.state(Calls.settingsGet, SettingsGetParams()).answer?.rev == rev
+            }
+        }
+    }
+}
+
+/// The opened folders. While there is none, there is no group.
+private struct SetPermissionsFoldersGroup: View {
+    let folders: SetPermissionsFolders
+    let presses: SetPermissionsPresses
+    let context: ScreenContext
+
+    var body: some View {
+        switch folders {
+        case .notShown: EmptyView()
         case .couldNotRead:
             SettingsNotRead {
-                Task { await context.source.loader.tryAgain(Calls.ruleList, RuleListParams()) }
+                Task {
+                    await context.source.loader.tryAgain(
+                        Calls.diskFolderList, DiskFolderListParams())
+                }
             }
-        case .listed(let listed):
-            SettingsGroup(SetPermissionsWords.yourRules, note: SetPermissionsWords.rulesNote) {
-                ForEach(listed.rules.indices, id: \.self) { index in
-                    SetPermissionsRuleRow(
-                        rule: listed.rules[index], change: listed.change,
-                        busy: listed.act == .sending, presses: presses, context: context
+        case .listed(let listed, let may):
+            if !listed.isEmpty {
+                SettingsGroup(SetPermissionsWords.folders) {
+                    ForEach(listed, id: \.path) { row($0, may: may) }
+                }
+            }
+        }
+        if let closing = presses.closing {
+            SettingsActAfter(
+                control: closing,
+                confirm: { await closing.pressConfirming() })
+        }
+    }
+
+    /// The pointer's help says the whole path, which tells two folders of one name
+    /// apart.
+    private func row(_ folder: SetPermissionsFolder, may: MaySend) -> some View {
+        SettingsRow(
+            title: {
+                SettingsRecord(folder.name, role: .settingName)
+                    .help(Text(RecordTextView.drawn(RecordText(folder.path))))
+            },
+            detail: { SettingsShown(folder.access, role: .note) },
+            control: {
+                if may.drawn {
+                    Button(SetPermissionsWords.remove.text) {
+                        Task { await presses.closeFolder(folder.path) }
+                    }
+                    .buttonStyle(.settingWord)
+                    .accessibilityLabel(
+                        Text(
+                            AttributedString(SetPermissionsWords.remove.text + " ")
+                                + RecordTextView.drawn(folder.name))
                     )
+                    .disabled(!may.sends || presses.closing?.state.isAtAnEnd != true)
                 }
-                if listed.addRule {
-                    // The form opens in place, so the arrow turns down while it is
-                    // open, as a row that opens another page never does.
-                    Button {
-                        window.addingRule.toggle()
-                    } label: {
-                        SettingsRow(
-                            title: { Phrase(SetPermissionsWords.addRule, .itemTitle) },
-                            detail: { Phrase(SetPermissionsWords.addRuleDetail, .itemDetail) },
-                            control: {
-                                Chevron().rotationEffect(.degrees(window.addingRule ? 90 : 0))
-                            }
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.press(.row))
-                    if window.addingRule {
-                        SetPermissionsRuleFormView(form: $window.ruleForm) {
-                            if let tried = presses.tryRule(window.ruleForm, taken: listed.ids) {
-                                context.navigation.open(.settings(.ruleTry(tried)))
-                            }
-                        }
-                    }
-                }
-            }
-            if case .disabled(let off) = listed.change {
-                Phrase(off.controlsOffWords, .note)
-            }
-            if let put = presses.put {
-                SettingsActAfter(
-                    control: put, zone: context.zone, confirm: { await presses.confirmRule() })
-            }
-            if let remove = presses.remove {
-                SettingsActAfter(
-                    control: remove, zone: context.zone, confirm: { await presses.confirmRule() })
-            }
-            if !listed.offered.isEmpty {
-                RowGroup(SetPermissionsWords.offered) {
-                    ForEach(listed.offered.indices, id: \.self) { index in
-                        let offered = listed.offered[index]
-                        ListRow(
-                            title: {
-                                SettingsRuleLine(shown: offered.shown, decision: offered.decision)
-                            },
-                            trailing: {
-                                if listed.addRule, let tried = presses.tryOffered(offered.ref) {
-                                    Button(SetPermissionsWords.tryIt.text) {
-                                        context.navigation.open(.settings(.ruleTry(tried)))
-                                    }
-                                    .buttonStyle(.canvas(.line, height: .small))
-                                }
-                            })
-                    }
-                }
-            }
-            RowGroup(SetPermissionsWords.fixed, note: SetPermissionsWords.fixedNote) {
-                ForEach(listed.fixed.indices, id: \.self) { index in
-                    ListRow(title: {
-                        MarkedTextView(
-                            listed.fixed[index], role: .itemTitle,
-                            outsideLabel: ShellWords.fromOutside)
-                    })
+            })
+    }
+}
+
+/// What the owner always allows. While there is nothing, there is no group.
+private struct SetPermissionsAllowedGroup: View {
+    let state: SetPermissionsState
+    let presses: SetPermissionsPresses
+    let context: ScreenContext
+
+    var body: some View {
+        if case .listed(let listed) = state.rules, !listed.allowed.isEmpty {
+            SettingsGroup(SetPermissionsWords.alwaysAllowed) {
+                ForEach(listed.allowed, id: \.id) { rule in
+                    SetPermissionsRuleRow(
+                        rule: rule, listed: listed, presses: presses, context: context)
                 }
             }
         }
     }
 }
 
-/// One of the owner's rules: what it is for, what it decides, and its
-/// removal.
+/// One of the owner's rules: what it is for, what it decides when that isn't
+/// "Allow", and its removal.
 private struct SetPermissionsRuleRow: View {
     let rule: SetPermissionsRule
-    let change: MaySend
-    let busy: Bool
+    let listed: SetPermissionsListed
     let presses: SetPermissionsPresses
     let context: ScreenContext
 
     var body: some View {
         SettingsRow(
-            title: { what },
+            title: { what.accessibilityElement(children: .combine) },
             control: {
-                HStack(spacing: Space.blocks) {
-                    if change.sends, !busy, let current = decision {
-                        SettingsPicker(
-                            shown: rule.decision,
-                            choices: pickerChoices(
-                                SettingsRuleWords.decisions, SettingsRuleWords.decision),
-                            chosen: current
-                        ) { picked in
-                            Task {
-                                await presses.decide(
-                                    picked, for: rule.ref, stillAsShown: stillAsShown)
-                            }
-                        }
-                        TextLink(SetPermissionsWords.removeRule, icon: .delete) {
-                            Task { await presses.removeRule(rule.ref, stillAsShown: stillAsShown) }
-                        }
-                    } else {
-                        SettingsShown(rule.decision, role: .said)
+                HStack(spacing: Space.cards) {
+                    if rule.decision != SettingsRuleWords.decision.shown(.allow) {
+                        SettingsShown(rule.decision, role: .settingValue)
                     }
+                    if listed.remove.drawn { remove }
                 }
             })
     }
 
-    /// What the rule is for, with a command's words drawn as code and a
-    /// tool by its plain name.
+    private var remove: some View {
+        Button(SetPermissionsWords.remove.text) {
+            let draftHash = listed.draftHash
+            Task {
+                await presses.removeRule(
+                    rule.id, draftHash: draftHash,
+                    stillAsShown: rulesStillHave(draftHash, in: context))
+            }
+        }
+        .buttonStyle(.settingWord)
+        .disabled(!listed.remove.sends || presses.isChangingRules)
+    }
+
     @ViewBuilder private var what: some View {
         switch rule.shown {
         case .command(let words):
-            HStack(spacing: Space.inControl) {
-                Phrase(SettingsRuleWords.runCommand, .itemTitle)
-                RecordTextView(words, role: .itemTitle)
+            FlowRow(spacing: Space.inControl) {
+                Phrase(SettingsRuleWords.command, .settingName)
+                SettingsRecord(words, role: .settingName)
             }
         case .tool(let name):
-            HStack(spacing: Space.inControl) {
-                Phrase(SettingsRuleWords.useTool, .itemTitle)
-                PlainNameView(name, role: .itemTitle)
+            FlowRow(spacing: Space.inControl) {
+                Phrase(SettingsRuleWords.tool, .settingName)
+                PlainNameView(name, role: .settingName)
             }
-        case .kind(let kind): SettingsShown(kind, role: .itemTitle)
-        }
-    }
-
-    /// The decision as a value the menu ticks, when the app has words for it.
-    private var decision: Decision? {
-        SettingsRuleWords.decisions.first { SettingsRuleWords.decision.shown($0) == rule.decision }
-    }
-
-    /// Whether the rules still have the draft the page drew.
-    private var stillAsShown: @MainActor () -> Bool {
-        let loader = context.source.loader
-        let shown = rule.ref
-        return {
-            guard case .loaded(let now) = loader.state(Calls.ruleList, RuleListParams())
-            else { return false }
-            return shown.isDrawn(from: now)
+        case .kind(let kind): SettingsShown(kind, role: .settingName)
         }
     }
 }
 
-/// "Add a rule": what it is for, its words or kind, what it decides, and
-/// "Try it".
-private struct SetPermissionsRuleFormView: View {
-    @Binding var form: SettingsRuleForm
-    let tryIt: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            HStack(spacing: Space.blocks) {
-                Phrase(SetPermissionsWords.isFor, .detailName)
-                SettingsPicker(
-                    shown: .words(SettingsRuleWords.formKind[form.kind] ?? ""),
-                    choices: SettingsRuleForm.Kind.allCases.map {
-                        (value: $0, words: SettingsRuleWords.formKind[$0] ?? "")
-                    },
-                    chosen: form.kind
-                ) { form.kind = $0 }
-                switch form.kind {
-                case .command:
-                    TextField(
-                        (SettingsRuleWords.formKind[form.kind] ?? "").text, text: $form.typed
-                    )
-                    .fieldLook()
-                    .frame(width: 220)
-                    .takesTheKeysAsItOpens()
-                case .tool:
-                    TextField(SettingsRuleWords.findTool.text, text: $form.typed)
-                        .fieldLook()
-                        .frame(width: 220)
-                        .takesTheKeysAsItOpens()
-                case .kind:
-                    SettingsPicker(
-                        shown: SettingsRuleWords.kind.shown(form.actionClass),
-                        choices: pickerChoices(ActionClass.known, SettingsRuleWords.kind),
-                        chosen: form.actionClass
-                    ) { form.actionClass = $0 }
-                }
-            }
-            if form.kind == .tool {
-                SetPermissionsToolsFound(form: $form)
-            }
-            HStack(spacing: Space.blocks) {
-                Phrase(SetPermissionsWords.decides, .detailName)
-                SettingsPicker(
-                    shown: SettingsRuleWords.decision.shown(form.decision),
-                    choices: pickerChoices(
-                        SettingsRuleWords.decisions, SettingsRuleWords.decision),
-                    chosen: form.decision
-                ) { form.decision = $0 }
-                Spacer()
-                Button(SetPermissionsWords.tryIt.text) { tryIt() }
-                    .buttonStyle(.canvas(.ink, height: .small))
-                    .disabled(!form.canTry)
-            }
-        }
-        .padding(
-            EdgeInsets(
-                top: Space.blocks, leading: Space.inCard, bottom: Space.inCard,
-                trailing: Space.inCard))
-    }
-}
-
-/// The tools the typed words find, each pressed to pick it; or, when they
-/// find none, how a connector's tool is named.
-private struct SetPermissionsToolsFound: View {
-    @Binding var form: SettingsRuleForm
-
-    var body: some View {
-        let found = form.toolsFound
-        if !found.isEmpty {
-            VStack(alignment: .leading, spacing: Space.inControl) {
-                ForEach(found.indices, id: \.self) { index in
-                    TextLink(found[index].words) { form.pick(tool: found[index].tool) }
-                }
-            }
-        } else if !form.typed.isEmpty, !form.canTry {
-            Phrase(SettingsRuleWords.noToolFound, .note)
-        }
-    }
-}
-
-/// "The stronger confirmation": when a press is not enough, and when it is.
-private struct SetPermissionsStronger: View {
-    let note: AppWords
-
-    var body: some View {
-        SettingsGroup(SetPermissionsWords.stronger, note: note) {
-            SettingsRow(
-                title: { Phrase(SetPermissionsWords.pressNotEnough, .itemTitle) },
-                detail: { Phrase(SetPermissionsWords.pressNotEnoughDetail, .itemDetail) })
-            SettingsRow(
-                title: { Phrase(SetPermissionsWords.pressEnough, .itemTitle) },
-                detail: { Phrase(SetPermissionsWords.pressEnoughDetail, .itemDetail) })
-        }
-    }
-}
-
-/// "Instructions": the owner's own words, and "Edit" with "Save".
-private struct SetPermissionsInstructionsGroup: View {
-    let instructions: SetPermissionsInstructions
-    let presses: SetPermissionsPresses
-    let context: ScreenContext
-    @State private var editing = false
-    @State private var typed = ""
-
-    var body: some View {
-        SettingsGroup(SetPermissionsWords.instructions) {
-            SettingsRow(
-                title: { Phrase(SetPermissionsWords.standing, .itemTitle) },
-                detail: {
-                    VStack(alignment: .leading, spacing: Space.related) {
-                        Phrase(SetPermissionsWords.standingDetail, .itemDetail)
-                        if editing {
-                            TextEditor(text: $typed)
-                                .textStyle(.body)
-                                .frame(minHeight: 96)
-                                .padding(Space.related)
-                                .background(
-                                    RoundedRectangle(cornerRadius: Radius.control)
-                                        .strokeBorder(Palette.line2))
-                        } else {
-                            text
-                        }
-                    }
-                },
-                control: { control })
-        }
-        if case .disabled(let off) = instructions.edit {
-            Phrase(off.controlsOffWords, .note)
-        }
-        if let control = presses.instructions {
-            SettingsActAfter(
-                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
-        }
-    }
-
-    @ViewBuilder private var text: some View {
-        switch instructions.text {
-        case .shown(let words):
-            MarkedTextView(words, role: .pairValue, outsideLabel: ShellWords.fromOutside)
-        case .none: Phrase(SetPermissionsWords.noInstructions, .note)
-        case .couldNotRead: Phrase(ReadWords.couldNotRead, .note)
-        case .loading: EmptyView()
-        }
-    }
-
-    @ViewBuilder private var control: some View {
-        if instructions.edit.drawn, let draftHash = instructions.draftHash {
-            if editing {
-                ActButton(
-                    SetPermissionsWords.save, kind: .ink, height: .small,
-                    state: instructions.act.button
-                ) {
-                    Task { await save(draftHash) }
-                }
-                .disabled(!instructions.edit.sends)
-            } else {
-                Button {
-                    typed = written
-                    editing = true
-                } label: {
-                    IconWords(icon: .edit, words: SetPermissionsWords.edit)
-                }
-                .buttonStyle(.canvas(.line, height: .small))
-                .disabled(!instructions.edit.sends)
-            }
-        }
-    }
-
-    /// The words as the read gave them, to edit.
-    private var written: String {
-        if case .loaded(let answer) = context.source.loader.state(
-            Calls.instructionsGet, InstructionsGetParams())
-        {
-            return answer.text.text
-        }
-        return ""
-    }
-
-    private func save(_ draftHash: Hash) async {
-        let loader = context.source.loader
-        await presses.saveInstructions(typed, draftHash: draftHash) {
-            guard
-                case .loaded(let now) = loader.state(Calls.instructionsGet, InstructionsGetParams())
-            else { return false }
-            return now.draftHash == draftHash
-        }
-        if presses.instructions?.state == .done { editing = false }
+/// Whether the rules still have the draft the page drew.
+@MainActor private func rulesStillHave(_ draftHash: Hash, in context: ScreenContext)
+    -> @MainActor () -> Bool
+{
+    let loader = context.source.loader
+    return {
+        loader.state(Calls.ruleList, RuleListParams()).answer?.draftHash == draftHash
     }
 }

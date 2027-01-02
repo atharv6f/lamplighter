@@ -12,6 +12,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
 )
 from lamplighter.app.service_status import (
+    AskedKept,
     StatusParts,
     facts_of,
     link_status,
@@ -28,6 +29,7 @@ from lamplighter.core import (
     Sender,
     StatusFacts,
 )
+from lamplighter.core.conversation_routing import OpenQuestion
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import SenderParts
 from lamplighter.ports import (
@@ -50,6 +52,8 @@ from tests.test_day_tally import FailingTail
 from tests.test_request_moves import UNTIL, closed, waiting
 from tests.test_taken_back_lanes import TakingBack
 from tests.undo_kit import seed
+
+ASK = ApprovalAsk("ap-1", "wait 1", None, UNTIL)
 
 # Where the status says the log is.
 MADE_UP_LOG = "~/Library/Logs/Lamplighter/made-up/service.log"
@@ -91,8 +95,9 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         # Handed on to the text as it was counted at the start.
         unused_copies=2,
         paused_since=None,
+        asked=AskedKept(),
     )
-    text = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    text = asyncio.run(status_of(parts, safe_mode=False))
     assert (
         "At the start, no open run was working in 2 workspaces."
         " lamplighter code list shows them."
@@ -134,6 +139,7 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
         jobs=NoJobs(),
         unused_copies=0,
         paused_since=None,
+        asked=AskedKept(),
     )
 
 
@@ -145,8 +151,8 @@ def test_safe_mode_counts_the_messages_it_keeps_for_later() -> None:
             accepted = await parts.inbox.accept(inbound(native_id))
             assert not isinstance(accepted, Failure), accepted
         return (
-            await facts_of(parts, safe_mode=True, leaves_mac=False),
-            await facts_of(parts, safe_mode=False, leaves_mac=False),
+            await facts_of(parts, safe_mode=True),
+            await facts_of(parts, safe_mode=False),
         )
 
     safe, serving = asyncio.run(scene())
@@ -165,7 +171,7 @@ def test_a_message_you_took_back_is_no_longer_counted_kept() -> None:
         for native_id in ("m1", "m2"):
             accepted = await parts.inbox.accept(inbound(native_id))
             assert not isinstance(accepted, Failure), accepted
-        return await facts_of(parts, safe_mode=True, leaves_mac=False)
+        return await facts_of(parts, safe_mode=True)
 
     safe = asyncio.run(scene())
     assert isinstance(safe, StatusFacts) and safe.kept_messages == 1
@@ -174,17 +180,17 @@ def test_a_message_you_took_back_is_no_longer_counted_kept() -> None:
 def test_the_status_reads_your_zone_each_time_it_is_given() -> None:
     zones = [ZoneInfo("UTC")]
     parts = dataclasses.replace(_parts(), zone=lambda: zones[0])
-    first = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    first = asyncio.run(status_of(parts, safe_mode=False))
     zones[0] = ZoneInfo("Asia/Tokyo")
-    second = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    second = asyncio.run(status_of(parts, safe_mode=False))
     assert "Nov 26, 7:00 AM" in first and "Nov 26, 4:00 PM" in second
 
 
 def test_a_failed_read_is_given_back_and_the_text_says_so() -> None:
     parts = _parts(FailingTail({}, 200_000))
-    found = asyncio.run(facts_of(parts, safe_mode=False, leaves_mac=False))
+    found = asyncio.run(facts_of(parts, safe_mode=False))
     assert isinstance(found, Failure)
-    text = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    text = asyncio.run(status_of(parts, safe_mode=False))
     assert text == "The status could not be read: made up"
 
 
@@ -252,7 +258,7 @@ def test_a_question_that_waits_is_read_whole_once_until_something_is_saved() -> 
     parts.questions.put(SESSION, "mac", question_of(SESSION))
 
     async def asking() -> tuple[Asking, ...]:
-        facts = await facts_of(parts, safe_mode=False, leaves_mac=False)
+        facts = await facts_of(parts, safe_mode=False)
         assert isinstance(facts, StatusFacts)
         return facts.asking
 
@@ -274,14 +280,56 @@ def test_a_question_that_waits_is_read_whole_once_until_something_is_saved() -> 
     asyncio.run(scene())
 
 
+class DeletedLog(InMemoryEventLog):
+    """A log whose sessions can be taken away, as a delete does."""
+
+    def __init__(self) -> None:
+        """Start with all sessions there."""
+        super().__init__({}, 200_000)
+        self.gone = False
+
+    async def read(
+        self, session_id: str, after_seq: int
+    ) -> tuple[Event, ...] | Failure:
+        """Give no events once the sessions are deleted."""
+        return () if self.gone else await super().read(session_id, after_seq)
+
+
+def test_a_question_whose_session_was_deleted_is_not_shown_again() -> None:
+    # The workers let go of a question a moment after its run ended, and the session
+    # can be deleted in between.
+    log, kept = DeletedLog(), AskedKept()
+    question = OpenQuestion("mac", SESSION, ASK, SESSION)
+
+    async def scene() -> None:
+        assert not isinstance(await log.append(SESSION, saved(waiting()), 0), Failure)
+        asked = await kept.now(log, [question])
+        assert asked == (Asking("wait", SESSION, UNTIL, "ap-1"),)
+        log.gone = True
+        assert await kept.now(log, [question]) == ()
+
+    asyncio.run(scene())
+
+
+def test_a_helpers_question_is_named_by_the_session_you_talk_to() -> None:
+    log = WholeReads()
+    question = OpenQuestion("mac", SESSION, ASK, "sess-you")
+
+    async def scene() -> None:
+        assert not isinstance(await log.append(SESSION, saved(waiting()), 0), Failure)
+        asked = await AskedKept().now(log, [question])
+        assert asked == (Asking("wait", "sess-you", UNTIL, "ap-1"),)
+
+    asyncio.run(scene())
+
+
 def question_of(session_id: str) -> Outbound:
-    ask = ApprovalAsk("ap-1", "wait 1", None, UNTIL)
     return Outbound(
         out_id=out_id_for(session_id, 1),
         session_id=session_id,
         kind="approval_request",
         text="May it wait?",
-        approval=ask,
+        approval=ASK,
     )
 
 

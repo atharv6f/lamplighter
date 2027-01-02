@@ -37,6 +37,7 @@ def test_the_list_holds_every_built_in_tool(tmp_path: Path) -> None:
     config = load_config(Trial(tmp_path).settings)
     assert [entry.spec.name for entry in tool_entries(config)] == [
         "edit_file",
+        "load_skill",
         "look_at_page",
         "read_file",
         "read_only_shell",
@@ -70,7 +71,7 @@ def test_the_capture_rebuild_holds_the_front_a_run_sends(tmp_path: Path) -> None
     assert len(rebuild.system_texts) == 6
     assert spec.system_texts[-1] == harness_texts.ABOUT_LAMPLIGHTER
     facts = rebuild.system_texts[-1]
-    assert "- Models: The user picks one in the app or settings" in facts
+    assert "- Models: The user picks one in the app, at a provider" in facts
     assert harness_texts.MODEL_IN_USE not in facts
     # A run lists memory's tools and the explorer beside the built-in ones,
     # as the loop lists them from its spec.

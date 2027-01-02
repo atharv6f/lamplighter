@@ -63,7 +63,7 @@ struct ChatUndoPanel: View {
             }
         }
         if let apply = undo.apply {
-            ChatUndoAfter(undo: undo, apply: apply, zone: context.source.loader.ownerZone)
+            ChatUndoAfter(undo: undo, apply: apply)
             // Side by side from the left, as the buttons of the chat's other
             // panels and of a stopped run are.
             HStack(spacing: Space.blocks) {
@@ -112,12 +112,11 @@ private struct ChatUndoGroupView: View {
 struct ChatUndoAfter: View {
     let undo: ChatUndo
     let apply: ActControl<UndoApplyParams, UndoApplyReturns>
-    let zone: DrawingZone
 
     var body: some View {
         if let card = apply.card {
             ChallengeCardView(
-                card: card, state: apply.state, zone: zone,
+                card: card, state: apply.state,
                 confirm: { Task { await undo.confirm() } }, cancel: { apply.cancel() })
         }
         if let after = actAfter(

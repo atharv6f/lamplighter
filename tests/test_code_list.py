@@ -75,7 +75,7 @@ def info(workspace_id: str, **changed: object) -> WorkspaceInfo:
         branch_tip=TIP,
         created_at=AT,
         tainted=False,
-        private=False,
+        kept_here=False,
         job=None,
         request=code_request(),
     )
@@ -341,7 +341,7 @@ def test_a_run_a_kill_left_open_is_named_once_the_start_has_noted_it(
         parts = parts_on(path, keyboard, screen, errs)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(path.exists, "open its socket")
-        coding = asyncio.ensure_future(start_coding("shop", None, False, parts))
+        coding = asyncio.ensure_future(start_coding("shop", None, parts))
         try:
             await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
             keyboard.type(b"Add a discount.\n")

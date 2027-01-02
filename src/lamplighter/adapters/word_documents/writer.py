@@ -13,19 +13,27 @@ from docx.document import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 from docx.shared import Emu, Pt
+from docx.text.paragraph import Paragraph
 
 from lamplighter.adapters.word_documents import styles
 from lamplighter.adapters.word_documents.charts import add_chart
 from lamplighter.adapters.word_documents.diagrams import add_diagram
 from lamplighter.adapters.word_documents.lists import WordLists
 from lamplighter.adapters.word_documents.tables import add_table
-from lamplighter.adapters.word_documents.words import clean, tick_box, write_words
+from lamplighter.adapters.word_documents.words import (
+    clean,
+    name_part,
+    tick_box,
+    write_words,
+)
+from lamplighter.core.artifact_tabs import held_as
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactPart,
     Failure,
     JsonValue,
     LaidOutDiagram,
+    Look,
     needs_places,
 )
 
@@ -43,7 +51,8 @@ class WordDocuments:
         """Make the file on a thread, since a long one takes seconds."""
         missing = [
             part.part_id
-            for part in at.parts
+            for _, document in held_as(at, "document")
+            for part in document.parts
             if needs_places(part) and part.part_id not in diagrams
         ]
         if missing:
@@ -60,7 +69,9 @@ def _written(at: ArtifactAt, diagrams: Mapping[str, LaidOutDiagram]) -> bytes:
     file = docx.Document()
     _unname(file)
     styles.set_styles(file, at.look)
-    _Body(file, at, diagrams).write()
+    body = _Body(file, at.look, diagrams)
+    for name, document in held_as(at, "document"):
+        body.write(document.parts, name)
     out = io.BytesIO()
     file.save(out)
     return _with_no_times(out.getvalue())
@@ -91,28 +102,35 @@ def _with_no_times(data: bytes) -> bytes:
 
 
 class _Body:
-    """Writes the parts of one document into one file, in their order."""
+    """Writes the parts of documents into one file, in their order."""
 
     def __init__(
         self,
         file: Document,
-        at: ArtifactAt,
+        look: Look,
         diagrams: Mapping[str, LaidOutDiagram],
     ) -> None:
         self._file = file
-        self._look = at.look
-        self._parts = at.parts
+        self._look = look
         self._lists = WordLists(file)
         self._diagrams = diagrams
         self._drawings = 0
-        self._room = Pt(styles.room(at.look))
+        self._named = 0
+        self._tabs = 0
+        self._room = Pt(styles.room(look))
         section = file.sections[0]
         sides = (section.left_margin or 0) + (section.right_margin or 0)
         self._wide = Emu((section.page_width or 0) - sides)
 
-    def write(self) -> None:
-        title = _title(self._parts)
-        for part in self._parts:
+    def write(self, parts: tuple[ArtifactPart, ...], tab: str) -> None:
+        """Write one document. One in a tab starts on a page under the tab's name."""
+        if tab:
+            self._lists.end(self._room)
+            name = self._file.add_paragraph(clean(tab), styles.TAB)
+            name.paragraph_format.page_break_before = self._tabs > 0
+            self._tabs += 1
+        title = _title(parts)
+        for part in parts:
             if part.kind != "item":
                 self._lists.end(self._room)
             if part is title:
@@ -131,11 +149,12 @@ class _Body:
             case "quote":
                 self._words(part, styles.QUOTE)
             case "code":
-                self._write_code(str(part.body["text"]))
+                self._write_code(part, str(part.body["text"]))
             case "rule":
-                self._write_rule()
+                self._write_rule(part)
             case "table":
-                add_table(self._file, part, self._look, self._wide)
+                table = add_table(self._file, part, self._look, self._wide)
+                self._name(table.rows[0].cells[0].paragraphs[0], part)
                 self._add_space()
             case "chart" | "diagram":
                 self._write_drawing(part)
@@ -143,7 +162,13 @@ class _Body:
                 self._words(part, "Normal")
 
     def _words(self, part: ArtifactPart, style: str) -> None:
-        write_words(self._file.add_paragraph(style=style), part.body["runs"])
+        paragraph = self._file.add_paragraph(style=style)
+        write_words(paragraph, part.body["runs"])
+        self._name(paragraph, part)
+
+    def _name(self, paragraph: Paragraph, part: ArtifactPart) -> None:
+        name_part(paragraph, part.part_id, self._named)
+        self._named += 1
 
     def _write_item(self, part: ArtifactPart) -> None:
         paragraph = self._file.add_paragraph(style=styles.ITEM)
@@ -155,11 +180,12 @@ class _Body:
         if mark == "box":
             tick_box(paragraph, part.body.get("done") is True)
         write_words(paragraph, part.body["runs"])
+        self._name(paragraph, part)
 
-    def _write_code(self, text: str) -> None:
-        self._file.add_paragraph(clean(text), style=styles.CODE)
+    def _write_code(self, part: ArtifactPart, text: str) -> None:
+        self._name(self._file.add_paragraph(clean(text), style=styles.CODE), part)
 
-    def _write_rule(self) -> None:
+    def _write_rule(self, part: ArtifactPart) -> None:
         paragraph = self._file.add_paragraph()
         color = styles.line_color(self._look)[1:]
         paragraph._element.get_or_add_pPr().insert_element_before(
@@ -169,13 +195,15 @@ class _Body:
             ),
             "w:spacing",
         )
+        self._name(paragraph, part)
 
     def _write_drawing(self, part: ArtifactPart) -> None:
         if "broken" in part.body:
-            self._write_code(str(part.body["broken"]))
+            self._write_code(part, str(part.body["broken"]))
             return
         if part.body.get("title"):
-            self._file.add_paragraph(clean(str(part.body["title"])), styles.CAPTION)
+            title = clean(str(part.body["title"]))
+            self._name(self._file.add_paragraph(title, styles.CAPTION), part)
         self._drawings += 1
         number, wide = self._drawings, self._wide
         paragraph = self._file.add_paragraph()

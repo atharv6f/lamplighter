@@ -1,0 +1,39 @@
+# Google Drive, through Google's own MCP server, for the copies you put there
+# from the app. The app's Connect puts this file in your connectors folder, and
+# you sign in with Google. A client you gave for Gmail or Calendar is used again
+# here, with a sign-in of its own.
+v = 1
+
+[server]
+service = "drive"
+transport = "http"
+url = "https://drivemcp.googleapis.com/mcp/v1self"
+
+[server.sign_in]
+kind = "oauth"
+issuer = "https://accounts.google.com"
+authorization_endpoint = "https://accounts.google.com/o/oauth2/v2/auth"
+token_endpoint = "https://oauth2.googleapis.com/token"
+revocation_endpoint = "https://oauth2.googleapis.com/revoke"
+resource = "https://drivemcp.googleapis.com/mcp/v1self"
+# The first two let Google say whose account you signed in to. The last reaches
+# only the files made with it, and nothing else in your Drive.
+scopes = ["openid", "email", "https://www.googleapis.com/auth/drive.file"]
+client = "typed"
+client_secret = true
+redirect_port = 0
+extra_authorization = { access_type = "offline", prompt = "select_account consent" }
+
+# No chat or job is given these: a copy is made only when you press for one.
+[[set]]
+name = "drive"
+about = "Put copies of what you made in your Google Drive."
+by_hand = true
+
+# Only you can open the copy until you share it at Google.
+[[tool]]
+name = "save_copy"
+server_tool = "google_api/save_copy"
+class = "compensable"
+seen_by_others = false
+undo = { tool = "trash_file", from_result = { fileId = "/id" }, note = "moves the copy to the trash of your Google Drive, with any changes made to it since" }

@@ -8,7 +8,7 @@ import asyncio
 import dataclasses
 
 from lamplighter.adapters import ScriptedReply
-from lamplighter.core import TurnEnd, run_turn, session_is_private
+from lamplighter.core import TurnEnd, run_turn, session_is_kept
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.sub_run_brief import SubRunBrief
 from lamplighter.core.sub_run_start import brief_row
@@ -67,7 +67,7 @@ def test_a_run_kept_on_this_mac_calls_no_model_that_leaves_it() -> None:
     assert end.payload["detail"] == "no_model"
     (started,) = _starts(events)
     assert started.payload["on_this_mac"] is True
-    assert started.payload["private"] is False
+    assert started.payload["kept_here"] is False
 
 
 def test_the_next_run_of_the_session_is_an_ordinary_one() -> None:
@@ -85,7 +85,7 @@ def test_the_next_run_of_the_session_is_an_ordinary_one() -> None:
     first, second = _starts(events)
     assert "on_this_mac" not in second.payload
     assert first.payload["on_this_mac"] is True
-    assert not session_is_private(events)
+    assert not session_is_kept(events)
 
 
 def test_the_child_of_a_run_kept_on_this_mac_is_kept_there_too() -> None:

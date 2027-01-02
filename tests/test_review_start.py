@@ -85,9 +85,9 @@ class Kit:
         self.rules = CODE_RULES
         self.github: dict[str, str] = {"shop": "made-up-owner/shop"}
 
-    def prepare(self, pull: int = OWN, private: bool = False) -> Failure | None:
+    def prepare(self, pull: int = OWN, kept_here: bool = False) -> Failure | None:
         """Put your review's first row for `pull`, then start the review."""
-        row = first_row(pull, private)
+        row = first_row(pull, kept_here)
         accepted = run(self.inbox.accept(row))
         assert not isinstance(accepted, Failure), accepted
         (entry,) = [r for r in self.pending() if r.inbound.native_id == "n1"]
@@ -121,7 +121,7 @@ class Kit:
         return row
 
 
-def first_row(pull: int, private: bool) -> Inbound:
+def first_row(pull: int, kept_here: bool) -> Inbound:
     """Your review's first row, as the command puts it."""
     return Inbound(
         channel="telegram",
@@ -132,7 +132,7 @@ def first_row(pull: int, private: bool) -> Inbound:
         text=f"[Review pull request #{pull} of shop.]",
         sent_at=NOW,
         received_at=NOW,
-        private=private,
+        kept_here=kept_here,
         workspace=WorkspaceAsk(ONE, None, PullAsk("shop", pull, "main")),
     )
 
@@ -151,7 +151,7 @@ def test_a_review_of_your_branch_puts_a_row_with_its_change_and_tests(
         "n1#prepared",
         "sess-a",
     )
-    assert (row.sender, row.outside, row.private) == (
+    assert (row.sender, row.outside, row.kept_here) == (
         Sender("harness", True),
         True,
         False,
@@ -201,13 +201,13 @@ def test_a_repository_whose_tests_nobody_named_is_reviewed_without_them(
     assert kit.runner.jobs == []
 
 
-def test_a_private_review_asks_for_a_private_copy(tmp_path: Path) -> None:
+def test_a_kept_review_asks_for_a_kept_copy(tmp_path: Path) -> None:
     kit = Kit(tmp_path)
-    assert kit.prepare(private=True) is None
+    assert kit.prepare(kept_here=True) is None
     row = kit.prepared()
-    assert row.private is True
+    assert row.kept_here is True
     assert row.workspace is not None and row.workspace.request is not None
-    assert row.workspace.request.private is True
+    assert row.workspace.request.kept_here is True
 
 
 def test_a_pull_request_that_moved_after_a_kill_is_started_again(

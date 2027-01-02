@@ -20,6 +20,7 @@ from tests.contract.workspaces import KINDS, WorkspaceKind
 from tests.workspace_kit import (
     CODE_RULES,
     LATER,
+    LATEST,
     NOW,
     REPOS,
     REVIEW_RULES,
@@ -323,9 +324,9 @@ def test_a_create_after_a_discard_is_a_conflict(workspace: Workspace) -> None:
 def test_a_create_after_a_mark_gives_the_marks(workspace: Workspace) -> None:
     made(run(workspace.create(ONE, code_request(), NOW)))
     assert run(workspace.mark_tainted(ONE)) is None
-    assert run(workspace.mark_private(ONE)) is None
+    assert run(workspace.mark_kept_here(ONE, NOW)) is None
     again = made(run(workspace.create(ONE, code_request(), LATER)))
-    assert (again.tainted, again.private) == (True, True)
+    assert (again.tainted, again.kept_here) == (True, True)
 
 
 def test_a_second_mark_does_nothing_more(workspace: Workspace) -> None:
@@ -333,12 +334,43 @@ def test_a_second_mark_does_nothing_more(workspace: Workspace) -> None:
     assert run(workspace.mark_tainted(ONE)) is None
     assert run(workspace.mark_tainted(ONE)) is None
     again = made(run(workspace.create(ONE, code_request(), LATER)))
-    assert (again.tainted, again.private) == (True, False)
+    assert (again.tainted, again.kept_here) == (True, False)
 
 
 def test_a_mark_of_an_unknown_id_is_a_conflict(workspace: Workspace) -> None:
     assert failed(run(workspace.mark_tainted(ONE))).kind == "conflict"
-    assert failed(run(workspace.mark_private(ONE))).kind == "conflict"
+    assert failed(run(workspace.mark_kept_here(ONE, NOW))).kind == "conflict"
+
+
+def kept_here(workspace: Workspace) -> bool:
+    """Say whether the one copy is kept on this Mac, as a later create gives it."""
+    return made(run(workspace.create(ONE, code_request(), LATER))).kept_here
+
+
+def test_your_yes_sends_a_copy_out_until_a_run_here_works_in_it_again(
+    workspace: Workspace,
+) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.mark_kept_here(ONE, NOW)) is None
+    assert made(run(workspace.send_out(ONE, LATER))).kept_here is False
+    assert kept_here(workspace) is False
+    assert run(workspace.mark_kept_here(ONE, LATEST)) is None
+    # The same yes, asked of it again, is older than that work.
+    assert made(run(workspace.send_out(ONE, LATER))).kept_here is True
+    assert kept_here(workspace) is True
+
+
+def test_an_earlier_mark_that_comes_late_moves_nothing_back(
+    workspace: Workspace,
+) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.mark_kept_here(ONE, LATEST)) is None
+    assert run(workspace.mark_kept_here(ONE, NOW)) is None
+    assert made(run(workspace.send_out(ONE, LATER))).kept_here is True
+
+
+def test_a_yes_for_an_unknown_copy_is_a_conflict(workspace: Workspace) -> None:
+    assert failed(run(workspace.send_out(ONE, NOW))).kind == "conflict"
 
 
 def test_two_ids_give_two_folders_and_two_branches(workspace: Workspace) -> None:

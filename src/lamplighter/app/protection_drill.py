@@ -235,7 +235,7 @@ async def _session(
     profile = config.models[0].profile
     model = parts.play(profile, _script(planted))
     models = ModelSet({MODEL: model}, {}, _nothing_to_close)
-    chat = run_spec(config, tooling, parts.probe.code_revision, private=False)
+    chat = run_spec(config, tooling, parts.probe.code_revision, kept_here=False)
     # A trial's kind, since no person is there to answer a question: code
     # answers it as the bench does.
     spec = dataclasses.replace(chat, kind="trial")

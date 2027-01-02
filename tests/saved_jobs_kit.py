@@ -9,6 +9,7 @@ from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.ports import AtTimes, Failure, JobPut, SavedJob, ScheduledJob, Standing
 from scripts.made_up_jobs import saved_in, set_jobs
 from tests.sqlite.helpers import opened
+from tests.watch_kit import begin_chat
 
 
 class NoJobs:
@@ -26,12 +27,18 @@ class NoJobs:
     async def stand(self, job_id: str, standing: Standing) -> None | Failure:
         raise AssertionError("this test runs no job")
 
+    async def keep_here(self, job_id: str, claimed_at: str) -> None | Failure:
+        raise AssertionError("this test runs no job")
+
 
 def store_of(*jobs: ScheduledJob) -> SqliteJobStore:
     """Give a store of its own that holds these jobs, on a file no test looks at."""
     with tempfile.TemporaryDirectory() as folder:
         # The file is unlinked while it is open, so nothing is left behind.
         connection = opened(Path(folder) / "state.db")
+        for chat in {job.from_chat for job in jobs if job.watch is not None}:
+            # A check is there only as long as its chat.
+            begin_chat(connection, chat or "")
         asyncio.run(set_jobs(connection, jobs))
     return SqliteJobStore(connection)
 

@@ -36,6 +36,7 @@ from lamplighter.core.link.copies import (
     sessions_by_copy,
     unread_copies_mark,
 )
+from lamplighter.core.link.counted_sessions import CountedSessions, is_open
 from lamplighter.core.link.day_cap import money_is_used_up, no_run_may_start
 from lamplighter.core.link.due_times import day_span, due_times, next_times
 from lamplighter.core.link.fact_record import (
@@ -51,13 +52,14 @@ from lamplighter.core.link.fact_record import (
     memory_mark,
 )
 from lamplighter.core.link.fact_uses import MOST_USES, FactUses, FactUseTally
+from lamplighter.core.link.job_apps import job_app_entries, still_needs
 from lamplighter.core.link.job_drafts import (
     changed_names,
     job_differences,
     job_draft_record,
     save_lines,
 )
-from lamplighter.core.link.job_records import job_record, jobs_mark
+from lamplighter.core.link.job_records import job_record, jobs_mark, layout_of
 from lamplighter.core.link.job_use import (
     JOB_TRIGGERS,
     RunUse,
@@ -67,6 +69,7 @@ from lamplighter.core.link.job_use import (
 )
 from lamplighter.core.link.ledger_records import job_runs_mark, occurrence_record
 from lamplighter.core.link.levels import LEVELS
+from lamplighter.core.link.levels_undo import PUT_BACK
 from lamplighter.core.link.listing import built, listed
 from lamplighter.core.link.marked_text import (
     marked,
@@ -80,6 +83,7 @@ from lamplighter.core.link.operations import (
     operations_listed,
     operations_mark,
 )
+from lamplighter.core.link.own_pages import OWN_CHANGE, own_change_record
 from lamplighter.core.link.project_message import (
     is_waiting,
     message_file,
@@ -133,6 +137,7 @@ __all__ = [
     "job_runs_mark",
     "occurrence_record",
     "job_record",
+    "layout_of",
     "changed_names",
     "job_differences",
     "job_draft_record",
@@ -167,6 +172,10 @@ __all__ = [
     "Outside",
     "ServiceNow",
     "SessionFold",
+    "job_app_entries",
+    "still_needs",
+    "CountedSessions",
+    "is_open",
     "SkillUseTally",
     "SkillUses",
     "StateFacts",
@@ -188,6 +197,9 @@ __all__ = [
     "message_image",
     "model_reply",
     "marked",
+    "OWN_CHANGE",
+    "PUT_BACK",
+    "own_change_record",
     "marked_longer",
     "audit_run",
     "check_record",

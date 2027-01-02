@@ -33,9 +33,11 @@ from lamplighter.ports import (
     FailureKind,
     JsonObject,
     JsonValue,
+    LeftOut,
     MemoryItem,
     ToolEntry,
     in_use,
+    to_plain,
     visible,
 )
 
@@ -51,6 +53,8 @@ class _Done:
     `memory` is the result's own field for the tool. `tainted` marks a
     result that shows outside text. `candidate` is the `memory_candidate`
     payload of a `remember` the gate decided, saved before the result.
+    `left_out` are the facts kept on this Mac that a search passed over. They
+    are shown to you alone.
     """
 
     text: str
@@ -58,6 +62,7 @@ class _Done:
     memory: JsonObject
     tainted: bool = False
     candidate: JsonObject | None = None
+    left_out: tuple[LeftOut, ...] = ()
     refused: bool = False
 
 
@@ -69,7 +74,7 @@ class _Call:
     by: ByRun
     call: OpenCall
     arguments: JsonObject
-    private: bool
+    kept_here: bool
     tainted: bool
     settings: MemorySettings
     deps: Deps
@@ -99,7 +104,7 @@ async def run_memory_call(
         by=ByRun(session_id, open_run_id(view)),
         call=call,
         arguments=part.arguments,
-        private=spec.private or view.private,
+        kept_here=spec.kept_here or view.kept_here,
         tainted=tainted_at(view.tainted_from, call.reply_seq),
         settings=spec.memory,
         deps=deps,
@@ -130,6 +135,8 @@ def _payload(view: RunView, call: OpenCall, done: _Done) -> JsonObject:
         "text": warned_if_repeated(view, call, done.text),
         "memory": done.memory,
     }
+    if done.left_out:
+        payload["left_out"] = [to_plain(fact) for fact in done.left_out]
     if done.tainted:
         # The text is in the wrapper for outside text, as a tool's outside
         # result is, so the trace marks it the same way.
@@ -179,8 +186,8 @@ def _candidate(view: RunView, work: _Call) -> Candidate:
         reply_seq=work.call.reply_seq,
         call_index=work.call.place,
         tainted=work.tainted,
-        private=work.private,
-        sees_private=work.private,
+        kept_here=work.kept_here,
+        sees_kept=work.kept_here,
         your_words=view.your_words,
         run_count=view.memory_count,
         max_per_run=work.settings.max_per_run,
@@ -271,7 +278,7 @@ def _candidate_payload(made: Candidate, work: _Call, decision: Decision) -> Json
         "quote": WITHHELD if secret and made.quote is not None else made.quote,
         "replaces": made.replaces,
         "tainted": made.tainted,
-        "private": made.private,
+        "kept_here": made.kept_here,
         "outcome": decision.outcome,
         "reason": decision.reason,
         # The gate names an item for a refusal only for a duplicate or one
@@ -286,13 +293,44 @@ async def _recall(work: _Call) -> _Done:
     query = _given(work.arguments, "query") or ""
     k = work.arguments.get("k")
     wanted = k if type(k) is int else min(DEFAULT_RECALL, work.settings.recall_max)
-    found = await work.deps.memory.recall(query, wanted, work.private)
+    found = await work.deps.memory.recall(query, wanted, work.kept_here)
     if isinstance(found, Failure):
         text = f"Memory could not be searched ({found.kind})."
         return _Done(text, True, {"item_ids": []})
+    kept = await _kept_here(query, wanted, work)
+    if isinstance(kept, Failure):
+        text = f"Memory could not be searched ({kept.kind})."
+        return _Done(text, True, {"item_ids": []})
+    # A fact this chat saved itself is in its own words already, so it went out
+    # with the chat when you sent that to this model.
+    own = tuple(item for item in kept if _may_name(item, work))
+    found = (*own, *found)[:wanted]
     memory: JsonObject = {"item_ids": [item.id for item in found]}
-    tainted = any(item.tainted for item in found)
-    return _Done(recall_text(found), False, memory, tainted=tainted)
+    return _Done(
+        recall_text(found),
+        False,
+        memory,
+        tainted=any(item.tainted for item in found),
+        left_out=tuple(
+            LeftOut("fact", item.id, item.text) for item in kept if item not in own
+        ),
+    )
+
+
+def _may_name(item: MemoryItem, work: _Call) -> bool:
+    return visible(item, work.kept_here) or item.session_id == work.session_id
+
+
+async def _kept_here(
+    query: str, wanted: int, work: _Call
+) -> tuple[MemoryItem, ...] | Failure:
+    # The facts kept on this Mac that the same search finds for a run kept here.
+    if work.kept_here:
+        return ()
+    found = await work.deps.memory.recall(query, wanted, True)
+    if isinstance(found, Failure):
+        return found
+    return tuple(item for item in found if item.kept_here)
 
 
 async def _forget(work: _Call) -> _Done:
@@ -318,8 +356,7 @@ async def _forget(work: _Call) -> _Done:
         return _Done(text, True, untouched)
     items = stored.items
     found = next(
-        (item for item in items if item.id == item_id and visible(item, work.private)),
-        None,
+        (item for item in items if item.id == item_id and _may_name(item, work)), None
     )
     if found is None:
         return refused(f"No memory has the id {item_id}.")
@@ -327,7 +364,8 @@ async def _forget(work: _Call) -> _Done:
         return _Done(
             FORGET_TEXT.format(id=item_id), False, {**untouched, "forgot": True}
         )
-    usable = found.status == "quarantined" or in_use(found, items, work.private)
+    sees = work.kept_here or found.kept_here
+    usable = found.status == "quarantined" or in_use(found, items, sees)
     if not usable:
         status = "replaced" if found.status == "active" else found.status
         return refused(not_in_use_text(item_id, status))

@@ -19,11 +19,11 @@ public enum LookWords {
 
     /// How a message that asks for another look starts. The owner ends it. A
     /// title that may hold words from outside this Mac stays out, since the
-    /// message reads as the owner's own. So does one of a private artifact,
-    /// since the chat beside it may not be private.
+    /// message reads as the owner's own. So does one of an artifact
+    /// kept on this Mac, since the chat beside it may be on another model.
     public static func start(for artifact: Artifact) -> String {
         let name =
-            artifact.outside || artifact.private ? artifact.id.rawValue : "“\(artifact.title)”"
+            artifact.outside || artifact.keptHere ? artifact.id.rawValue : "“\(artifact.title)”"
         return "Give \(name) this look: "
     }
 }

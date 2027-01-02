@@ -18,6 +18,8 @@ from lamplighter.app.job_tools_parts import (
 )
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core import by_hand_row
+from lamplighter.core.job_kept import row_kept_here
+from lamplighter.core.reply_places import row_that_reaches_you
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -31,6 +33,7 @@ from lamplighter.ports import (
 )
 
 RUN_JOB = "run_job"
+LOOKS_BY_ITSELF = "That is a check. It looks by itself, so there is no run to start."
 RUNNING = "A run of this job is going on. Its next one can start when that ends."
 STARTED = (
     "Started a run of job {id}. It works on its own, and its reply comes to the"
@@ -43,9 +46,10 @@ _ROWS = 50
 _SECOND = timedelta(seconds=1)
 _SPEC = ToolSpec(
     RUN_JOB,
-    "Run one of the person's jobs once, now, beside its set times. They are"
-    " asked for a yes. Its reply comes from the job later, not as this call's"
-    " result.",
+    "Run one of the person's jobs once, now, beside its set times, when they"
+    " ask for a run. If they ask why one failed, say why, and let them say whether it"
+    " runs again. They are asked for a yes. Its reply comes from the job later, not as"
+    " this call's result.",
     {
         "type": "object",
         "properties": {"job": {"type": "string", "description": "The job's id."}},
@@ -152,6 +156,8 @@ class JobStarts:
         job = job_named(self._parts, jobs, job_id)
         if job is None:
             return no_such_job(self._parts, jobs, job_id)
+        if job.watch is not None:
+            return refused(LOOKS_BY_ITSELF)
         going = await self._parts.ledger.unsettled()
         if isinstance(going, Failure):
             return going
@@ -164,4 +170,9 @@ class JobStarts:
         if isinstance(taken, Failure):
             return taken
         hashes = check_hashes(self._parts.folder, (job,), file_bytes)
-        return by_hand_row(job, hashes, now, {row.key for row in taken})
+        here = await self._parts.starts_here(job.model)
+        if isinstance(here, Failure):
+            return here
+        row = by_hand_row(job, hashes, now, {row.key for row in taken})
+        reaching = row_that_reaches_you(row, self._parts.phone_paired())
+        return row_kept_here(reaching, here)

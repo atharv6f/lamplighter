@@ -18,6 +18,7 @@ from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.artifact_tools import (
     ARTIFACT_KINDS,
+    artifact_entries,
     artifact_run_spec,
     with_artifacts,
 )
@@ -118,6 +119,7 @@ from lamplighter.core.failure_cases import (
     trial_run,
 )
 from lamplighter.core.folder_turns import FolderTurns
+from lamplighter.core.handed_call import handed_spec
 from lamplighter.core.held import Held
 from lamplighter.core.hold_step import Holding
 from lamplighter.core.intake import (
@@ -149,6 +151,7 @@ from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
 from lamplighter.core.job_state import job_state
 from lamplighter.core.jobs_report import jobs_lines
+from lamplighter.core.look_up_again import ReadsInUse
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
     HeldOutUses,
@@ -185,6 +188,7 @@ from lamplighter.core.memory_moves import (
     confirmed,
     emptied,
     expired,
+    for_every_chat,
     forgotten,
     held_since,
     refused,
@@ -211,6 +215,7 @@ from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
+    ModelThinking,
     ModelWriting,
     Observers,
     ToolCallEnded,
@@ -414,11 +419,12 @@ from lamplighter.core.session_lanes import (
     CHAT_LANE,
     CODE_LANE,
     COMMENT_LANE,
+    HANDED_LANE,
     LANES,
     Lane,
     SessionLanes,
 )
-from lamplighter.core.session_privacy import private_now, session_is_private
+from lamplighter.core.session_privacy import kept_now, session_is_kept
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.shadow_actions import WantedAction, wanted_actions
 from lamplighter.core.shadow_report import (
@@ -450,6 +456,7 @@ from lamplighter.core.status_text import (
     StatusFacts,
     Working,
     asking_of,
+    is_look,
     next_jobs,
     status_text,
     working_of,
@@ -515,6 +522,8 @@ __all__ = [
     "CommentDesk",
     "CommentParts",
     "ARTIFACT_KINDS",
+    "artifact_entries",
+    "ReadsInUse",
     "artifact_run_spec",
     "with_artifacts",
     "described_for_accounts",
@@ -722,6 +731,7 @@ __all__ = [
     "twin_in_use",
     "confirmed",
     "expired",
+    "for_every_chat",
     "forgotten",
     "brought_back",
     "held_since",
@@ -849,6 +859,7 @@ __all__ = [
     "undone_at_yes",
     "ModelCallEnded",
     "ModelCallStarted",
+    "ModelThinking",
     "ModelWriting",
     "Observers",
     "PassDone",
@@ -893,8 +904,8 @@ __all__ = [
     "QUICK_HEALTH_SECONDS",
     "project_while_open",
     "rebuild_messages",
-    "private_now",
-    "session_is_private",
+    "kept_now",
+    "session_is_kept",
     "asked_workspace",
     "route_for",
     "run_intake",
@@ -948,7 +959,9 @@ __all__ = [
     "results_waiting",
     "BACKGROUND_LANE",
     "CHAT_LANE",
+    "handed_spec",
     "COMMENT_LANE",
+    "HANDED_LANE",
     "CODE_LANE",
     "LANES",
     "Lane",
@@ -963,6 +976,7 @@ __all__ = [
     "run_safe_intake",
     "status_facts_of",
     "status_text",
+    "is_look",
     "working_of",
     "ScreenFamily",
     "check_job",

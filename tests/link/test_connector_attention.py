@@ -25,10 +25,12 @@ from tests.link.act_kit import run
 from tests.link.feeds import quiet_feed, save_made
 from tests.link.made_events import Log
 from tests.link.test_connectors import Bench, made_bench, restarted
+from tests.no_changes import NoChanges
 from tests.saved_jobs_kit import NoJobs
 from tests.schedule_kit import NO_REPOS
 from tests.test_connector_approval import TOOLS
 from tests.test_connector_file import HTTP_FILE
+from tests.watch_kit import NoFindings
 
 
 @pytest.fixture
@@ -147,12 +149,18 @@ def test_all_that_waits_for_one_sign_in_is_one_entry_since_the_first(
     jobs.ended(due, "waiting", "sign_in_needed:notes")
     jobs.row("tide-watch", 23)
     parts = JobsParts(
-        jobs.ledger, NoJobs(), tmp_path, NO_REPOS, InMemoryRolloutLedger()
+        jobs.ledger,
+        NoJobs(),
+        tmp_path,
+        NO_REPOS,
+        InMemoryRolloutLedger(),
+        NoChanges(),
+        NoFindings(),
     )
     own = OwnParts([bench.parts, parts])
     bench.link = replace(bench.link, context=replace(bench.link.context, own=own))
     [entry] = _ending(bench)
-    job = JobName(job="morning-mail", private=False, rehearsal=False)
+    job = JobName(job="morning-mail", kept_here=False, rehearsal=False)
     assert entry.holds_up == (
         HeldUp(job=job, since=due.due_at),
         HeldUp(session="sess-1", since=first),

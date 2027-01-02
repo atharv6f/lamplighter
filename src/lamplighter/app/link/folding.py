@@ -56,7 +56,7 @@ async def fold_batch(
     """
     batch = FoldedBatch({}, [], [])
     for event in events:
-        session_id = _session_of(event)
+        session_id = session_of(event)
         if session_id is None:
             batch.unplaced.append(event)
             continue
@@ -196,10 +196,13 @@ async def session_events(
 def _starts(state: SessionFold, event: Event) -> bool:
     # The session's own first event, met by a fold that holds only what its
     # side log said before it.
-    return state.session is None and event.session_id == state.session_id
+    # A look's fold holds nothing at any place, so it is never built again.
+    begun = state.session is not None or state.outside.look
+    return not begun and event.session_id == state.session_id
 
 
-def _session_of(event: Event) -> str | None:
+def session_of(event: Event) -> str | None:
+    """Give the session whose fold an event changes, or None for a misplaced one."""
     # An event of a side log names its session in its payload, and the
     # side log must be that session's. Any other event is of its stream.
     if event.type not in SIDE_LOG_TYPES:

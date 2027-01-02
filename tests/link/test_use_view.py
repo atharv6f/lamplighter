@@ -6,6 +6,7 @@ from pathlib import Path
 from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
     SqliteFolderStore,
     SqliteJobStore,
     SqliteLinkStore,
@@ -21,6 +22,7 @@ from tests.run_history import SESSION, History
 from tests.schedule_kit import NO_REPOS
 from tests.settings_text import GOOD, with_local
 from tests.sqlite.helpers import opened
+from tests.watch_kit import NoFindings
 
 
 def link_of(folder: Path, settings: str = GOOD, zone: str = "UTC") -> VersionLink:
@@ -32,6 +34,8 @@ def link_of(folder: Path, settings: str = GOOD, zone: str = "UTC") -> VersionLin
         folder,
         NO_REPOS,
         InMemoryRolloutLedger(),
+        SqliteChangeStore(connection),
+        NoFindings(),
     )
     folders = FolderParts(
         SqliteFolderStore(connection), SqliteLinkStore(connection), CountingIds("f")

@@ -49,6 +49,7 @@ from lamplighter.ports import (
     ServerTransport,
     StaticSignIn,
     is_account_id,
+    same_person,
 )
 
 # `connectors check` asks each sign-in to hold this long, the day a job
@@ -302,10 +303,11 @@ async def _wrong_account(
         theirs = await parts.broker.saved_sign_in(key_of)
         if isinstance(theirs, Failure) or theirs.who is None:
             return f"It isn't known whose account {escaped(key_of)} is."
-        if theirs.who.key != item.who.key:
+        if not same_person(theirs.who, item.who):
             return (
                 f"That's {escaped(item.who.shown)}, and the key is of"
-                f" {escaped(theirs.who.shown)}. Nothing was saved."
+                f" {escaped(theirs.who.shown)}. Nothing was saved. Sign in with that"
+                " one, or make a key for this one."
             )
     return await not_this_account(server, item.who, folder, parts.broker)
 

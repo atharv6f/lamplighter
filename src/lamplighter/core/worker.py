@@ -19,6 +19,7 @@ from lamplighter.core.coding_start import (
 from lamplighter.core.from_step import is_from_step_key
 from lamplighter.core.from_step_turn import NotStarted, from_step_parts
 from lamplighter.core.hold_step import Holding
+from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_runs import (
     NO_CONFIG_REASON,
     NO_CONFIG_WHY,
@@ -48,16 +49,25 @@ from lamplighter.core.right_of_way import (
     is_paused,
 )
 from lamplighter.core.routing import use_up_unstarted
-from lamplighter.core.run_configs import TurnParts, is_no_config
+from lamplighter.core.run_configs import (
+    TurnParts,
+    is_no_config,
+    kept_if_it_starts_here,
+)
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
-from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
-from lamplighter.core.session_model import model_now, with_chat_model
-from lamplighter.core.session_privacy import private_now
+from lamplighter.core.session_answering import answering_as, how_run_answers
+from lamplighter.core.session_lanes import CHAT_LANE, HANDED_LANE, Lane, SessionLanes
+from lamplighter.core.session_model import model_of_turn
+from lamplighter.core.session_privacy import (
+    kept_now,
+    open_run_is_kept,
+    sent_out_at,
+)
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.sign_in_wait import AwaitingSignIn
 from lamplighter.core.turned import Paused, Turned
@@ -101,9 +111,10 @@ class WorkerParts:
     """What the worker runs sessions with.
 
     `deps` holds the stores, the clock and the configs out of use, which
-    the worker reads between turns. `run_parts(events, job, private)` gives
+    the worker reads between turns. `run_parts(events, job, kept_here)` gives
     the spec and the parts of a session's turn, from its log, the
-    occurrence whose job's run it is or None, and whether it is private.
+    occurrence whose job's run it is or None, and whether it is kept here.
+    `handed_parts(events, kept_here)` gives those of a call the app hands over.
     `rehearsal_parts(events, row)` gives those of a shadow session's turn,
     which rehearses the occurrence of `row`, or None when it is not to
     start. `rehearsal_row(key)` gives the row of a rehearsal you asked
@@ -121,6 +132,7 @@ class WorkerParts:
     run_parts: Callable[
         [Sequence[Event], OccurrenceRow | None, bool], Awaitable[TurnParts | Failure]
     ]
+    handed_parts: Callable[[Sequence[Event], bool], Awaitable[TurnParts | Failure]]
     rehearsal_parts: Callable[
         [Sequence[Event], OccurrenceRow], Awaitable[TurnParts | None | Failure]
     ]
@@ -166,6 +178,8 @@ class Worker:
       shown again, once, marked as a repeat.
     - A run that waits for you to sign in again is looked at every
       `SIGN_IN_LOOK`, and at once after `look_at_sign_ins`.
+    - A chat's run stops half way, between two steps, once you answer another
+      chat's question. That chat goes on first, then the run that stopped.
     - A run that gave way to a chat stays ready. It is passed over while the
       chat's turn goes on, but for a stop, and then goes on before the rest.
       Meanwhile the worker carries other sessions on.
@@ -187,7 +201,7 @@ class Worker:
       child's row that is left when its root's turn is over answers nothing,
       and is used up.
     - A run your message starts in a job's session is a chat's, with a
-      chat's accounts and limits, and it is private when the job is. One
+      chat's accounts and limits, and it is kept here when the job is. One
       you send while the job works joins the job's run. The job's own brief
       and its repairs always run on the job's.
     - A shadow session is carried on after every other, and never before
@@ -197,7 +211,8 @@ class Worker:
       brief used up, with no run. A rehearsal you asked for has no job's
       session: it waits for none, and its brief is used up, with no run,
       once its job is gone.
-    - `between_turns` runs its work while no session of its lane is carried on.
+    - `between_turns` runs its work while no session of its lane is carried on, and
+      `if_idle` does so only when none is right now.
     - The sender is woken after every turn.
     - A `needs_user` from choosing the config of a chat with no run open,
       as with no config in use, is told under each of its messages, whose
@@ -227,6 +242,9 @@ class Worker:
         # The parked sessions that hold a call while you keep all work on
         # this Mac, woken when you switch it off.
         self._parked_held: set[str] = set()
+        # The sessions whose open run a model elsewhere may read. A message
+        # kept on this Mac waits for the run after it, so it wakes none of them.
+        self._open_elsewhere: set[str] = set()
         # The parked sessions whose run waits for a model being downloaded,
         # woken once it is here or its download failed.
         self._parked_awaiting: dict[str, AwaitingModel] = {}
@@ -238,9 +256,9 @@ class Worker:
         self._left_open: set[str] = set()
         # The newest message there was when the turn going on was picked.
         self._newest_picked = 0
-        self._way: Way = (
-            GoesFirst(parts.way) if parts.lane == CHAT_LANE else GivesWay(parts.way)
-        )
+        # The newest answer of yours that a run of this lane stepped aside for.
+        self._stepped_aside_for = 0
+        self._way: Way = self._way_of(parts)
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -253,6 +271,13 @@ class Worker:
         self._turn = asyncio.Lock()
         self._coding = CodingStarts(parts.coding, parts.ready)
         self.wake = Wake()
+
+    def _way_of(self, parts: WorkerParts) -> Way:
+        if parts.lane == CHAT_LANE:
+            return GoesFirst(parts.way, self._another_was_answered)
+        # A call the app handed over asks no model, so it is in no chat's way, and
+        # your pause is for work you aren't waiting for.
+        return None if parts.lane == HANDED_LANE else GivesWay(parts.way)
 
     def working_session(self, channel: str) -> str | None:
         """Give the session being carried on, when its messages are of `channel`."""
@@ -367,6 +392,11 @@ class Worker:
         async with self._turn:
             return await work()
 
+    async def if_idle[T](self, work: Callable[[], Awaitable[T]]) -> T | None:
+        """Do `work` with no turn begun in it, or nothing and None while one goes on."""
+        # Nothing waits between the look and the taking, so no turn slips in.
+        return None if self._turn.locked() else await self.between_turns(work)
+
     async def run(self) -> Failure:
         """Carry its lane's sessions on, one at a time, until a store fails."""
         clock = self._parts.deps.clock
@@ -409,7 +439,7 @@ class Worker:
             # A pending row is work for its session, even a parked one, but
             # for one that waits on its child, and for a coding session that
             # cannot have its copy yet.
-            wakes = any(self._wakes(session_id, row.inbound) for row in waiting)
+            wakes = any(self._wakes(session_id, row) for row in waiting)
             if wakes and not self._coding.holds_back(
                 session_id, _own(session_id, waiting)
             ):
@@ -526,11 +556,37 @@ class Worker:
             return mine
         return rows if mine else None
 
+    async def _another_was_answered(self) -> bool | Failure:
+        # Whether an answer of yours waits for a chat other than the one being
+        # carried on. Each answer is stepped aside for once, so one that no turn
+        # takes, as when another lane has its session, holds this run up no more.
+        pending = await self._parts.deps.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        for row in pending:
+            is_new = row.inbox_id > self._stepped_aside_for
+            if row.inbound.kind != "approval_answer" or not is_new:
+                continue
+            root = await self._roots.root_of_row(row.inbound)
+            if isinstance(root, Failure):
+                return root
+            mine = await self._is_mine(root, [row])
+            if isinstance(mine, Failure):
+                return mine
+            if mine and root != self._parts.ready.working:
+                self._stepped_aside_for = row.inbox_id
+                return True
+        return False
+
     async def _is_mine(self, root: str, rows: Sequence[InboxEntry]) -> bool | Failure:
         lane = await self._parts.lanes.lane(root, rows)
         return lane if isinstance(lane, Failure) else lane == self._parts.lane
 
-    def _wakes(self, root: str, inbound: Inbound) -> bool:
+    def _wakes(self, root: str, row: InboxEntry) -> bool:
+        inbound = row.inbound
+        if inbound.kept_here and not row.taken_back and root in self._open_elsewhere:
+            # A message you changed ends that run, which never reads its words.
+            return ends_the_open_run(inbound)
         child = self._child_asking.get(root)
         if inbound.channel == JOBS_CHANNEL and root in self._your_runs:
             return False
@@ -611,7 +667,7 @@ class Worker:
         if isinstance(job, Failure):
             return job
         # A message you took back is used up by the turn before anything
-        # else, so it never makes the session private, asks for a copy, or
+        # else, so it never makes the session kept, asks for a copy, or
         # names the channel the turn is shown on.
         waiting = entries
         entries = [entry for entry in entries if not entry.taken_back]
@@ -657,38 +713,61 @@ class Worker:
         own: Sequence[InboxEntry],
         rows: Sequence[Inbound],
     ) -> TurnParts | Failure:
-        private = await private_now(session_id, events, self._parts.deps.log)
-        if isinstance(private, Failure):
-            return private
-        private = private or any(row.private for row in rows)
+        log = self._parts.deps.log
+        open_one = open_run_is_kept(events)
+        kept_here = (
+            await kept_now(session_id, events, log) if open_one is None else open_one
+        )
+        if isinstance(kept_here, Failure):
+            return kept_here
+        if open_one is None:
+            kept_here = kept_here or any(row.kept_here for row in rows)
+        if self._parts.lane == HANDED_LANE:
+            # It asks no model, so neither the chat's model nor where a run
+            # starts matters to it.
+            return await self._parts.handed_parts(events, kept_here)
         yours = job is not None and is_your_run(events, [row.inbound for row in own])
         if isinstance(yours, Failure):
             return yours
-        if job is None or not yours:
-            turn = await self._parts.run_parts(events, job, private)
-        else:
-            turn = await self._your_run_after(events, job, private)
-        if isinstance(turn, Failure):
-            return turn
-        if job is not None and not yours:
-            asks = is_follow_up(events, [row.inbound for row in own])
-            if isinstance(asks, Failure):
-                return asks
-            if asks:
-                turn = replace(turn, spec=follow_up_spec(turn.spec))
-        name = await model_now(session_id, self._parts.deps.log)
+        asks = (
+            is_follow_up(events, [row.inbound for row in own])
+            if job is not None and not yours
+            else False
+        )
+        if isinstance(asks, Failure):
+            return asks
+        name = await model_of_turn(session_id, events, log)
         if isinstance(name, Failure):
             return name
-        return replace(turn, spec=with_chat_model(turn.spec, name))
+
+        how = how_run_answers(events, rows)
+
+        async def parts_when(kept_here: bool) -> TurnParts | Failure:
+            if job is None or not yours:
+                turn = await self._parts.run_parts(events, job, kept_here)
+            else:
+                turn = await self._your_run_after(events, job, kept_here)
+            if isinstance(turn, Failure):
+                return turn
+            spec = follow_up_spec(turn.spec) if asks else turn.spec
+            return replace(turn, spec=answering_as(spec, name, how))
+
+        return await kept_if_it_starts_here(
+            parts_when, kept_here, is_open=open_one is not None
+        )
 
     async def _your_run_after(
-        self, events: Sequence[Event], job: OccurrenceRow, private: bool
+        self, events: Sequence[Event], job: OccurrenceRow, kept_here: bool
     ) -> TurnParts | Failure:
         # Your message in a job's session starts a chat's run, with a chat's
         # accounts and limits: the job's are for a run nobody watches. What a
-        # private job read stays on this Mac all the same.
-        private = private or job_of(job).private
-        turn = await self._parts.run_parts(events, None, private)
+        # job kept here holds stays here, until you send this chat out.
+        if job_of(job).kept_here and not kept_here:
+            sent = await sent_out_at(job_session_id(job.key), self._parts.deps.log)
+            if isinstance(sent, Failure):
+                return sent
+            kept_here = sent is None
+        turn = await self._parts.run_parts(events, None, kept_here)
         if isinstance(turn, Failure):
             return turn
         return replace(turn, spec=replace(turn.spec, leaves_job_briefs=True))
@@ -766,7 +845,7 @@ class Worker:
         name = await self._channel_name(session_id, rows)
         if isinstance(name, Failure):
             return name
-        progress = None if spec.private else self._progress_channel(session_id, name)
+        progress = self._progress_channel(session_id, name)
         turned = await self._turn_shown(session_id, spec, deps, name, progress)
         if coding is not None:
             await self._coding.end_processes(coding)
@@ -774,6 +853,7 @@ class Worker:
             # A turn finishes a pending undo before anything else.
             self._undo_had_its_turn(session_id)
             self._coding.after_turn(session_id, turned)
+        self._open_elsewhere.discard(session_id)
         ended = isinstance(turned, TurnEnd) or turned is None
         if spec.leaves_job_briefs and not ended:
             self._your_runs.add(session_id)
@@ -783,6 +863,8 @@ class Worker:
             # Its run is over, or none was left to run, as when a wake test
             # found nothing new: its due time places nothing any more.
             self._due.pop(session_id, None)
+        elif not spec.kept_here:
+            self._open_elsewhere.add(session_id)
         return await self._after(session_id, turned)
 
     async def _rehearse(
@@ -799,6 +881,12 @@ class Worker:
         job = await (parts.rehearsal_row(key) if yours else self._real_row(key))
         if isinstance(job, Failure):
             return job
+        briefs = await self._briefs_of(session_id)
+        if isinstance(briefs, Failure):
+            return briefs
+        if job is not None:
+            # You may have sent the job out since, but its brief went in as kept.
+            job = row_kept_here(job, any(brief.kept_here for brief in briefs))
         turn = None if job is None else await parts.rehearsal_parts(events, job)
         if isinstance(turn, Failure):
             return turn
@@ -812,6 +900,14 @@ class Worker:
             return name
         turned = await self._turn_shown(session_id, turn.spec, turn.deps, name, None)
         return await self._after(session_id, turned)
+
+    async def _briefs_of(self, session_id: str) -> tuple[Inbound, ...] | Failure:
+        pending = await self._parts.deps.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        return tuple(
+            row.inbound for row in pending if row.inbound.conversation == session_id
+        )
 
     async def _rerun(
         self, session_id: str, events: Sequence[Event], key: str

@@ -52,7 +52,8 @@ class GrantedSet:
     repositories or calendars, and None for an account with no such read.
     `answers` is what you said a run may do with each tool you answered for:
     use it without asking, or after asking. `always_ask` are those of its tools
-    that ask each time, whatever a rule or an answer allows.
+    that ask each time, whatever a rule or an answer allows. A set that is
+    `by_hand` is only for a call the app hands over.
     """
 
     name: str
@@ -62,6 +63,7 @@ class GrantedSet:
     reach: str | None = None
     answers: tuple[tuple[str, Verdict], ...] = ()
     always_ask: tuple[str, ...] = ()
+    by_hand: bool = False
 
     @property
     def server(self) -> str:
@@ -111,6 +113,7 @@ def granted_sets(
                     None if reach is None else full_name(server.name, reach),
                     tuple((tool, said[tool]) for tool in tools if tool in said),
                     tuple(sorted(row.model_name for row in rows if _always_asks(row))),
+                    each.by_hand,
                 )
             )
     return tuple(sorted(granted, key=lambda one: one.name))
@@ -132,15 +135,15 @@ def narrowed_sets(
 
 
 def account_tools(
-    sets: Sequence[GrantedSet], private: bool
+    sets: Sequence[GrantedSet], kept_here: bool
 ) -> dict[str, tuple[str, ...]]:
     """Give the granted tools of each account a chat may give a job, by its name there.
 
     The one account of an app has the app's name, as `gmail`. Several have the
-    names you see them under, as `Gmail: Work`. An account only for private
+    names you see them under, as `Gmail: Work`. An account only for kept
     chats is there in those alone.
     """
-    given = sets_for(sets, private)
+    given = sets_for(sets, kept_here)
     accounts = accounts_in(given)
     found: dict[str, tuple[str, ...]] = {}
     for account in accounts:
@@ -171,18 +174,24 @@ def accounts_in(sets: Sequence[GrantedSet]) -> tuple[Account, ...]:
     return tuple(sorted(found.values(), key=_shown_order))
 
 
+def has_tool(sets: Sequence[GrantedSet], account: Account, tool: str) -> bool:
+    """Say whether the sets give this tool of the account."""
+    name = full_name(account.id, tool)
+    return any(name in each.tools for each in sets)
+
+
 def _shown_order(account: Account) -> tuple[str, bool, int, str]:
     # By length first, so `gmail10` comes after `gmail9`.
     return account.service, not account.main, len(account.id), account.id
 
 
-def sets_for(sets: Sequence[GrantedSet], private: bool) -> tuple[GrantedSet, ...]:
-    """Give the sets a run may have: an account only for private chats isn't there.
+def sets_for(sets: Sequence[GrantedSet], kept_here: bool) -> tuple[GrantedSet, ...]:
+    """Give the sets a run may have: an account only for kept chats isn't there.
 
     This is the one place that leaves such an account out. All that a run is
     told or picks from comes from the sets it was given.
     """
-    return tuple(each for each in sets if private or each.whose.use != "private")
+    return tuple(each for each in sets if kept_here or each.whose.use != "private")
 
 
 def open_name(service: str) -> str:

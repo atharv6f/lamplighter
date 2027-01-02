@@ -48,8 +48,9 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.drafts_shown import draft_shown, is_saved
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.app.link.kept_here import starts_here
 from lamplighter.app.link.long_work import Progress
-from lamplighter.app.link.saved_job import saved_job
+from lamplighter.app.link.saved_job import job_with_a_page
 from lamplighter.app.planted_cases import planted_folder
 from lamplighter.core import (
     DraftedCheck,
@@ -64,6 +65,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.deleted_session import service_session_started
 from lamplighter.core.event_types import READ_VERSION, SPEND_NOTED
+from lamplighter.core.job_kept import needs_your_yes, sent_out
 from lamplighter.core.job_settings import model_problem, repo_problem
 from lamplighter.core.reply import Reply
 from lamplighter.ports import (
@@ -87,7 +89,10 @@ from lamplighter.ports.owner_records import JobDraftParams, JobForm
 
 NO_NAME = "A new job needs a name with a letter or a digit in it."
 NO_ZONE = "Set your time zone first: a job's times are read in it."
-PHONE_PRIVATE = "A private job's result cannot go to the phone."
+GOES_OUT = (
+    "What this job has done stays on this Mac, and that model isn't on it. Say yes"
+    " to send it there."
+)
 CAP_REACHED = "Today's limit is reached, so no model drafts a check until tomorrow."
 NO_MODEL = "No model of the job's route is answering, so no check can be drafted."
 NO_CONFIG = "No config is in use, so no model is set up to draft the check."
@@ -135,15 +140,16 @@ async def job_draft(
 ) -> Plan | Refusal | Failure:
     """Start drafting the job the form makes, once the form is known to make one.
 
-    A private job that replies to the phone is refused, as is a draft
-    whose check only a paid model could draft on a day whose dollars are
-    spent, and one that needs a check on a day whose runs are used up.
+    A job kept on this Mac that would go to a model elsewhere is refused
+    without your yes. So is a draft whose check only a paid model could draft
+    on a day whose dollars are spent, and one that needs a check on a day
+    whose runs are used up.
     """
-    if params.form.private and params.form.reply_place == "phone":
-        return refusal("private_stays", PHONE_PRIVATE)
     parts = context.own.get(JobsParts)
     drafting = context.own.get(JobDrafting)
     formed = await _formed(parts, drafting, params)
+    if isinstance(formed, _Form):
+        formed = await _kept_or_sent(context, formed, params.form.send_out is True)
     if not isinstance(formed, _Form):
         return formed
     unknown = await _skill_refused(drafting, formed.new_skill)
@@ -166,6 +172,23 @@ async def job_draft(
             return await _drafted(context, formed, progress)
 
     return Plan(Started(work), state=params.request_id)
+
+
+async def _kept_or_sent(
+    context: LinkContext, formed: _Form, send_out: bool
+) -> _Form | Refusal | Failure:
+    # The form's job, kept on this Mac when it was or when its runs start here,
+    # or sent out by your yes. Its check is drafted by the same rule.
+    job = formed.job
+    here = await starts_here(context, job.model)
+    if isinstance(here, Failure):
+        return here
+    if not needs_your_yes(job, here):
+        kept = dataclasses.replace(job, kept_here=job.kept_here or here)
+        return dataclasses.replace(formed, job=kept)
+    if not send_out:
+        return refusal("goes_out", GOES_OUT)
+    return dataclasses.replace(formed, job=sent_out(job, context.clock.now()))
 
 
 async def _within_the_caps(
@@ -192,8 +215,8 @@ async def _within_the_caps(
 def _ladder(context: LinkContext, config: Config, formed: _Form) -> tuple[str, ...]:
     # The models that may draft the check now. Your switch that keeps all
     # work on this Mac holds a draft as it holds a run.
-    private = formed.job.private or context.settings.held.get().keep_here
-    return drafter_ladder(config, private, formed.dollars_spent)
+    kept_here = formed.job.kept_here or context.settings.held.get().keep_here
+    return drafter_ladder(config, kept_here, formed.dollars_spent)
 
 
 async def _formed(
@@ -202,7 +225,7 @@ async def _formed(
     # The job the form makes, against the jobs as they are saved now: a
     # change of the job of its id, or a new job under an id never used.
     if params.form.id is not None:
-        found = await saved_job(parts, params.form.id)
+        found = await job_with_a_page(parts, params.form.id)
         if not isinstance(found, SavedJob):
             return found
         return _changed(parts, params.form, found.job)
@@ -237,8 +260,7 @@ def _changed(parts: JobsParts, form: JobForm, before: ScheduledJob) -> _Form | R
         return refusal("bad_job", NOT_SO.format(problem))
     needs = form.draft_check is True and job.code is None
     new_skill = None if job.skill == before.skill else job.skill
-    # A job made private asks about its model again: it may not be on this Mac.
-    new_model = (job.model, job.private) != (before.model, before.private)
+    new_model = job.model != before.model
     return _Form(job, job_hash(job_json(before)), needs, new_skill, new_model)
 
 

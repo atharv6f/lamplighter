@@ -13,13 +13,17 @@ private let first = EffectId(rawValue: 1)
 
 private func line(
     _ effect: Int, _ heading: String = "will_undo", makesUp: Bool = false, unsure: Bool = false,
-    command: String? = nil
+    command: String? = nil, own: String? = nil
 ) -> String {
+    let change =
+        own.map {
+            #", "own_change": {"line": \#(madeUpWords($0)), "was": null, "page": "models"}"#
+        } ?? ""
     let ran = command.map { madeUpWords($0) } ?? "null"
     return #"""
         {"effect": \#(effect), "tool": "edit_file", "target": \#(madeUpWords("f\(effect).txt")),
          "command": \#(ran), "heading": "\#(heading)", "reason": null, "paths": [],
-         "makes_up": \#(makesUp), "unsure": \#(unsure)}
+         "makes_up": \#(makesUp), "unsure": \#(unsure)\#(change)}
         """#
 }
 
@@ -59,6 +63,22 @@ private func plan(_ lines: [String]) throws -> UndoPlanReturns {
     #expect(undo.lines.map(\.did) == ["Set a reminder"])
     #expect(undo.lines.map(\.target.text) == ["Call the dentist"])
     #expect(undo.lines.first?.reminder?.time == "12:30")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aChangeToItsOwnPagesIsSaidInTheServicesSentence() async throws {
+    let (undo, _) = try await opened([
+        line(1, own: "New chats use the local model."),
+        line(2, "cannot_undo", own: "The made-up plans are back."),
+    ])
+    #expect(undo.lines.map(\.did) == [nil, nil])
+    #expect(
+        undo.lines.map(\.target.text) == [
+            "New chats use the local model.", "The made-up plans are back.",
+        ])
+    #expect(undo.lines.map(\.page) == [.settings(.models), .settings(.models)])
+    // Only its page changes the second one back.
+    #expect(undo.lines.map(\.canUndo) == [true, false])
 }
 
 @Test(

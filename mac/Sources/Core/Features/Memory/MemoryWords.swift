@@ -38,8 +38,6 @@ public enum MemoryWords {
     public static let otherSubject: AppWords = "Other"
     /// Beside a fact not confirmed for 90 days.
     public static let looksAgain: AppWords = "Still true?"
-    /// Beside a fact made in a private chat.
-    public static let privateFact: AppWords = "Private chats only"
     /// The rest of a long group.
     public static func showMore(_ count: Int) -> AppWords { "Show \(count) more" }
     /// An empty list.
@@ -48,10 +46,6 @@ public enum MemoryWords {
     /// Over the files the service could not read.
     public static let unreadable: AppWords =
         "These files in the memory folder could not be read, so their facts are not shown:"
-    /// The row that opens the memory test, and its page's title.
-    public static let testTitle: AppWords = "Does memory help?"
-    /// Under that row.
-    public static let testLink: AppWords = "A test on questions about your own facts"
 
     /// Over the facts of each kind.
     public static let memoryType = WordTable<MemoryType>([
@@ -69,8 +63,10 @@ public enum MemoryWords {
     /// On a fact that came after outside text.
     public static let cameAfterOutside: AppWords =
         "It came after text from outside, so chats don't start with it. They can still look it up."
-    /// On a private fact.
-    public static let onlyPrivate: AppWords = "Only private chats see it."
+    /// On a fact that no paid model is given.
+    public static let onlyOnThisMac: AppWords = "Only for models on this Mac."
+    /// Gives it to every model.
+    public static let useInEveryChat: AppWords = "Use in every chat"
     /// Opens the field of a correction.
     public static let change: AppWords = "Change"
     /// Takes a fact out of use.
@@ -104,5 +100,5 @@ public enum MemoryWords {
     public static let stop: AppWords = "Stop"
     /// Under the test's control.
     public static let testFoot: AppWords =
-        "It runs in a throwaway copy that is removed afterwards, never in your own data. Answers are graded by code, and only the counts are kept. A set that holds a private fact is refused before anything runs."
+        "It runs in a throwaway copy that is removed afterwards, never in your own data. Answers are graded by code, and only the counts are kept. A set that holds a fact only for models on this Mac is refused before a paid model is asked."
 }

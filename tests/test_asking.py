@@ -14,20 +14,30 @@ from lamplighter.core.asking import (
     HAND_OVER,
     Asked,
     HandedOver,
+    asked_of,
     asked_text,
     handed_of,
     with_asking,
 )
 from lamplighter.core.asking_checks import (
     ASKS_LEAVE,
+    FIRST_VERSION,
     JUMPING_SEARCH,
     NO_ADDRESS,
     NOT_A_GIVEN_ADDRESS,
     PRIVATE_SEARCH,
+    SEARCH_FIRST,
+    STILL_THEIRS,
     THEY_FINISH_IT,
     why_not_handed,
 )
-from lamplighter.core.asking_tools import ASKED_NOTED, HANDED_NOTED
+from lamplighter.core.asking_tools import (
+    ASKED_NOTED,
+    HANDED_NOTED,
+    MOST_TURNED_BACK,
+    NOT_ASKED,
+)
+from lamplighter.core.connect_app import CONNECT_APP
 from lamplighter.core.harness_texts import ASKING_RULE, after_question, superseded
 from lamplighter.ports import (
     Event,
@@ -149,7 +159,7 @@ def test_a_message_that_waits_is_read_before_you_are_asked() -> None:
     assert payloads(events, "run_end")[0]["detail"] == ""
 
 
-# A question code can see is needless goes back once.
+# A question code can see is needless goes back, and is put in the end.
 
 
 @pytest.mark.parametrize(
@@ -164,6 +174,8 @@ def test_a_message_that_waits_is_read_before_you_are_asked() -> None:
         ),
         (question("Which city?", ["Bath", "Leeds"]), "Buy tickets.", THEY_FINISH_IT),
         (question(), "Could you please, please sign it?", THEY_FINISH_IT),
+        (question(), "Write a packing list for the trip in a file.", FIRST_VERSION),
+        (question(), "Please make me a Notion page with a plan.", FIRST_VERSION),
         (question(), "Write to Sam Ortiz.", '"Sam Ortiz"'),
         (
             question("Which day?", ["Thursday 16 July 2027", "Later"]),
@@ -199,11 +211,87 @@ def test_a_question_told_of_one_fault_is_still_held_for_the_next() -> None:
     assert "Thursday 16 July 2027 is a Friday" in str(results(events)[1])
 
 
+@pytest.mark.parametrize(
+    ("said", "after"),
+    [
+        ("Buy two tickets for the zoo.", "you_do_it"),
+        # Paying comes before a list that you could change.
+        ("Write a list.", "user_pays_signs_or_signs_in"),
+    ],
+)
+def test_a_question_about_what_you_finish_goes_back_twice_and_is_then_put(
+    said: str, after: str
+) -> None:
+    three = tuple(
+        calls(question(call_id=f"q{turn}", after_the_answer=after)) for turn in range(3)
+    )
+    first, second, third = results(ran(*three, said=said))
+    assert THEY_FINISH_IT in str(first) and STILL_THEIRS in str(second)
+    assert third == ASKED_NOTED
+
+
+def test_a_question_with_every_fault_is_put_before_the_model_is_told_to_stop() -> None:
+    wrong = question("Shall I get them for Monday?", ["Two adults", "No"])
+    four = tuple(calls(replace(wrong, id=f"q{turn}")) for turn in range(4))
+    events = ran(*four, said="Buy tickets for two adults.")
+    *back, last = results(events)
+    assert len(set(back)) == len(back) == MOST_TURNED_BACK
+    assert last == ASKED_NOTED
+    assert payloads(events, "run_end")[0]["detail"] == ASKED
+
+
+def test_a_question_after_a_hand_over_is_about_something_else() -> None:
+    said = f"Pay {PAY} and then tell Sam."
+    first = calls(question("How many?"))
+    after = calls(question("Which Sam should I tell?", call_id="q2"))
+    events = ran(first, calls(handed(address=PAY)), after, said=said)
+    told, *rest = results(events)
+    assert THEY_FINISH_IT in str(told)
+    assert rest == [HANDED_NOTED, ASKED_NOTED]
+
+
 def test_the_same_question_sent_again_is_put() -> None:
     leave = question("Should I send it?", ["Yes", "No"])
     events = ran(calls(leave), calls(replace(leave, id="q2")))
     assert results(events)[1] == ASKED_NOTED
     assert payloads(events, "run_end")[0]["detail"] == ASKED
+
+
+def with_a_web(*replies: ScriptedReply) -> tuple[Event, ...]:
+    """Ask in a chat that can search a made-up web."""
+
+    async def search(arguments: JsonObject) -> ToolResult:
+        return ToolResult(f"Nothing for {arguments}.", False, "none")
+
+    spec = ToolSpec("web_search", "Search.", {"type": "object", "properties": {}})
+    web = ScriptedTools([ScriptedTool(spec, search)])
+    loop = in_memory(ModelByRequest(in_order(*replies)), tools=web)
+    return asyncio.run(one_run(loop, CHAT, "Watch that page."))
+
+
+SEARCHED = ToolCallPart("s1", "web_search", {})
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "Which page should I watch?",
+        "Where is it? Best if you paste the link.",
+        "Which ferry should I watch for a free place? (The port, and the page if you"
+        " know it.)",
+    ],
+)
+def test_a_question_for_a_page_goes_back_once_until_the_web_is_searched(
+    asked: str,
+) -> None:
+    page = question(asked, ["The union's", "Another"])
+    again = replace(page, id="q2")
+    told = f"{NOT_ASKED} {SEARCH_FIRST}"
+    assert results(with_a_web(calls(page), calls(again))) == [told, ASKED_NOTED]
+    found = results(with_a_web(calls(SEARCHED), calls(page)))
+    assert found[1:] == [ASKED_NOTED]
+    # Nothing to search with, so nothing to tell.
+    assert results(ran(calls(page))) == [ASKED_NOTED]
 
 
 @pytest.mark.parametrize(
@@ -222,6 +310,15 @@ def test_the_same_question_sent_again_is_put() -> None:
         (question("Say what?", ["Hello", "(your own message)"]), "Send a message."),
         (question(), "Tell Sam what we pay."),
         (question(), "Signal Sam."),
+        (question(), "Write to Sam. The list is in the file."),
+        # A first version of these would reach others, or can't be taken back.
+        (question(), "Write a note to Sam."),
+        (question(), "Draft a plan and email it to the team."),
+        (question(), "Make a page on the shared wiki."),
+        (question(), "Create a calendar event with Sam about the plan."),
+        (question(), "Make the changes in the document Sam gave me."),
+        (question(), "Make a payment for the page."),
+        (question(), "Start deleting every old file in Downloads."),
     ],
 )
 def test_a_question_only_you_can_answer_is_put(asked: ToolCallPart, said: str) -> None:
@@ -341,9 +438,11 @@ def names_of(spec: RunSpec) -> set[str]:
 
 
 def test_only_a_run_you_talk_with_can_ask() -> None:
-    assert names_of(CHAT) - names_of(SPEC) == {ASK_YOU, HAND_OVER}
+    assert names_of(CHAT) - names_of(SPEC) == {ASK_YOU, HAND_OVER, CONNECT_APP}
     assert job_run_spec(SPEC).asks_you is False
-    assert not {ASK_YOU, HAND_OVER} & names_of(replace(CHAT, kind="shadow"))
+    assert not {ASK_YOU, HAND_OVER, CONNECT_APP} & names_of(
+        replace(CHAT, kind="shadow")
+    )
 
 
 def test_its_front_has_the_rule_before_the_last_text_and_a_config_id_of_its_own() -> (
@@ -365,6 +464,29 @@ def test_a_tool_of_the_same_name_is_refused() -> None:
 
     with pytest.raises(ValueError, match="rename it"):
         with_asking(ScriptedTools([ScriptedTool(other, nothing)]).list_tools())
+
+
+@pytest.mark.parametrize(
+    "useless",
+    [
+        "I'll type it",
+        "Somewhere else \u2014 I\u2019ll type it",
+        "Let me paste the link",
+        "Shows in a city I'll name",
+        "Paste the page's address",
+        "Paste the address",
+        "Tell me the union's name and I'll find it",
+    ],
+)
+def test_a_ready_answer_that_only_says_you_will_type_is_left_out(useless: str) -> None:
+    call: JsonObject = {
+        "question": "Which city is it?",
+        "answers": ["Oakland", "I'll tell Rosa myself", useless],
+        "after_the_answer": "you_do_it",
+    }
+    assert asked_of(call).answers == ("Oakland", "I'll tell Rosa myself")
+    alone: JsonObject = {**call, "answers": [useless, useless]}
+    assert asked_of(alone).answers == (useless, useless)
 
 
 def test_the_question_as_text_numbers_its_answers() -> None:

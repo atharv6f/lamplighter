@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_remote import GitRemote, script_helper
 from lamplighter.ports import PullHeads
 from tests.contract.made_up_git import GIT, MADE_UP
 from tests.contract.remotes import FORK, OWN, made_up_remote, remote_with_a_pull
@@ -48,7 +48,7 @@ def fetch_from(shop: Shop, origin: Path, workspace_id: str, number: int) -> Pull
         {"shop": origin.as_uri()},
         GIT,
         MADE_UP["PATH"],
-        sys.executable,
+        script_helper(sys.executable),
         signed_out,
     )
     heads = run(remote.fetch_pull("shop", number, "main", workspace_id))

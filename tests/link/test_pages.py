@@ -55,7 +55,7 @@ from tests.page_kit import (
     make_page,
     make_sheet,
 )
-from tests.sheet_kit import TODAY, FailingCalculator
+from tests.sheet_kit import NO_EXCEL, TODAY, FailingCalculator
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -87,6 +87,7 @@ def context(world: World, calculator: SheetCalculator = CALCULATOR) -> LinkConte
         {"sheet": SHEETS},
         FakeWorkbookReader(),
         FakeWordReader(),
+        NO_EXCEL,
     )
     own = OwnParts(
         [
@@ -103,8 +104,17 @@ def context(world: World, calculator: SheetCalculator = CALCULATOR) -> LinkConte
     return dataclasses.replace(context_of(log), own=own)
 
 
-def asked(world: World, page: str = ARTIFACT, **more: int) -> object:
-    return run(page_rows(context(world), PageRowsParams(page=page, **more)))
+def asked(
+    world: World,
+    page: str = ARTIFACT,
+    version: int | None = None,
+    offset: int | None = None,
+    page_version: int | None = None,
+) -> object:
+    params = PageRowsParams(
+        page=page, version=version, offset=offset, page_version=page_version
+    )
+    return run(page_rows(context(world), params))
 
 
 def rows(world: World) -> Any:
@@ -216,10 +226,10 @@ def test_a_page_that_names_no_sheet_has_no_rows(empty: World) -> None:
     assert reason(asked(empty)) == "no_such"
 
 
-def test_an_open_page_gets_and_changes_no_private_rows(empty: World) -> None:
+def test_an_open_page_gets_and_changes_no_kept_rows(empty: World) -> None:
     make_page(empty.store, empty.library)
     never = asked(empty)
-    make_sheet(empty.store, asker="private_run")
+    make_sheet(empty.store, asker="kept_run")
     assert asked(empty) == never
     assert save(empty, "add", cells={"Exercise": "Row"}) == never
     assert empty.now(SHEET_ID).version == 1
@@ -359,18 +369,18 @@ def test_a_save_that_is_no_row_or_no_object_is_a_bad_request(world: World) -> No
     assert reason(save(world, "add")) == "bad_request"
 
 
-def test_a_private_page_s_words_make_the_sheet_private(empty: World) -> None:
+def test_a_kept_page_s_words_make_the_sheet_kept(empty: World) -> None:
     make_sheet(empty.store)
-    make_page(empty.store, empty.library, asker="private_run", outside=True)
+    make_page(empty.store, empty.library, asker="kept_run", outside=True)
     save(empty, "add", cells={"Exercise": "Row"})
     head = empty.now(SHEET_ID).head
-    assert head.private and head.outside
+    assert head.kept_here and head.outside
 
 
 def test_an_open_page_leaves_the_sheet_s_marks_as_they_are(world: World) -> None:
     save(world, "add", cells={"Exercise": "Row"})
     head = world.now(SHEET_ID).head
-    assert not head.private and not head.outside
+    assert not head.kept_here and not head.outside
 
 
 # --- how it broke
@@ -392,11 +402,11 @@ def test_how_a_page_broke_is_kept_without_what_the_error_said(world: World) -> N
 
     assert not isinstance(broke(1, "Noor owes 40"), Refusal | Failure)
     kept = here.own.get(ChangeParts).artifacts.page_breaks
-    assert kept.of(ARTIFACT, 1) == (PageFault("stopped", 14, "Error"),)
+    assert kept.of(ARTIFACT, 1, None) == (PageFault("stopped", 14, "Error"),)
     broke(1, "TypeError", line=-1)
-    assert kept.of(ARTIFACT, 1)[1] == PageFault("stopped", None, "TypeError")
+    assert kept.of(ARTIFACT, 1, None)[1] == PageFault("stopped", None, "TypeError")
     assert reason(broke(7, "TypeError")) == "no_such"
-    assert kept.of(ARTIFACT, 7) == ()
+    assert kept.of(ARTIFACT, 7, None) == ()
 
 
 # --- what is behind a number
@@ -435,7 +445,7 @@ def test_a_number_of_many_rows_gives_the_first_and_says_how_many(empty: World) -
 
 
 def test_nothing_is_behind_a_number_of_another_sheet(empty: World) -> None:
-    make_sheet(empty.store, asker="private_run")
+    make_sheet(empty.store, asker="kept_run")
     make_page(empty.store, empty.library)
     assert reason(behind(empty, "Training")) == "no_such"
 
@@ -462,7 +472,7 @@ def test_a_web_page_has_the_rows_in_it_and_runs_in_a_closed_frame(
     assert file.count("<iframe") == 1 and 'sandbox="allow-scripts"' in file
     assert "&quot;Exercise&quot;: &quot;Squat&quot;" in file
     # A page finds here all it finds in the app.
-    for name in ("rows", "save", "add", "remove", "behind", "ask", "onChange"):
+    for name in ("rows", "save", "add", "remove", "behind", "ask", "act", "onChange"):
         assert f"{name}: " in file
     assert "get today()" in file
     # The policy stands in front of everything the page wrote.
@@ -509,8 +519,8 @@ def test_a_title_is_words_and_no_part_of_the_file(empty: World) -> None:
     assert isinstance(file, bytes) and b"</title><script>" not in file
 
 
-def test_a_web_page_of_an_open_page_holds_no_private_rows(empty: World) -> None:
-    make_sheet(empty.store, asker="private_run")
+def test_a_web_page_of_an_open_page_holds_no_kept_rows(empty: World) -> None:
+    make_sheet(empty.store, asker="kept_run")
     make_page(empty.store, empty.library, LOG)
     assert "Squat" not in web_page(empty)
 

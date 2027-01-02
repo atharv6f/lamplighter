@@ -9,8 +9,10 @@ from lamplighter.adapters import JobProposals
 from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.ports import JsonObject, Plan, ToolResult
+from tests.any_page import any_page
 from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
+from tests.no_places import no_places
 from tests.sqlite.helpers import opened
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
@@ -19,7 +21,7 @@ ARGUMENTS: JsonObject = {
     "id": "made-up",
     "once": "2030-01-01 09:00",
     "brief": "Hi.",
-    "private": False,
+    "kept_here": False,
     "outside": False,
     "from_chat": "chat-1",
     "from_run": "run-1",
@@ -32,8 +34,10 @@ def jobs(store: Path) -> JobProposals:
         SqliteJobStore(opened(store / "state.db")),
         lambda: "Pacific/Auckland",
         lambda: True,
-        lambda private: {},
+        lambda kept_here: {},
         any_skill,
+        any_page,
+        no_places,
         FakeClock(),
     )
 

@@ -69,7 +69,9 @@
         "name": "Invoices for 2026",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -82,7 +84,9 @@
         "name": "Larkspur release",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -97,7 +101,9 @@
         "name": "Fix the failing date test",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -111,7 +117,9 @@
         "name": "Dinner on Friday",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -125,7 +133,9 @@
         "name": "Tax papers",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": true,
+        "kept_here": true,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -139,7 +149,9 @@
         "name": "Evening notes",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -152,7 +164,9 @@
         "name": "Review of pull request 42",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -166,7 +180,9 @@
         "name": "GitHub notifications",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -179,7 +195,9 @@
         "name": "Landlord mail",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -193,7 +211,9 @@
         "name": "Meeting summaries",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -206,7 +226,9 @@
         "name": "Lisbon trip",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "kept_here": false,
+        "thinking": "normal",
+        "answers": "normal",
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -413,6 +435,35 @@
               ]
             },
             {
+              "service": "drive",
+              "title": "Google Drive",
+              "keys_of": [
+                "calendar"
+              ],
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
               "service": "notion",
               "title": "Notion",
               "keys_of": [],
@@ -439,7 +490,7 @@
                 {
                   "title": "Create a Slack app",
                   "say": "The form is filled in. Pick your workspace, then click Next and Create.",
-                  "page": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%20%7B%22name%22%3A%20%22Lamplighter%22%7D%2C%20%22oauth_config%22%3A%20%7B%22redirect_urls%22%3A%20%5B%22http%3A%2F%2Flocalhost%3A53118%2Fcallback%22%5D%2C%20%22scopes%22%3A%20%7B%22user%22%3A%20%5B%22search%3Aread.public%22%2C%20%22search%3Aread.private%22%2C%20%22search%3Aread.mpim%22%2C%20%22search%3Aread.im%22%2C%20%22channels%3Ahistory%22%2C%20%22groups%3Ahistory%22%2C%20%22mpim%3Ahistory%22%2C%20%22im%3Ahistory%22%2C%20%22chat%3Awrite%22%5D%7D%2C%20%22pkce_enabled%22%3A%20true%7D%2C%20%22settings%22%3A%20%7B%22is_mcp_enabled%22%3A%20true%7D%7D"
+                  "page": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%20%7B%22name%22%3A%20%22Lamplighter%22%7D%2C%20%22oauth_config%22%3A%20%7B%22redirect_urls%22%3A%20%5B%22http%3A%2F%2Flocalhost%3A53118%2Fcallback%22%5D%2C%20%22scopes%22%3A%20%7B%22user%22%3A%20%5B%22search%3Aread.public%22%2C%20%22search%3Aread.private%22%2C%20%22search%3Aread.mpim%22%2C%20%22search%3Aread.im%22%2C%20%22channels%3Ahistory%22%2C%20%22groups%3Ahistory%22%2C%20%22mpim%3Ahistory%22%2C%20%22im%3Ahistory%22%2C%20%22chat%3Awrite%22%2C%20%22channels%3Aread%22%2C%20%22groups%3Aread%22%2C%20%22im%3Aread%22%2C%20%22mpim%3Aread%22%2C%20%22users%3Aread%22%5D%7D%2C%20%22pkce_enabled%22%3A%20true%7D%2C%20%22settings%22%3A%20%7B%22is_mcp_enabled%22%3A%20true%7D%7D"
                 },
                 {
                   "title": "Paste its Client ID here",
@@ -608,15 +659,15 @@
             {
               "name": "calendar__add_event",
               "server_tool": "create_event",
-              "action_class": "irreversible",
+              "action_class": "compensable",
               "seen_by_others": false,
-              "can_undo": false,
+              "can_undo": true,
               "answer": "ask",
-              "may_allow": false,
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
-                "text": "With it on, a run may call calendar__add_event: a change that cannot be undone, not seen by others; nothing puts it back.",
+                "text": "With it on, a run may call calendar__add_event: a change that can be made up for, not seen by others; your file gives a way to put it back.",
                 "cut": false,
                 "unseen": []
               },

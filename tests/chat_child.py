@@ -70,7 +70,6 @@ from lamplighter.ports import (
     ToolProvider,
     ToolResult,
     Usage,
-    canonical_json,
     config_record_id,
 )
 from tests.builtin_kit import NO_WEB
@@ -80,6 +79,7 @@ from tests.model_by_request import Choose, ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
 from tests.own_folder_guard import guard
+from tests.real_folder import as_asked
 from tests.redaction_kit import made_up_key
 from tests.rollout_kit import override
 from tests.run_history import ALLOW_ALL, inbound, stop
@@ -334,7 +334,7 @@ class RecordedTools:
         return await self._inner.check(probe)
 
     def _note(self, name: str, arguments: JsonObject) -> None:
-        line = f"{name}\t{canonical_json(arguments)}\n".encode()
+        line = f"{name}\t{as_asked(arguments)}\n".encode()
         held = os.open(self._record, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
             os.write(held, line)
@@ -410,6 +410,7 @@ def builtin_tooling(
             NO_WEB,
             work=folder,
             copies=copies,
+            pdf_wall=(),
             images=None,
         )
         return Tooling(RecordedTools(made, record), executor, close=folder.close)

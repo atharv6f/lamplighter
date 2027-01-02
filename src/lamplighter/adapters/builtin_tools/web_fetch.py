@@ -130,16 +130,21 @@ def closed_web() -> WebAccess:
 
 
 async def web_fetch(
-    settings: ToolSettings, web: WebAccess, clock: Clock, arguments: JsonObject
+    settings: ToolSettings,
+    web: WebAccess,
+    clock: Clock,
+    arguments: JsonObject,
+    pdf_wall: tuple[str, ...],
 ) -> ToolResult:
     """Fetch the page, within one deadline for the call and its redirects.
 
+    `pdf_wall` goes before the command that opens a PDF.
     A cancel goes on to the caller, as for any read: it gives no value.
     """
     url = arguments.get("url")
     if not isinstance(url, str) or not url or len(url) > MOST_URL_CHARS:
         return _error(f"web_fetch needs a url of 1 to {MOST_URL_CHARS} characters.")
-    fetch = asyncio.ensure_future(_follow(url, settings, web))
+    fetch = asyncio.ensure_future(_follow(url, settings, web, pdf_wall))
     # httpx's own time limits are per read, so a server that drips one
     # byte at a time could hold the call for ever. One sleep bounds it all.
     timer = asyncio.ensure_future(clock.sleep(settings.fetch_seconds))
@@ -158,13 +163,15 @@ async def web_fetch(
     )
 
 
-async def _follow(url: str, settings: ToolSettings, web: WebAccess) -> ToolResult:
+async def _follow(
+    url: str, settings: ToolSettings, web: WebAccess, pdf_wall: tuple[str, ...]
+) -> ToolResult:
     current = url
     for _ in range(MOST_REDIRECTS + 1):
         parsed = _parsed(current)
         if isinstance(parsed, ToolResult):
             return parsed
-        got = await _one_request(parsed, settings, web)
+        got = await _one_request(parsed, settings, web, pdf_wall)
         if not isinstance(got, httpx.URL):
             return got
         elsewhere = _not_followed(parsed, got)
@@ -197,7 +204,10 @@ def _parsed(text: str) -> httpx.URL | ToolResult:
 
 
 async def _one_request(
-    url: httpx.URL, settings: ToolSettings, web: WebAccess
+    url: httpx.URL,
+    settings: ToolSettings,
+    web: WebAccess,
+    pdf_wall: tuple[str, ...],
 ) -> ToolResult | httpx.URL:
     """Give the page, or the address a redirect points at."""
     port = url.port or (443 if url.scheme == "https" else 80)
@@ -224,7 +234,7 @@ async def _one_request(
         ) as client:
             response = await client.send(request, stream=True)
             try:
-                return await _answer(url, response, settings)
+                return await _answer(url, response, settings, pdf_wall)
             finally:
                 await response.aclose()
     except httpx.TransportError as error:
@@ -251,7 +261,10 @@ async def _address(host: str, port: int, web: WebAccess) -> str | ToolResult:
 
 
 async def _answer(
-    url: httpx.URL, response: httpx.Response, settings: ToolSettings
+    url: httpx.URL,
+    response: httpx.Response,
+    settings: ToolSettings,
+    pdf_wall: tuple[str, ...],
 ) -> ToolResult | httpx.URL:
     location = response.headers.get("location")
     if response.status_code in _REDIRECTS and location:
@@ -277,7 +290,7 @@ async def _answer(
         )
     kept, cut = body
     page = (
-        await _pdf_page(kept, cut, settings)
+        await _pdf_page(kept, cut, settings, pdf_wall)
         if media_type == _PDF
         else await _text_page(
             url, response, media_type, kept.decode(_charset(rest), "replace")
@@ -336,7 +349,7 @@ def _why_few_words(status: int, words: PageWords) -> str:
 
 
 async def _pdf_page(
-    body: bytes, cut: bool, settings: ToolSettings
+    body: bytes, cut: bool, settings: ToolSettings, pdf_wall: tuple[str, ...]
 ) -> _Page | ToolResult:
     if cut:
         # A PDF says at its end where each of its pages is, so its start alone
@@ -345,7 +358,9 @@ async def _pdf_page(
             f"The PDF is larger than {settings.fetch_max_bytes} bytes, so it was not"
             " read."
         )
-    read = await pdf_text(body, settings.fetch_max_bytes, settings.fetch_seconds)
+    read = await pdf_text(
+        body, settings.fetch_max_bytes, settings.fetch_seconds, pdf_wall
+    )
     if isinstance(read, Failure):
         return _error(read.message)
     text = read.text or "[The PDF holds no text. Its pages may be pictures.]"

@@ -47,6 +47,10 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let draft = JobsDraftRow(
         draft: "drf_1", opens: .jobForm(draft: "drf_1"), name: RecordText("Bins"),
         words: "Not saved: check not read yet", isHeld: true)
+    let check = await sent {
+        deletion(ofCheck: watch, named: RecordText("The lease"), acts: $0)
+    }
+    #expect(check.method == job.method && check.params == job.params)
     let unsaved = await sent { deletion(ofJobDraft: draft, acts: $0) }
     #expect(unsaved.method == .string("job.discard_draft"))
     #expect(
@@ -73,11 +77,61 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(comment.method == .string("artifact.comment_delete"))
     #expect(comment.params["comment"] == .string("c-1"))
     let picnic = Artifact(
-        id: plan, type: .document, title: "Picnic plan", private: false, outside: false,
+        id: plan, type: .document, title: "Picnic plan", keptHere: false, outside: false,
         version: 1)
     let artifact = await sent { deletion(ofArtifact: picnic, acts: $0) }
     #expect(artifact.method == .string("artifact.delete"))
     #expect(artifact.params["artifact"] == .string(plan.rawValue))
+}
+
+@MainActor private func removal(
+    withPage: Bool, _ answer: JobRemoveReturns
+) async -> (params: [String: Json], JobDeletion, DeletionAsked, Navigation) {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let (window, navigation) = (DeletionAsked(), Navigation(top: .jobs))
+    navigation.open(.jobHow(watch))
+    let deletion = JobDeletion(watch, acts: rig.runner)
+    window.ask(deletion, acts: rig.runner)
+    deletion.withPage = withPage
+    async let pressed: Void = deletion.delete()
+    let line = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(line), answer))
+    await pressed
+    window.came(to: deletion.state, navigation: navigation)
+    return (params(line), deletion, window, navigation)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theJobsPageGoesWithItOnlyWhenTheOwnerSaysSo() async {
+    let alone = await removal(withPage: false, JobRemoveReturns(atPos: 2))
+    #expect(alone.params["with_page"] == nil && alone.1.leftBehind == nil)
+    let both = await removal(withPage: true, JobRemoveReturns(atPos: 2))
+    #expect(both.params["with_page"] == .bool(true))
+    #expect(both.3.trail == [.jobs])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aPageThatCouldNotGoWithItsJobIsSaidBeforeTheQuestionCloses() async {
+    let (_, deletion, window, navigation) = await removal(
+        withPage: true, JobRemoveReturns(pageStays: true, atPos: 2))
+    #expect(deletion.leftBehind?.text.contains("still in Artifacts") == true)
+    #expect(navigation.trail == [.jobs])
+    window.cancel()
+    #expect(deletion.control.state == .done)
+}
+
+@Test func onlyAPageOrASheetCanGoWithItsJob() {
+    #expect(JobDeletionWords.also(.page) == "Also delete its page")
+    #expect(JobDeletionWords.also(.sheet) == "Also delete its sheet")
+    #expect(JobDeletionWords.also(.document) == nil)
+}
+
+@MainActor @Test func onlyAChatTakesItsChecksWithIt() throws {
+    let runner = ActRig().runner
+    let chat: Session = try chatRecord(sessionJSON())
+    #expect(ChatDelete(of: chat, in: Store(), acts: runner).chats == [chat.id])
+    #expect(deletion(ofJob: watch, acts: runner).chats.isEmpty)
 }
 
 @MainActor @Test func theQuestionNamesTheKindAndWhatStays() {
@@ -238,4 +292,22 @@ func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
     window.cancel()
     window.askSeeded(acts: rig.runner, in: store)
     #expect(window.shown(acts: rig.runner, in: store) == nil)
+}
+
+@MainActor @Test func aPicturesFixtureAsksAboutSeveralOnceAllAreThere() {
+    let rig = ActRig()
+    let store = Store()
+    let window = DeletionAsked.of(
+        Navigation(),
+        local: [
+            "deleting.every_chat": .array([.string("ses_made_up_1"), .string("ses_made_up_2")])
+        ]
+    )
+    let both = ["ses_made_up_1", "ses_made_up_2"].map { MadeUp.session($0) }
+    store.applyRead(SessionListReturns(sessions: [both[0]], atPos: 42))
+    window.askSeeded(acts: rig.runner, in: store)
+    #expect(window.shown(acts: rig.runner, in: store) == nil)
+    store.applyRead(SessionListReturns(sessions: both, atPos: 43))
+    window.askSeeded(acts: rig.runner, in: store)
+    #expect(window.shown(acts: rig.runner, in: store)?.thing == .chats(2, .all, staying: 0))
 }

@@ -83,7 +83,7 @@ def test_a_look_is_one_call_with_one_tool_and_the_fixed_words() -> None:
     assert request.system == (OFFER_LOOK_SYSTEM,)
     assert [tool.name for tool in request.tools] == [CHOOSE_OFFER]
     assert (request.max_output, request.retries) == (1_500, 0)
-    assert request.reasoning_allowed
+    assert request.effort is None
 
 
 def test_the_model_never_reads_the_reply_and_is_told_of_a_pasted_text() -> None:

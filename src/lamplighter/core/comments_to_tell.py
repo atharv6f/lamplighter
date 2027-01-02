@@ -8,10 +8,16 @@ request of the chat reads the same.
 from collections.abc import Mapping, Sequence
 
 from lamplighter.core.answered_comment import AnsweredComment, answered_in
+from lamplighter.core.artifact_known import (
+    ArtifactReader,
+    helper_words_known,
+    may_know_artifact,
+)
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.comment_label import comment_label
-from lamplighter.core.live_path import path_without
+from lamplighter.core.live_path import live_path, path_without
 from lamplighter.core.run_deps import Deps
+from lamplighter.core.sent_out_things import sent_out_things
 from lamplighter.core.worker_queue import CHAT_CHANNELS
 from lamplighter.ports import (
     USER_MESSAGE,
@@ -19,10 +25,10 @@ from lamplighter.ports import (
     ArtifactComment,
     CommentLine,
     Event,
+    EventLog,
     Failure,
     InboxEntry,
-    may_know,
-    run_asker,
+    comment_session_id,
 )
 
 # The rest goes with the message after, so one message never grows without end.
@@ -31,15 +37,15 @@ _MOST_CHARS = 500
 
 
 async def comments_to_tell(
-    session_id: str, rows: Sequence[InboxEntry], private: bool, deps: Deps
+    session_id: str, rows: Sequence[InboxEntry], kept_here: bool, deps: Deps
 ) -> Mapping[int, tuple[AnsweredComment, ...]] | Failure:
     """Give the comments to tell of, under the inbox id of the message that does.
 
     It is the first message you typed among `rows`, and nothing is given
     when there is none, or no answer the chat has not been told of. An
     answer that went with a message you have since changed is told again.
-    `private` says whether the message's run is: only then may it be told of
-    a private artifact.
+    `kept_here` says whether the message's run is kept on this Mac. Another one
+    is told only of the artifacts it may know of.
     """
     carrier = next((r for r in rows if r.inbound.channel in CHAT_CHANNELS), None)
     if carrier is None or deps.artifacts is None:
@@ -59,7 +65,8 @@ async def comments_to_tell(
         for comment, line in ended
         if line is not None and line.number > told.get(comment.comment_id, 0)
     ]
-    found = await _worded(fresh, private, deps.artifacts)
+    reader = ArtifactReader(session_id, kept_here, sent_out_things(live_path(events)))
+    found = await _worded(fresh, reader, deps.artifacts, deps.log)
     if isinstance(found, Failure):
         return found
     return {carrier.inbox_id: found} if found else {}
@@ -82,8 +89,9 @@ def _told(path: Sequence[Event]) -> Mapping[str, int]:
 
 async def _worded(
     fresh: Sequence[tuple[ArtifactComment, CommentLine]],
-    private: bool,
+    reader: ArtifactReader,
     artifacts: ArtifactParts,
+    log: EventLog,
 ) -> tuple[AnsweredComment, ...] | Failure:
     known: dict[str, ArtifactAt | None] = {}
     found: list[AnsweredComment] = []
@@ -96,7 +104,17 @@ async def _worded(
                 return read
             known[comment.artifact_id] = read
         at = known[comment.artifact_id]
-        if at is None or not may_know(run_asker(private), at.head.private):
+        if at is None:
+            continue
+        known_to = await may_know_artifact(artifacts, at.head, reader, log)
+        if known_to is True:
+            # An answer that changed nothing made no version, so it is asked of
+            # by itself.
+            helper = comment_session_id(comment.comment_id)
+            known_to = await helper_words_known(log, reader, helper, line.at)
+        if isinstance(known_to, Failure):
+            return known_to
+        if not known_to:
             continue
         label = await comment_label(artifacts, comment, at)
         if isinstance(label, Failure):

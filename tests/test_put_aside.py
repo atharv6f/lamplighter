@@ -12,7 +12,11 @@ from lamplighter.core import Turned, TurnEnd, approval_step, job_run_spec
 from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.aside_past import came_of_it
-from lamplighter.core.follow_up import ask_after_the_reply
+from lamplighter.core.follow_up import (
+    AskingStores,
+    ask_after_the_reply,
+    let_go_of_the_copy,
+)
 from lamplighter.core.harness_texts import (
     NEWER_RUN_ASKS,
     REPEAT_WARNING,
@@ -27,6 +31,7 @@ from lamplighter.core.put_aside import (
     asks_of,
     first_reply,
     follow_up_spec,
+    is_of_a_job,
     put_aside_at,
     puts_aside,
     still_undone,
@@ -48,13 +53,11 @@ from lamplighter.ports import (
     ToolResult,
     job_json,
 )
-from tests.asking_tools import AskingTools
 from tests.job_life_kit import JobLife, ends, says
 from tests.question_kit import ASK_PUT, asks, put, with_rules
 from tests.run_history import SPEC, inbound
 from tests.test_account_step import HOME, WORK
 from tests.test_coding_spec import HANDLE
-from tests.test_server_asks import call as server_put
 from tests.waiting_clock import JumpingClock
 
 # A card waits for three days, as a job's does.
@@ -295,6 +298,22 @@ def test_a_newer_run_closes_the_older_card_for_the_same_place(job: Aside) -> Non
     assert job.world.texts == {"milk": "three"}
 
 
+def test_a_coding_job_s_next_run_ends_all_that_an_older_one_asks(job: Aside) -> None:
+    older = job.put_two()
+    assert isinstance(job.follow(older), Waiting)
+    stores = AskingStores(job.loop.log, job.loop.inbox, job.loop.jobs, job.clock)
+    row = job.claim()
+    # Twice, as after a kill in between.
+    for _ in range(2):
+        assert asyncio.run(let_go_of_the_copy(row, stores)) is None
+    (stop,) = job.waiting_rows(older)
+    assert stop.inbound.command == "stop"
+    turned = job.follow(older)
+    assert isinstance(turned, TurnEnd) and turned.reason == "cancelled"
+    assert job.waiting_rows(older) == [] and job.world.texts == {}
+    assert "has no answer from them yet" in told_of(job, row)
+
+
 def test_a_newer_run_leaves_a_card_for_another_place(job: Aside) -> None:
     older = job.run(asks(put("milk", "one")), ends(), says("It waits."))
     job.follow(older)
@@ -365,23 +384,24 @@ def test_a_change_its_tool_would_refuse_is_refused_during_the_run(
     assert job.waiting_rows(row) == []
 
 
-def test_only_a_change_of_a_job_s_own_run_is_put_aside() -> None:
+def test_what_needs_your_yes_in_a_job_s_own_run_is_put_aside() -> None:
     job = Aside()
     row = job.run(ends(), says("Done."))
     view = view_of(job.events(row)[:-1])
     assert not isinstance(view, Failure)
-    (entry,) = [e for e in job.loop.tools.list_tools() if e.spec.name == "put"]
     spec = job_run_spec(job.spec)
-    assert puts_aside(view, spec, entry)
-    read = dataclasses.replace(entry, action_class="read")
-    assert not puts_aside(view, spec, read)
-    assert not puts_aside(view, follow_up_spec(spec), entry)
-    assert not puts_aside(view, dataclasses.replace(spec, kind="shadow"), entry)
-    # A coding job's follow-up would hold its copy.
-    coding = dataclasses.replace(spec, workspace=HANDLE)
-    assert not puts_aside(view, coding, entry)
     yours = dataclasses.replace(view, trigger="message")
-    assert not puts_aside(yours, spec, entry)
+    rehearsal = dataclasses.replace(spec, kind="shadow")
+    assert puts_aside(view, spec) and is_of_a_job(view, spec)
+    # A coding job's run too: its next one has what it asked about ended.
+    assert puts_aside(view, dataclasses.replace(spec, workspace=HANDLE))
+    after = dataclasses.replace(view, trigger=FOLLOW_UP)
+    assert not puts_aside(after, follow_up_spec(spec))
+    assert is_of_a_job(after, follow_up_spec(spec))
+    assert not puts_aside(view, rehearsal) and is_of_a_job(view, rehearsal)
+    assert not puts_aside(yours, spec) and not is_of_a_job(yours, spec)
+    trial = dataclasses.replace(spec, kind="trial")
+    assert not puts_aside(view, trial) and not is_of_a_job(view, trial)
 
 
 def test_a_later_run_is_told_what_came_of_each_change(job: Aside) -> None:
@@ -547,7 +567,7 @@ def test_a_yes_that_a_kill_left_saved_is_carried_out_before_a_newer_run_asks(
 def test_a_follow_up_keeps_the_marks_of_its_job_s_run(
     job: Aside, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    kept = job_json(dataclasses.replace(job.job, private=True, channel="terminal"))
+    kept = job_json(dataclasses.replace(job.job, kept_here=True, channel="terminal"))
 
     async def kept_here(session_id: str) -> OccurrenceRow:
         del session_id
@@ -557,7 +577,7 @@ def test_a_follow_up_keeps_the_marks_of_its_job_s_run(
     monkeypatch.setattr(job.loop.jobs, "of_session", kept_here)
     job.carry_on(row, asks(put("milk", "one")), ends(), says("It waits."))
     (waiting,) = job.waiting_rows(row)
-    assert (waiting.inbound.private, waiting.inbound.on_this_mac) == (True, True)
+    assert (waiting.inbound.kept_here, waiting.inbound.on_this_mac) == (True, True)
 
 
 def test_a_follow_up_waits_for_a_turn_on_its_own_settings(job: Aside) -> None:
@@ -631,14 +651,15 @@ def test_a_newer_card_takes_the_place_only_of_one_for_the_same_thing() -> None:
     assert not change("draft/list", "2").takes_the_place_of(change("draft/x", "1"))
 
 
-def test_a_change_too_long_to_show_is_refused_while_the_run_can_shorten_it(
-    job: Aside,
-) -> None:
-    long = put("milk", "x" * 3_400)
-    row = job.run(asks(long), ends(), says("It is too long."))
-    (refused, _end) = job.results(row)
-    assert (refused["harness"], refused["rule_id"]) == ("denied", "too_long_to_show")
-    assert job.waiting_rows(row) == []
+def test_a_long_change_is_put_aside_and_asked_about_cut(job: Aside) -> None:
+    long = "x" * 9_000
+    row = job.run(asks(put("milk", long)), ends(), says("It waits."))
+    assert job.words(row) == ["put_aside"]
+    assert isinstance(job.follow(row), Waiting)
+    (asked,) = [e for e in job.events(row) if e.type == "approval_asked"]
+    assert "more characters" in str(asked.payload["summary"])
+    job.says_yes(row, says("Milk is noted."))
+    assert job.world.texts == {"milk": long}
 
 
 def test_what_a_change_would_touch_is_told_on_one_short_line(job: Aside) -> None:
@@ -767,23 +788,6 @@ def test_the_third_same_call_put_aside_is_warned_like_any_other(job: Aside) -> N
     row = job.run(*same, ends(), says("It waits."))
     texts = [str(each["text"]) for each in job.results(row)[:3]]
     assert [REPEAT_WARNING in text for text in texts] == [False, False, True]
-
-
-class AskedByItsServer(JobLife):
-    """A job with a tool that no rule asks about, but whose server does."""
-
-    def __init__(self) -> None:
-        self.tools = AskingTools()
-        super().__init__(tools=lambda _clock: self.tools)
-
-
-def test_a_change_its_server_asks_about_is_put_aside_too() -> None:
-    job = AskedByItsServer()
-    again = [server_put("put", call_id) for call_id in ("c1", "c2")]
-    row = job.run(*again, ends(), says("It waits."))
-    results = [e.payload for e in job.events(row) if e.type == "tool_result"]
-    assert [each.get("harness") for each in results[:2]] == ["server_asks", "put_aside"]
-    assert job.tools.ran == []
 
 
 def test_the_line_that_starts_a_follow_up_is_not_typed_by_you(job: Aside) -> None:

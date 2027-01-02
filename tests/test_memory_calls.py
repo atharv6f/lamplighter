@@ -173,8 +173,8 @@ def made_id(events: Sequence[Event], text: str = FACT, place: int = 0) -> str:
         reply_seq=reply.seq,
         call_index=place,
         tainted=False,
-        private=False,
-        sees_private=False,
+        kept_here=False,
+        sees_kept=False,
         your_words=(),
         run_count=0,
         max_per_run=10,
@@ -211,7 +211,7 @@ def test_a_fact_on_a_quote_of_your_words_is_saved_and_in_use() -> None:
         "quote": QUOTE,
         "replaces": None,
         "tainted": False,
-        "private": False,
+        "kept_here": False,
         "outcome": "accepted",
         "reason": "your_words",
         "item_id": new,
@@ -420,25 +420,63 @@ def test_recall_with_no_k_gives_five() -> None:
     assert str(only_result(events)["text"]).startswith("5 memories match")
 
 
-def test_a_session_that_is_not_private_never_recalls_a_private_item() -> None:
-    letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", private=True)
+def test_a_fact_kept_here_is_left_out_of_a_recall_and_only_you_are_told() -> None:
+    letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", kept_here=True)
     events, _ = played(calling(recall("dentist letter")), saved=(letter,))
-    assert only_result(events)["text"] == (
-        "No memory matches. Try other words for the same thing."
+    result = only_result(events)
+    assert result["text"] == "No memory matches. Try other words for the same thing."
+    assert result["memory"] == {"item_ids": []}
+    assert result["left_out"] == [
+        {"kind": "fact", "id": letter.id, "title": letter.text}
+    ]
+
+
+def test_what_a_recall_left_out_reaches_no_model() -> None:
+    letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", kept_here=True)
+
+    async def scene() -> str:
+        loop = await loop_of((calling(recall("dentist letter")), DONE), (letter,))
+        await turn(loop)
+        model = loop.deps.models["made-up"]
+        assert isinstance(model, ModelByRequest)
+        return repr(model.requests)
+
+    asked = asyncio.run(scene())
+    assert "No memory matches" in asked
+    assert "letter came" not in asked and letter.id not in asked
+
+
+def test_a_chat_you_sent_out_recalls_and_forgets_what_it_saved_itself() -> None:
+    # Its own words hold the fact, and those went out with it.
+    own = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", kept_here=True)
+    own = dataclasses.replace(own, session_id=SESSION, via="remember", reply_seq=2)
+    events, items = played(
+        calling(recall("dentist letter")), calling(forget(own.id)), saved=(own,)
     )
+    recalled, forgot = results(events)
+    assert own.text in str(recalled["text"]) and "left_out" not in recalled
+    assert forgot["is_error"] is False
+    assert items[own.id].status == "forgotten"
+
+
+def test_a_fact_kept_here_that_another_chat_saved_cannot_be_forgotten_by_id() -> None:
+    letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", kept_here=True)
+    events, items = played(calling(forget(letter.id)), saved=(letter,))
+    assert only_result(events)["text"] == f"No memory has the id {letter.id}."
+    assert items[letter.id].status == "active"
 
 
 @pytest.mark.parametrize("by_settings", [True, False])
-def test_a_private_run_or_private_settings_recall_a_private_item(
+def test_a_kept_run_or_kept_settings_recall_a_kept_item(
     by_settings: bool,
 ) -> None:
-    letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", private=True)
+    letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", kept_here=True)
 
     async def scene() -> tuple[Event, ...]:
         loop = await loop_of((DONE,), (letter,))
-        saved = open_run(recall("dentist letter"), private=not by_settings)
+        saved = open_run(recall("dentist letter"), kept_here=not by_settings)
         await loop.log.append(SESSION, saved, 0)
-        spec = on_this_mac(ON, private=by_settings)
+        spec = on_this_mac(ON, kept_here=by_settings)
         assert isinstance(await run_turn(SESSION, spec, loop.deps), TurnEnd)
         return await loop.events(SESSION)
 
@@ -501,7 +539,7 @@ def test_forget_of_a_held_item_moves_it_to_forgotten() -> None:
 
 
 def test_forget_refuses_what_it_must_not_change() -> None:
-    letter = item("m-4d4d4d4d4d4d", "Sam's scan moved to Monday.", private=True)
+    letter = item("m-4d4d4d4d4d4d", "Sam's scan moved to Monday.", kept_here=True)
     old = item("m-1a1a1a1a1a1a", "Sam's dentist is Dr Lee.")
     new = item("m-2b2b2b2b2b2b", FACT, replaces=old.id)
     cases = [
@@ -558,9 +596,9 @@ class Failing(InMemoryMemoryStore):
         return _unavailable()
 
     async def recall(
-        self, query: str, k: int, private: bool
+        self, query: str, k: int, kept_here: bool
     ) -> tuple[MemoryItem, ...] | Failure:
-        del query, k, private
+        del query, k, kept_here
         return _unavailable()
 
 

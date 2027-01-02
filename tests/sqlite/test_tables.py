@@ -8,8 +8,9 @@ from lamplighter.adapters.sqlite.tables import TABLES
 from tests.sqlite.helpers import opened
 
 # A delete leaves the run ledger's row of a job, or the job would run again.
-# A comment on an artifact outlives the chat it was written in.
-_KEEPS_A_CHAT = {"occurrences", "artifact_comments"}
+# A comment on an artifact outlives the chat it was written in. A send of one names
+# a session that is no chat, and goes with its artifact.
+_KEEPS_A_CHAT = {"occurrences", "artifact_comments", "artifact_sends"}
 
 
 # The tables with JSON whose key is a text, which SQLite makes no value for.
@@ -18,6 +19,7 @@ _TEXT_KEYS = {
     "operations": ("operation_id",),
     "occurrences": ("key",),
     "deleted_things": ("kind", "thing_id"),
+    "findings": ("finding_id",),
     "jobs": ("job_id",),
     "artifact_comments": ("comment_id",),
 }

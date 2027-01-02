@@ -13,8 +13,7 @@
    "doc": "Whether a linked thing can still be shown.",
    "values": {
     "there": "It is there.",
-    "deleted": "The owner deleted it, or a newer fact replaced it.",
-    "hidden": "It is private and the session is not, so it is not named here."
+    "deleted": "The owner deleted it, or a newer fact replaced it."
    }
   },
   "ArtifactLinkKind": {
@@ -22,6 +21,7 @@
    "values": {
     "made_in": "The chat it was made in.",
     "rows_in": "The sheet that a page keeps its rows in.",
+    "kept_by": "The job whose runs keep it up to date.",
     "used_in": "What uses it: a chat whose message links it, or a page that keeps its rows in it."
    }
   }
@@ -76,9 +76,9 @@
      "When it last changed, or when a job was set up."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
-     "Whether it is private, or was once: linked in a new session, it makes that private."
+     "Whether it is kept on this Mac. Linked in a session whose model isn't on this Mac, it needs `send_out`."
     ]
    ]
   },
@@ -114,6 +114,11 @@
      "newer_turns",
      "int",
      "For a chat the session uses: how many turns it has that the session's model has not been told of. 0 otherwise."
+    ],
+    [
+     "kept_here",
+     "bool",
+     "Whether it is kept on this Mac. Linked again in a session whose model isn't on this Mac, it needs `send_out`. False for a deleted one."
     ]
    ]
   },
@@ -153,7 +158,7 @@
     [
      "at",
      "Time",
-     "When a chat was made or last linked it, or when an artifact last changed."
+     "When a chat was made or last linked it, when a job began to keep it, or when an artifact last changed."
     ]
    ]
   }
@@ -167,12 +172,6 @@
     "memory",
     "artifacts"
    ]
-  }
- },
- "reason": {
-  "private_thing": {
-   "kind": "invalid_input",
-   "doc": "The message links something private in a session that is not. Nothing was sent."
   }
  },
  "method": {
@@ -189,7 +188,7 @@
     [
      "session",
      "SessionId?",
-     "The session the message goes to. Private things are left out when it is not private, and so is the session itself. Left out for a new one."
+     "The session the message goes to, which is left out itself. Left out for a new one."
     ],
     [
      "limit",
@@ -208,7 +207,7 @@
   "link.list": {
    "kind": "read",
    "needs": "links",
-   "doc": "What a session uses, and the sessions it is used in. A private session is left out of what one that is not private is used in, and is not counted.",
+   "doc": "What a session uses, and the sessions it is used in.",
    "params": [
     [
      "session",
@@ -232,7 +231,7 @@
   "artifact.links": {
    "kind": "read",
    "needs": "links",
-   "doc": "What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left out, and so is a private one when the artifact is not private. Neither is counted. `no_such` when no artifact has the id.",
+   "doc": "What an artifact was made in, where a page's rows are, the job that keeps it up to date, and what uses it. A deleted thing is left out and not counted. A page's sheet is left out too when it is kept on this Mac and the page is not, since the page then has no rows of it. `no_such` when no artifact has the id.",
    "params": [
     [
      "artifact",
@@ -244,7 +243,7 @@
     [
      "links",
      "[ArtifactLink]",
-     "Those it was made in first, then where its rows are, then what uses it, the newest first."
+     "Those it was made in first, then where its rows are, then the job that keeps it, then what uses it, the newest first."
     ]
    ]
   }

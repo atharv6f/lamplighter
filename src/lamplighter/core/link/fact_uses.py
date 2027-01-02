@@ -4,8 +4,7 @@ A run has a fact when the index its session was given at its start lists
 it, or when a recall in the run gave it. The index is saved once, as the
 session's `memory_snapshot` in its first run, and every later run of the
 session starts with the same index, so each of those runs had the fact
-too. A chat whose Private you turned on or off has one for its private
-runs and one for its others.
+too. A chat that had both kept runs and others has one for each kind.
 """
 
 from collections.abc import Container, Sequence
@@ -29,7 +28,7 @@ class FactUseTally:
 
     def __init__(self) -> None:
         """Start with no use counted."""
-        # By the session, and whether the index is for its private runs.
+        # By the session, and whether the index is for its kept runs.
         self._listed: dict[tuple[str, bool], tuple[str, ...]] = {}
         self._uses: dict[str, list[records.FactUse]] = {}
 
@@ -103,15 +102,15 @@ class FactUseTally:
         # A deleted session's runs are named nowhere again.
         if not isinstance(session_id, str):
             return
-        for private in (True, False):
-            self._listed.pop((session_id, private), None)
+        for kept_here in (True, False):
+            self._listed.pop((session_id, kept_here), None)
         for memory_id, uses in self._uses.items():
             self._uses[memory_id] = [use for use in uses if use.session != session_id]
 
 
 def _index_of(event: Event) -> tuple[str, bool]:
-    # An index and the start of a run it is given to both say `private`.
-    return event.session_id, event.payload.get("private") is True
+    # An index and the start of a run it is given to both say `kept_here`.
+    return event.session_id, event.payload.get("kept_here") is True
 
 
 class FactUses:

@@ -8,12 +8,14 @@ tested on every push.
 """
 
 import asyncio
+import dataclasses
 import json
 import os
 import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -559,3 +561,69 @@ def test_a_wall_with_no_coding_rules_keeps_its_profile_on_the_command_line(
     ended = asyncio.run(folders.executor().run(command(folders.work, "/usr/bin/true")))
     assert not isinstance(ended, Failure), ended
     assert folders.calls()[-1][0] == "-p"
+
+
+def test_the_paths_closed_to_one_command_are_closed_last_and_named_nowhere(
+    folders: Folders,
+) -> None:
+    work = os.path.realpath(folders.work)
+    wall = folders.executor()
+    open_to_it = command(folders.work, "/usr/bin/true")
+    closed = dataclasses.replace(
+        open_to_it, closed=(f'{work}/shop/a "b".md', f"{work}/yard")
+    )
+    before = wall.wall()
+    for each in (closed, open_to_it):
+        assert not isinstance(asyncio.run(wall.run(each)), Failure)
+    text, plain = (call[1] for call in folders.calls()[-2:])
+    assert text == (
+        f"{plain}\n(deny file-read* file-write*\n"
+        f'  (subpath "{work}/shop/a \\"b\\".md")\n'
+        f'  (subpath "{work}/yard"))\n'
+        f'(deny file-write-unlink (literal "{work}/shop"))'
+    )
+    assert wall.wall() == before
+
+
+def test_a_command_with_git_shut_gets_that_rule_last(folders: Folders) -> None:
+    open_to_it = command(folders.work, "/usr/bin/true")
+    work = os.path.realpath(folders.work)
+    shut = dataclasses.replace(open_to_it, git_shut=True)
+    both = dataclasses.replace(shut, closed=(f"{work}/yard",))
+    wall = folders.executor()
+    for each in (open_to_it, shut, both):
+        assert not isinstance(asyncio.run(wall.run(each)), Failure)
+    plain, alone, together = (call[1] for call in folders.calls()[-3:])
+    rule = '(deny file-write* file-link (regex #"/\\.[gG][iI][tT](/|$)"))'
+    assert alone == f"{plain}\n{rule}"
+    assert together == (
+        f'{plain}\n(deny file-read* file-write*\n  (subpath "{work}/yard"))\n{rule}'
+    )
+
+
+def test_a_held_path_can_be_read_and_neither_changed_nor_moved(
+    folders: Folders,
+) -> None:
+    open_to_it = command(folders.work, "/usr/bin/true")
+    work = os.path.realpath(folders.work)
+    held = dataclasses.replace(open_to_it, held=(f"{work}/shop/big.bin",))
+    wall = folders.executor()
+    for each in (open_to_it, held):
+        assert not isinstance(asyncio.run(wall.run(each)), Failure)
+    plain, text = (call[1] for call in folders.calls()[-2:])
+    assert text == (
+        f'{plain}\n(deny file-write* file-link\n  (subpath "{work}/shop/big.bin"))\n'
+        f'(deny file-write-unlink (literal "{work}/shop"))'
+    )
+
+
+@pytest.mark.parametrize(
+    "held_to", [{"closed": ("/a",)}, {"held": ("/a",)}, {"git_shut": True}]
+)
+def test_a_coding_wall_closes_nothing_to_one_command(
+    folders: Folders, held_to: dict[str, Any]
+) -> None:
+    closed = dataclasses.replace(command(folders.work, "/usr/bin/true"), **held_to)
+    failed = asyncio.run(coding_executor(folders, ()).run(closed))
+    assert isinstance(failed, Failure) and failed.kind == "invalid_input"
+    assert folders.calls() == []

@@ -7,9 +7,12 @@ reply that made the call, and the question's own event.
 from dataclasses import replace
 
 from lamplighter.core.account_picks import SavedPick
+from lamplighter.core.attached_sheet import as_asked
+from lamplighter.core.changed_call import MayChange, form_of, read_may_change
 from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.own_pages import own_change_asked
 from lamplighter.core.link.project_session import place_of_channel
 from lamplighter.core.link.project_step import step_label, step_target, steps_asked
 from lamplighter.core.link.proposed_job import proposed_job
@@ -78,10 +81,22 @@ def approval_asked(fold: SessionFold, event: Event) -> Folded | None:
     also = _also(fold, payload)
     if question is None or found is None or also is None:
         return None
-    question = replace(question, account=_account_of(fold, found[2]), also=also or None)
+    changeable = _may_change(fold, payload)
+    question = replace(
+        question,
+        account=_account_of(fold, found[2]),
+        also=also or None,
+        may_change=tuple(
+            _shown_changeable(f"{fold.session_id}/{seq}/{place}", *each)
+            for (seq, place), each in changeable.items()
+        )
+        or None,
+    )
     session = replace(session, question=question.id)
     run = replace(run, state="asking")
-    fold = replace(fold, session=session, run=run, question=question)
+    fold = replace(
+        fold, session=session, run=run, question=question, may_change=changeable
+    )
     asked, steps = steps_asked(fold, question, _rules(payload))
     changes = (
         records.ItemChange(session=session.id, item=question),
@@ -101,11 +116,14 @@ def approval_answered(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if channel is not None and not isinstance(channel, str):
         return None
-    if not _is_open(fold, payload) or fold.session is None:
+    question = fold.question
+    if question is None or not _is_open(fold, payload) or fold.session is None:
         return Folded(fold, (), True)
     ending: records.QuestionEnding = "unexpected" if unexpected else answer
     on = _answered_on(fold.session, channel, payload.get("answered_by"))
     kind, key = _proof_of(proof) if answer == "yes" else (None, None)
+    if payload.get("changes"):
+        fold = replace(fold, question=replace(question, changed=True))
     return end_question(
         fold, ending, event.at, on=on, answered_with=kind, answered_key=key
     )
@@ -178,10 +196,49 @@ def _also(
                 arguments=_arguments(call),
                 can_undo=action_class not in CANNOT_UNDO,
                 outward=outward,
-                seen_by_others=_seen_by_others(own),
+                seen_by_others=_said(own, "seen_by_others"),
+                goes_to=_goes_to(own.get("goes_to")),
             )
         )
     return tuple(also)
+
+
+def _may_change(
+    fold: SessionFold, payload: JsonObject
+) -> dict[tuple[int, int], tuple[ToolCallPart, MayChange]]:
+    # The calls of the question you may change, in their order.
+    also = payload.get("also")
+    each = (payload, *(also if isinstance(also, list) else ()))
+    calls: dict[tuple[int, int], tuple[ToolCallPart, MayChange]] = {}
+    for own in each:
+        if not isinstance(own, dict):
+            continue
+        may = read_may_change(own.get("may_change"))
+        found = _call_of(fold, {**payload, **own})
+        if may is not None and found is not None:
+            seq, place, call = found
+            calls[seq, place] = (call, may)
+    return calls
+
+
+def _shown_changeable(
+    step: str, call: ToolCallPart, may: MayChange
+) -> records.ChangeableCall:
+    arguments: list[records.ChangeableArgument] = []
+    for name, value in (call.arguments or {}).items():
+        form = form_of(value)
+        if form is not None:
+            arguments.append(records.ChangeableArgument(name=name, form=form))
+    return records.ChangeableCall(
+        step=step,
+        arguments=tuple(arguments),
+        accounts=tuple(
+            records.AskedAccount(
+                id=each.id, app=each.app, name=each.name, address=each.address
+            )
+            for each in may.accounts
+        ),
+    )
 
 
 def _rules(payload: JsonObject) -> tuple[tuple[str, str], ...]:
@@ -208,7 +265,7 @@ def _call_of(
         return None
     if not _whole(place) or not 0 <= place < len(reply.calls):
         return None
-    call = reply.calls[place]
+    call = as_asked(reply.calls[place], payload)
     return (reply.seq, place, call) if payload.get("call_id") == call.id else None
 
 
@@ -228,7 +285,8 @@ def _question(
     # A question for several changes is said yes to by the hash of them all.
     card_hash = payload.get("card_hash")
     shown = card_hash if isinstance(card_hash, str) else action_hash
-    level: records.ConfirmLevel = "press" if reason is None else "strong"
+    # What the code gives it. Your setting is applied as the record is sent.
+    level: records.ConfirmLevel = "strong" if _sensitive(payload) else "press"
     return records.Question(
         id=approval_id,
         session=session.id,
@@ -241,6 +299,7 @@ def _question(
         only_on_mac=payload.get("only_on_mac") is True,
         always=_command(payload.get("always")),
         opens=_opened(payload.get("whole")),
+        own_change=own_change_asked(payload.get("whole")),
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,
@@ -249,10 +308,12 @@ def _question(
         # question saved before has none, and its client shows its summary.
         target=step_target(payload.get("target")),
         action_class=action_class,
+        deletes=_said(payload, "deletes"),
         arguments=_arguments(call),
         can_undo=action_class not in CANNOT_UNDO,
         outward=outward,
-        seen_by_others=_seen_by_others(payload),
+        seen_by_others=_said(payload, "seen_by_others"),
+        goes_to=_goes_to(payload.get("goes_to")),
         rule=rule,
         rule_reason=marked(rule_reason, "harness"),
         shown=shown,
@@ -323,10 +384,28 @@ def _kind_of(
     return action_class, True if outward is None else outward, reason
 
 
-def _seen_by_others(payload: JsonObject) -> bool | None:
-    # None for a question saved before it said so. The card then names nobody.
-    seen = payload.get("seen_by_others")
-    return seen if isinstance(seen, bool) else None
+def _said(payload: JsonObject, fact: str) -> bool | None:
+    # None for a question saved before it said so. The card then says nothing of it.
+    said = payload.get(fact)
+    return said if isinstance(said, bool) else None
+
+
+def _sensitive(payload: JsonObject) -> bool:
+    saved = payload.get("sensitive")
+    if isinstance(saved, bool):
+        return saved
+    return payload.get("code_reason") is not None
+
+
+def _goes_to(saved: JsonValue) -> records.GoesTo | None:
+    if not isinstance(saved, dict):
+        return None
+    place, name = saved.get("id"), saved.get("name")
+    if not isinstance(place, str):
+        return None
+    # Whoever named the channel chose these words.
+    named = marked(name, "outside") if isinstance(name, str) else None
+    return records.GoesTo(id=place, name=named)
 
 
 def _arguments(call: ToolCallPart) -> tuple[records.Argument, ...]:

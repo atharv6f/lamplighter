@@ -1,5 +1,6 @@
 // Pictures of a page a model wrote, beside its chat with the menu of its links
-// open, and of the card under one of its numbers. Every word is made up.
+// open, with the question of what its button proposes, and of the card under one
+// of its numbers. Every word is made up.
 
 import AppKit
 import Core
@@ -12,15 +13,22 @@ import WebKit
 
 @testable import Screens
 
-private let fixture = URL(fileURLWithPath: #filePath)
+private let pages = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()  // GalleryTests
     .deletingLastPathComponent()  // Tests
     .deletingLastPathComponent()  // Gallery
     .deletingLastPathComponent()
-    .appendingPathComponent("Fixtures/pages/Chat.page.json")
+    .appendingPathComponent("Fixtures/pages")
+private let fixture = pages.appendingPathComponent("Chat.page.json")
 
-@Test(.timeLimit(.minutes(2))) @MainActor func aPageBesideItsChat() async throws {
-    let fixture = try Fixture(contentsOf: fixture)
+// The limit is there for a page that never ends. All pictures start at once and
+// take turns on the main thread, so it also counts the wait behind the others:
+// about 105 seconds on GitHub's Macs, and more than two minutes on a slow one.
+@Test(
+    .timeLimit(.minutes(10)),
+    arguments: [("Chat.page.json", "Page"), ("Chat.pageAsks.json", "PageAsks")])
+@MainActor func aPageBesideItsChat(_ file: String, _ name: String) async throws {
+    let fixture = try Fixture(contentsOf: pages.appendingPathComponent(file))
     let size = CGSize(width: fixture.app.width, height: fixture.app.height)
     let window = NSWindow(
         contentRect: CGRect(origin: CGPoint(x: -9000, y: -9000), size: size),
@@ -43,7 +51,7 @@ private let fixture = URL(fileURLWithPath: #filePath)
     drawn.imageScaling = .scaleAxesIndependently
     page.addSubview(drawn)
     host.layoutSubtreeIfNeeded()
-    expectPicture(from: host, named: "Page", in: "screens")
+    expectPicture(from: host, named: name, in: "screens")
 }
 
 /// The page's view, once the page has drawn its rows.

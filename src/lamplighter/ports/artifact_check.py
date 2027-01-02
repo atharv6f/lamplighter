@@ -9,6 +9,7 @@ from lamplighter.ports.artifact_comments import (
     NewComment,
     NewCommentLine,
 )
+from lamplighter.ports.artifact_look_up import MOST_LOOK_UPS
 from lamplighter.ports.artifact_store import (
     FIRST,
     LAST,
@@ -125,6 +126,10 @@ def check_artifact_change(
     wrong = check_nesting(change.edits, source)
     if wrong is not None:
         return wrong
+    if any(_is_too_deep(each.arguments) for each in change.look_ups):
+        return invalid(f"A look-up goes over {_DEEPEST} levels deep.", source)
+    if len(change.look_ups) > MOST_LOOK_UPS:
+        return invalid(f"A change keeps at most {MOST_LOOK_UPS} look-ups.", source)
     problem = (
         _line_problem(change.line) or by_problem(change.by) or _parts(change.edits)
     )
@@ -132,7 +137,7 @@ def check_artifact_change(
         problem = _comment_line_problem(change.comment_line)
     if problem is not None:
         return invalid(problem, source)
-    values = (change.line, change.comment_line, *change.edits)
+    values = (change.line, change.comment_line, *change.look_ups, *change.edits)
     return _check_sizes(values, max_record_bytes, source)
 
 

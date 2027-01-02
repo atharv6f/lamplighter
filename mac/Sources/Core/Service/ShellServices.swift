@@ -64,6 +64,16 @@ import Ports
     /// The copies of a chat's files that the Mac's preview opens, in the
     /// owner's app only.
     public let copies: (any PreviewCopies)?
+    /// Word and Pages, for a copy of a document, in the owner's app only.
+    public let documents: (any DocumentApps)?
+    /// Whether macOS opens the app at login, in the owner's app only.
+    public let loginItem: (any LoginItem)?
+    /// The service inside the app, in an installed app only.
+    public let installed: InstalledService?
+    /// Uninstalling the app, in an installed app only.
+    public let uninstalling: Uninstalling?
+    /// New versions of the app, in an installed app only.
+    public let updates: AppUpdates?
     /// The app's version, as it says it in its hello.
     public let appVersion: String
     /// New ids.
@@ -80,7 +90,9 @@ import Ports
         setUp: SetUpFlow?, keepHere: KeepHereSwitch?, keySetUp: KeySetUp?,
         update: SettingsStepPress?, seen: SeenTracker?, trial: TrialEntry?,
         switches: AppSwitches, alerting: Alerting?, opener: (any Opener)?,
-        icons: (any AppIcons)?, copies: (any PreviewCopies)?, appVersion: String, ids: any IdSource,
+        icons: (any AppIcons)?, copies: (any PreviewCopies)?, documents: (any DocumentApps)?,
+        loginItem: (any LoginItem)?, installed: InstalledService?, uninstalling: Uninstalling?,
+        updates: AppUpdates?, appVersion: String, ids: any IdSource,
         homeFolder: String?
     ) {
         self.steps = steps
@@ -97,6 +109,11 @@ import Ports
         self.opener = opener
         self.icons = icons
         self.copies = copies
+        self.documents = documents
+        self.loginItem = loginItem
+        self.installed = installed
+        self.uninstalling = uninstalling
+        self.updates = updates
         self.appVersion = appVersion
         self.ids = ids
         self.homeFolder = homeFolder
@@ -104,6 +121,12 @@ import Ports
 }
 
 extension ShellServices {
+    /// What keeps the service of an installed app from running.
+    public var installedFault: InstalledFault? {
+        if installed?.isTurnedOff == true { return .turnedOff }
+        return updates?.cannotGoBack == true ? .doesNotStart : nil
+    }
+
     /// Opens the app an update put in this one's place, which ends this one.
     /// False when macOS did not open it.
     public func reopenApp() async -> Bool {

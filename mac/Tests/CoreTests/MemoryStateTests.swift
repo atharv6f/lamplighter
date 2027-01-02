@@ -80,7 +80,8 @@ private func outline(_ list: MemoryList) -> [String] {
     let chat = SessionId(rawValue: "ses-mooring")
     store.sessions[chat] = Session(
         id: chat, sessionKind: .chat, name: "Mooring form", beganOn: .mac, replyPlace: .mac,
-        private: false, readOutside: false, mode: .auto, folder: folder,
+        keptHere: false, thinking: .normal, answers: .normal, readOutside: false, mode: .auto,
+        folder: folder,
         startedAt: memoryDaysAgo(40), lastAt: memoryDaysAgo(39), state: .idle)
     let page = memoryState(
         memoryListRead([
@@ -122,12 +123,12 @@ private func outline(_ list: MemoryList) -> [String] {
             memoryPage(
                 [
                     memoryFact("today", made: memoryDaysAgo(0)),
-                    memoryFact("private", isPrivate: true), old,
+                    memoryFact("kept", isKept: true), old,
                 ], lookAgain: ["old"])
         ]), MemoryShown(by: .subject), store: Store(), now: memoryNow, zone: memoryZone)
     let rows = groups(page.list).flatMap(\.rows)
     #expect(rows.map(\.day) == ["Today", "Nov 3", "Dec 12, 2025"])
-    #expect(rows.map(\.note) == [nil, "Private chats only", "Still true?"])
+    #expect(rows.map(\.note) == [nil, nil, "Still true?"])
 }
 
 /// The page in this state, over facts of which one is held.
@@ -224,11 +225,11 @@ private func outline(_ list: MemoryList) -> [String] {
         unseen: [Unseen(start: 15, end: 16, name: "ZERO WIDTH SPACE")], cut: false)
     let fact = Fact(
         id: MemoryId(rawValue: "m-rent"), memoryType: .user, status: .active, text: words,
-        saidBy: "agent", readOutside: false, private: false, createdAt: memoryDaysAgo(2),
+        saidBy: "agent", readOutside: false, keptHere: false, createdAt: memoryDaysAgo(2),
         confirmedAt: memoryDaysAgo(2), factRev: Rev(rawValue: "rev-rent"))
     let held = Fact(
         id: MemoryId(rawValue: "m-held"), memoryType: .user, status: .quarantined, text: words,
-        saidBy: "agent", readOutside: true, private: false, createdAt: memoryDaysAgo(2),
+        saidBy: "agent", readOutside: true, keptHere: false, createdAt: memoryDaysAgo(2),
         confirmedAt: memoryDaysAgo(2), factRev: Rev(rawValue: "rev-held"))
     let page = state([held, fact])
     #expect(groups(page.list).first?.rows.first?.text == words)

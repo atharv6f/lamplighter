@@ -142,6 +142,41 @@ def service_parts(
 # The list.
 
 
+def test_a_model_is_listed_with_the_words_for_how_much_it_can_think(
+    tmp_path: Path,
+) -> None:
+    levels = 'cache_hints = 4\nefforts = ["low", "high"]\nusual_effort = "low"'
+    text = with_local().replace("cache_hints = 4", levels, 1)
+    found = listed(link_on(tmp_path, text))
+    words = {model.name: model.thinking for model in found.models}
+    # Nothing is known of the one on this Mac, so it has no choice.
+    assert words == {"frontier": ("normal", "deep"), "local": ()}
+
+
+def test_a_model_added_before_there_were_levels_is_listed_with_them(
+    tmp_path: Path,
+) -> None:
+    weights = (
+        'weights_dir = "~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M"\n'
+        'weights_from = { repo = "made-up/Qwen4-35B-A3B-GGUF", revision = "'
+        + "a" * 40
+        + '", files = ["m.gguf"] }\ncount ='
+    )
+    text = with_local().replace("made-up-1", "claude-opus-5-5")
+    link = link_on(tmp_path, text.replace("count =", weights, 1))
+    found = listed(link)
+    words = {model.name: model.thinking for model in found.models}
+    # The one on this Mac is told by its weights, which only the settings name.
+    assert words == {
+        "frontier": ("quick", "normal", "deep", "max"),
+        "local": ("quick", "normal", "deep"),
+    }
+    # A draft that does not load says nothing of where it is kept.
+    (tmp_path / "settings" / "settings.toml").write_text("made up")
+    words = {model.name: model.thinking for model in listed(link).models}
+    assert words["local"] == () and len(words["frontier"]) == 4
+
+
 def test_a_paid_model_is_listed_with_its_key_and_the_routes(tmp_path: Path) -> None:
     found = listed(link_on(tmp_path))
     (model,) = found.models
@@ -165,6 +200,7 @@ def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
     assert local.weights_hash == "0" * 64 and local.key_set is None
     assert frontier.key_set is False
     assert (frontier.images, local.images) == (True, False)
+    assert (frontier.window, local.window) == (None, 65_536)
     # The private route always stays on this Mac, so only the other counts.
     assert found.routes == {"private": ("local",), "default": ("frontier",)}
     assert found.choice == "paid_only"
@@ -223,15 +259,14 @@ def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> Non
 def test_the_model_work_starts_on_now_is_the_first_that_can_answer(
     tmp_path: Path,
 ) -> None:
-    # Work tries both models on this Mac, then the paid one. Private work has
-    # one model.
+    # Work tries both models on this Mac. It started here, so it never moves on
+    # to the paid one by itself.
     checks: dict[str, Answers] = {}
     coming: set[str] = set()
-    keys = {"anthropic"}
     parts = ModelsParts(
         health=lambda: checks,
         down=dict,
-        has_key=lambda provider: provider in keys,
+        has_key=lambda _: True,
         coming=lambda: frozenset(coming),
     )
     text = with_local(with_local_only_named(LARGE)).replace(
@@ -242,21 +277,34 @@ def test_the_model_work_starts_on_now_is_the_first_that_can_answer(
     def now(large: Failure | None, local: Failure | None) -> tuple[str | None, ...]:
         checks.update({"local-large": Answers(large), "local": Answers(local)})
         found = listed(link)
-        assert (found.main, found.private) == ("local-large", "local")
+        assert (found.main, found.private) == ("local-large", "local-large")
         return found.answers_now, found.private_now
 
-    assert now(None, None) == ("local-large", "local")
+    assert now(None, None) == ("local-large", "local-large")
     assert now(GONE, None) == ("local", "local")
-    # Private work never moves on to the paid model.
-    assert now(GONE, GONE) == ("frontier", None)
+    assert now(GONE, GONE) == (None, None)
     # A model on its way passes its check, and answers nothing yet.
     coming.add("local")
-    assert now(GONE, None) == ("frontier", None)
-    keys.clear()
     assert now(GONE, None) == (None, None)
 
 
-def test_private_work_with_no_route_of_its_own_starts_on_this_mac(
+def test_a_paid_main_model_with_no_key_gives_way_to_its_backup(tmp_path: Path) -> None:
+    keys = {"anthropic"}
+    parts = ModelsParts(
+        health=lambda: {"local": Answers(None)},
+        down=dict,
+        has_key=lambda provider: provider in keys,
+    )
+    text = with_local().replace(
+        'models = ["frontier"]', 'models = ["frontier", "local"]'
+    )
+    link = link_on(tmp_path, text, parts)
+    assert listed(link).answers_now == "frontier"
+    keys.clear()
+    assert listed(link).answers_now == "local"
+
+
+def test_what_is_kept_here_with_no_route_of_its_own_starts_on_this_mac(
     tmp_path: Path,
 ) -> None:
     at = GOOD.index("[[routes]]")
@@ -407,12 +455,12 @@ def test_keeping_more_on_this_mac_is_done_at_once(tmp_path: Path) -> None:
     assert listed(link).choice == "this_mac_only"
 
 
-def test_sending_more_off_this_mac_needs_a_strong_yes(tmp_path: Path) -> None:
+def test_sending_more_off_this_mac_needs_a_press(tmp_path: Path) -> None:
     link = link_on(tmp_path, with_local())
     choose(link, "this_mac_only")
     shown = listed(link).rev
-    confirm, lines = asked(choose(link, "paid_only", shown), "strong")
-    assert lines[0] == "Work that is not private uses the paid model."
+    confirm, lines = asked(choose(link, "paid_only", shown), "press")
+    assert lines[0] == "Chats and jobs use the paid model."
     assert file_routes(link)["default"] == ["local"]
     assert choose(link, "paid_only", shown, confirm=confirm) == {"at_pos": 0}
     assert in_use_routes(link) == {"private": ("local",), "default": ("frontier",)}
@@ -459,7 +507,7 @@ def test_a_paid_choice_is_refused_until_there_is_a_key(tmp_path: Path) -> None:
     # Added while the service runs, the key counts at once.
     keys.append("anthropic")
     assert listed(link).models[0].key_set is True
-    asked(choose(link, "paid_only"), "strong")
+    asked(choose(link, "paid_only"), "press")
 
 
 def test_with_two_paid_models_the_key_of_one_is_enough(tmp_path: Path) -> None:
@@ -473,7 +521,7 @@ def test_with_two_paid_models_the_key_of_one_is_enough(tmp_path: Path) -> None:
     at = text.index("[[models]]")
     link = link_on(tmp_path, text[:at] + second.lstrip() + text[at:], parts)
     choose(link, "this_mac_only")
-    asked(choose(link, "paid_only"), "strong")
+    asked(choose(link, "paid_only"), "press")
     keys.clear()
     refused(choose(link, "paid_only"), "no_key")
 

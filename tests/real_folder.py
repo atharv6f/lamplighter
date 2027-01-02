@@ -24,6 +24,7 @@ from lamplighter.adapters.builtin_tools import (
     open_work_folder,
 )
 from lamplighter.ports import (
+    UNDO_ONLY,
     BlobStore,
     Command,
     Effect,
@@ -53,6 +54,14 @@ type Arrive = Callable[[str], Awaitable[None]]
 type Snapshot = dict[str, bytes]
 # Entered while real work runs that the test's clock must not jump past.
 type Hold = Callable[[], AbstractContextManager[None]]
+
+
+def as_asked(arguments: JsonObject) -> str:
+    """Give a call's arguments as the model gave them, to find the call by.
+
+    The mark of a command held to what an undo can put back is the harness's own.
+    """
+    return canonical_json({k: v for k, v in arguments.items() if k != UNDO_ONLY})
 
 
 @dataclass
@@ -199,6 +208,7 @@ class FolderTools:
             served_page(),
             work=work,
             copies=FolderCopies(work, blobs),
+            pdf_wall=(),
             images=None,
         )
 
@@ -211,7 +221,7 @@ class FolderTools:
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        self._folder.started.append((name, canonical_json(arguments)))
+        self._folder.started.append((name, as_asked(arguments)))
         return await self._inner.call(name, arguments, confirmed)
 
     async def plan(
@@ -222,7 +232,7 @@ class FolderTools:
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        key = (name, canonical_json(arguments))
+        key = (name, as_asked(arguments))
         self._folder.started.append(key)
         before = snapshot(self._folder.work)
         self._applying = key

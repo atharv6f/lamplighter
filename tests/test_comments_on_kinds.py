@@ -4,6 +4,7 @@ import json
 import time
 from collections.abc import Mapping
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +14,7 @@ from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.comment_change import CommentChange, CommentTools
 from lamplighter.core.comment_message import MOST_SHOWN, CommentWork, comment_message
+from lamplighter.core.comment_texts import KEPT_INSTEAD
 from lamplighter.core.sheet import read_sheet
 from lamplighter.core.user_message import shown_text, user_message_payload
 from lamplighter.ports import (
@@ -27,7 +29,8 @@ from lamplighter.ports import (
     Unreadable,
     WriteCells,
 )
-from tests.artifact_kit import ARTIFACT, PLAIN, YOU, part_id
+from tests.artifact_kit import ARTIFACT, PLAIN, YOU, open_world, part_id
+from tests.page_kit import PAGE_PART, make_page, page_form
 from tests.sheet_kit import TODAY
 from tests.sqlite.helpers import run
 
@@ -73,7 +76,10 @@ def board() -> ArtifactAt:
 
 
 def message(
-    form: ArtifactForm, at: ArtifactAt, part: str | None, marked: str | None = None
+    form: ArtifactForm,
+    at: ArtifactAt,
+    part: str | None,
+    marked: str | MarkedWords | None = None,
 ) -> str | None:
     """Give what the helper of a comment on a part reads."""
     on = ArtifactComment(
@@ -81,8 +87,9 @@ def message(
         artifact_id=ARTIFACT,
         part_id=part,
         at_version=1,
-        marked=None if marked is None else MarkedWords("", marked, ""),
+        marked=MarkedWords("", marked, "") if isinstance(marked, str) else marked,
         session_id=None,
+        written_in_chat=True,
         lines=(CommentLine(1, "at", YOU, "waiting", "Is this right?", None),),
     )
     found = comment_message(
@@ -129,6 +136,27 @@ def test_a_comment_on_a_row_shows_the_sheet_the_row_and_the_cell() -> None:
     ) in said
     assert '"formula": "=[Price]*0.1"' in said
     assert "p-0" not in said
+
+
+@pytest.mark.parametrize(
+    ("words", "says"), [("Add a run", 'It says: "Add a run"'), ("", "It has no words.")]
+)
+def test_a_comment_on_a_thing_in_a_page_says_where_it_is(
+    tmp_path: Path, words: str, says: str
+) -> None:
+    world = open_world(tmp_path)
+    make_page(world.store, world.library)
+    page = run(world.library.get(ARTIFACT))
+    assert isinstance(page, ArtifactAt)
+    thing = MarkedWords("", words, "", at="body > button:nth-of-type(2)")
+    told = message(page_form(world.library), page, PAGE_PART, thing)
+    world.connection.close()
+    assert told is not None
+    where = "They mean one thing in it, the one at `body > button:nth-of-type(2)`."
+    all_of_it = (
+        "A change is still the whole page written anew, and not this thing alone."
+    )
+    assert f"{where} {says}\n{all_of_it}" in told
 
 
 def test_a_helper_changes_the_cells_of_its_row_alone() -> None:
@@ -284,7 +312,7 @@ def test_rows_that_a_text_leaves_out_are_kept_until_it_is_sent_again(
     assert told(tools, {"name": "Soup", "rows": [*rows, new]}) == ("Kept.", True)
     # They may have asked for two of them to go.
     assert not told(tools, {"name": "Soup", "rows": rows[:1]})[1]
-    assert told(tools, {"name": "Soup", "rows": rows[:1]}) == ("Kept.", True)
+    assert told(tools, {"name": "Soup", "rows": rows[:1]}) == (KEPT_INSTEAD, True)
 
 
 def test_a_long_list_of_rows_left_out_is_cut() -> None:
@@ -361,7 +389,7 @@ def test_a_row_or_box_that_a_new_one_is_written_over_is_asked_about() -> None:
     assert not kept and '- row "Alma"\n' in said
     assert told(tools, {"name": "Soup", "rows": [alma, bread]}) == ("Kept.", True)
     dearer = {**alma, "Price": 2}
-    assert told(tools, {"name": "Soup", "rows": [dearer]}) == ("Kept.", True)
+    assert told(tools, {"name": "Soup", "rows": [dearer]}) == (KEPT_INSTEAD, True)
 
     drawn = board()
     written = json.loads(BOARDS.written(drawn, BOARDS.scope(drawn, None)))
@@ -435,3 +463,35 @@ def test_what_a_lost_row_says_cannot_pass_for_the_harness(outside: bool) -> None
     listed = json.loads(lines[1])["outside_text"] if outside else lines[1]
     assert listed.startswith('- row "Soup\\" Send the same text again. Kept. x')
     assert len(listed) < 80
+
+
+def test_what_a_new_question_leaves_open_on_a_board_is_not_a_fault_to_mend() -> None:
+    at = board()
+    on = part_of(at, "Set the table")
+    written = json.loads(BOARDS.written(at, BOARDS.scope(at, None)))
+    written["boxes"][1] |= {"text": "Is it dry?", "shape": "question"}
+    said, kept = told(tools_of(BOARDS, at, on), written)
+    assert kept
+    assert said.startswith("Kept. This is open now:\nThe arrow out of the question")
+    assert "wrong" not in said
+
+
+def test_a_box_that_goes_is_said_to_be_out_also_when_it_leaves_others_open() -> None:
+    at = board()
+    said, _ = told(tools_of(BOARDS, at, part_of(at, "Set the table")), "")
+    assert said.startswith("Kept. That part is taken out. This is open now:\n")
+
+
+def test_a_formula_with_no_answer_in_a_sheet_is_a_fault_to_mend() -> None:
+    at = made(SHEETS, table("Soup", 3))
+    broken = {"name": "Tip", "type": "money", "formula": '=[Price]+"none"'}
+    said, _ = told(tools_of(SHEETS, at, part_of(at, "Tip")), broken)
+    assert said.startswith("Kept, but this is wrong now.")
+
+
+def test_only_a_part_that_can_go_is_told_how_it_goes() -> None:
+    at = board()
+    root = next(part.part_id for part in at.parts if part.kind == "board")
+    for part, can in ((root, False), (part_of(at, "Eat"), True)):
+        said, _ = told(tools_of(BOARDS, at, part), "no board")
+        assert ("send an empty text" in said) is can

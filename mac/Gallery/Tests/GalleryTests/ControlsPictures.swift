@@ -36,6 +36,7 @@ import Testing
         HStack(spacing: 12) {
             Button("Send") {}.buttonStyle(.canvas(.ink))
             Button("Not now") {}.buttonStyle(.canvas(.line))
+            Button("Cancel") {}.buttonStyle(.canvas(.soft))
             Button("Send") {}.buttonStyle(.canvas(.ink)).disabled(true)
         }
         HStack(spacing: 12) {
@@ -58,12 +59,6 @@ import Testing
             Toggle("Notify me", isOn: .constant(true)).toggleStyle(.canvasSwitch)
             Toggle("Notify me", isOn: .constant(false)).toggleStyle(.canvasSwitch)
         }
-        HStack(spacing: 16) {
-            Toggle("Private", isOn: .constant(true)).toggleStyle(.canvasSwitchOnNight)
-            Toggle("Private", isOn: .constant(false)).toggleStyle(.canvasSwitchOnNight)
-        }
-        .padding(16)
-        .background(Palette.night)
     }
     expectPicture(of: view, named: "Switches", in: "blocks")
 }

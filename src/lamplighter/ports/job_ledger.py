@@ -76,7 +76,8 @@ class RowsQuery:
     `states` the rows in those states, and `start` and `end` the rows due
     at or after `start` and before `end`. `older_than` is the place of the
     last row of the page before, its `due_at` and its key: the page holds
-    only rows after it in the order. At most `limit` rows are given.
+    only rows after it in the order. `but_looks` leaves out the looks of your
+    checks, which you are shown nowhere. At most `limit` rows are given.
     """
 
     job_id: str | None = None
@@ -84,6 +85,7 @@ class RowsQuery:
     start: str | None = None
     end: str | None = None
     older_than: tuple[str, str] | None = None
+    but_looks: bool = False
     limit: int = 200
 
 
@@ -104,7 +106,8 @@ class OccurrenceRow:
     test. A version 1 row has both None. `on_this_mac` says the run of a
     row by hand is to use only the model on this Mac; any other row, and
     a row saved before it existed, has it False. `mail` is the new email
-    that started the run, each account once, and empty for any other row.
+    that started the run, or the run a row by hand carries on, each account
+    once, and empty for any other row.
     """
 
     key: str

@@ -75,6 +75,7 @@ REVIEW_RULES = TestRules(
 
 NOW = "2026-11-29T10:00:00.000Z"
 LATER = "2026-11-29T10:05:00.000Z"
+LATEST = "2026-11-29T10:10:00.000Z"
 
 
 def review_request(heads: PullHeads, pull: int) -> WorkspaceRequest:
@@ -85,7 +86,7 @@ def review_request(heads: PullHeads, pull: int) -> WorkspaceRequest:
         head=heads.head,
         mode="review",
         pull=pull,
-        private=False,
+        kept_here=False,
         head_is_own=heads.head_is_own,
         job=None,
     )
@@ -98,7 +99,7 @@ def code_request(base: str | None = None, job: str | None = None) -> WorkspaceRe
         head=None,
         mode="code",
         pull=None,
-        private=False,
+        kept_here=False,
         head_is_own=False,
         job=job,
     )

@@ -111,7 +111,7 @@ def _program(health: Health) -> records.Program:
 
 
 def _next_job(next_job: NextJob) -> records.NextJob:
-    # A private job is named here: the link never leaves this Mac.
+    # A kept job is named here: the link never leaves this Mac.
     return records.NextJob(job=_job_name(next_job.job), at=utc_text(next_job.at))
 
 
@@ -120,7 +120,9 @@ def _job(job: JobName | None) -> records.JobName | None:
 
 
 def _job_name(job: JobName) -> records.JobName:
-    return records.JobName(job=job.job_id, private=job.private, rehearsal=job.rehearsal)
+    return records.JobName(
+        job=job.job_id, kept_here=job.kept_here, rehearsal=job.rehearsal
+    )
 
 
 def _harness(text: str | None) -> records.MarkedText | None:

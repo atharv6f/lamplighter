@@ -8,10 +8,17 @@ page to open, and the run goes on. Both tools change nothing.
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from lamplighter.core.connect_app import (
+    CONNECT_APP_SPEC,
+    AppAsk,
+    app_ask_text,
+    with_connect_app,
+)
 from lamplighter.core.harness_texts import ASKING_RULE
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import CallRecord
@@ -30,6 +37,15 @@ ASKING_TOOLS = (ASK_YOU, HAND_OVER)
 ASKED = "asked"
 # What your press of Skip sends. The app sends it word for word.
 SKIPPED = "Skip this one."
+
+# A ready answer that only says that an answer will be typed, or asks for one.
+_WILL_TYPE = re.compile(
+    r"\b(?:i['’]ll|i will|let me) "
+    r"(?:(?:type|paste|enter|name)\b|tell you\b|write (?:it|my own)\b)"
+    r"|^(?:paste|enter|type) (?:it|the|my)\b"
+    r"|^tell me\b.*\b(?:i['’]ll|i will)\b",
+    re.IGNORECASE,
+)
 
 ASK_YOU_SPEC = ToolSpec(
     name=ASK_YOU,
@@ -51,6 +67,17 @@ ASK_YOU_SPEC = ToolSpec(
                 "items": {"type": "string", "minLength": 1, "maxLength": 80},
                 "minItems": 2,
                 "maxItems": 3,
+            },
+            "several": {
+                "type": "boolean",
+                "description": "true when more than one answer may hold.",
+            },
+            "of": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3,
+                "description": "How many questions you will ask in all, with those"
+                " just before this one. Left out, only this one.",
             },
             # The values say what happens. With "finished_by" and "user", a model
             # took it for who answers the question.
@@ -104,11 +131,17 @@ _ENTRIES = tuple(
 
 @dataclass(frozen=True, slots=True)
 class Asked:
-    """A question to you, with its ready answers, in the model's own words."""
+    """A question to you, with its ready answers, in the model's own words.
+
+    With `several`, more than one answer may hold. `of` is how many questions the
+    model means to ask in all, this one and those before it too.
+    """
 
     question: str
     answers: tuple[str, ...]
     after_the_answer: Literal["you_do_it", "user_pays_signs_or_signs_in"]
+    several: bool = False
+    of: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,7 +163,7 @@ def asking_run_spec(spec: RunSpec) -> RunSpec:
     hashed = json_in_order(
         {
             "asks": spec.config_id,
-            "tools": [ASK_YOU_SPEC, HAND_OVER_SPEC],
+            "tools": [ASK_YOU_SPEC, HAND_OVER_SPEC, CONNECT_APP_SPEC],
             "rule": ASKING_RULE,
         }
     )
@@ -151,23 +184,28 @@ def with_asking_rule(texts: Sequence[str]) -> tuple[str, ...]:
 
 
 def with_asking(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
-    """Give the entries with the two tools, by name.
+    """Give the entries with the two tools and the one that asks for an app, by name.
 
     Raises ValueError when another tool has the name of one of them.
     """
     taken = [entry.spec.name for entry in entries if entry.spec.name in ASKING_TOOLS]
     if taken:
         raise ValueError(f"a tool is named {taken[0]}, which a chat uses: rename it")
-    return tuple(sorted((*entries, *_ENTRIES), key=lambda entry: entry.spec.name))
+    return with_connect_app((*entries, *_ENTRIES))
 
 
 def asked_of(arguments: JsonObject) -> Asked:
-    """Give the question a call of `ask_you` holds, each text as one line."""
-    said = from_plain(Asked, arguments)
+    """Give the question a call of `ask_you` holds, each text as one line.
+
+    A ready answer such as "I'll type it" is left out while another stays: pressed,
+    it would say nothing, and there is always a place to type.
+    """
+    said = from_plain(Asked, {"several": False, "of": None, **arguments})
+    useful = tuple(each for each in said.answers if not _WILL_TYPE.search(each))
     return replace(
         said,
         question=_one_line(said.question),
-        answers=tuple(_one_line(answer) for answer in said.answers),
+        answers=tuple(_one_line(answer) for answer in useful or said.answers),
     )
 
 
@@ -195,8 +233,10 @@ def asked_in(calls: Sequence[CallRecord], reply_seq: int) -> Asked | None:
     return None
 
 
-def asked_text(asked: Asked) -> str:
-    """Give the question as text, for a place that shows no buttons."""
+def asked_text(asked: Asked | AppAsk) -> str:
+    """Give what was asked as text, for a place that shows no buttons."""
+    if isinstance(asked, AppAsk):
+        return app_ask_text(asked.title, asked.why)
     lines = [f"{n}. {answer}" for n, answer in enumerate(asked.answers, start=1)]
     return "\n".join((asked.question, *lines))
 

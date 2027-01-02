@@ -18,7 +18,10 @@ class Command:
 
     `cwd` is the work folder or a folder inside it. `env` is every variable
     the command gets. `wall_ms` is its time limit, and `capture_bytes` the
-    most output that is kept.
+    most output that is kept. `closed` are files and folders in the two folders
+    a command may use that this one may not, each by its whole path, and `held`
+    those it may read and not change. With `git_shut` it may write in no `.git`,
+    wherever one is in those folders.
     """
 
     argv: tuple[str, ...]
@@ -27,6 +30,9 @@ class Command:
     profile: Profile
     wall_ms: int
     capture_bytes: int
+    closed: tuple[str, ...] = ()
+    held: tuple[str, ...] = ()
+    git_shut: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +76,12 @@ class Executor(Protocol):
       enforced there. Behind both: a command has no network, but for a
       coding wall's sockets and loopback below, and the store's folder cannot be read
       or written from inside.
+    - What `closed` names can be neither read nor written, and no folder above
+      it can be moved. A listing of its folder still shows its name. What `held`
+      names can be read, and is kept from writes in the same way. Only a wall
+      of the macOS sandbox with no coding session's rules can close a path.
+      Every other gives `invalid_input` for a command with one, and starts
+      nothing. `wall()` does not name them, since they differ by the command.
     - A coding session's wall behind the macOS sandbox adds four things. A
       frozen file can be read and not written, made, renamed or removed. A
       locked file, one the copy's head has, is kept the same way by the
@@ -146,6 +158,16 @@ def refused_command(command: Command, work: Path, source: str) -> Failure | None
             source,
         )
     return None
+
+
+def no_closed_paths(source: str) -> Failure:
+    """Give the failure of a wall that can't close paths to one command alone."""
+    return _invalid("This wall can't close a path to one command.", source)
+
+
+def closes_more(command: Command) -> bool:
+    """Say whether a command is to be held to less than its profile lets it do."""
+    return bool(command.closed or command.held) or command.git_shut
 
 
 def _passable(text: str) -> bool:

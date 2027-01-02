@@ -16,6 +16,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from typing import cast
 
 from lamplighter.adapters.durable_files import sync_folder, write_durably
 from lamplighter.adapters.file_lock import held
@@ -69,8 +70,9 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "GitWorkspace"
-# The second version keeps the test rules the copy was made under.
-_RECORD_VERSION = 2
+# The second version keeps the test rules the copy was made under. The third calls
+# `kept_here` what the second called `private`, and both are read.
+_RECORD_VERSION = 3
 _SAVE_SCRIPT = (Path(__file__).parent / "save_script.sh").read_text()
 # A save's own time limit, and the most output of it that is kept.
 _SAVE_MS = 300_000
@@ -131,7 +133,9 @@ class _Record:
     handle: WorkspaceHandle
     state: str
     tainted: bool
-    private: bool
+    kept_here: bool
+    # When a run kept on this Mac last worked in the copy, or None.
+    kept_at: str | None
     created_at: str
     last_save: _Save | None
     rules: JsonValue
@@ -355,9 +359,27 @@ class GitWorkspace:
         """Mark the workspace as read by a run that read text from outside."""
         return await self._mark(workspace_id, lambda r: replace(r, tainted=True))
 
-    async def mark_private(self, workspace_id: str) -> None | Failure:
-        """Mark the workspace as used by a private session."""
-        return await self._mark(workspace_id, lambda r: replace(r, private=True))
+    async def mark_kept_here(self, workspace_id: str, at: str) -> None | Failure:
+        """Mark the workspace as worked in by a run kept on this Mac, last at `at`."""
+        return await self._mark(
+            workspace_id,
+            lambda r: replace(r, kept_here=True, kept_at=max(at, r.kept_at or "")),
+        )
+
+    async def send_out(
+        self, workspace_id: str, said_at: str
+    ) -> WorkspaceHandle | Failure:
+        """Take the kept mark off by your yes, unless it is newer than the yes."""
+        marked = await self._mark(
+            workspace_id,
+            lambda r: replace(r, kept_here=r.kept_here and (r.kept_at or "") > said_at),
+        )
+        if marked is not None:
+            return marked
+        record = self._read(workspace_id)
+        if isinstance(record, Failure) or record is None:
+            return record or _unknown(workspace_id)
+        return _with_marks(record)
 
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
         """List every workspace, and every copy no create finished."""
@@ -426,7 +448,7 @@ class GitWorkspace:
             mode=request.mode,
             pull=request.pull,
             tainted=False,
-            private=request.private,
+            kept_here=request.kept_here,
             head_is_own=request.head_is_own,
             frozen=frozen,
             accounts=accounts,
@@ -437,7 +459,8 @@ class GitWorkspace:
             handle,
             "ready",
             False,
-            request.private,
+            request.kept_here,
+            now if request.kept_here else None,
             now,
             None,
             to_plain(rules),
@@ -1391,7 +1414,7 @@ def _write_file(folder: int, name: str, data: bytes, mode: str) -> None:
 
 
 def _with_marks(record: _Record) -> WorkspaceHandle:
-    return replace(record.handle, tainted=record.tainted, private=record.private)
+    return replace(record.handle, tainted=record.tainted, kept_here=record.kept_here)
 
 
 def _info(record: _Record, tip: str | None) -> WorkspaceInfo:
@@ -1404,7 +1427,7 @@ def _info(record: _Record, tip: str | None) -> WorkspaceInfo:
         branch_tip=tip,
         created_at=record.created_at,
         tainted=record.tainted,
-        private=record.private,
+        kept_here=record.kept_here,
         job=record.request.job,
         request=record.request,
     )
@@ -1419,7 +1442,7 @@ def _unfinished(workspace_id: str) -> WorkspaceInfo:
         branch_tip=None,
         created_at=None,
         tainted=False,
-        private=False,
+        kept_here=False,
         job=None,
         request=None,
     )
@@ -1437,7 +1460,8 @@ def _record_json(record: _Record) -> dict[str, object]:
         "handle": handle,
         "state": record.state,
         "tainted": record.tainted,
-        "private": record.private,
+        "kept_here": record.kept_here,
+        "kept_at": record.kept_at,
         "job": record.request.job,
         "created_at": record.created_at,
         "last_save": None if record.last_save is None else asdict(record.last_save),
@@ -1447,6 +1471,8 @@ def _record_json(record: _Record) -> dict[str, object]:
 
 
 def _record_of(data: dict[str, object]) -> _Record:
+    if data["v"] == 2:
+        data = _from_version_2(data)
     if data["v"] != _RECORD_VERSION or data["state"] not in ("ready", "discarded"):
         raise ValueError("not a record this adapter wrote")
     last = data["last_save"]
@@ -1457,11 +1483,21 @@ def _record_of(data: dict[str, object]) -> _Record:
         handle=WorkspaceHandle(**data["handle"], frozen=frozen),  # pyright: ignore
         state=str(data["state"]),
         tainted=data["tainted"] is True,
-        private=data["private"] is True,
+        kept_here=data["kept_here"] is True,
+        kept_at=data.get("kept_at"),  # pyright: ignore
         created_at=str(data["created_at"]),
         last_save=None if last is None else _Save(**last),  # pyright: ignore
         rules=data["rules"],  # pyright: ignore
     )
+
+
+def _from_version_2(data: dict[str, object]) -> dict[str, object]:
+    named: dict[str, object] = {"v": _RECORD_VERSION}
+    for part in ("request", "handle"):
+        inner = dict(cast(dict[str, object], data[part]))
+        inner["kept_here"] = inner.pop("private")
+        named[part] = inner
+    return {**data, **named, "kept_here": data["private"]}
 
 
 def _refused(problem: str) -> Snapshot:

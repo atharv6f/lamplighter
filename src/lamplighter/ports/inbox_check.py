@@ -10,6 +10,7 @@ from lamplighter.ports.blob_store import BlobHandle
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.inbound import (
+    HANDED_CHANNEL,
     JOBS_CHANNEL,
     MOST_MESSAGE_IMAGES,
     Inbound,
@@ -87,6 +88,9 @@ def _inbound_problem(inbound: Inbound) -> str | None:
         or min(inbound.follow_up.asks) < 1
     ):
         return "Only the jobs channel names changes put aside, by a seq of 1 or more."
+    is_handed = inbound.channel == HANDED_CHANNEL and inbound.kind == "message"
+    if is_handed != (inbound.handed is not None):
+        return "A message on the handed channel, and only one, hands a call over."
     if inbound.v < 1:
         return "v must be 1 or more."
     return None
@@ -111,12 +115,18 @@ def _kind_problem(inbound: Inbound) -> str | None:
 
 
 def _answer_problem(inbound: Inbound) -> str | None:
+    if inbound.changes and inbound.answer != "yes":
+        return "Only a yes to a question changes its calls."
     if inbound.unexpected and inbound.answer != "no":
         return "Only a no to a question says it was unexpected."
     if inbound.proof is not None and inbound.answer != "yes":
         return "Only a yes to a question carries a proof."
     if inbound.proof is not None and (problem := proof_problem(inbound.proof)):
         return problem
+    return _message_problem(inbound)
+
+
+def _message_problem(inbound: Inbound) -> str | None:
     if inbound.skill is not None and (
         inbound.kind != "message" or not is_native_text(inbound.skill)
     ):
@@ -135,6 +145,10 @@ def _answer_problem(inbound: Inbound) -> str | None:
         inbound.kind != "message" or not is_native_text(inbound.answers)
     ):
         return "Only a message answers a choice, whose id is 1 to 256 long."
+    if inbound.picked and inbound.answers is None:
+        return "Only a message that answers a choice picks answers."
+    if inbound.how is not None and inbound.kind != "message":
+        return "Only a message says how it is answered."
     return _links_problem(inbound) or _images_problem(inbound)
 
 

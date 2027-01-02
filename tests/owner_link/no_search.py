@@ -19,6 +19,8 @@ from lamplighter.ports import (
     FoundInRun,
     FoundName,
     FoundText,
+    SavedLookUp,
+    YourHand,
 )
 from tests.loop_kit import Loop
 from tests.saved_jobs_kit import NoJobs
@@ -34,6 +36,12 @@ class NoSessions:
         return ()
 
     async def texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        """Find no text."""
+        return ()
+
+    async def open_texts(
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
         """Find no text."""
@@ -79,13 +87,21 @@ class NoArtifacts:
         """Give none."""
         return ()
 
-    async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
+    async def all(self, kept_here: bool) -> tuple[ArtifactHead, ...] | Failure:
         """Give none."""
         return ()
 
     async def with_setting(
-        self, name: str, value: str, private: bool
+        self, name: str, value: str, kept_here: bool
     ) -> tuple[ArtifactHead, ...] | Failure:
+        """Give none."""
+        return ()
+
+    async def your_hand(self, artifact_id: str, version: int) -> YourHand | Failure:
+        """Give nothing you did."""
+        return YourHand()
+
+    async def look_ups(self, artifact_id: str) -> tuple[SavedLookUp, ...] | Failure:
         """Give none."""
         return ()
 
@@ -98,7 +114,7 @@ class NoArtifacts:
         return ()
 
     async def find(
-        self, typed: str, limit: int, private: bool
+        self, typed: str, limit: int, kept_here: bool
     ) -> tuple[FoundArtifact, ...] | Failure:
         """Find none."""
         return ()

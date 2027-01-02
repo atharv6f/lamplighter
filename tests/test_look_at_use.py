@@ -10,10 +10,12 @@ from lamplighter.adapters.sqlite import SqliteFolderStore
 from lamplighter.app.look_at_use import LOOK_AT_USE, UNCOUNTED, LookAtUse
 from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.ports import (
+    RUN_STARTED,
     Asker,
     EventLog,
     Failure,
     JsonValue,
+    LeftOut,
     Plan,
     ToolResult,
     side_log_id,
@@ -72,6 +74,32 @@ def test_a_count_is_told_and_drawn_with_the_same_numbers(tmp_path: Path) -> None
     ]
 
 
+def test_you_are_shown_the_name_of_a_kept_chat_that_a_paid_run_is_not_told(
+    tmp_path: Path,
+) -> None:
+    log = two_chats()
+    kept = [
+        replace(event, payload={**event.payload, "kept_here": True})
+        if event.type == RUN_STARTED and event.session_id == "sess-a"
+        else event
+        for event in log.events
+    ]
+    look = tool(tmp_path, ReadOnlyLog(kept))
+    found = asked(look, count="work_time", by="chat")
+    assert "Tea list" not in found.text and "Other chats: 4.0 s" in found.text
+    assert found.left_out == (LeftOut("chat", "sess-a", "Tea list"),)
+    about = asked(look, count="work_time", by="chat", only={"about": "tea"})
+    assert "Nothing fits." in about.text and about.left_out == found.left_out
+    # A total names no chat, so none was left out of it.
+    assert asked(look, count="work_time", by="total").left_out == ()
+    here = asked(
+        tool(tmp_path / "here", ReadOnlyLog(kept), "kept_run"),
+        count="work_time",
+        by="chat",
+    )
+    assert "Tea list [sess-a]: 4.0 s" in here.text and here.left_out == ()
+
+
 def test_a_title_somebody_else_wrote_marks_the_answer(tmp_path: Path) -> None:
     # A forwarded message gives a chat with no name its title.
     look = tool(tmp_path, ReadOnlyLog(two_chats(outside=True).events))
@@ -104,7 +132,8 @@ def test_it_only_reads(tmp_path: Path) -> None:
         False,
         False,
     )
-    assert look.target(LOOK_AT_USE, {"count": "money", "by": "chat"}) == "money by chat"
+    # A target is shown in the chat, where `money by chat` would be a raw name.
+    assert look.target(LOOK_AT_USE, {"count": "money", "by": "chat"}) == "."
     for refused in (
         asyncio.run(look.plan(LOOK_AT_USE, {})),
         asyncio.run(look.apply(LOOK_AT_USE, {}, Plan("x", None, None))),

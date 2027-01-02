@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from lamplighter.adapters import FakeWordReader, FakeWorkbookReader, ScriptedReply
+from lamplighter.app.link.live_thinking import LiveComments
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.comment_desk import CommentDesk, CommentParts
 from lamplighter.core.right_of_way import RightOfWay
@@ -29,6 +30,7 @@ from lamplighter.ports import (
     NewComment,
     NewPartId,
     Place,
+    ReasoningPart,
     TakeOutPart,
     TextPart,
     ToolCallPart,
@@ -37,11 +39,13 @@ from lamplighter.ports import (
     WritePart,
     comment_session_id,
 )
+from lamplighter.ports.owner_records import CommentWork
 from tests.artifact_kit import ARTIFACT, YOU, World, open_world
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest
 from tests.model_samples import USAGE
 from tests.run_history import SPEC
+from tests.sheet_kit import NO_EXCEL
 from tests.waiting_clock import JumpingClock
 
 CHAT = "s-lunch"
@@ -61,13 +65,21 @@ class PlainForm:
     type: ArtifactType = "document"
     how_to: str = "Leave an empty line between paragraphs."
 
-    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
+    def read(
+        self, text: str, new_id: NewPartId, others: Sequence[ArtifactPart] = ()
+    ) -> tuple[AddPart, ...] | Unreadable:
         if UNREADABLE in text:
             return Unreadable(("A paragraph can't look like a tag.",))
         return tuple(
             AddPart(new_id(), "text", None, LAST, {"md": each}, each)
             for each in _paragraphs(text)
         )
+
+    def blank(self, new_id: NewPartId) -> tuple[AddPart, ...]:
+        return (AddPart(new_id(), "text", None, LAST, {"md": ""}),)
+
+    def words(self, part: ArtifactPart) -> str:
+        return str(part.body["md"])
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
         found: set[str | None] = {part_id}
@@ -78,11 +90,18 @@ class PlainForm:
                 ids.append(part.part_id)
         return tuple(ids)
 
+    def called(self, at: ArtifactAt, name: str) -> tuple[str, ...]:
+        return ()
+
     def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
         return self.scope(at, part_id)
 
     def arranged(
-        self, at: ArtifactAt, part: ArtifactPart, asked: JsonObject
+        self,
+        at: ArtifactAt,
+        part: ArtifactPart,
+        asked: JsonObject,
+        new_id: NewPartId,
     ) -> tuple[ArtifactEdit, ...] | None:
         return None
 
@@ -123,7 +142,7 @@ class PlainForm:
         del at
         return ()
 
-    def word(self, part: ArtifactPart) -> str:
+    def word(self, at: ArtifactAt, part: ArtifactPart) -> str:
         return "paragraph"
 
     def label(self, at: ArtifactAt, part_id: str) -> str:
@@ -149,12 +168,13 @@ class Does:
 
     `new` is given the message, so it can build on the text it was shown.
     `first_says` is what it writes in place of making its change, until it is told
-    that nothing is changed.
+    that nothing is changed. `thinks` is what it thinks before each step.
     """
 
     says: str
     new: Callable[[str], str] | None = None
     first_says: str | None = None
+    thinks: ReasoningPart | None = None
 
 
 def newest_message(messages: Sequence[Message]) -> str:
@@ -187,16 +207,19 @@ def helper_model(does: Mapping[str, Does]) -> Callable[[ModelRequest], ScriptedR
     def choose(request: ModelRequest) -> ScriptedReply:
         message = newest_message(request.messages)
         doing = does[message.rsplit("\n", 1)[1]]
+        thought = () if doing.thinks is None else (doing.thinks,)
         last = request.messages[-1].parts[-1]
         kept = isinstance(last, ToolResultPart) and not last.is_error
         told = isinstance(last, TextPart) and last.text.startswith(FROM_THE_HARNESS)
         if doing.first_says is not None and not told and not kept:
-            return ScriptedReply((TextPart(text=doing.first_says),), "end", USAGE)
+            return ScriptedReply(
+                (*thought, TextPart(text=doing.first_says)), "end", USAGE
+            )
         if doing.new is None or kept:
-            return ScriptedReply((TextPart(text=doing.says),), "end", USAGE)
+            return ScriptedReply((*thought, TextPart(text=doing.says)), "end", USAGE)
         text = doing.new(message)
         call = ToolCallPart(id="call_a", name="change", arguments={"text": text})
-        return ScriptedReply((call,), "tool_calls", USAGE)
+        return ScriptedReply((*thought, call), "tool_calls", USAGE)
 
     return choose
 
@@ -211,11 +234,14 @@ class Desk:
     spec: RunSpec = SPEC
     paused: bool = False
     changed: int = 0
-    private_spec: list[bool] = field(default_factory=list[bool])
+    kept_spec: list[bool] = field(default_factory=list[bool])
     refused: Failure | None = None
 
     def __post_init__(self) -> None:
         self.desk: CommentDesk | None = None
+        # Each state of the work on the comments, as the app is told of it.
+        self.told: list[dict[str, CommentWork]] = []
+        self.live = LiveComments(lambda: self.told.append(dict(self.live.now())))
         self.way = RightOfWay(self._freed, lambda: self.paused)
 
     def _freed(self) -> None:
@@ -226,13 +252,13 @@ class Desk:
         """Give a new desk on the same stores, as after a restart."""
 
         async def run_parts(
-            events: Sequence[Event], private: bool
+            events: Sequence[Event], kept_here: bool
         ) -> TurnParts | Failure:
             del events
-            self.private_spec.append(private)
+            self.kept_spec.append(kept_here)
             if self.refused is not None:
                 return self.refused
-            spec = dataclasses.replace(self.spec, private=private)
+            spec = dataclasses.replace(self.spec, kept_here=kept_here)
             return TurnParts(spec, self.loop.deps, None)
 
         def changed() -> None:
@@ -249,9 +275,12 @@ class Desk:
                     {"document": PlainForm()},
                     FakeWorkbookReader(),
                     FakeWordReader(),
+                    NO_EXCEL,
                 ),
                 way=self.way,
                 changed=changed,
+                watch=self.live.watch,
+                unwatch=self.live.ended,
             )
         )
         return self.desk
@@ -270,6 +299,7 @@ class Desk:
                 at_version=1,
                 marked=None,
                 session_id=chat,
+                written_in_chat=True,
                 text=text,
                 by=YOU,
                 asker="you",

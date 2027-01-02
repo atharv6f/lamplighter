@@ -13,13 +13,23 @@ import Words
 public enum PageWidth: CGFloat, Sendable {
     /// The column of nearly every page.
     case regular = 720
-    /// The chat's column: about 75 characters of a reply's reading text to
-    /// a line, which reads more easily than a longer line.
-    case reading = 680
+    /// The settings' column. A row's name and its control stand at the two
+    /// ends of it, and wider apart the eye loses the row.
+    case settings = 640
+    /// The chat's column, for the talk and the message box under it.
+    case reading = 760
     /// A wider column, for a page that sets a table side by side.
     case wide = 820
+    /// The column of a page of pictures, three to a row.
+    case pictures = 960
     /// The widest column, for a board that sets its columns side by side.
     case board = 1120
+
+    /// The room between the page's parts. The settings' groups are lists with
+    /// no ground of their own, so they stand closer than other pages' parts.
+    var betweenParts: CGFloat { self == .settings ? Space.cards : Space.page }
+    /// The room above the page's title.
+    var aboveTitle: CGFloat { self == .settings ? Space.page : Space.page + Space.cards }
 }
 
 /// A page outside the chat with only its content: the frame's room and
@@ -221,10 +231,10 @@ private struct PageColumn<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.page) { content }
+            VStack(alignment: .leading, spacing: width.betweenParts) { content }
                 .frame(maxWidth: width.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
-                .padding(.top, Space.page + Space.cards)
+                .padding(.top, width.aboveTitle)
                 .padding(.horizontal, Space.parts)
                 .padding(.bottom, Space.page + Space.parts)
                 .drawsOpenMenu()
@@ -251,6 +261,10 @@ public struct ChatPage<
     let follows: Bool
     let toEndWords: AppWords
     let columnWidth: CGFloat?
+    let showsChat: Bool
+    /// The height the page is given, and what the band takes of it.
+    @State private var given: CGFloat? = nil
+    @State private var bandHeight: CGFloat = 0
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
@@ -263,13 +277,14 @@ public struct ChatPage<
     /// false while the page shows a part of the talk instead, such as the
     /// part around a search hit. `columnWidth` is the most the chat takes, for a
     /// panel that is to have the rest; with none, the chat has all that the
-    /// panel leaves.
+    /// panel leaves. `showsChat` is false while the panel has the whole page.
     public init(
         scroll: ScrollViewProxy? = nil,
         toEnd: Int = 0,
         follows: Bool = true,
         toEndWords: AppWords,
         columnWidth: CGFloat? = nil,
+        showsChat: Bool = true,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -292,25 +307,49 @@ public struct ChatPage<
         self.follows = follows
         self.toEndWords = toEndWords
         self.columnWidth = columnWidth
+        self.showsChat = showsChat
     }
 
     /// The band, then the chat's column beside the panel.
     public var body: some View {
-        VStack(spacing: 0) {
-            banner
-            GivesWayRow {
-                VStack(spacing: 0) {
-                    // Above the talk, so a menu opened from the head's
-                    // controls is drawn over the rows rather than under them.
-                    head.zIndex(1)
-                    talkColumn
-                    composerColumn
+        KeepsToItsHeight(least: leastHeight) {
+            ZStack(alignment: .top) {
+                // As tall as the page is given, also when its parts take more.
+                Color.clear.onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    given = $0
                 }
-                .frame(maxWidth: columnWidth)
-                panel
+                // Until the height is known the foot takes the least it can.
+                parts.environment(\.mostChatFoot, (given ?? 0) - bandHeight - headHeight)
             }
         }
         .background(ground == .night ? Palette.night : Palette.bg)
+    }
+
+    private var parts: some View {
+        VStack(spacing: 0) {
+            banner.onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                bandHeight = $0
+            }
+            GivesWayRow {
+                if showsChat { chatColumn }
+                panel
+            }
+        }
+    }
+
+    private var chatColumn: some View {
+        VStack(spacing: 0) {
+            // Above the talk, so a menu opened from the head's
+            // controls is drawn over the rows rather than under them.
+            head.zIndex(1)
+            talkColumn
+            composerColumn
+        }
+        .frame(maxWidth: columnWidth)
     }
 
     private var head: some View {
@@ -346,6 +385,7 @@ public struct ChatPage<
         ScrollView {
             VStack(alignment: .leading, spacing: Space.cards) { talk }
                 .id(WholeTalk())
+                .drawsOpenMenu()
                 .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.top, Space.cards)
@@ -367,7 +407,49 @@ public struct ChatPage<
         .padding(.top, roomUnderTheTalk)
         .padding(.horizontal, Space.parts)
         .padding(.bottom, Space.cards)
+        .coordinateSpace(.chatFoot)
     }
+}
+
+/// The most a chat's page asks its window for, however much it needs. It holds a
+/// question's title, who gets what it sends, and its answers on two rows. The page
+/// of a chat that asks nothing needs less, and asks for less.
+private let leastHeight: CGFloat = 640
+
+/// Takes the height it is offered, even when what it holds needs more, which then
+/// runs out at the foot. SwiftUI makes a window as tall as its content needs, so a
+/// card that was tall for a moment made the window grow, and with the new room the
+/// card stayed tall.
+private struct KeepsToItsHeight: Layout {
+    let least: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let part = subviews.first else { return .zero }
+        let needed = part.sizeThatFits(proposal)
+        guard let offered = proposal.height else { return needed }
+        return CGSize(width: needed.width, height: min(needed.height, max(offered, least)))
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        subviews.first?.place(
+            at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// The head of a chat's page, and a sliver of the talk under it.
+private let headHeight: CGFloat = 64
+
+extension EnvironmentValues {
+    /// The most height the foot of a chat's page can take: the message box and
+    /// what stands over it. Nil outside such a page.
+    @Entry public var mostChatFoot: CGFloat? = nil
+}
+
+extension CoordinateSpaceProtocol where Self == NamedCoordinateSpace {
+    /// The foot of a chat's page: the message box and what stands over it.
+    public static var chatFoot: Self { .named("chatFoot") }
 }
 
 /// How far the composer stands under the talk.

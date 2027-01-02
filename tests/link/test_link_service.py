@@ -16,6 +16,7 @@ from lamplighter.app.link import (
     built_capabilities,
     listed_capabilities,
 )
+from lamplighter.app.link.chat_model import A_CHAT
 from lamplighter.core import Wake
 from lamplighter.core.link import status_record
 from lamplighter.ports import (
@@ -115,7 +116,6 @@ OFFERED = (
     "links",
     "manage_sessions",
     "modes",
-    "chat_privacy",
     "chat_model",
     "safe_mode_messages",
     "folders",
@@ -200,6 +200,15 @@ def test_a_client_whose_name_cannot_be_saved_is_refused_at_hello(name: str) -> N
     refused, then = asyncio.run(scene())
     _refused(refused, "bad_request")
     assert isinstance(then, LinkHelloReturns)
+
+
+def test_the_name_that_a_chat_acts_under_is_refused_at_hello() -> None:
+    async def scene() -> object:
+        client = ClientInfo(name=A_CHAT, version="0.1")
+        connection = _service()[0].connect()
+        return await connection.hello(dataclasses.replace(HELLO, client=client))
+
+    _refused(asyncio.run(scene()), "bad_request")
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:

@@ -28,7 +28,8 @@ struct JobAccountsGroup: View {
         case .loaded(let listed):
             let accounts = jobAccounts(
                 listed, chosen: flow.values.connectorTools ?? [],
-                isPrivate: flow.values.isPrivate, zone: context.zone)
+                staysHere: loader.staysHere(flow.values),
+                zone: context.zone)
             if !accounts.isEmpty {
                 SettingsGroup(JobAccountsWords.accounts) {
                     ForEach(accounts) { account in
@@ -72,12 +73,12 @@ private struct JobAccountRow: View {
         let loader = context.source.loader
         let state = loader.state(Calls.connectorGet, read)
         SettingsRow {
-            RecordTextView(account.title, role: .itemTitle)
+            RecordTextView(account.title, role: .settingName)
         } detail: {
             if let problem = account.problem {
                 HStack(spacing: Space.related) {
                     Dot(.needs)
-                    Phrase(problem, .itemDetail)
+                    Phrase(problem, .note)
                 }
             } else if case .failed = state, !account.isOn {
                 MemoryReadFailed { Task { await loader.tryAgain(Calls.connectorGet, read) } }

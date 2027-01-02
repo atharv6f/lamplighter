@@ -1,6 +1,6 @@
 // The list an "@" opens over the message box, of the chats, jobs and saved facts to
 // link in the message ("Mention"). The owner types on while it is open: Down
-// and Up move the highlight, Return picks, and Escape closes it.
+// and Up move the highlight, Return and Tab pick, and Escape closes it.
 
 import Core
 import Design
@@ -112,10 +112,7 @@ private struct LinksPickRow: View {
                 IconView(choice.thingKind.icon, size: .size16).foregroundStyle(Palette.teal)
                 VStack(alignment: .leading, spacing: 0) {
                     RecordTextView(RecordText(choice.title), role: .detailValue).lineLimit(1)
-                    HStack(spacing: Space.inControl) {
-                        if choice.private { PrivateMark() }
-                        Phrase(detail, .itemDetail)
-                    }
+                    Phrase(detail, .itemDetail)
                 }
             }
             .padding(.horizontal, Space.blocks)
@@ -129,17 +126,6 @@ private struct LinksPickRow: View {
         }
         .buttonStyle(.press(.card(radius: Radius.control)))
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
-    }
-}
-
-/// The lock on a private thing, which VoiceOver reads as words.
-struct PrivateMark: View {
-    var body: some View {
-        IconView(.lock, size: .size12)
-            .foregroundStyle(Palette.ink3)
-            .accessibilityElement()
-            .accessibilityLabel(Text(verbatim: PrivateWords.title.text))
-            .accessibilityAddTraits(.isImage)
     }
 }
 

@@ -8,7 +8,7 @@ import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -20,6 +20,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.core.answered_comment import AnsweredComment, answered_payload
 from lamplighter.core.event_types import (
+    CHAT_SENT_OUT,
     PRIVACY_CHANGED,
     READ_VERSION,
     REPLY_READY,
@@ -57,6 +58,8 @@ from tests.schedule_kit import job
 from tests.sqlite.helpers import AT, opened, run
 
 LIMIT = 200_000
+
+type Step = Literal["kept", "paid", "sent", "on", "off"]
 
 
 @dataclass
@@ -103,15 +106,36 @@ class World:
         change = ActChange(side_logs=(SideLogEvents(session, (event,)),))
         assert not isinstance(run(self.acts.save(None, change)), Failure)
 
-    def set_private(self, session: str, to: bool) -> None:
+    def set_kept(self, session: str, to: bool) -> None:
         """Save your turning Private on or off in the session's side log."""
         payload: JsonObject = {"session": session, "to": to, "client": "Made-up"}
         event = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, AT)
         change = ActChange(side_logs=(SideLogEvents(session, (event,)),))
         assert not isinstance(run(self.acts.save(None, change)), Failure)
 
+    def send_out(self, session: str) -> None:
+        """Save your yes to send the chat to another model, in its side log."""
+        payload: JsonObject = {"session": session, "client": "Made-up"}
+        event = NewEvent(CHAT_SENT_OUT, READ_VERSION[CHAT_SENT_OUT], payload, AT)
+        change = ActChange(side_logs=(SideLogEvents(session, (event,)),))
+        assert not isinstance(run(self.acts.save(None, change)), Failure)
+
+    def step(self, session: str, step: Step) -> None:
+        """Save one step of a chat: a run, your yes, or a press of the old switch."""
+        if step in ("kept", "paid"):
+            self.save(session, RUN_STARTED, {"kept_here": step == "kept"})
+        elif step == "sent":
+            self.send_out(session)
+        else:
+            self.set_kept(session, step == "on")
+
     def texts(self, *words: str, limit: int = 50) -> tuple[FoundText, ...]:
         found = run(self.search.texts(words, limit))
+        assert not isinstance(found, Failure), found
+        return found
+
+    def open_texts(self, *words: str, limit: int = 50) -> tuple[FoundText, ...]:
+        found = run(self.search.open_texts(words, limit))
         assert not isinstance(found, Failure), found
         return found
 
@@ -214,8 +238,8 @@ def test_a_hit_carries_its_session_time_and_whole_text(world: World) -> None:
             at=AT,
             text="Water the plants",
             source="you",
-            private=False,
-            once_private=False,
+            kept_here=False,
+            once_kept=False,
             may_hold_outside=False,
         ),
     )
@@ -356,49 +380,47 @@ def test_the_helper_of_a_comment_is_left_out(world: World) -> None:
     assert [found.event_id for found in world.chats("picnic")] == [kept]
 
 
-def test_a_session_with_a_private_run_is_private(world: World) -> None:
+def test_a_session_with_a_kept_run_is_kept(world: World) -> None:
     world.said("sess-a", "the private budget")
-    world.save("sess-a", RUN_STARTED, {"private": True})
+    world.save("sess-a", RUN_STARTED, {"kept_here": True})
     world.said("sess-b", "the open budget")
-    world.save("sess-b", RUN_STARTED, {"private": False})
-    found = {hit.session_id: hit.private for hit in world.texts("budget")}
+    world.save("sess-b", RUN_STARTED, {"kept_here": False})
+    found = {hit.session_id: hit.kept_here for hit in world.texts("budget")}
     assert found == {"sess-a": True, "sess-b": False}
 
 
-def test_what_you_last_set_private_to_is_what_a_hit_says(world: World) -> None:
-    for session, was, *sets in (
-        ("sess-a", True, False),
-        ("sess-b", False, False, True),
-        ("sess-c", False, True, False),
-    ):
-        world.said(session, f"the budget of {session}")
-        world.save(session, RUN_STARTED, {"private": was})
-        world.named(session, name="Budget")
-        for to in sets:
-            world.set_private(session, to)
-    # A run you ask to be private makes the chat private again.
-    world.said("sess-d", "the budget of sess-d")
-    world.set_private("sess-d", False)
-    world.save("sess-d", RUN_STARTED, {"private": True})
-    world.named("sess-d", name="Budget")
-    expected = {"sess-a": False, "sess-b": True, "sess-c": False, "sess-d": True}
-    assert {hit.session_id: hit.private for hit in world.texts("budget")} == expected
-    assert {hit.session_id: hit.private for hit in world.names("budget")} == expected
-
-
-def test_a_hit_says_whether_its_chat_was_ever_private(world: World) -> None:
-    for session, was in (("sess-a", True), ("sess-b", False), ("sess-c", False)):
-        world.said(session, f"the budget of {session}")
-        world.save(session, RUN_STARTED, {"private": was})
-    world.set_private("sess-a", False)
-    world.set_private("sess-c", True)
-    found = {hit.session_id: hit for hit in world.texts("budget")}
-    assert not found["sess-a"].private
-    assert {session: hit.once_private for session, hit in found.items()} == {
-        "sess-a": True,
-        "sess-b": False,
-        "sess-c": True,
+def test_a_hit_says_whether_its_chat_is_kept_here_now_and_ever_was(
+    world: World,
+) -> None:
+    # Each chat's own steps: a run kept here or not, your yes to send it to
+    # another model, and the old switch for private chats, on or off.
+    steps: dict[str, tuple[Step, ...]] = {
+        "sess-kept": ("kept",),
+        "sess-paid": ("paid",),
+        "sess-sent": ("kept", "sent", "paid"),
+        "sess-kept-again": ("kept", "sent", "kept"),
+        "sess-kept-still": ("kept", "paid"),
+        "sess-switched-on": ("paid", "on"),
+        "sess-switched-off": ("kept", "off"),
+        "sess-on-then-sent": ("on", "kept", "sent"),
     }
+    for session, taken in steps.items():
+        world.said(session, f"the budget of {session}")
+        world.named(session, name="Budget")
+        for step in taken:
+            world.step(session, step)
+    now = {session: True for session in steps}
+    now |= {"sess-paid": False, "sess-sent": False, "sess-on-then-sent": False}
+    ever = {session: True for session in steps}
+    ever["sess-paid"] = False
+    texts, names = world.texts("budget"), world.names("budget")
+    assert {hit.session_id: hit.kept_here for hit in texts} == now
+    assert {hit.session_id: hit.kept_here for hit in names} == now
+    assert {hit.session_id: hit.once_kept for hit in texts} == ever
+    # One never kept here is found however many that were are newer.
+    assert [hit.session_id for hit in world.open_texts("budget", limit=1)] == [
+        "sess-paid"
+    ]
 
 
 def test_other_events_are_not_searched(world: World) -> None:
@@ -491,10 +513,10 @@ def test_a_chat_is_given_once_by_its_newest_text(world: World) -> None:
 
 def test_a_text_of_a_chat_has_the_marks_it_has_among_the_texts(world: World) -> None:
     world.said("sess-a", "the plan for Monday", outside=True)
-    world.set_private("sess-a", True)
+    world.set_kept("sess-a", True)
     [found] = world.chats("plan")
     assert (found,) == world.texts("plan")
-    assert found.private and found.source == "outside"
+    assert found.kept_here and found.source == "outside"
 
 
 def test_a_helper_s_words_are_never_found(world: World) -> None:

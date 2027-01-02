@@ -5,6 +5,7 @@ import dataclasses
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,12 +16,16 @@ from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
+from lamplighter.app.job_tools_parts import JobToolsParts, PageToKeep
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry, ServerPlace, YourServer
 from lamplighter.app.own_files import ReadSkill
-from lamplighter.app.service import EXIT_STORE, run_service
+from lamplighter.app.send_places import FindPlaces
+from lamplighter.app.service import EXIT_STORE, StoreTools, run_service
+from lamplighter.app.service import store_tools as real_store_tools
 from lamplighter.core import UPCASTERS
 from lamplighter.core.harness_texts import CONFIG_REVERTED_NOTICE
+from lamplighter.core.model_called import NamedModel
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -29,6 +34,7 @@ from lamplighter.ports import (
     Failure,
     JobStore,
     ModelRequest,
+    OccurrenceRow,
     ToolProvider,
     config_record_id,
 )
@@ -227,20 +233,32 @@ def test_you_are_told_a_model_is_down_only_once_it_was_fetched(
         checks = dict.fromkeys(names, health)
         return dataclasses.replace(made.parts.models(config), health=checks)
 
-    absent = frozenset[str]() if fetched else frozenset(names)
-    parts = dataclasses.replace(made.parts, models=models, not_fetched=lambda: absent)
+    looks: list[None] = []
+
+    def absent() -> frozenset[str]:
+        looks.append(None)
+        return frozenset() if fetched else frozenset(names)
+
+    parts = dataclasses.replace(made.parts, models=models, not_fetched=absent)
     held = dataclasses.replace(made, parts=parts)
 
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(held.config, held.parts))
+        await until(lambda: bool(looks), "watch its models")
         for _ in range(5):
             await held.clock.advance(60.0)
+        if fetched:
+            # A second message waits its turn, and a stop would wait for it.
+            await until_in_time(lambda: len(told()) == len(names), held.clock, "tell")
         stop_politely()
         return await ended(running)
 
+    def told() -> list[str]:
+        sent = sent_starting(held.api, "")
+        return [text for text in sent if "is not answering" in text]
+
     assert asyncio.run(scene()) == 0
-    told = [text for text in sent_starting(held.api, "") if "is not answering" in text]
-    assert bool(told) is fetched
+    assert len(told()) == (len(names) if fetched else 0)
 
 
 def test_after_a_revert_the_next_run_starts_on_the_config_reverted_to(
@@ -327,33 +345,35 @@ def test_a_polite_stop_ends_the_commands_of_every_config_built(
 
 
 # Every five minutes, so one is due within minutes of the clock's start.
-PRIVATE_JOB = (
+KEPT_JOB = (
     'zone = "UTC"\n[[jobs]]\nid = "diary"\nevery_minutes = 5\n'
     'brief = "Read my made-up diary."\nprivate = true\nchannel = "terminal"\n'
 )
 
 
-def test_a_private_job_may_start_when_the_active_configs_local_model_answers(
-    short_tmp: Path,
-) -> None:
-    made = served(short_tmp)
-    variant = stored_variant(made)
+def kept_job_run(
+    made: Served, variant: str, health: Mapping[str, Health]
+) -> OccurrenceRow:
+    """Run the service until its kept job was let in or refused.
+
+    `variant` is made the active config, and `health` holds its models'.
+    """
     append(made, override(variant, own_id(made)))
     models = made.parts.models
 
     def with_local(config: Config) -> ModelSet:
-        # Only the config made active has a model on this Mac, and it is up.
+        # Only the config made active has models to ask.
         built = models(config)
         if config_record_id(config_record(config)) != variant:
             return built
-        return dataclasses.replace(built, health={"local": Health(True)})
+        return dataclasses.replace(built, health=health)
 
     made = dataclasses.replace(
         made, parts=dataclasses.replace(made.parts, models=with_local)
     )
 
     async def scene() -> int:
-        write_jobs(made.folder, PRIVATE_JOB)
+        write_jobs(made.folder, KEPT_JOB)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         # Past the job's due time, and a while more for its run.
         for _ in range(400):
@@ -363,12 +383,33 @@ def test_a_private_job_may_start_when_the_active_configs_local_model_answers(
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
+    (row,) = ledger_rows(made.folder)
+    return row
+
+
+def test_a_kept_job_may_start_when_the_active_configs_local_model_answers(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    variant = stored_variant(made)
+    row = kept_job_run(made, variant, {"local": Health(True)})
     # The job was let in and its run started on the active config. A job
     # refused at its start has no run. The kit's model does not stay on
     # this Mac, so the run itself then ends with no model to call.
-    (row,) = ledger_rows(made.folder)
     events = session_events(made.folder, row.session_id or "")
     assert started_on_events(events) == [variant]
+
+
+def test_a_kept_job_is_refused_when_only_a_model_it_may_not_call_is_up(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    main = made.config.routes[-1].models[0]
+    health = {"local": Health(False), main: Health(True)}
+    row = kept_job_run(made, stored_variant(made), health)
+    assert (row.state, row.reason) == ("refused", "local_model_down")
+    # It was refused before its start, not by a run that found no model.
+    assert row.session_id is None or not session_events(made.folder, row.session_id)
 
 
 def started_on_events(events: tuple[Event, ...]) -> list[object]:
@@ -465,8 +506,8 @@ def test_a_job_s_run_is_told_its_skill_and_one_with_a_gone_skill_does_not_run(
     assert "its skill trip-plans is not in use" in refusal
     asked = str(made.model.requests[0].messages)
     assert (
-        "[Use the skill weekly-report for this message: load it before you answer.]"
-        in asked
+        "[Use the skill weekly-report for this message only. If its instructions are"
+        " not above, load it before you answer.]" in asked
     )
 
 
@@ -482,9 +523,13 @@ def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
         phone: Callable[[], bool],
         accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        page_to_keep: PageToKeep,
+        places: FindPlaces,
     ) -> ToolProvider:
         checks.append(skill_problem)
-        return made.parts.job_tools(saved, zone, phone, accounts, skill_problem)
+        return made.parts.job_tools(
+            saved, zone, phone, accounts, skill_problem, page_to_keep, places
+        )
 
     parts = dataclasses.replace(made.parts, job_tools=job_tools)
 
@@ -499,4 +544,31 @@ def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
     assert asyncio.run(scene()) == [
         None,
         "No skill named trip-plans is in use. The ones in use: weekly-report.",
+    ]
+
+
+def test_a_chat_can_give_a_job_the_models_of_the_config_in_use(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = with_a_skill(served(short_tmp))
+    found: list[JobToolsParts] = []
+
+    def store_tools(*given: Any) -> StoreTools:
+        found.extend(each for each in given if isinstance(each, JobToolsParts))
+        return real_store_tools(*given)
+
+    monkeypatch.setattr("lamplighter.app.service.store_tools", store_tools)
+
+    async def scene() -> Sequence[NamedModel] | Failure:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until_in_time(lambda: bool(found), made.clock, "build its job tools")
+        models = await found[0].models()
+        stop_politely()
+        assert await ended(running) == 0
+        return models
+
+    models = asyncio.run(scene())
+    assert not isinstance(models, Failure)
+    assert [each.name for each in models] == [
+        each.name for each in variant_of(made.config).models
     ]

@@ -7,7 +7,7 @@ starting, with one line that says why.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.adapters.builtin_tools import (
@@ -33,6 +33,7 @@ from lamplighter.core import (
     Rate,
     RunSettings,
     SkillEntry,
+    artifact_entries,
     described,
     fixed_rate,
     front_bytes,
@@ -159,15 +160,6 @@ def checked_own(
             kept.append(skill)
         else:
             refused.append(refused_line(skill.name, problem))
-    # With every skill left out, load_skill is not listed, so its
-    # description goes too.
-    descriptions, unlisted = _known_descriptions(
-        replace(folder, skills=tuple(kept), tool_descriptions=descriptions),
-        tools,
-        memory,
-        offers,
-    )
-    refused.extend(unlisted)
     kept_tools = {name for name, _ in descriptions}
     tool_files = tuple(
         (path, sha256)
@@ -192,7 +184,6 @@ def _known_descriptions(
     offers: Offers,
 ) -> tuple[tuple[tuple[str, str], ...], list[str]]:
     # The descriptions of tools a run lists, and a line for each of another.
-    # The skills that are read decide whether load_skill is listed.
     entries = _listed(tools, memory, offers, folder.skills)
     names = {entry.spec.name for entry in entries}
     kept = tuple(
@@ -277,7 +268,7 @@ def _listed(
         tools.output_cap_chars,
         offers.site_names,
     )
-    return with_artifacts(listed, ARTIFACT_KINDS)
+    return with_artifacts(listed, artifact_entries(ARTIFACT_KINDS))
 
 
 def _memory_note(memory: MemorySettings) -> str:

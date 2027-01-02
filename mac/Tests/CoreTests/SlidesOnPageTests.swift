@@ -27,7 +27,7 @@ private func deck(version: Int, holds words: String? = "Bread") -> ShownArtifact
     return ShownArtifact(
         artifact: Artifact(
             id: ArtifactId(rawValue: "a-00000000000a"), type: .slides, title: "Bakery",
-            private: false, outside: false, version: version), version: version, look: boardLook,
+            keptHere: false, outside: false, version: version), version: version, look: boardLook,
         parts: parts)
 }
 

@@ -9,7 +9,7 @@ from lamplighter.ports import DeletedStore, Failure, FolderStore, ThingName
 
 @dataclass(frozen=True)
 class FolderReader:
-    """Reads the folders. A folder is never private: you alone file chats in one."""
+    """Reads the folders. A folder is never kept here: you alone file chats in one."""
 
     store: FolderStore
     deleted: DeletedStore

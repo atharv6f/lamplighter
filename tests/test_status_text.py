@@ -8,7 +8,6 @@ from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.rehearsals import shadow_inbound
 from lamplighter.core.status_text import (
     NOT_COUNTED_LINE,
-    PRIVATE_JOB,
     Asking,
     Health,
     JobName,
@@ -188,13 +187,11 @@ def test_the_question_waiting_is_named_by_its_tool_and_closing_time() -> None:
     assert asking_of(SESSION, History().start().events) is None
 
 
-NOTES = JobName("notes", private=False)
-DIARY = JobName("diary", private=True)
+NOTES = JobName("notes", kept_here=False)
+DIARY = JobName("diary", kept_here=True)
 
 
-def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac() -> (
-    None
-):
+def test_a_job_s_session_is_named_by_its_job() -> None:
     facts = dataclasses.replace(
         FACTS,
         working=(Working("0123456789abcdef", 1, "2026-11-26T07:30:00.000Z", NOTES),),
@@ -204,15 +201,9 @@ def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac()
             ),
         ),
     )
-    on_mac = status_text(facts).splitlines()
-    assert on_mac[1:3] == [
+    assert status_text(facts).splitlines()[1:3] == [
         "Working: job notes, step 1, for 5 min.",
         "Waiting for your answer: shell in job diary, closes 9:30 PM.",
-    ]
-    off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
-    assert off_mac[1:3] == [
-        "Working: job notes, step 1, for 5 min.",
-        f"Waiting for your answer: shell in {PRIVATE_JOB}, closes 9:30 PM.",
     ]
 
 
@@ -220,14 +211,8 @@ def test_the_next_line_comes_before_the_day_s_spend() -> None:
     soon = NextJob(NOTES, START + timedelta(minutes=10))
     later = NextJob(DIARY, START + timedelta(days=1))
     facts = dataclasses.replace(FACTS, next_jobs=(soon, later))
-    on_mac = status_text(facts).splitlines()
-    assert on_mac[2:4] == [
+    assert status_text(facts).splitlines()[2:4] == [
         "Next: job notes at 9:30 PM Thu, job diary at 9:20 PM Fri.",
-        "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
-    ]
-    off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
-    assert off_mac[2:4] == [
-        f"Next: job notes at 9:30 PM Thu, {PRIVATE_JOB} at 9:20 PM Fri.",
         "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
     ]
 
@@ -270,9 +255,9 @@ def with_job_id(history: History, job_id: str) -> list[Event]:
 def test_a_session_s_job_is_read_from_its_first_message() -> None:
     assert job_name_of(History().start().events) is None
     assert job_name_of(with_job_id(History().start(), "notes")) == NOTES
-    private = with_job_id(History().start(private=True), "diary")
-    assert job_name_of(private) == DIARY
-    assert working_of(SESSION, private) == Working(SESSION, 0, private[1].at, DIARY)
+    kept_here = with_job_id(History().start(kept_here=True), "diary")
+    assert job_name_of(kept_here) == DIARY
+    assert working_of(SESSION, kept_here) == Working(SESSION, 0, kept_here[1].at, DIARY)
 
 
 def test_a_rehearsal_is_named_as_one_and_not_as_its_job() -> None:
@@ -284,7 +269,7 @@ def test_a_rehearsal_is_named_as_one_and_not_as_its_job() -> None:
         payload=user_message_payload(shadow_inbound(row, "b" * 64)),
     )
     found = job_name_of(history.events)
-    assert found == JobName("morning-notes", private=False, rehearsal=True)
+    assert found == JobName("morning-notes", kept_here=False, rehearsal=True)
     facts = dataclasses.replace(
         FACTS,
         working=(Working("0123456789abcdef", 2, "2026-11-26T07:30:00.000Z", found),),

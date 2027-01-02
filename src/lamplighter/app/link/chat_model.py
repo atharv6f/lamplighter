@@ -1,8 +1,13 @@
 """The act `session.set_model`: you set the model that answers one chat.
 
 The change is a `chat_model_set` in the chat's side log, and holds from its
-next run on. As with Private, nothing changes while a run is open: a run a
-restart cut off goes on with the model it began with.
+next run on: a run that is open, also one a restart cut off, goes on with the
+model it began with. While a run is open only that run makes the change, when
+you ask for it in the chat.
+
+A chat that is kept on this Mac goes whole to any model you give it, so for one
+that isn't on this Mac it needs your yes. The yes is a `chat_sent_out` beside
+the change, for this chat alone.
 """
 
 import dataclasses
@@ -14,6 +19,7 @@ from lamplighter.app.draft_in_use import version_now
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.kept_here import starts_here
 from lamplighter.app.link.models import (
     changed,
     entries_of,
@@ -23,7 +29,7 @@ from lamplighter.app.link.models import (
 )
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_models import ModelsParts
-from lamplighter.core.event_types import CHAT_MODEL_SET, READ_VERSION
+from lamplighter.core.event_types import CHAT_MODEL_SET, CHAT_SENT_OUT, READ_VERSION
 from lamplighter.ports import (
     ActChange,
     Failure,
@@ -41,6 +47,14 @@ from lamplighter.ports.owner_records import (
 )
 
 NOT_A_CHAT = "Only a chat can have a model of its own."
+# A job's session is one too, once its run is over: your messages go on in it.
+_CHATS = ("chat", "job")
+GOES_OUT = (
+    "This model isn't on this Mac, and the chat was only read by one that is."
+    " Nothing was changed."
+)
+# The client a change you asked for in a chat is saved with.
+A_CHAT = "chat"
 BUSY = "The model can't be changed until the reply is done."
 
 
@@ -57,11 +71,17 @@ async def session_set_model(
     if found is None:
         return refusal("no_such", "No session has that id.")
     session = found.session
-    if session.model == params.model:
+    sends_out = await _sends_out(context, session, params.model)
+    if isinstance(sends_out, Failure):
+        return sends_out
+    # A chat kept here may name the model already, when your main one changed.
+    if session.model == params.model and not sends_out:
         return Unchanged(SessionSetModelReturns(session=session, at_pos=0))
-    refused = _refused(session) or await refused_model(context, params.model)
+    refused = _refused(session, client) or await refused_model(context, params.model)
     if refused is not None:
         return refused
+    if sends_out and params.send_out is not True:
+        return refusal("goes_out", GOES_OUT)
     events = await context.log.read(session.id, 0)
     if isinstance(events, Failure):
         return events
@@ -69,12 +89,18 @@ async def session_set_model(
     # that starts after that is one the change would come too late for.
     seen = [event.seq for event in events if event.pos <= head]
     at = utc_text(context.clock.now())
-    changed_to = model_set(session.id, params.model, client, at)
-    shown = dataclasses.replace(session, model=params.model)
+    acts = [model_set(session.id, params.model, client, at)]
+    if sends_out:
+        # The yes comes first, so no reader sees the new model on a chat that
+        # is still kept.
+        acts.insert(0, chat_sent_out(session.id, client, at))
+    shown = dataclasses.replace(
+        session, model=params.model, kept_here=session.kept_here and not sends_out
+    )
     return Plan(
         Saved(
             ActChange(
-                side_logs=(SideLogEvents(session.id, (changed_to,)),),
+                side_logs=(SideLogEvents(session.id, tuple(acts)),),
                 holds=(LogUnchanged(session.id, seen[-1]),),
             ),
             SessionSetModelReturns(session=shown, at_pos=0),
@@ -85,16 +111,37 @@ async def session_set_model(
     )
 
 
+async def _sends_out(
+    context: LinkContext, session: Session, model: str | None
+) -> bool | Failure:
+    # Whether the chat, now kept on this Mac, would leave it with this model.
+    if not session.kept_here:
+        return False
+    here = await starts_here(context, model)
+    return here if isinstance(here, Failure) else not here
+
+
+def chat_sent_out(session_id: str, client: str, at: str) -> NewEvent:
+    """Give the event of your yes to send all of a chat, and its copy, elsewhere."""
+    payload: JsonObject = {"session": session_id, "client": client}
+    return NewEvent(CHAT_SENT_OUT, READ_VERSION[CHAT_SENT_OUT], payload, at)
+
+
 def model_set(session_id: str, model: str | None, client: str, at: str) -> NewEvent:
     """Give the event that sets a chat's model. None is your main model."""
     payload: JsonObject = {"session": session_id, "to": model, "client": client}
     return NewEvent(CHAT_MODEL_SET, READ_VERSION[CHAT_MODEL_SET], payload, at)
 
 
-def _refused(session: Session) -> Refusal | None:
-    if session.session_kind != "chat":
+def takes_a_model(session: Session) -> bool:
+    """Say whether you may choose the session's model once it has begun."""
+    return session.session_kind in _CHATS
+
+
+def _refused(session: Session, client: str) -> Refusal | None:
+    if not takes_a_model(session):
         return refusal("bad_request", NOT_A_CHAT)
-    if session.state != "idle":
+    if session.state != "idle" and client != A_CHAT:
         return refusal("run_open", BUSY)
     return None
 

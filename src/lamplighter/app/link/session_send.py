@@ -9,8 +9,15 @@ from lamplighter.app.link.changed_message import send_changed
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
-from lamplighter.app.link.linked import newer_turns, not_linkable
-from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
+from lamplighter.app.link.kept_here import reach_in
+from lamplighter.app.link.linked import links_itself, newer_turns
+from lamplighter.app.link.mac_rows import (
+    MAC_CHANNEL,
+    as_set,
+    mac_message,
+    unfit,
+    why_it_ends,
+)
 from lamplighter.app.link.pressed_answer import why_not_pressed
 from lamplighter.app.link.session_now import session_now
 from lamplighter.core.live_path import live_path
@@ -31,6 +38,7 @@ _NOT_YOURS = {
     "service": "No run ever starts in the service's own session.",
     "helper": "A helper takes no messages. Send to the session that started it.",
 }
+ONLY_AGAIN = "Only a message sent again can be answered in another way."
 
 
 async def session_send(
@@ -41,15 +49,14 @@ async def session_send(
     Expected refusals: `no_such` for a session that never was,
     `session_gone` for one deleted, `bad_request` for a session you do not
     talk to or a message the inbox would refuse, `no_such` for an image
-    or a file that is not here or a linked thing that is gone, `private_thing`
-    for a private one linked in a session that isn't, `too_large` for one over
-    the inbox's bound. At the cap, or in a private session with the model
-    on this Mac down, the message is saved and the answer says so. In safe
+    or a file that is not here or a linked thing that is gone, `goes_out`
+    for one kept on this Mac that needs your yes, `too_large` for one over
+    the inbox's bound. At the cap, or in a session kept on this Mac with the
+    model there down, the message is saved and the answer says so. In safe
     mode it is saved and kept, and nothing is refused for what holds now.
     A pressed answer is refused as `not_open` once its question is closed.
     A message you changed is planned by `send_changed`, with its refusals.
     """
-    del client
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
@@ -61,12 +68,14 @@ async def session_send(
     session = found.session
     if session.session_kind in _NOT_YOURS:
         return refusal("bad_request", _NOT_YOURS[session.session_kind])
-    if params.answers is not None:
+    if params.answers is not None or params.picked:
         refused = await why_not_pressed(context, params, session)
         if refused is not None:
             return refused
+    if params.once is not None and params.replaces is None:
+        return refusal("bad_request", ONLY_AGAIN)
     if params.replaces is not None:
-        return await send_changed(context, params, session, params.replaces)
+        return await send_changed(context, params, session, params.replaces, client)
     return await _send_new(context, params, session, head)
 
 
@@ -76,29 +85,33 @@ async def _send_new(
     session: records.Session,
     head: int,
 ) -> Plan | Refusal | Failure:
-    added = await attached(context, params.images, params.files, params.links)
-    if isinstance(added, Refusal | Failure):
-        return added
-    unlinkable = not_linkable(added.links, added.private, session)
-    if unlinkable is not None:
-        return unlinkable
     events = await context.log.read(session.id, 0)
     if isinstance(events, Failure):
         return events
-    newer = await newer_turns(context, live_path(events), session.private, added.links)
+    reach = await reach_in(context, session.id, params.send_out)
+    if isinstance(reach, Failure):
+        return reach
+    added = await attached(context, params.images, params.files, params.links, reach)
+    if isinstance(added, Refusal | Failure):
+        return added
+    unlinkable = links_itself(added.links, session)
+    if unlinkable is not None:
+        return unlinkable
+    newer = await newer_turns(context, live_path(events), reach.kept, added.links)
     if isinstance(newer, Failure):
         return newer
     now = utc_text(context.clock.now())
     row = mac_message(
         params.request_id,
         session.id,
-        session.private,
+        reach.kept,
         params.text,
         params.skill,
         now,
+        as_set(session),
         added,
     )
-    row = replace(row, answers=params.answers, newer=newer)
+    row = replace(row, answers=params.answers, picked=params.picked or (), newer=newer)
     problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
@@ -118,7 +131,7 @@ async def _send_new(
     why = (
         None
         if service.safe
-        else await why_it_ends(context, session.private, session.model, starts_run)
+        else await why_it_ends(context, reach.kept, session.model, starts_run)
     )
     if isinstance(why, Failure):
         return why

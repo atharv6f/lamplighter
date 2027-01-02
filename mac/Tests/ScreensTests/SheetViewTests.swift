@@ -24,9 +24,9 @@ private let tables = #"""
     {"id":"p-00000000000b","name":"Amount","type":"money","choices":[],"right":true,"worked":false,
     "total":{"text":"$77.50"}}],
     "numbers":[{"id":"p-00000000000c","name":"Meals","value":{"text":"$46.50"}}],
-    "rows":[{"id":"p-000000000021","cells":[{"text":"Alma"},{"text":"46.50"}]},
-    {"id":"p-000000000022","cells":[{"text":"City Taxi"},{"text":"31.00"}]}],
-    "rows_left":0}]
+    "marks":[],"rows":[{"id":"p-000000000021","mark":null,"own_mark":false,"cells":[{"text":"Alma"},{"text":"46.50"}]},
+    {"id":"p-000000000022","mark":null,"own_mark":false,"cells":[{"text":"City Taxi"},{"text":"31.00"}]}],
+    "rows_left":0,"rows_hidden":0}]
     """#
 
 /// The reads of the sheet, each with its answer.
@@ -34,7 +34,7 @@ private func answers() -> [HeldAnswer] {
     let sheet: Json = .object([
         "artifact": .object([
             "id": .string("a-00000000000a"), "type": .string("sheet"),
-            "title": .string("Receipts"), "private": .bool(false), "outside": .bool(false),
+            "title": .string("Receipts"), "kept_here": .bool(false), "outside": .bool(false),
             "version": .int(1),
         ]),
         "version": .int(1),
@@ -45,7 +45,8 @@ private func answers() -> [HeldAnswer] {
             "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
             "spacing": .string("normal"), "corners": .int(6),
         ]),
-        "parts": .string("[]"), "next_offset": .null, "rev": .string("r1"), "at_pos": .int(1),
+        "tabs": .array([]), "parts": .string("[]"), "next_offset": .null, "rev": .string("r1"),
+        "at_pos": .int(1),
     ])
     let behind: Json = .object([
         "name": .string("Meals"), "shown": .string("$46.50"),
@@ -61,6 +62,7 @@ private func answers() -> [HeldAnswer] {
                 ]),
             ])
         ]),
+        "other_tabs": .array([]),
         "came_from": .array([
             .object(["kind": .string("email"), "count": .int(1), "titles": .array([])])
         ]),
@@ -69,12 +71,22 @@ private func answers() -> [HeldAnswer] {
     let values: Json = .object([
         "version": .int(1), "tables": .string(tables), "next_offset": .null, "at_pos": .int(1),
     ])
+    let choices: Json = .object([
+        "choices": .array(
+            ["Alma", "City Taxi"].map {
+                .object(["words": .string($0), "count": .int(1), "on": .bool(true)])
+            }),
+        "more": .int(0), "at_pos": .int(1),
+    ])
     return [
         HeldAnswer(method: "artifact.get", params: [:], answer: .result(sheet)),
         HeldAnswer(method: "sheet.values", params: [:], answer: .result(values)),
         HeldAnswer(
             method: "sheet.behind", params: ["part": .string("p-00000000000c")],
             answer: .result(behind)),
+        HeldAnswer(
+            method: "sheet.choices", params: ["column": .string("p-00000000000a")],
+            answer: .result(choices)),
     ]
 }
 
@@ -119,7 +131,12 @@ private func answers() -> [HeldAnswer] {
     #expect(
         try await comesTrue {
             window.contentView?.layoutSubtreeIfNeeded()
-            let reached = "return document.querySelector('td[tabindex=\"0\"]')?.textContent"
+            // The page is drawn once before it is known that the owner may write in it,
+            // and only then again with a dot at each row's end.
+            let reached = """
+                return document.querySelector('button.dot')
+                    && document.querySelector('td[tabindex="0"]')?.textContent
+                """
             return await ask(page(in: window.contentView), reached) == "Alma"
         })
     let found = try #require(page(in: window.contentView))
@@ -176,6 +193,32 @@ private func answers() -> [HeldAnswer] {
         #expect(heard.said == [asked, asked])
     }
 
+    @Test(.timeLimit(.minutes(2))) func whatIsTypedIsSavedWhenTheKeyboardLeaves() async throws {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        let sheet = SheetPage.content(
+            of: try JSONDecoder().decode([ShownTable].self, from: Data(tables.utf8)),
+            canWrite: true)
+        await page.show("<main>\(sheet)</main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        let cell = "p-000000000021.p-00000000000b"
+        _ = await ask(view, "document.querySelector('[data-part=\"\(cell)\"]').focus()")
+        try key(21, "4", in: window)
+        let typed = "return document.querySelector('td input')?.value"
+        #expect(try await comesTrue { await ask(view, typed) == "4" })
+        _ = try await page.call("keyboardLeft", of: SheetScript.name)
+        #expect(
+            try await comesTrue { heard.said == ["{\"part\":\"\(cell)\",\"typed\":\"4\"}"] })
+    }
+
     @Test(.timeLimit(.minutes(2))) func whatIsTypedAfterTabGoesInTheNextCell() async throws {
         let heard = Heard()
         let page = WalledPage(scripts: [
@@ -210,7 +253,9 @@ private func answers() -> [HeldAnswer] {
         #expect(heard.said.count == 1)
         let added = tables.replacingOccurrences(
             of: "}],\n\"rows_left\"",
-            with: #"},{"id":"p-000000000023","cells":[{"text":"6"},{"text":""}]}],"rows_left""#)
+            with:
+                #"},{"id":"p-000000000023","mark":null,"own_mark":false,"cells":[{"text":"6"},{"text":""}]}],"rows_left""#
+        )
         _ = try await page.call("fill", of: SheetScript.name, with: try drawn(added))
         let second = #"{"part":"p-000000000023.p-00000000000b","typed":"25"}"#
         #expect(try await comesTrue { heard.said.last == second })
@@ -292,9 +337,9 @@ private func answers() -> [HeldAnswer] {
                 return await ask(page, marked) == parts
             }
         }
-        // A cell belongs to its row.
+        // The comment is on the row, and the cell pressed is what is marked.
         try await press("td[data-part=\"p-000000000021.p-00000000000b\"]", in: page)
-        #expect(try await shows("p-000000000021"))
+        #expect(try await shows("p-000000000021.p-00000000000b"))
         // A number shows what is behind it, and is chosen too.
         try await press(".number", in: page)
         #expect(try await shows("p-00000000000c"))
@@ -340,16 +385,62 @@ private func answers() -> [HeldAnswer] {
         #expect(await ask(page, field) == "48")
     }
 
+    @Test(.timeLimit(.minutes(2)))
+    func theReasonStaysWhenTheMouseIsLetGoAfterTheCellIsRefused() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let cell = "td[data-part=\"p-000000000021.p-00000000000b\"]"
+        try await press(cell, in: page, clicks: 2)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('td input')?.value") == "46.50"
+            })
+        _ = await ask(page, "document.querySelector('td input').value = '48'")
+        let reason = "return document.querySelector('.card')?.innerText ?? 'none'"
+        _ = await ask(page, "addEventListener('click', () => { document.title = 'clicked' })")
+        try await press("h1", in: page) {
+            let came = try await comesTrue { await ask(page, reason) == ActWords.notRunning.text }
+            #expect(came)
+        }
+        #expect(try await comesTrue { await ask(page, "return document.title") == "clicked" })
+        #expect(await ask(page, reason) == ActWords.notRunning.text)
+    }
+
+    /// Writes down what the page hears of a press, for a failure to say.
+    private static let watch = """
+        const began = performance.now()
+        window.happened = []
+        const note = words =>
+            window.happened.push(Math.round(performance.now() - began) + ' ' + words)
+        for (const kind of ['mousedown', 'mouseup', 'click', 'focusin', 'focusout', 'resize']) {
+            addEventListener(kind, event => {
+                const at = event.target.closest?.('td, th, h1, main')
+                note(kind + ' ' + (event.target.localName ?? 'window') + ' in '
+                    + (at?.dataset.new ? 'the empty row' : at?.localName ?? 'nothing'))
+            }, true)
+        }
+        new MutationObserver(all => {
+            for (const each of all) {
+                note('changed ' + each.target.localName + ', ' + each.removedNodes.length
+                    + ' out, ' + each.addedNodes.length + ' in')
+            }
+        }).observe(document.querySelector('main'), { childList: true, subtree: true })
+        """
+
     @Test(.timeLimit(.minutes(2))) func onePressInTheEmptyRowIsEnoughToTypeInIt() async throws {
         let window = try windowShown()
         defer { window.close() }
         let page = try await drawn(in: window)
+        _ = await ask(page, Self.watch)
         try await press("td[data-words]", in: page)
-        #expect(
-            try await comesTrue {
-                await ask(page, "return String(document.activeElement.closest('tr.new') !== null)")
-                    == "true"
-            })
+        let isTyping = try await comesTrue {
+            await ask(page, "return String(document.activeElement.closest('tr.new') !== null)")
+                == "true"
+        }
+        let happened = await ask(page, "return window.happened.join(' | ')") ?? "no answer"
+        let keyboard = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nobody"
+        #expect(isTyping, "\(happened) | keyboard: \(keyboard) | page: \(page.frame)")
         _ = await ask(page, "document.querySelector('td input').value = 'Tram'")
         // The made-up service takes no act, and what was typed stays.
         try await press("h1", in: page)
@@ -359,5 +450,95 @@ private func answers() -> [HeldAnswer] {
                     == ActWords.notRunning.text
             })
         #expect(await ask(page, "return document.querySelector('td input')?.value") == "Tram")
+    }
+
+    @Test(.timeLimit(.minutes(2))) func aRowIsColoredFromTheCardAtItsEnd() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let card = "return document.querySelector('.card')?.innerText.trim() ?? 'none'"
+        try await press("button.dot", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('.card option:last-child')?.text")
+                    == "Every row where Where is Alma"
+            })
+        // A press on what opened it closes it.
+        try await press("button.dot", in: page)
+        #expect(try await comesTrue { await ask(page, card) == "none" })
+        try await press("button.dot", in: page)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('.swatches')?.className")
+                    == "swatches"
+            })
+        // The made-up service takes no act, and the page says so under the row.
+        try await press(".swatches [data-color=yellow]", in: page)
+        #expect(try await comesTrue { await ask(page, card) == ActWords.notRunning.text })
+    }
+
+    @Test(.timeLimit(.minutes(2))) func aColumnsNameOpensWhatToShowOfIt() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let card = "return document.querySelector('.card')?.innerText.trim() ?? 'none'"
+        let boxes = """
+            return [...document.querySelectorAll('.card [role=checkbox]')]
+                .map(box => box.textContent + box.ariaChecked).join()
+            """
+        let name = "[data-view='p-00000000000a']"
+        try await press(name, in: page)
+        #expect(
+            try await comesTrue { await ask(page, boxes) == "Alma1true,City Taxi1true" })
+        try await press(name, in: page)
+        #expect(try await comesTrue { await ask(page, card) == "none" })
+        try await press(name, in: page)
+        #expect(try await comesTrue { await ask(page, boxes)?.isEmpty == false })
+        // The made-up service takes no act, and the page says so under the name.
+        try await press(".card [role=checkbox]", in: page)
+        #expect(try await comesTrue { await ask(page, card) == ActWords.notRunning.text })
+    }
+
+    @Test(.timeLimit(.minutes(2))) func aTypedEndIsKeptWhenAnotherButtonOfTheCardIsPressed()
+        async throws
+    {
+        let heard = Heard()
+        let page = WalledPage(scripts: [
+            PageScript(name: SheetScript.name, source: SheetScript.source) { [weak heard] in
+                heard?.said.append($0)
+            }
+        ])
+        heard.page = page
+        let id = "p-00000000000b"
+        await page.show(
+            "<main><table><tr><th data-part=\"\(id)\"><button data-view=\"\(id)\">Amount</button>"
+                + "</th></tr></table></main>")
+        let view = try #require(page.view)
+        let window = window(showing: view)
+        defer { window.close() }
+        #expect(try await comesTrue { page.state == .open })
+        try await press("button", in: view)
+        #expect(try await comesTrue { heard.said.count == 1 })
+        let card = """
+            {"part":"\(id)","title":"Amount","does":[{"words":"Smallest first","sort":"up",
+            "now":false}],"choices":[],"more":null,"find":"Find","filtered":false,
+            "ends":[{"name":"from","words":"From","value":""},
+            {"name":"to","words":"To","value":""}],"kind":"number","periods":[],"all":"Show all"}
+            """
+        _ = try await page.call("view", of: SheetScript.name, with: card)
+        try await press("input[name=from]", in: view)
+        try key(23, "5", in: window)
+        #expect(
+            try await comesTrue {
+                await ask(view, "return document.querySelector('input').value") == "5"
+            })
+        try await press(".does", in: view)
+        #expect(
+            try await comesTrue {
+                heard.said.dropFirst() == [
+                    "{\"part\":\"\(id)\",\"from\":\"5\",\"to\":\"\"}",
+                    "{\"part\":\"\(id)\",\"sort\":\"up\"}",
+                ]
+            })
     }
 }

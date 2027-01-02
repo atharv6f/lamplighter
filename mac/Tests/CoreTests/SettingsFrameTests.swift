@@ -9,14 +9,15 @@ import Testing
 @Test func eachPageIsUnderItsEntryAndAnEntrysPageIsItsOwn() {
     #expect(
         SettingsEntry.allCases.map(\.words) == [
-            "General", "Models", "Permissions", "Usage", "Privacy", "Developer",
+            "General", "Models", "Permissions", "Notifications", "Usage", "Privacy",
+            "Developer",
         ])
     for entry in SettingsEntry.allCases {
         #expect(entry.page.entry == entry)
         #expect(entry.page.reachedFrom == nil)
     }
     #expect(SettingsPage.modelTest.entry == .developer)
-    #expect(SettingsPage.ruleTry(nil).entry == .permissions)
+    #expect(SettingsPage.instructions.entry == .general)
     #expect(SettingsPage.limits.entry == .privacy)
     #expect(SettingsPage.signedConfirmation.entry == .privacy)
     #expect(SettingsPage.secretAdd(name: "anthropic").entry == .privacy)
@@ -28,9 +29,9 @@ import Testing
     }
     #expect(
         back.map(\.0) == [
-            .deleted, .modelTest, .ruleTry(nil), .usageLimits, .limits, .privacyLeft, .protections,
-            .signedConfirmation,
-            .secrets, .secretAdd(name: nil),
+            .deleted, .shortcuts, .instructions, .allModels, .modelTest, .usageLimits,
+            .privacyLeft, .protections, .limits, .signedConfirmation, .secrets,
+            .secretAdd(name: nil),
         ])
     for (page, from, words) in back {
         // A page goes back to a page of its own entry, never across.
@@ -39,9 +40,9 @@ import Testing
         if let entry = SettingsEntry.allCases.first(where: { $0.page == from }) {
             #expect(words == entry.words)
         } else if from == .protections {
-            #expect(words == "How you are protected")
+            #expect(words == "How Lamplighter protects you")
         } else {
-            #expect(from == .secrets && words == "Secrets")
+            #expect(from == .secrets && words == "Saved keys")
         }
     }
     // The form goes back to the secrets whichever secret it was opened on.
@@ -67,15 +68,16 @@ import Testing
 }
 
 /// The capability each page's reads come from, as the contract's table of
-/// calls names it.
-private func capability(_ page: SettingsPage) -> String {
+/// calls names it. Nil for a page that reads nothing.
+private func capability(_ page: SettingsPage) -> String? {
     switch page {
+    case .shortcuts, .notifications, .protections: nil
     case .general, .developer, .signedConfirmation: "settings"
     case .deleted: "deleted"
-    case .models, .modelTest: "models"
-    case .permissions, .ruleTry: "rules"
+    case .models, .allModels, .modelTest: "models"
+    case .permissions, .instructions: "rules"
     case .usage, .usageLimits: "usage"
-    case .limits, .protections: "protections"
+    case .limits: "protections"
     case .privacy, .privacyLeft: "privacy"
     case .secrets, .secretAdd: "secrets"
     }
@@ -84,7 +86,13 @@ private func capability(_ page: SettingsPage) -> String {
 @Test func eachSettingsPageOpensOnAServiceThatListsItsOwnCapability() {
     let everyRoute = Set(RouteName.allCases)
     for page in SettingsPage.allCases where page != .signedConfirmation {
-        let own = capability(page)
+        guard let own = capability(page) else {
+            // Its words and switches are the app's own, so it always opens.
+            #expect(
+                gate(page.routeName, lines: areaLines, offered: [], built: everyRoute)
+                    == .opens(parts: []), "\(page)")
+            continue
+        }
         #expect(
             gate(page.routeName, lines: areaLines, offered: [own], built: everyRoute)
                 == .opens(parts: []), "\(page)")

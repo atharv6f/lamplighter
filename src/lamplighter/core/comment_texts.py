@@ -9,6 +9,12 @@ CHANGE = "change"
 CHANGE_DESCRIPTION = "Puts a new text in place of the part the comment is on."
 CHANGE_TEXT = "The whole new text of the part. An empty text takes the part out."
 KEPT = "Kept."
+# Measured with a model on this Mac: it raised all prices, then sent one more text for
+# one row, and told of both.
+KEPT_INSTEAD = (
+    "Kept, in place of the text you sent before. Only this one is put in, so it has to"
+    " hold all that you change."
+)
 ALREADY_SO = (
     "Nothing is changed: that is how it reads already. An empty text takes the part"
     " out."
@@ -69,12 +75,28 @@ def on_words(words: str) -> str:
     return f'They marked these words in it: "{words}"'
 
 
+def on_thing(at: str, words: str) -> str:
+    """Say which one thing in a page the person pressed.
+
+    `at` is where it stands, as a CSS selector, and `words` what it says.
+    """
+    says = f'It says: "{words}"' if words else "It has no words."
+    return (
+        f"They mean one thing in it, the one at `{at}`. {says}\n"
+        "A change is still the whole page written anew, and not this thing alone."
+    )
+
+
 COMMENT_NEXT = "Their comment:"
 REPLY_NEXT = "Their reply to you:"
 AGAIN_NEXT = (
     "The part was changed while you worked, so your change was not put in. Above is"
     " how it reads now. Work on the comment again:"
 )
+
+
+# A model that wants a part gone guesses at how, and each guess is another wait.
+HOW_IT_GOES = "Only if they asked for this part to go, send an empty text."
 
 
 def problems_text(problems: Sequence[str]) -> str:
@@ -109,6 +131,23 @@ def kept_with_faults(faults: Sequence[str]) -> str:
     """Tell a helper what its change would leave wrong."""
     return "\n".join(
         ("Kept, but this is wrong now. Call change again to put it right.", *faults)
+    )
+
+
+def kept_with_remarks(kept: str, remarks: Sequence[str]) -> str:
+    """Tell a helper what its change leaves open on a board.
+
+    `kept` is what it is told when nothing is open.
+    Measured with a model on this Mac: told to put it right, it wrote answers on
+    arrows, or added boxes, that nobody had asked for.
+    """
+    return "\n".join(
+        (
+            f"{kept} This is open now:",
+            *remarks,
+            "If your own change forgot it, call change again. If it needs something"
+            " they didn't say, leave it and tell them.",
+        )
     )
 
 

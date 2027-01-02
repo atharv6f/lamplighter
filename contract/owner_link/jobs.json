@@ -58,11 +58,41 @@
     "once": "One time.",
     "email": "New email."
    }
+  },
+  "JobPart": {
+   "doc": "One part of a job's page.",
+   "values": {
+    "headline": "Where the job stands, in a line.",
+    "needs_you": "What waits for the owner, while something does.",
+    "page": "The page or sheet it keeps up to date.",
+    "result": "Its newest result.",
+    "done_lately": "What it did lately.",
+    "coming_up": "What comes next.",
+    "what_it_may_do": "What it may use, and where it may send."
+    }
+   },
+  "WatchKind": {
+   "doc": "What a check looks at.",
+   "values": {
+    "email": "New email.",
+    "web": "Web pages."
+   }
+  },
+  "WatchField": {
+   "doc": "The part of a check that words of its sentence show. The owner changes it by saying so in the chat.",
+   "values": {
+    "looks_at": "A sender, an account or a page.",
+    "looks_when": "When it looks at the pages.",
+    "tells": "What is worth telling.",
+    "when": "When it is told.",
+    "until": "What ends the check.",
+    "at_night": "What is told at night."
+   }
   }
  },
  "record": {
   "JobName": {
-   "doc": "The job a session runs. A private job's id is shown only on this Mac, which the link never leaves.",
+   "doc": "The job a session runs.",
    "fields": [
     [
      "job",
@@ -70,9 +100,9 @@
      "The job."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
-     "Whether it is private."
+     "Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other model is given it without the owner's yes."
     ],
     [
      "rehearsal",
@@ -103,8 +133,8 @@
      "otherwise",
      "MarkedText?",
      "What goes wrong if they don't, in the model's words, at most 120 characters. Null when `user_must` is."
-     ],
-     [
+    ],
+    [
      "over",
      "string?",
      "The words that end the job, when the run said that they hold now."
@@ -291,6 +321,31 @@
     ]
    ]
   },
+  "JobSend": {
+   "doc": "One place a job may send to by itself, as the owner agreed to.",
+   "fields": [
+    [
+     "tool",
+     "string",
+     "The full name of the tool it sends with, which holds the account."
+    ],
+    [
+     "to",
+     "string",
+     "The place, as its service names it."
+    ],
+    [
+     "name",
+     "string",
+     "What the place is called there."
+    ],
+    [
+     "most",
+     "int",
+     "How many times one run may."
+    ]
+   ]
+  },
   "JobNextStep": {
    "doc": "One thing that comes next in a job.",
    "fields": [
@@ -335,9 +390,159 @@
      "The session of that run."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
-     "Whether that run was private."
+     "Whether that run was kept on this Mac."
+    ]
+   ]
+  },
+  "JobPartName": {
+   "doc": "What the owner calls a part of a job's page.",
+   "fields": [
+    [
+     "part",
+     "JobPart",
+     "The part. Only `done_lately` and `coming_up` can have a name of the owner's."
+    ],
+    [
+     "name",
+     "string",
+     "Its name, on one line."
+    ]
+   ]
+  },
+  "JobLayout": {
+   "doc": "Where each part of a job's page stands. Every part is in one place. Nothing here changes what the job does.",
+   "fields": [
+    [
+     "top",
+     "[JobPart]",
+     "Over the whole width, from the top down."
+    ],
+    [
+     "left",
+     "[JobPart]",
+     "The wider column, from the top down."
+    ],
+    [
+     "right",
+     "[JobPart]",
+     "The narrower column, from the top down."
+    ],
+    [
+     "off",
+     "[JobPart]",
+     "Taken off the page. `headline` and `needs_you` never are."
+    ],
+    [
+     "names",
+     "[JobPartName]",
+     "The parts the owner renamed."
+    ]
+   ]
+  },
+  "WatchPiece": {
+   "doc": "A few words of the sentence a check is shown as.",
+   "fields": [
+    [
+     "text",
+     "MarkedText",
+     "The words."
+    ],
+    [
+     "field",
+     "WatchField?",
+     "The part of the check they show. Null for the words between."
+    ],
+    [
+     "address",
+     "string?",
+     "The real address behind the name of a sender or a page."
+    ]
+   ]
+  },
+  "WatchRow": {
+   "doc": "A line under a check's sentence.",
+   "fields": [
+    [
+     "label",
+     "WatchPiece",
+     "What it is about."
+    ],
+    [
+     "value",
+     "WatchPiece",
+     "What holds for it."
+    ]
+   ]
+  },
+  "WatchWords": {
+   "doc": "A check in words, as the card that sets it up shows it. The service writes them from what its looks will do.",
+   "fields": [
+    [
+     "sentence",
+     "[WatchPiece]",
+     "The sentence, in pieces that follow each other with nothing between."
+    ],
+    [
+     "rows",
+     "[WatchRow]",
+     "The lines under it."
+    ],
+    [
+     "last_month",
+     "int?",
+     "How often it would have told the owner last month, when the chat looked that up."
+    ]
+   ]
+  },
+  "WatchFinding": {
+   "doc": "One thing a check found, once the time to tell it has come. It may not stand in the chat yet, while the chat is busy.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "headline",
+     "MarkedText",
+     "It in a few words."
+    ],
+    [
+     "words",
+     "MarkedText",
+     "It in a sentence or two."
+    ],
+    [
+     "needs_owner",
+     "bool",
+     "Whether it holds something only the owner can do or answer."
+    ],
+    [
+     "due_at",
+     "Time",
+     "When the time to tell it came."
+    ]
+   ]
+  },
+  "JobWatch": {
+   "doc": "What makes a job a check: it reads and tells the owner in the chat it was set up in, and has no page of its own.",
+   "fields": [
+    [
+     "kind",
+     "WatchKind",
+     "What it looks at."
+    ],
+    [
+     "found",
+     "[WatchFinding]",
+     "The last few things it found, the newest first."
+    ],
+    [
+     "over",
+     "string?",
+     "The words that end it, when its newest look said that they hold now. The owner ends it or keeps it going, with `job.end` or `job.keep_on`."
     ]
    ]
   },
@@ -402,12 +607,12 @@
     [
      "reply_place",
      "Place",
-     "Where its result goes. A private job may use only `mac`."
+     "Where its result goes."
     ],
     [
-     "private",
+     "kept_here",
      "bool",
-     "Whether it is private."
+     "Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other model is given it without the owner's yes."
     ],
     [
      "read_outside",
@@ -475,6 +680,11 @@
      "The connector tools it may use."
     ],
     [
+     "sends",
+     "[JobSend]?",
+     "The places it may send to with nobody looking first. Any other change asks."
+    ],
+    [
      "repo",
      "string?",
      "The repository it works on, for a coding job."
@@ -505,9 +715,24 @@
      "The chat that set it up. It may be deleted since. Absent for a job set up on the form."
     ],
     [
+     "keeps",
+     "ArtifactId?",
+     "The page or sheet its runs keep up to date, which is its own page. The owner may have deleted it since."
+    ],
+    [
+     "layout",
+     "JobLayout?",
+     "How the owner laid out its page. Null while it is as the app lays it out."
+    ],
+    [
      "next_due",
      "Time?",
      "When it is next due. New email comes at no known time, so a job that only email starts has none, and so has one that is paused or over."
+    ],
+    [
+     "watch",
+     "JobWatch?",
+     "What it watches, for a check. Null for every other job."
     ]
    ]
   },
@@ -596,6 +821,26 @@
     ]
    ]
   },
+  "JobLastChange": {
+   "doc": "The last change of how a job is set up. A pause and an end are none: they have their own ways back.",
+   "fields": [
+    [
+     "at",
+     "Time",
+     "When it was made."
+    ],
+    [
+     "changed",
+     "[string]",
+     "What it changed, by the job's own names for it: `starts`, `told`, `name`, `model`, `skill`, `connector_tools`, `sends`, `check` and so on."
+    ],
+    [
+     "run",
+     "RunId?",
+     "The run of the chat that asked for it, when one did."
+    ]
+   ]
+  },
   "JobForm": {
    "doc": "What the owner fills in for a new job or a change to one. The fields are the brief's.",
    "fields": [
@@ -638,11 +883,6 @@
      "reply_place",
      "Place",
      "Where the result goes."
-    ],
-    [
-     "private",
-     "bool",
-     "Whether it is private."
     ],
     [
      "catch_up_hours",
@@ -708,6 +948,11 @@
      "draft_check",
      "bool?",
      "True drafts a check for its runs. False leaves the job with none of its own. Left out, a change that leaves the job's words alone keeps its check, and any other job has none."
+    ],
+    [
+     "send_out",
+     "bool?",
+     "The owner's yes to send what the job has read and written so far to a model that isn't on this Mac. Left out, a change that needs it is refused as `goes_out`."
     ]
    ]
   },
@@ -762,7 +1007,12 @@
     [
      "before",
      "Job?",
-     "For a change a chat asked for, the job as it is now. Null for a draft made on the form."
+     "For a change, the job as it is now. Null for a new job."
+    ],
+    [
+     "page",
+     "string?",
+     "For a question of a chat, the title of the page or sheet the job would keep up to date from then on. Null when that stays as it is, and for a draft made on the form."
     ],
     [
      "check_text",
@@ -790,14 +1040,24 @@
      "The chat it was proposed in, when it came from one."
     ],
     [
+     "sends_out",
+     "bool?",
+     "True when saving it sends words that are kept on this Mac to another model."
+    ],
+    [
      "level",
      "ConfirmLevel",
-     "What saving it will take: a press when it only takes power away, else the stronger confirmation."
+     "What saving it will take: the stronger confirmation when it lets the job do more by itself, such as send to one more place, else a press."
     ],
     [
      "made_at",
      "Time",
      "When it was drafted."
+    ],
+    [
+     "watch",
+     "WatchWords?",
+     "The check in words, for a job that is one."
     ]
    ]
   },
@@ -1098,6 +1358,33 @@
      "if_resumed",
      "ResumeFacts?",
      "For a paused job: what turning it back on would do. Null for a job that is on."
+    ],
+    [
+     "kept",
+     "ListedArtifact?",
+     "The page or sheet it keeps up to date. Null for a job that keeps none, and once that is deleted."
+    ],
+    [
+     "last_change",
+     "JobLastChange?",
+     "The last change of how it is set up, which `job.put_back` takes back. Null when nothing of it was changed since it was made."
+    ]
+   ]
+  },
+  "job.newest": {
+   "kind": "read",
+   "needs": "jobs",
+   "doc": "What each job last came to: the newest of its times that is over and was not skipped, for a page that shows every job once. A job with no such time has none here. A run the owner marked seen says so in its `seen`.",
+   "result": [
+    [
+     "occurrences",
+     "[Occurrence]",
+     "At most one for each job, in the order of `job.list`."
+    ],
+    [
+     "runs",
+     "[Run]",
+     "The run of each of them that had one."
     ]
    ]
   },
@@ -1281,6 +1568,52 @@
     "job_running"
    ]
   },
+  "job.use_account": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Give a job an account that is connected already, for an app its run asked for. The job gets each of its tools that is not answered with never, and then runs once, now.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "server",
+     "string",
+     "The account, by its connector's name."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "refused",
+   "why": "A job runs with nobody watching, so what it may use is standing power. The challenge names the job, the account and what it may do there.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "job.go_without": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Have a job go on without an app its run asked for. Its runs are told so, and it asks for that app no more. It gives the job nothing, so it is a press.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "service",
+     "string",
+     "The app, by its name in the code."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
   "job.pause": {
    "kind": "act",
    "needs": "jobs",
@@ -1343,10 +1676,41 @@
     "changed_since_shown"
    ]
   },
-  "job.resume": {
+  "job.use_model": {
    "kind": "act",
    "needs": "jobs",
-   "doc": "Turn a job that is paused or has ended back on. It always takes the stronger confirmation.",
+   "doc": "Give a job the model its runs answer with, from the next one on. A run going on keeps the one it has.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "model",
+     "string",
+     "A model of the settings, by its name. An empty text for the main one."
+    ],
+    [
+     "send_out",
+     "bool?",
+     "The owner's yes to send what the job has read and written so far to a model that isn't on this Mac. Left out, a change that needs it is refused as `goes_out`."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "why": "A model gives a job nothing more to use and nowhere more to send. Where one costs money, the day's limit holds.",
+   "reasons": [
+    "no_key",
+    "bad_job",
+    "goes_out",
+    "changed_since_shown"
+   ]
+  },
+  "job.put_back": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Put a job back as it was before its last change. That is a change too, so doing it again puts the newer setup back. Whether the job is paused or over stays as it is.",
    "params": [
     [
      "job",
@@ -1359,11 +1723,117 @@
      "The job as the owner saw it."
     ]
    ],
-   "confirm": "strong",
+   "confirm": "service",
    "safe_mode": "works",
-   "why": "After it, Lamplighter can again do something with nobody watching that it could not do just before. That is adding standing power, also when the owner is giving back a power they took away themselves. The challenge says what the job does, what changed around it since it last ran, and whether an occurrence will run at once. The owner agreed on 10 Dec 2026.",
+   "why": "The owner had said yes to the job as it was, so putting it back is a press on a card that says what comes back. Where that lets the job use or send to more than it may now, it takes the stronger confirmation.",
    "reasons": [
     "confirmation_needed",
+    "changed_since_shown",
+    "no_such",
+    "goes_out",
+    "no_key",
+    "bad_job"
+   ]
+  },
+  "job.arrange": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Lay out a job's page: where each part stands, and what it is called.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "job_hash",
+     "Hash",
+     "The job as the owner saw it."
+    ],
+    [
+     "layout",
+     "JobLayout?",
+     "The whole layout. Null for the one a new job has."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "why": "It changes what a page looks like, and nothing the job does.",
+   "reasons": [
+    "bad_job",
+    "changed_since_shown",
+    "no_such"
+   ]
+  },
+  "job.untell": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Take back one thing the owner told a job after its brief. `job.put_back` tells it again.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "job_hash",
+     "Hash",
+     "The job as the owner saw it."
+    ],
+    [
+     "line",
+     "int",
+     "The line of `told`, from 1. Line 0 is the brief, which a job can't be without."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "why": "The owner said each line, and reads the one they take back. The job can use and send to no more than before.",
+   "reasons": [
+    "bad_job",
+    "changed_since_shown",
+    "no_such"
+   ]
+  },
+  "job.resume": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Turn a job that is paused or has ended back on.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "job_hash",
+     "Hash",
+     "The job as the owner saw it."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "After it, Lamplighter can again do something with nobody watching, so it is a press on a challenge that says what the job does, what changed around it since it last ran, and whether an occurrence will run at once. A job that sends by itself takes the stronger confirmation.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "job.watch_again": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Turn a check that is paused or has ended back on. A check only reads and tells the owner, so it is a press. Any other job takes `job.resume`.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_job",
     "changed_since_shown"
    ]
   },
@@ -1376,12 +1846,26 @@
      "job",
      "JobId",
      "Which."
+    ],
+    [
+     "with_page",
+     "bool?",
+     "Delete the page or sheet it keeps up to date too. That can be brought back for 30 days as well, and comes back with the job."
     ]
    ],
    "confirm": "press",
    "safe_mode": "works",
    "reasons": [
-    "job_running"
+    "job_running",
+    "run_open",
+    "bad_job"
+   ],
+   "result": [
+    [
+     "page_stays",
+     "bool?",
+     "True when the page was to go too and couldn't. It is as it was, and the job is deleted."
+    ]
    ]
   },
   "job.draft": {
@@ -1407,7 +1891,7 @@
    "safe_mode": "refused",
    "reasons": [
     "bad_job",
-    "private_stays",
+    "goes_out",
     "cap_reached",
     "local_model_down"
    ]
@@ -1437,7 +1921,7 @@
    ],
    "confirm": "service",
    "safe_mode": "works",
-   "why": "A job runs later with nobody watching. Setting one up or changing it adds standing power and takes the stronger confirmation, as it does in a chat (`standing_change`). A change that only takes power away, such as a tighter mode, is a press, and so is a change of its own limits. The service works out which from the draft.",
+   "why": "A job runs later with nobody watching, so setting one up or changing it is a press on a card that shows it. One that sends to more places by itself, or may do or use more than it did, takes the stronger confirmation. The service works out which from the draft.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown",

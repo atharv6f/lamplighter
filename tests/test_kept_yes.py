@@ -154,7 +154,7 @@ async def _page(arguments: JsonObject) -> ToolResult:
 
 async def _others_skill(arguments: JsonObject) -> ToolResult:
     del arguments
-    return ToolResult("A skill.", False, "none", clean=True, others_skill=True)
+    return ToolResult("A skill.", False, "none", clean=True, others_skill="sorting")
 
 
 def _asks(

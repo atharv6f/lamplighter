@@ -18,13 +18,15 @@ struct EarlierVersionView: View {
     var body: some View {
         let loader = context.source.loader
         VStack(spacing: 0) {
-            bar
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            bar.zIndex(1)
+            TabRow(tabs: earlier.tabs, show: earlier.tabs.show)
+            content.id(ObjectIdentifier(earlier.tabs.open))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay { SumsBeingWorkedOut(isOn: worksOut) }
         }
         .holdingRead(Calls.artifactVersions, versions.read, in: loader)
-        .holdingRead(Calls.artifactGet, earlier.open.read, in: loader)
-        .task(id: earlier.open.moment) { await earlier.open.follow() }
+        .holdingRead(Calls.artifactGet, earlier.tabs.open.read, in: loader)
+        .task(id: ReadOfTab(earlier.tabs.open)) { await earlier.tabs.open.follow() }
         .onChange(of: earlier.goingBack?.state) { _, state in
             // However it was done: at once, or after "Try again".
             guard let state else { return }
@@ -44,7 +46,7 @@ struct EarlierVersionView: View {
                 buttons
             }
             if let goingBack = earlier.goingBack {
-                PageActAfter(control: goingBack, zone: context.zone, pressAgain: nil)
+                PageActAfter(control: goingBack, pressAgain: nil)
                 if goingBack.state == .ended(.notSent) {
                     Phrase(ActWords.notRunning, .chatDetailText)
                 }
@@ -63,7 +65,7 @@ struct EarlierVersionView: View {
                 .buttonStyle(.canvas(.line, height: .small))
             if let goingBack = earlier.goingBack {
                 ActButton(
-                    VersionWords.use, kind: .ink, height: .small,
+                    versions.use, kind: .ink, height: .small,
                     state: goingBack.state == .sending || versions.isComingBack ? .sending : .ready
                 ) {
                     Task { await versions.useShown() }
@@ -76,29 +78,29 @@ struct EarlierVersionView: View {
 
     /// Whether the sums of this version, or of the one put back, are on their way.
     private var worksOut: Bool {
-        if case .shown(let shown) = earlier.open.state, shown.artifact.type == .sheet {
+        if case .shown(let shown) = earlier.tabs.open.state, shown.type == .sheet {
             return versions.isComingBack
         }
-        return earlier.open.isWorkingOut
+        return earlier.tabs.open.isWorkingOut
     }
 
     /// The text of the page, when the artifact is slides.
     private var slidesText: String? {
-        guard case .shown(let shown) = earlier.open.state, shown.artifact.type == .slides else {
+        guard case .shown(let shown) = earlier.tabs.open.state, shown.type == .slides else {
             return nil
         }
         return ArtifactPages.text(of: shown).map { PageFonts.added(to: $0, look: shown.look) }
     }
 
     @ViewBuilder private var content: some View {
-        switch earlier.open.state {
+        switch earlier.tabs.open.state {
         case .reading: Color.clear
         case .gone: Phrase(ArtifactWords.gone, .chatDetailText)
         case .couldNotRead:
             VStack(spacing: Space.related) {
                 Phrase(ArtifactWords.couldNotRead, .chatDetailText)
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) {
-                    Task { await earlier.open.tryAgain() }
+                    Task { await earlier.tabs.open.tryAgain() }
                 }
             }
         case .shown(let shown): page(of: shown)
@@ -108,20 +110,23 @@ struct EarlierVersionView: View {
     /// With no act runner, no page of it can save.
     @ViewBuilder private func page(of shown: ShownArtifact) -> some View {
         let loader = context.source.loader
-        if shown.artifact.type == .sheet {
+        if shown.type == .sheet {
             ScriptedPageView(
                 shown: shown, onPage: SheetOnPage(shown, loader: loader, acts: nil) {})
-        } else if shown.artifact.type == .whiteboard {
+        } else if shown.type == .whiteboard {
             BoardView(shown: shown, board: BoardOnPage(shown, acts: nil) { nil })
         } else if slidesText != nil {
             ScriptedPageView(
                 shown: shown, onPage: SlidesOnPage(shown, acts: nil) { nil },
-                beside: slides.scripts, appears: { slides.page = $0 })
+                beside: slides.scripts, appears: { slides.begin(in: $0, of: shown.tab) })
         } else if let html = ArtifactPages.text(of: shown) {
-            if shown.artifact.type == .page {
+            if shown.type == .page {
                 EarlierPageView(artifact: shown, loader: loader, zone: context.zone)
             } else {
-                WalledPageView(html: PageFonts.added(to: html, look: shown.look))
+                WalledPageView(
+                    html: PageFonts.added(to: html, look: shown.look),
+                    page: WalledPage(
+                        scripts: shown.type == .document ? [CodeCopyScript.script()] : []))
             }
         } else {
             Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
@@ -145,7 +150,7 @@ private struct EarlierPageView: View {
         Group {
             if let page = shown.page {
                 WalledPageView(html: page.html, page: page.walled)
-                    .overlay { NoRowsView(rows: page.rows, zone: zone) }
+                    .overlay { NoRowsView(rows: page.rows) }
             } else {
                 Color.clear
             }

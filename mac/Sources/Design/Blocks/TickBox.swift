@@ -6,6 +6,8 @@ import SwiftUI
 
 /// The box beside a choice of its own.
 public struct TickBox: View {
+    /// How wide and high it is.
+    public static let side: CGFloat = 18
     let isTicked: Bool
 
     /// The box, ticked or empty.
@@ -18,11 +20,11 @@ public struct TickBox: View {
         let shape = RoundedRectangle(cornerRadius: Radius.small)
         shape
             .fill(isTicked ? Palette.teal : Palette.sheet)
-            .overlay(shape.strokeBorder(isTicked ? Palette.teal : Palette.line))
+            .overlay(shape.strokeBorder(isTicked ? Palette.teal : Palette.ink3))
             .overlay {
                 if isTicked { IconView(.check, size: .size13).foregroundStyle(Palette.sheet) }
             }
-            .frame(width: 18, height: 18)
+            .frame(width: Self.side, height: Self.side)
             .accessibilityHidden(true)
     }
 }

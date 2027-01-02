@@ -18,8 +18,9 @@ def safe_notice(instance: Instance) -> str:
     """Give the notice of safe mode: what to type to leave it, and where the log is."""
     return (
         "The service crashed again and again, so it is in safe mode. It runs"
-        f" nothing until you type {command_of(instance)} service resume on the"
-        f" Mac. Its log is {log_shown(instance)}."
+        " nothing until you press Leave safe mode in the app, or type"
+        f" {command_of(instance)} service resume on the Mac. Its log is"
+        f" {log_shown(instance)}."
     )
 
 

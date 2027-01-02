@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from lamplighter.adapters import CountingIds
+from lamplighter.adapters import CountingIds, ScriptedReply
 from lamplighter.adapters.in_memory import (
     InMemoryLedger,
     InMemoryTraceSink,
@@ -64,7 +64,9 @@ from lamplighter.ports import (
     ActChange,
     Failure,
     HealthCheck,
+    ModelRequest,
     OperationStart,
+    TextPart,
     ThingName,
     TraceSink,
     owner_wire,
@@ -81,6 +83,7 @@ from lamplighter.ports.owner_records import (
     Signal,
     StatusGetReturns,
     StatusSignal,
+    ThinkingSignal,
     WaitingSignal,
     WatchSignalParams,
     WritingSignal,
@@ -90,6 +93,7 @@ from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
+from tests.model_samples import REASONING, USAGE
 from tests.owner_link.greeted import HELLO
 from tests.owner_link.own_parts import no_try
 from tests.rollout_kit import override
@@ -102,6 +106,7 @@ from tests.service_kit import (
     sent_starting,
     served,
     stop_politely,
+    ticking,
     until,
     until_in_time,
     wired_to_watch,
@@ -533,7 +538,6 @@ def test_in_safe_mode_a_store_that_fails_under_the_link_rests_the_link_alone(
 
 _KEPT_START: JsonObject = {
     "text": "Hello.",
-    "private": False,
     "mode": None,
     "request_id": "req-kept",
 }
@@ -671,6 +675,35 @@ def test_a_phone_message_and_the_turn_it_starts_are_signalled_to_the_link(
     assert asyncio.run(scene()) == 0
 
 
+def test_what_a_model_thinks_is_signalled_to_the_link(short_tmp: Path) -> None:
+    thought = dataclasses.replace(REASONING, text="A made-up thought.")
+
+    def choose(request: ModelRequest) -> ScriptedReply:
+        del request
+        return ScriptedReply((thought, TextPart("Up.")), "end", USAGE)
+
+    made = served(short_tmp, choose, held=True)
+    heard: list[Signal] = []
+
+    def thinking() -> list[str]:
+        told = [signal for signal in heard if isinstance(signal, ThinkingSignal)]
+        return [s.thinking.text.text for s in told if s.thinking.until is not None]
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: bool(made.signals), "open its stores")
+        status = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
+        made.signals[-1].join(hearing(heard), status, (), {})
+        made.api.message("Hello.")
+        await until(lambda: made.model.begun == 1, "ask the model")
+        made.model.release()
+        await until(lambda: thinking() == [thought.text], "signal the thinking")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+
+
 def test_a_reply_is_signalled_to_the_link_as_the_model_writes_it(
     short_tmp: Path,
 ) -> None:
@@ -709,7 +742,8 @@ def test_the_status_is_gathered_again_about_once_a_minute(short_tmp: Path) -> No
 
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
-        await until(lambda: bool(made.signals), "open its stores")
+        # The link says all of the status is new as it starts, before this.
+        await ticking(made)
         hub = made.signals[-1]
         hub.status_changed = lambda: asked_at.append(made.clock.monotonic())
         await until_in_time(lambda: len(asked_at) >= 3, made.clock, "ask twice")
@@ -1228,7 +1262,7 @@ def test_all_work_is_paused_and_resumed_through_the_link_with_no_restart(
     assert len(told) == 2
 
 
-def test_a_run_under_the_switch_is_routed_as_private_from_your_settings(
+def test_a_run_under_the_switch_is_routed_as_kept_from_your_settings(
     short_tmp: Path,
 ) -> None:
     async def scene(made: Served) -> int:
@@ -1244,9 +1278,9 @@ def test_a_run_under_the_switch_is_routed_as_private_from_your_settings(
     assert asyncio.run(scene(made)) == 0
     events = every_event(made.folder)
     routes = [event.payload for event in events if event.type == "route_decided"]
-    assert [(route["route_id"], route["private"]) for route in routes] == [
+    assert [(route["route_id"], route["kept_here"]) for route in routes] == [
         ("private", True)
     ]
-    # The run itself is not made private: only where its model calls go.
+    # The run itself is not kept here: only where its model calls go.
     (started,) = [event for event in events if event.type == "run_started"]
-    assert started.payload["private"] is False
+    assert started.payload["kept_here"] is False

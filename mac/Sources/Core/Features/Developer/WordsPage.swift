@@ -45,6 +45,6 @@ extension DeveloperWords {
         /// The line under the list.
         public static let foot: AppWords =
             "Every other word means the same here and in the code: job, run, step, check,"
-            + " question, private, undo, memory, skill, connector, work folder."
+            + " question, undo, memory, skill, connector, work folder."
     }
 }

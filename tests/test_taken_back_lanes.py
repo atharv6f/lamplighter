@@ -106,17 +106,17 @@ def test_the_message_after_one_taken_back_runs_without_it(tmp_path: Path) -> Non
     asyncio.run(scenario())
 
 
-def test_a_private_message_taken_back_leaves_the_next_run_not_private() -> None:
+def test_a_message_with_words_kept_here_taken_back_keeps_nothing_here() -> None:
     loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
     assert isinstance(loop.inbox, InMemoryInbox)
     loop.inbox = TakingBack(loop.inbox, {"n1"})
     made = Service(loop)
 
     async def scenario() -> None:
-        private = dataclasses.replace(
-            chat("n1", "sess-a", "terminal", AT_1), private=True
+        kept_here = dataclasses.replace(
+            chat("n1", "sess-a", "terminal", AT_1), kept_here=True
         )
-        await made.say(private, chat("n2", "sess-a", "terminal", AT_2))
+        await made.say(kept_here, chat("n2", "sess-a", "terminal", AT_2))
         await made.work_until(lambda: len(made.screen.sent) == 1)
 
     asyncio.run(scenario())

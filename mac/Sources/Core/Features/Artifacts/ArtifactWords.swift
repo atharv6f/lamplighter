@@ -18,6 +18,8 @@ public enum ArtifactWords {
         "This version of Lamplighter can't show this yet."
     /// The artifact was deleted.
     public static let gone: AppWords = "This isn't here any more."
+    /// What VoiceOver calls the field an artifact is renamed in.
+    public static let title: AppWords = "Title"
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
     /// What it is, on its card. Nil for a type this app doesn't know.
@@ -32,8 +34,19 @@ public enum ArtifactWords {
         }
     }
 
-    /// In place of the title, on the card in a chat that isn't private.
-    public static let isPrivate: AppWords = "Something private"
+    /// Under its title on the card of an answer that changed it, in the words
+    /// of the step that did: "Changed a sheet".
+    public static func changed(_ type: ArtifactType) -> AppWords {
+        artifactPhrases["changed_" + type.rawValue]?.doneOne ?? "Changed"
+    }
+    /// The button on that card, and on a job's page that shows the artifact in part.
+    public static let open: AppWords = "Open"
+
+    /// At the head of a chat that made some: "3 artifacts".
+    public static func count(_ artifacts: Int) -> AppWords {
+        countWords(artifacts) + (artifacts == 1 ? " artifact" : " artifacts")
+    }
+
     /// What was typed isn't saved, since the same place was changed elsewhere.
     static let changedWhileTyping: AppWords =
         "This changed while you were typing. Your words are still here, but not saved yet."
@@ -44,9 +57,10 @@ public enum ArtifactWords {
     static let chartCannotBeDrawn: AppWords = "This chart can't be drawn as it's written."
     /// A document's diagram isn't written so that it can be drawn.
     static let diagramCannotBeDrawn: AppWords = "This diagram can't be drawn as it's written."
-    /// A box dragged on a whiteboard couldn't be saved in its new place.
-    static func boxNotSaved(_ state: ActState) -> String {
-        let back: AppWords = "The box went back."
+    /// Something done by hand on a whiteboard couldn't be saved, so the board
+    /// is as it was before.
+    static func notDone(_ state: ActState) -> String {
+        let back: AppWords = "This wasn't saved, and the board is as it was."
         return whyNotSaved(state) + " " + back.text
     }
     /// The words of a box were all taken out while somebody else wrote others.
@@ -65,17 +79,15 @@ public enum ArtifactWords {
         default: ActWords.notConfirmed.text + "."
         }
     }
-    /// The button and the menu of the files an artifact can be saved as.
+    /// Over the files an artifact can be saved as.
     public static let saveAs: AppWords = "Save as"
-    /// The tooltip of that button.
-    public static let saveAsTip: AppWords = "Save a copy as a file on this Mac."
     /// The file couldn't be made.
     public static let couldNotMakeFile: AppWords = "Couldn't make this file just now."
     /// Loads the page again.
     public static let openAgain: AppWords = "Open again"
 
     /// What an artifact is. Nil for a kind this app does not know.
-    static func kind(_ type: ArtifactType) -> AppWords? {
+    public static func kind(_ type: ArtifactType) -> AppWords? {
         switch type {
         case .document: "Document"
         case .slides: "Slides"

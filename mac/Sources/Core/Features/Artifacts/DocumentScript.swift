@@ -33,6 +33,25 @@ struct DocumentSaid: Decodable, Equatable {
     }
 }
 
+/// A number of a sheet that was pressed in a document.
+struct PressedNumber: Decodable {
+    /// The id of what it follows there.
+    let number: String
+}
+
+/// The card under a pressed number: where it comes from.
+struct NumberSource: Encodable, Equatable {
+    /// The number, so that a card that comes late isn't put under another one.
+    let number: String
+    /// Its name and its tab, or why that can't be said.
+    let title: String
+    /// What follows from it.
+    var line: String?
+    /// The button that opens its tab, and the tab.
+    var open: String?
+    var tab: String?
+}
+
 /// What the page is told once its typing is saved.
 struct DocumentSaved: Encodable, Equatable {
     /// The version that holds it.
@@ -89,6 +108,15 @@ enum DocumentScript {
                 if (node.nodeType === Node.TEXT_NODE) return add(node.data, marks)
                 if (node.nodeType !== Node.ELEMENT_NODE) return
                 if (node.tagName === 'BR') return add('\n', marks)
+                if (node.dataset.number) {
+                    const inside = {}
+                    for (const each of node.querySelectorAll('*'))
+                        if (MARKS[each.tagName]) inside[MARKS[each.tagName]] = true
+                        else if (each.tagName === 'A') inside.link = each.getAttribute('href')
+                    runs.push({ text: node.textContent, ...marks, ...inside,
+                        number: node.dataset.number })
+                    return
+                }
                 if (node.tagName === 'BUTTON' || LISTS.test(node.tagName)) return
                 if (TEXTS.test(node.tagName) && runs.length) add('\n', {})
                 const mark = MARKS[node.tagName]
@@ -102,6 +130,7 @@ enum DocumentScript {
             // An empty line is kept open by a line end that nobody typed.
             while (runs.length && !runs[runs.length - 1].code) {
                 const last = runs[runs.length - 1]
+                if (last.number) break
                 last.text = last.text.replace(/\s+$/, '')
                 if (last.text) break
                 runs.pop()
@@ -370,6 +399,27 @@ enum DocumentScript {
             button.setAttribute('aria-checked', String(button.getAttribute('aria-checked') !== 'true'))
             tell(true)
         }
+        // The card under a number that follows a sheet, and the number. It stands
+        // outside the document, whose words are saved.
+        let card = null, pressed = null
+        const closeCard = () => {
+            if (card?.contains(document.activeElement)) pressed?.focus()
+            card?.remove()
+            card = pressed = null
+        }
+        const pressNumber = number => {
+            closeCard()
+            pressed = number
+            say(JSON.stringify({ number: number.dataset.number }))
+        }
+        addEventListener('click', event => {
+            if (!event.isTrusted || card?.contains(event.target)) return
+            const number = event.target.closest?.('[data-number]')
+            const again = number && number === pressed
+            closeCard()
+            if (number && !again) pressNumber(number)
+        })
+
         const begin = () => {
             const root = main()
             root.contentEditable = 'true'
@@ -394,6 +444,12 @@ enum DocumentScript {
                 event.preventDefault()
                 return tick(button)
             }
+            if (event.key === 'Escape') closeCard()
+            const number = event.target.closest?.('[data-number]')
+            if (number && (event.key === ' ' || event.key === 'Enter')) {
+                event.preventDefault()
+                return pressNumber(number)
+            }
             const mark = { b: 'bold', i: 'italic' }[event.key.toLowerCase()]
             if (event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && mark) {
                 event.preventDefault()
@@ -402,6 +458,35 @@ enum DocumentScript {
         })
 
         return {
+            keyboardLeft: () => { if (main()?.isContentEditable) tell(true) },
+            // Where the pressed number comes from.
+            source: text => {
+                const given = JSON.parse(text)
+                if (pressed?.dataset.number !== given.number || !pressed.isConnected) return
+                card?.remove()
+                card = document.createElement('div')
+                card.className = 'card'
+                card.setAttribute('role', 'dialog')
+                const put = (tag, words) => {
+                    const element = document.createElement(tag)
+                    element.textContent = words
+                    card.append(element)
+                    return element
+                }
+                put('h2', given.title)
+                if (given.line) put('p', given.line)
+                if (given.open) put('button', given.open).addEventListener('click', event => {
+                    if (!event.isTrusted) return
+                    closeCard()
+                    say(JSON.stringify({ tab: given.tab }))
+                })
+                document.body.append(card)
+                const at = pressed.getBoundingClientRect()
+                const right = document.documentElement.clientWidth - card.offsetWidth - 12
+                card.style.left = `${Math.max(12, Math.min(at.left, right)) + scrollX}px`
+                card.style.top = `${at.bottom + 8 + scrollY}px`
+                card.scrollIntoView({ block: 'nearest' })
+            },
             // A version of the document.
             fill: text => {
                 const given = JSON.parse(text)

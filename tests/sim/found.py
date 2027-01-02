@@ -21,6 +21,7 @@ from tests.sim.stretch import (
     MessageKind,
     Place,
     Stretch,
+    StretchCheck,
     StretchJob,
     Turn,
 )
@@ -65,6 +66,15 @@ def _stretch(item: object) -> Stretch:
         jobs=tuple(_job(j) for j in _list(data["jobs"])),
         turns=tuple(_turn(t) for t in _list(data["turns"])),
         barrier=tuple(_message(m) for m in _list(data["barrier"])),
+        check=None if data["check"] is None else _check(data["check"]),
+    )
+
+
+def _check(item: object) -> StretchCheck:
+    data = _object(item, StretchCheck.__slots__)
+    return StretchCheck(
+        mail_at_s=tuple(_number(at_s) for at_s in _list(data["mail_at_s"])),
+        finds=tuple(_whole(count) for count in _list(data["finds"])),
     )
 
 
@@ -86,7 +96,7 @@ def _job(item: object) -> StretchJob:
         every_minutes=None if every is None else _whole(every),
         daily_at=None if daily is None else _text(daily),
         catch_up_hours=_whole(data["catch_up_hours"]),
-        private=_truth(data["private"]),
+        kept_here=_truth(data["kept_here"]),
         check=None if check is None else _text(check),
         brief=_text(data["brief"]),
     )

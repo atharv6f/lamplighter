@@ -25,10 +25,8 @@ from lamplighter.app.link_chat import (
     LEAVE_CODE,
     NO_SUCH_SESSION,
     NOT_A_ROOT,
-    NOT_PRIVATE,
     NOT_REACHED,
     ON_TELEGRAM,
-    PRIVATE_LINE,
     ChatTalk,
     chat_over_link,
 )
@@ -65,7 +63,7 @@ class At:
     errors: io.StringIO
 
     def chat(
-        self, path: Path, session_id: str | None, private: bool = False
+        self, path: Path, session_id: str | None
     ) -> Coroutine[object, object, int | None]:
         terminal = TerminalChannel(
             session_id or "",
@@ -76,7 +74,7 @@ class At:
         )
         ids = CountingIds("chat")
         talk = ChatTalk(lambda: terminal, self.screen, self.errors, ids.new_id)
-        return chat_over_link(path, session_id, private, talk)
+        return chat_over_link(path, session_id, talk)
 
     def shows(self, text: str) -> Callable[[], bool]:
         return lambda: text in self.screen.getvalue()
@@ -144,7 +142,7 @@ def session(**changed: object) -> records.Session:
         session_kind="chat",
         began_on="mac",
         reply_place="mac",
-        private=False,
+        kept_here=False,
         parent=None,
         state="idle",
         run=RUN,
@@ -325,13 +323,12 @@ def chatting(
     you: At,
     play: Callable[[], Awaitable[None]],
     session_id: str | None = SESSION,
-    private: bool = False,
 ) -> int | None:
     """Chat on the session while `play` plays, and give the chat's exit code."""
     code: list[int | None] = []
 
     async def scene(path: Path) -> None:
-        chat = asyncio.ensure_future(you.chat(path, session_id, private))
+        chat = asyncio.ensure_future(you.chat(path, session_id))
         try:
             await play()
         finally:
@@ -450,14 +447,14 @@ def test_a_new_session_is_started_with_the_id_its_request_names(
         you.keyboard.type(b"Again.\n")
         await until(lambda: len(link.calls()) == 2, "send")
 
-    assert chatting(short_tmp, link, you, play, session_id=None, private=True) == 0
+    assert chatting(short_tmp, link, you, play, session_id=None) == 0
     started = session_id_for(MAC_CHANNEL, "chat-0001")
     assert link.calls() == ["session.start", "session.send"]
     (start,) = params_of(link, "session.start")
-    assert (start["text"], start["private"]) == ("Hello.", True)
+    assert start["text"] == "Hello."
     (sent,) = params_of(link, "session.send")
     assert sent["session"] == started
-    assert you.screen.getvalue().startswith(f"{PRIVATE_LINE}\n> Session {started}\n")
+    assert you.screen.getvalue().startswith(f"> Session {started}\n")
 
 
 @pytest.mark.parametrize(
@@ -767,18 +764,6 @@ def test_the_prompt_comes_back_once_the_session_waits_again(short_tmp: Path) -> 
     assert chatting(short_tmp, link, you, play) == 0
 
 
-def test_a_private_session_says_so_without_being_asked(short_tmp: Path) -> None:
-    link, you = ScriptedLink(found=session(private=True)), at_terminal()
-
-    async def play() -> None:
-        await until(you.shows("> "), "show the prompt")
-        you.keyboard.type(b"Hello.\n")
-        await until(lambda: link.calls() == ["session.send"], "send")
-
-    assert chatting(short_tmp, link, you, play) == 0
-    assert you.screen.getvalue().startswith(f"{PRIVATE_LINE}\n> ")
-
-
 def test_a_helpers_question_open_as_you_attach_is_shown(short_tmp: Path) -> None:
     asked = question(session="s-helper", parent=SESSION, id="q-helper")
     link = ScriptedLink(found=session(state="asking"), open_questions=(asked,))
@@ -867,14 +852,6 @@ def test_a_helpers_session_is_refused_with_its_root(short_tmp: Path) -> None:
     assert you.errors.getvalue() == (
         NOT_A_ROOT.format(id=SESSION, root="s-root") + "\n"
     )
-
-
-def test_a_private_chat_on_a_session_that_is_not_private_is_refused(
-    short_tmp: Path,
-) -> None:
-    link, you = ScriptedLink(found=session(private=False)), at_terminal()
-    assert chatting(short_tmp, link, you, nothing, private=True) == 1
-    assert you.errors.getvalue() == NOT_PRIVATE.format(id=SESSION) + "\n"
 
 
 def test_a_session_not_there_is_refused_with_how_to_start_one(

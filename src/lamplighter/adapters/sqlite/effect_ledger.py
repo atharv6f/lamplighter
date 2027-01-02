@@ -6,6 +6,7 @@ from typing import Any, cast
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
+    UNDO_TOOL,
     Action,
     Begun,
     Clock,
@@ -40,6 +41,17 @@ _INSERT = (
     "INSERT INTO effects (effect_key, v, session_id, state, action, probe, undo,"
     " begun_at) VALUES (?, ?, ?, 'intended', ?, ?, ?, ?)"
 )
+
+# The same rule as `left_this_mac`, which the contract tests hold it to.
+_WENT_OUT = """
+WHERE (
+    state IN ('done', 'unknown', 'undone')
+    OR state = 'resolved' AND json_extract(resolution, '$.happened') = 1
+  )
+  AND json_extract(action, '$.outward') = 1
+  AND json_extract(action, '$.action_class') <> 'read'
+  AND json_extract(action, '$.tool') <> ?
+"""
 
 
 class SqliteEffectLedger:
@@ -195,6 +207,16 @@ class SqliteEffectLedger:
         if isinstance(found, Failure):
             return found
         return found[0] if found else None
+
+    async def went_out(
+        self, before: int | None, limit: int
+    ) -> tuple[Effect, ...] | Failure:
+        """Give the newest changes that left this Mac."""
+        older = "" if before is None else "AND effect_id < ?"
+        values = (UNDO_TOOL, *(() if before is None else (before,)), limit)
+        return self._select(
+            f"{_WENT_OUT} {older} ORDER BY effect_id DESC LIMIT ?", values
+        )
 
     def _select(
         self, where: str, values: tuple[str | int, ...]

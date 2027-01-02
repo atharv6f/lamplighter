@@ -46,7 +46,7 @@ struct KeepGoingView: View {
                 .disabled(sends == nil)
             }
             if let decline {
-                PageActAfter(control: decline, zone: context.zone) { sayNo() }
+                PageActAfter(control: decline) { sayNo() }
             }
         }
     }

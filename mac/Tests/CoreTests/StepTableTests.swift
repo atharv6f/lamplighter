@@ -22,8 +22,11 @@ private let contractSteps = [
 
 @Test func theStepsAreTheContractsButTheThreeThatAreNoCommand() {
     let commands = Step.allCases.map(\.rawValue)
-    #expect(Set(commands).union(["app_update", "key_make", "key_anchor"]) == Set(contractSteps))
-    #expect(commands.count == 21)
+    // `erase` is the installed app's own: the service has no part in it.
+    #expect(
+        Set(commands).union(["app_update", "key_make", "key_anchor"])
+            == Set(contractSteps + ["erase"]))
+    #expect(commands.count == 22)
 }
 
 @Test func eachStepBuildsTheArgumentListWrittenOutByHand() {
@@ -32,6 +35,7 @@ private let contractSteps = [
         (.serviceState, [], ["service", "status", "--json"]),
         (.serviceInstall, [], ["service", "install", "--json"]),
         (.serviceUninstall, [], ["service", "uninstall", "--json"]),
+        (.erase, [], ["erase", "--delete-everything"]),
         (.serviceStart, [], ["service", "start", "--json"]),
         (.serviceStop, [], ["service", "stop", "--json"]),
         (.serviceRestart, [], ["service", "restart", "--json"]),
@@ -139,16 +143,18 @@ private let contractSteps = [
                 ? .short(seconds: 30)
                 : short10.contains(step)
                     ? .short(seconds: 10)
-                    : step == .chatGptSignOut
-                        ? .short(seconds: 60)
-                        : long600.contains(step)
-                            ? .long(seconds: 600)
-                            : step == .modelDownload
-                                ? .long(seconds: 21_600)
-                                : step == .modelAdd
-                                    ? .long(seconds: 3600)
-                                    : step == .serviceUpdate
-                                        ? .long(seconds: 2700) : .long(seconds: nil)
+                    : step == .erase
+                        ? .short(seconds: 120)
+                        : step == .chatGptSignOut
+                            ? .short(seconds: 60)
+                            : long600.contains(step)
+                                ? .long(seconds: 600)
+                                : step == .modelDownload
+                                    ? .long(seconds: 21_600)
+                                    : step == .modelAdd
+                                        ? .long(seconds: 3600)
+                                        : step == .serviceUpdate
+                                            ? .long(seconds: 2700) : .long(seconds: nil)
         #expect(step.form == expected, "\(step)")
     }
     #expect(Step.readerStart.form == .long(seconds: nil))

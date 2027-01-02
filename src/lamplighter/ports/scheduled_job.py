@@ -3,9 +3,11 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.ports.job_layout import JobLayout
 from lamplighter.ports.job_starts import Start
 from lamplighter.ports.owner_records import PermissionMode, Telling
 from lamplighter.ports.verdict import CLAIMS
+from lamplighter.ports.watch import Watch
 
 type DeliverTo = Literal["telegram", "terminal"]
 
@@ -37,8 +39,25 @@ class Until:
 
 
 @dataclass(frozen=True, slots=True)
+class SendLine:
+    """One place a job may send to by itself, as you agreed to with one touch.
+
+    `tool` is the full name of the one tool, so it holds the account. `to` is the
+    place as its service names it, compared to the character, and `name` is what
+    that service called it when you agreed. `most` is how many times one run of
+    the job may.
+    """
+
+    tool: str
+    to: str
+    name: str
+    most: int = 1
+
+
+@dataclass(frozen=True, slots=True)
 class ScheduledJob:
-    """The setup of a job, which only a decision of yours changes.
+    """The setup of a job, which only a decision of yours changes, but for
+    `keeps`.
 
     `starts` say when it runs, all together. Every time and date in it is
     local to `zone`. A run is given the `told` lines in order. `outside` says
@@ -62,8 +81,22 @@ class ScheduledJob:
     says whether a run that passed with nothing to look at again is still
     pushed to you. `skill` is the name of the skill its runs work by, or None.
     `from_chat` is the session of the chat that set it up, or None. That chat
-    may be deleted since. `kept_on` holds the words of `until` that a run said
-    hold, when you chose to keep the job going all the same.
+    may be deleted since. `keeps` is the id of the one page or sheet its runs keep up to
+    date, which is the job's own page, or None. A run that makes a page of rows for a
+    job with none sets it too. `kept_on` holds the words of `until` that a run said
+    hold, when you chose to keep the job going all the same. `watch` makes the job a
+    check, which has no page and lives in the chat `from_chat`. Its starts, pages,
+    tools and `told` lines are then worked out from it. `sends` are the places it may
+    send to with nobody looking first. Any other change waits for your yes.
+
+    `kept_here` says that it is kept on this Mac: a kept chat set it up, or it
+    ran or is to run on a model on this Mac. `sent_out_at` is when you last said
+    to send what it had read and written to a model elsewhere, or None. Its
+    runs may then read its own runs up to that time.
+
+    `without` are the apps its runs asked for that you told it to do without, by
+    their names in the code. `layout` is how you laid out the job's page, or None
+    while it is as Lamplighter lays it out. No run reads it.
     """
 
     id: str
@@ -72,7 +105,7 @@ class ScheduledJob:
     starts: tuple[Start, ...]
     told: tuple[ToldLine, ...]
     channel: DeliverTo = "telegram"
-    private: bool = False
+    kept_here: bool = False
     outside: bool = False
     catch_up_hours: int = DEFAULT_CATCH_UP_HOURS
     wait_hours: int = DEFAULT_WAIT_HOURS
@@ -89,12 +122,18 @@ class ScheduledJob:
     telling: Telling = "always"
     skill: str | None = None
     from_chat: str | None = None
+    keeps: str | None = None
     model: str | None = None
     until: Until | None = None
     paused_at: str | None = None
     paused_until: str | None = None
     ended_at: str | None = None
+    sent_out_at: str | None = None
+    without: tuple[str, ...] = ()
     kept_on: str | None = None
+    watch: Watch | None = None
+    sends: tuple[SendLine, ...] = ()
+    layout: JobLayout | None = None
 
 
 def told_text(job: ScheduledJob) -> str:
@@ -116,11 +155,12 @@ class Standing:
 
     `headline` says it in a line, and `line` adds to it. `due_at` and
     `session_id` are of the run that wrote it, and so are the two marks: the
-    run had read outside text, and the run was private. A job may stop being
-    private later, and what a private run wrote stays private. A run may keep
+    run had read outside text, and the run was kept on this Mac. You may send the
+    job out later, and what a kept run wrote stays here. A run may keep
     the line, or what comes next, from the run before it: `line_from` and
     `next_from` are then the session that first wrote it, and None when it is
-    this run's own.
+    this run's own. `over` holds the words that end the job, when the run said
+    that they hold.
     """
 
     headline: str
@@ -129,6 +169,7 @@ class Standing:
     due_at: str
     session_id: str
     outside: bool
-    private: bool
+    kept_here: bool
     line_from: str | None = None
     next_from: str | None = None
+    over: str | None = None

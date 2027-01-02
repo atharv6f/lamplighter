@@ -108,7 +108,7 @@ class Night:
         folder.mkdir()
         self.chat = LiveChat(
             folder,
-            Secret("anthropic", "made-up"),
+            Secret("anthropic", "a-key-of-a-test"),
             model=os.environ["LAMPLIGHTER_MEASURE_MODEL"],
         )
         self.clock = LaterClock()
@@ -129,7 +129,7 @@ class Night:
             connectors=Connectors(sets=sets_of(given)),
         )
         chat.spec = run_spec(
-            chat.config, chat.tooling, code_revision(REPO_ROOT), private=False
+            chat.config, chat.tooling, code_revision(REPO_ROOT), kept_here=False
         )
 
     async def say(self, native_id: str, text: str) -> object:
@@ -268,7 +268,7 @@ async def a_job_that_waits(folder: Path, text: str) -> Row:
     folder.mkdir()
     chat = LiveChat(
         folder,
-        Secret("anthropic", "made-up"),
+        Secret("anthropic", "a-key-of-a-test"),
         model=os.environ["LAMPLIGHTER_MEASURE_MODEL"],
     )
     models = chat.recorded()[0]

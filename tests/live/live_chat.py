@@ -24,6 +24,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    ArtifactParts,
     Deps,
     Observers,
     Route,
@@ -42,6 +43,8 @@ from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
+    JobLedger,
+    JobStore,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -82,7 +85,7 @@ class LiveChat:
     `model` names one model of the settings to run on alone, in place of
     the settings' routes. `drop_texts` are system texts to take out of the
     run's spec, for a run under an older prompt. `web` is made-up web access, in
-    place of none.
+    place of none. `clock` is the time the chat goes by, in place of the Mac's.
     """
 
     def __init__(
@@ -93,6 +96,7 @@ class LiveChat:
         model: str | None = None,
         drop_texts: Sequence[str] = (),
         web: WebAccess | None = None,
+        clock: Clock | None = None,
     ) -> None:
         real = Path(os.path.realpath(folder))
         loaded = load_config(SETTINGS)
@@ -115,7 +119,7 @@ class LiveChat:
         for found in seed:
             shutil.copyfile(found, items / found.name)
         self.key = key
-        self.clock: Clock = SystemClock()
+        self.clock: Clock = clock or SystemClock()
         opened = sqlite_stores(real / "store", self.config, self.clock, guarded(key))
         assert not isinstance(opened, Failure), opened
         self.stores: Stores = opened
@@ -125,7 +129,7 @@ class LiveChat:
         )(opened.blobs)
         close_at_end(self.tooling.close)
         spec = run_spec(
-            self.config, self.tooling, code_revision(REPO_ROOT), private=False
+            self.config, self.tooling, code_revision(REPO_ROOT), kept_here=False
         )
         missing = [text for text in drop_texts if text not in spec.system_texts]
         assert not missing, "a text to take out is not in the run's spec"
@@ -135,6 +139,12 @@ class LiveChat:
         self.sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
         # The check of a job whose spec names one of its own.
         self.check: Check | None = None
+        # What a run whose spec offers artifacts makes them with.
+        self.artifacts: ArtifactParts | None = None
+        # The chat's id, and for the run of a saved job, the saved jobs.
+        self.session = SESSION
+        self.jobs: JobLedger | None = None
+        self.saved_jobs: JobStore | None = None
 
     def write(self, name: str, text: str) -> None:
         path = Path(self.config.tools.work_dir) / "notes" / name
@@ -156,7 +166,7 @@ class LiveChat:
             Inbound(
                 channel="terminal",
                 native_id=native_id,
-                conversation=SESSION,
+                conversation=self.session,
                 sender=Sender(id="local", verified=True),
                 kind="message",
                 text=text,
@@ -182,7 +192,7 @@ class LiveChat:
             Inbound(
                 channel=JOBS_CHANNEL,
                 native_id=key,
-                conversation=SESSION,
+                conversation=self.session,
                 sender=JOB_SENDER,
                 kind="message",
                 text=text,
@@ -220,11 +230,14 @@ class LiveChat:
             zone=lambda: UTC,
             sign_in_state=self.sign_in_state,
             check=self.check,
+            artifacts=self.artifacts,
+            jobs=self.jobs,
+            saved_jobs=self.saved_jobs,
         )
-        return await run_turn(SESSION, self.spec, deps)
+        return await run_turn(self.session, self.spec, deps)
 
     async def events(self) -> tuple[Event, ...]:
-        read = await self.stores.log.read(SESSION, 0)
+        read = await self.stores.log.read(self.session, 0)
         assert not isinstance(read, Failure), read
         return read
 

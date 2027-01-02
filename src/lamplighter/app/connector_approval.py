@@ -11,6 +11,7 @@ no other argument is allowed.
 import copy
 import hashlib
 import json
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,16 +27,21 @@ from lamplighter.app.connector_file import (
 from lamplighter.app.json_depth import deeper_than
 from lamplighter.app.schema_refs import inlined
 from lamplighter.core import escaped, problems, unsupported
+from lamplighter.core.attached_sheet import SHEET, asks_for_a_sheet
 from lamplighter.ports import (
+    HANDED_FILE_SCHEMA,
     ConnectorRow,
     ConnectorServer,
     JsonObject,
+    SendRule,
     UndoRule,
     definition_hash,
     is_hash,
     saved_json,
+    where_to_review,
 )
 
+_log = logging.getLogger(__name__)
 _COPY_KEYS = frozenset(
     {
         "v",
@@ -86,10 +92,7 @@ def copy_path(store_dir: str, server: str) -> Path:
 
 def held_back_line(server: str) -> str:
     """Give the line that says a server waits for your review."""
-    return (
-        f"{server} is held back until you review it: lamplighter connectors review"
-        f" {server}"
-    )
+    return f"{server} is held back until you review it {where_to_review(server)}"
 
 
 def read_connector(
@@ -187,6 +190,7 @@ def approved(
     used = sorted(
         {row.server_tool for row in rows}
         | {row.undo.tool for row in rows if row.undo is not None}
+        | {row.named_by for row in rows if row.named_by is not None}
     )
     return ConnectorServer(
         name=mapping.server,
@@ -218,6 +222,7 @@ def _row(
     _check_whole_rules(schema, (*row.drop, *row.fixed), where)
     _check_fixed(row.fixed, properties, f"{where}.fixed")
     narrowed = _narrowed(schema, (*row.drop, *row.fixed))
+    narrowed = _naming_a_sheet(narrowed, row.sheet_into, f"{where}.sheet_into")
     _bound_lists(narrowed, row.most_items, f"{where}.most_items")
     unknown = unsupported(narrowed)
     if unknown:
@@ -230,6 +235,8 @@ def _row(
     if row.undo is not None:
         sent = {*_properties(narrowed), *row.fixed}
         _check_undo(row.undo, sent, definitions, f"{where}.undo")
+    if row.named_by is not None:
+        _check_named_by(row.named_by, row.target, definitions, f"{where}.named_by")
     return ConnectorRow(
         model_name=row.model_name,
         server_tool=row.server_tool,
@@ -242,7 +249,40 @@ def _row(
         output_cap=row.output_cap,
         target=row.target,
         undo=row.undo,
+        named_by=row.named_by,
+        sends=_sends(row, _properties(narrowed)),
+        sheet_into=row.sheet_into,
     )
+
+
+def _naming_a_sheet(schema: JsonObject, name: str | None, where: str) -> JsonObject:
+    if name is None:
+        return schema
+    # Only a tool of this app's own takes a file by where it is kept, so no
+    # server is ever sent one that it can't read.
+    if _properties(schema).get(name) != HANDED_FILE_SCHEMA:
+        raise _Refused(where, f"{name} does not hold a file that the app made")
+    if name not in _required(schema):
+        raise _Refused(where, f"{name} must be required")
+    if SHEET in _properties(schema):
+        raise _Refused(where, f"the tool has an argument {SHEET} of its own")
+    return asks_for_a_sheet(schema, name)
+
+
+def _sends(row: MappedRow, properties: Mapping[str, Any]) -> SendRule | None:
+    # A service that renamed its argument leaves the tool as it was before a job
+    # could send with it: each call asks. The account goes on working.
+    if row.sends is None:
+        return None
+    gone = [name for name in row.sends.texts if name not in properties]
+    if not gone:
+        return row.sends
+    _log.warning(
+        "No job can send with %s by itself: it has no argument %s any more.",
+        row.model_name,
+        gone[0],
+    )
+    return None
 
 
 def _schema_of(
@@ -392,6 +432,21 @@ def _check_undo(
                 f"{where}.from_arguments.{name}", f"no call sends {original}"
             )
     _check_fixed(undo.fixed, properties, f"{where}.fixed")
+
+
+def _check_named_by(
+    tool: str,
+    target: tuple[str, ...],
+    definitions: Mapping[str, JsonObject],
+    where: str,
+) -> None:
+    # It is sent the target alone, under the name the row's own call gives it.
+    schema = _schema_of(tool, definitions, where)
+    if target[0] not in _properties(schema):
+        raise _Refused(where, f"{target[0]} is not an argument of {tool}")
+    for name in _required(schema):
+        if name not in target:
+            raise _Refused(where, f"nothing gives {tool} its {name}")
 
 
 def _description(server: str, tool: str, definition: JsonObject) -> str:

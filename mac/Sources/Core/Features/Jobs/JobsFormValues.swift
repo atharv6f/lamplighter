@@ -26,8 +26,10 @@ public struct JobsFormValues: Sendable, Equatable {
     public var catchUpHours: Int? = 12
     /// Where the reply goes.
     public var replyPlace = Place.mac
-    /// Whether it stays on this Mac with the model on this Mac.
-    public var isPrivate = false
+    /// The model of the settings it runs on, or nil for the main one.
+    public var model: String?
+    /// Whether what the job says or has read is kept on this Mac so far.
+    public var isKept = false
     /// Its permission mode. Ask until the owner picks: a job runs with
     /// nobody watching, so the form starts at the mode that asks first.
     public var mode = PermissionMode.ask
@@ -59,14 +61,19 @@ public struct JobsFormValues: Sendable, Equatable {
     /// The form as the service takes it. `draftCheck` is true to have a check
     /// drafted, false for a job with none, and nil for a change that keeps the
     /// job's.
-    public func form(draftCheck: Bool?) -> JobForm {
+    /// `sendOut` is the owner's yes to send what was kept on this Mac to the
+    /// job's model.
+    public func form(draftCheck: Bool?, sendOut: Bool) -> JobForm {
         JobForm(
             id: job, name: job == nil ? name : nil, brief: brief, times: schedule.times,
             days: schedule.days,
             everyMinutes: schedule.everyMinutes, once: schedule.once, replyPlace: replyPlace,
-            private: isPrivate, catchUpHours: catchUpHours, waitHours: waitHours, limits: limits,
-            mode: mode, telling: telling, skill: skill, connectorTools: connectorTools, repo: repo,
-            base: base, firstLookAddresses: firstLookAddresses, draftCheck: draftCheck)
+            catchUpHours: catchUpHours, waitHours: waitHours, limits: limits,
+            mode: mode, telling: telling, skill: skill,
+            // A change says the main model by an empty text.
+            model: job == nil ? model : model ?? "", connectorTools: connectorTools, repo: repo,
+            base: base, firstLookAddresses: firstLookAddresses, draftCheck: draftCheck,
+            sendOut: sendOut ? true : nil)
     }
 
     /// Whether there is something to draft: a brief with more than spaces,
@@ -166,7 +173,8 @@ extension JobsFormValues {
         }
         catchUpHours = job.catchUpHours
         replyPlace = job.replyPlace
-        isPrivate = job.private
+        model = job.model
+        isKept = job.keptHere
         mode = job.mode
         limits = job.limits
         waitHours = job.waitHours

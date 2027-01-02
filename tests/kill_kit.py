@@ -742,6 +742,11 @@ class MirroredLedger:
     async def effect(self, effect_id: int) -> Effect | None | Failure:
         return await self._inner.effect(effect_id)
 
+    async def went_out(
+        self, before: int | None, limit: int
+    ) -> tuple[Effect, ...] | Failure:
+        return await self._inner.went_out(before, limit)
+
 
 def changes_wrong(
     events: Sequence[Event],
@@ -895,7 +900,7 @@ def as_the_model_gave(arguments: JsonObject) -> JsonObject:
     """Give a call's arguments without the marks the harness puts into one for a job."""
     if "from_chat" not in arguments:
         return arguments
-    marks = ("private", "outside", "from_chat", "from_run", "message")
+    marks = ("kept_here", "outside", "from_chat", "from_run", "message")
     return {key: value for key, value in arguments.items() if key not in marks}
 
 

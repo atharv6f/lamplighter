@@ -1,4 +1,4 @@
-"""What you chose for each account: its name, when it is used, and the main one.
+"""What you chose for each account: its name, mark, when it is used, the main one.
 
 One file in the store holds a row for every account there ever was, so an
 id is never given twice and a removed account still has its last name. Only
@@ -22,7 +22,14 @@ from lamplighter.app.connector_file import FileLimits, server_names, service_of_
 from lamplighter.app.connector_offers import TITLES
 from lamplighter.core import Account
 from lamplighter.ports import SignedInAs, is_account_id, saved_json
-from lamplighter.ports.owner_records import ACCOUNT_USE_VALUES, AccountUse
+from lamplighter.ports.owner_records import (
+    ACCOUNT_COLOUR_VALUES,
+    ACCOUNT_SYMBOL_VALUES,
+    ACCOUNT_USE_VALUES,
+    AccountColour,
+    AccountSymbol,
+    AccountUse,
+)
 
 _FILE = "all-accounts.json"
 _UNREAD = "what you chose for your accounts could not be read, so none is used"
@@ -30,7 +37,11 @@ _UNREAD = "what you chose for your accounts could not be read, so none is used"
 
 @dataclass(frozen=True, slots=True)
 class AccountRow:
-    """One account there is or was. `name` is None until you gave it one."""
+    """One account there is or was.
+
+    `name` is None until you gave it one. So are `symbol` and `colour`, and
+    its mark is then a letter and a colour that go by its name.
+    """
 
     id: str
     service: str
@@ -38,6 +49,8 @@ class AccountRow:
     use: AccountUse = "fits"
     main: bool = False
     removed: bool = False
+    symbol: AccountSymbol | None = None
+    colour: AccountColour | None = None
 
 
 def rows_path(store_dir: str) -> Path:
@@ -51,7 +64,7 @@ def account_rows(
     """Give the row of each account, or the line that says they do not read.
 
     Rows that do not read hold every account back: which of them is only
-    for private chats is then not known, nor which ids were given.
+    for kept chats is then not known, nor which ids were given.
     """
     try:
         kept = _rows_of(json.loads(rows_path(store_dir).read_bytes().decode("utf-8")))
@@ -170,6 +183,8 @@ def accounts_by_id(rows: Sequence[AccountRow], store_dir: str) -> Mapping[str, A
             main=row.main,
             # Until it is known whose it is, each change asks, as in a company's.
             company=row.service in TITLES if who is None else who.company,
+            symbol=row.symbol,
+            colour=row.colour,
         )
     return accounts
 
@@ -205,4 +220,17 @@ def _row_of(plain: object) -> AccountRow | None:
         return None
     if use not in ACCOUNT_USE_VALUES:
         return None
-    return AccountRow(server, service, name, use, main, removed)
+    # A mark that is not there or not known is only the letter again: no reason
+    # to hold the account back.
+    saved = cast(dict[str, object], plain)
+    symbol, colour = saved.get("symbol"), saved.get("colour")
+    return AccountRow(
+        server,
+        service,
+        name,
+        use,
+        main,
+        removed,
+        symbol if symbol in ACCOUNT_SYMBOL_VALUES else None,
+        colour if colour in ACCOUNT_COLOUR_VALUES else None,
+    )

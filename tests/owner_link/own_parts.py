@@ -31,6 +31,7 @@ from lamplighter.app.config_record import refused_config
 from lamplighter.app.connector_changed import LiveRead
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.link import JobsParts, OwnParts
+from lamplighter.app.link.attention_sessions import AttentionSessions
 from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts, CheckTrying
@@ -39,12 +40,11 @@ from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.quiet_lanes import QuietLanes
-from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.shown_plans import ShownPlans
 from lamplighter.app.link.skill_adding import FoundSkills
-from lamplighter.app.link.undo_parts import UndoParts
+from lamplighter.app.link.undo_parts import UndoParts, nothing_put_back
 from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     ConnectorSources,
@@ -92,11 +92,15 @@ from tests.link.version_kit import (
     version_on,
 )
 from tests.loop_kit import Loop
+from tests.no_changes import NoChanges
 from tests.owner_link.no_artifacts import (
     artifact_parts,
+    came_back_parts,
     change_parts,
     file_makers,
+    handed_call_parts,
     no_things,
+    send_parts,
     sheet_parts,
     typing_parts,
 )
@@ -110,6 +114,7 @@ from tests.run_history import MAX_RECORD_BYTES
 from tests.saved_jobs_kit import NoJobs
 from tests.schedule_kit import NO_REPOS
 from tests.skill_sources import MADE_UP_SKILL
+from tests.watch_kit import NoFindings
 
 
 def _chat_parts(loop: Loop) -> ChatParts:
@@ -241,6 +246,11 @@ def connector_parts(loop: Loop) -> ConnectorParts:
     `tests/link/test_connectors.py` builds a made-up server.
     """
     del loop
+    return no_accounts()
+
+
+def no_accounts() -> ConnectorParts:
+    """Give the connectors' parts of someone who connected nothing."""
     return ConnectorParts(
         "/made-up/own",
         "/made-up/store",
@@ -252,6 +262,7 @@ def connector_parts(loop: Loop) -> ConnectorParts:
         _nothing_built,
         lambda: None,
         _no_rules,
+        lambda: (),
     )
 
 
@@ -325,12 +336,15 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: RunRecordParts(
         effects=loop.ledger, blobs=loop.blobs, undoer=None, summarized_by=frozenset()
     ),
-    lambda loop: IdleFolds(),
+    lambda loop: AttentionSessions(),
     # No lane runs on the tests' link, so work runs at once.
     lambda loop: QuietLanes(workers=lambda: None, working=tuple, clock=loop.clock),
     # No work folder either, so no undo can be worked out.
     lambda loop: UndoParts(
-        service=lambda: None, own=None, shown=ShownPlans(loop.clock)
+        service=lambda: None,
+        own=None,
+        shown=ShownPlans(loop.clock),
+        own_page_takes=nothing_put_back,
     ),
     # No coding sessions on the tests' link, so no copy.
     lambda loop: LinkCoding(
@@ -353,6 +367,8 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
         folder=Path("made-up-store"),
         repos=NO_REPOS,
         rollout=InMemoryRolloutLedger(),
+        changes=NoChanges(),
+        findings=NoFindings(),
     ),
     connector_parts,
     improvement_parts,
@@ -374,6 +390,9 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     file_makers,
     change_parts,
     typing_parts,
+    send_parts,
+    handed_call_parts,
+    came_back_parts,
     manage_sessions_parts,
     _memory,
     _memory_test,

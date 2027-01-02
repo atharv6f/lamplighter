@@ -19,6 +19,7 @@ from lamplighter.adapters.sqlite import (
     SqliteDeletedStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFindingStore,
     SqliteInbox,
     SqliteJobStore,
     SqliteOutbox,
@@ -49,6 +50,7 @@ from tests.memory_kit import YOU
 from tests.schedule_kit import job
 from tests.sqlite.helpers import AT, failure_of, note, opened, run
 from tests.store_samples import DONE, action, inbound
+from tests.watch_kit import check_job, finding
 
 LIMIT = 20_000
 LATER = "2026-12-27T07:35:12.345Z"
@@ -208,7 +210,7 @@ def test_a_thing_never_deleted_is_not_there(world: World) -> None:
 
 def test_an_emptied_chat_leaves_only_that_it_was_there(world: World) -> None:
     full_chat(world, "sess-a")
-    thing = deleted_chat("sess-a", private=True)
+    thing = deleted_chat("sess-a", kept_here=True)
     delete = dataclasses.replace(session_delete("sess-a"), thing=thing)
     world.save(ActChange(delete=delete))
     assert run(world.deleted.blobs_of(CHAT)) != frozenset()
@@ -243,6 +245,45 @@ def test_where_a_job_stands_loses_the_words_of_an_emptied_chat(world: World) -> 
         "kept": dataclasses.replace(kept, line=""),
         "other": other,
     }
+
+
+def with_a_check(world: World) -> None:
+    """Give the chat a check that found something, and another chat one too."""
+    jobs, findings = (
+        SqliteJobStore(world.connection),
+        SqliteFindingStore(world.connection),
+    )
+    mine = dataclasses.replace(check_job(), from_chat="sess-a")
+    other = dataclasses.replace(check_job(), id="other", from_chat="sess-b")
+    plain = dataclasses.replace(job("plain"), from_chat="sess-a")
+    for each in (mine, other, plain):
+        assert run(jobs.put(JobPut(each, None, YOU), AT)) is None
+    found = (finding(), finding("two", job_id="other"))
+    assert run(findings.save(found)) is None
+
+
+def test_a_check_goes_and_comes_back_with_its_chat(world: World) -> None:
+    full_chat(world, "sess-a")
+    with_a_check(world)
+    before = world.rows()
+    world.save(ActChange(delete=session_delete("sess-a")))
+    after = world.rows()
+    # A job made in the chat stays, and so does the check of another chat.
+    assert {row[0] for row in after["jobs"]} == {"other", "plain"}
+    assert {row[0] for row in after["findings"]} == {"two"}
+    assert "the-lease" not in repr(after["links"])
+    world.save(ActChange(restore=(CHAT,)))
+    assert world.rows() == before
+
+
+def test_a_check_is_emptied_with_its_chat(world: World) -> None:
+    full_chat(world, "sess-a")
+    with_a_check(world)
+    world.save(ActChange(delete=session_delete("sess-a")))
+    world.save(ActChange(empty=(CHAT,)))
+    of_it = [row for row in world.rows()["changes"] if "the-lease" in row]
+    assert of_it and "Rosa" not in repr(of_it)
+    assert {row[0] for row in world.rows()["jobs"]} == {"other", "plain"}
 
 
 def test_a_thing_not_kept_is_neither_brought_back_nor_emptied(world: World) -> None:

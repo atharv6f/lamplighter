@@ -181,6 +181,7 @@ class Probing:
                     (),
                     work=folder,
                     copies=None,
+                    pdf_wall=(),
                     images=None,
                 )
                 self.tools_open += 1
@@ -321,15 +322,17 @@ def test_every_attempt_has_a_store_of_its_own_and_none_is_kept(
     assert probing.tools_open == 0
 
 
-def test_a_private_seed_item_stops_the_run_before_any_model_call(
+def test_a_kept_seed_item_stops_the_run_before_any_model_call(
     tmp_path: Path,
 ) -> None:
     probing = Probing(tmp_path)
-    probing.seeded(by_command("m-0000000000d1", "Sam sees a therapist.", private=True))
+    probing.seeded(
+        by_command("m-0000000000d1", "Sam sees a therapist.", kept_here=True)
+    )
     assert probing.run("on") == 1
     assert probing.errors.getvalue() == (
-        "The seed item m-0000000000d1 is private. A probe set's seed holds no"
-        " private fact, since its runs go to the model in the settings.\n"
+        "The seed item m-0000000000d1 is kept on this Mac. A probe set's"
+        " seed holds no such fact, since its runs go to the model in the settings.\n"
     )
     assert probing.model.requests == []
     assert list(probing.results.iterdir()) == []

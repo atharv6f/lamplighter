@@ -90,8 +90,8 @@ async def _a_reader_reports_to_its_parent_and_sends_nothing_itself() -> None:
         "max_steps": 30,
         "max_seconds": 1200,
         # What its parent's own first call left of its limits.
-        "max_tokens": 999_620,
-        "max_micro_dollars": 997_696,
+        "max_tokens": 999_622,
+        "max_micro_dollars": 997_704,
         "depth": 1,
         "settings": {"site": None},
     }
@@ -375,8 +375,8 @@ def test_a_child_spec_is_the_same_for_the_same_parent_and_brief() -> None:
     assert first.sub_runs == ()
     assert first.sub_run_kind == "read_pages" and first.depth == 1
     assert (first.max_seconds, first.max_tokens) == (100, 1000)
-    private = dataclasses.replace(PARENT_SPEC, private=True)
-    assert child_spec(private, brief).private is True
+    kept_here = dataclasses.replace(PARENT_SPEC, kept_here=True)
+    assert child_spec(kept_here, brief).kept_here is True
     # Only the job's own run says how the job went.
     assert not child_spec(dataclasses.replace(PARENT_SPEC, for_job=True), brief).for_job
     asks = dataclasses.replace(PARENT_SPEC, asks_you=True)
@@ -393,14 +393,14 @@ def test_a_child_spec_is_the_same_for_the_same_parent_and_brief() -> None:
 
 
 @pytest.mark.parametrize("by_settings", [True, False])
-def test_a_child_of_a_private_run_or_of_private_settings_is_private(
+def test_a_child_of_a_kept_run_or_of_kept_settings_is_kept(
     by_settings: bool,
 ) -> None:
-    view = view_of(History().start(private=not by_settings).events)
+    view = view_of(History().start(kept_here=not by_settings).events)
     assert isinstance(view, RunView)
-    spec = dataclasses.replace(PARENT_SPEC, private=by_settings)
+    spec = dataclasses.replace(PARENT_SPEC, kept_here=by_settings)
     origin = SubRunOrigin(SESSION, "run-1", 3, "read_pages", 1)
-    assert brief_row("child", origin, _brief(), view, spec, AT).private is True
+    assert brief_row("child", origin, _brief(), view, spec, AT).kept_here is True
 
 
 def test_a_child_has_no_memory_even_when_its_parent_does() -> None:

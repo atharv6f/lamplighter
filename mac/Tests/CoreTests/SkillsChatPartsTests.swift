@@ -1,6 +1,6 @@
 // The skills' parts in a chat: the list a "/" opens over the composer and
-// the pick it hands to the next message, the skill's text on a question's
-// card, and "Put it in use now, without a trial", off on a live service.
+// the pick it hands to the next message, and a new skill on a question's
+// card.
 
 import Foundation
 import LinkRecords
@@ -41,6 +41,33 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(skillsToPick([madeUpSkill("meeting-notes", on: false)], typed: "").isEmpty)
     let many = (1...9).map { madeUpSkill("skill-\($0)") }
     #expect(skillsToPick(many, typed: "").count == 6)
+}
+
+/// A message box that a skill can be picked in, and what was picked.
+@MainActor private final class BoxForASkill: SkillPicking {
+    var draft = "/inv"
+    var pickedSkill: SkillName?
+
+    func pick(_ skill: SkillName) { pickedSkill = skill }
+}
+
+@MainActor @Test func returnPicksTheHighlightedSkillAndIsTheBoxsWhenNoneFits() throws {
+    let box = BoxForASkill()
+    let rows = skillsToPick(
+        [madeUpSkill("invoice-names"), madeUpSkill("invoice-dates")], typed: "inv")
+    let press = try #require(skillsReturn(.shown(rows), highlighted: 1, picking: box))
+    press()
+    #expect(box.pickedSkill?.rawValue == "invoice-dates")
+    #expect(skillsReturn(.shown([]), highlighted: 0, picking: box) == nil)
+    // So it does nothing once the rows got fewer under the highlight.
+    box.pickedSkill = nil
+    let late = try #require(skillsReturn(.shown(rows), highlighted: 2, picking: box))
+    late()
+    #expect(box.pickedSkill == nil)
+    // While the skills are read, Return neither sends the message nor picks.
+    let early = try #require(skillsReturn(.loading, highlighted: 0, picking: box))
+    early()
+    #expect(box.pickedSkill == nil)
 }
 
 /// An open chat on a source whose service the test plays.
@@ -115,56 +142,64 @@ func thePickerHandsThePickedSkillToTheSendAndSendsNothingItself() async {
     #expect(rig.chat.pickedSkill == nil)
 }
 
-private func skillQuestion(_ text: MarkedText?) throws -> Question {
+private func skillQuestion(_ text: MarkedText, rule: String = "standing_change") -> Question {
     let question = MadeUp.question("q1", session: "s1")
     return Question(
         id: question.id, session: question.session, run: question.run, step: question.step,
         at: question.at, expiresAt: question.expiresAt, level: question.level,
         accepts: question.accepts, summary: question.summary, tool: "propose_skill",
-        label: "used_tool", actionClass: question.actionClass, arguments: [], canUndo: true,
-        outward: false,
-        rule: question.rule, ruleReason: question.ruleReason, shown: question.shown,
-        askedOn: question.askedOn, proposesSkill: text)
+        label: "proposed_skill", actionClass: question.actionClass,
+        arguments: [
+            Argument(name: "name", value: modelText("trip-plans")),
+            Argument(name: "description", value: modelText("Plans a trip.")),
+            Argument(name: "body", value: text),
+        ],
+        canUndo: true, outward: false,
+        rule: rule, ruleReason: question.ruleReason, shown: question.shown,
+        askedOn: question.askedOn)
 }
 
-@MainActor @Test func aSkillsTextIsHeldAsItCameAndACutOneTakesNoYes() throws {
-    let came = MarkedText(
-        text: "Flights first.\n  Then where to stay.", source: .model, unseen: [], cut: false)
-    let body = SkillsCardBody(question: try skillQuestion(came))
+@MainActor @Test func aNewSkillsCardSaysWhenItIsUsedAndKeepsItsTextBehindAPress() {
+    let came = modelText("Flights first.\n  Then where to stay.")
+    let question = skillQuestion(came)
+    #expect(question.cardFields == [.skill])
+    let body = SkillsCardBody(question: question)
+    #expect(body.usedWhen == modelText("Plans a trip."))
     #expect(body.text == came)
+    #expect(!body.showsText)
     #expect(body.isWhole)
     #expect(!body.cannotReadWhole)
-    let cut = MarkedText(text: "Flights first.", source: .model, unseen: [], cut: true)
-    body.recordChanged(to: try skillQuestion(cut))
-    #expect(body.text == cut)
+    // Nothing the body or the heading says is listed again.
+    #expect(body.argumentsItShows == ["name", "description", "body"])
+}
+
+@MainActor @Test func aNewSkillsTextIsShownAtOnceAfterTextFromOutside() {
+    let body = SkillsCardBody(question: skillQuestion(modelText("Flights first.")))
+    body.recordChanged(to: skillQuestion(modelText("Trains first."), rule: "tainted_standing"))
+    #expect(body.text == modelText("Trains first."))
+    #expect(body.showsText)
+}
+
+@MainActor @Test func aNewSkillWhoseTextCameCutTakesNoYes() {
+    let body = SkillsCardBody(question: skillQuestion(modelText("Flights first.", cut: true)))
     #expect(!body.isWhole)
     #expect(body.cannotReadWhole)
 }
 
-@MainActor @Test func theUnmeasuredControlIsOffOnALiveServiceWithItsWords() {
-    let rig = ActRig(capabilities: ["link", "skills", "improvement"])
-    let live = SkillUnmeasured(acts: rig.runner, suggestion: nil)
-    #expect(live.control == nil)
-    #expect(live.offBecause == "Keep it first, then put it in use from Skills")
-}
-
-@MainActor @Test(.timeLimit(.minutes(1)))
-func theUnmeasuredControlSendsThePromoteNotMeasuredOnTheScriptedLink() async {
-    let rig = ActRig(capabilities: ["link", "skills", "improvement"])
-    let farEnd = await rig.link.connect()
-    let scripted = SkillUnmeasured(
-        acts: rig.runner,
-        suggestion: (ConfigId(rawValue: "cfg-trip-plans"), Rev(rawValue: "rev-trip-plans")))
-    #expect(scripted.offBecause == nil)
-    async let pressed: Void = scripted.press()
-    let line = await sentCall(farEnd)
-    #expect(line["method"] == .string("candidate.promote"))
-    #expect(params(line)["candidate"] == .string("cfg-trip-plans"))
-    #expect(params(line)["candidate_rev"] == .string("rev-trip-plans"))
-    #expect(params(line)["not_measured"] == .bool(true))
-    await farEnd.write(
-        resultLine(
-            callNumber(line),
-            CandidatePromoteReturns(active: ConfigId(rawValue: "cfg-trip-plans"), atPos: 9)))
-    await pressed
+@MainActor @Test(.timeLimit(.minutes(1))) func aCommentTakesNoSkillPickedForAMessage()
+    async throws
+{
+    let rig = ChatRig()
+    let farEnd = await rig.connect()
+    let part = SaidPress(
+        part: "p-000000000002", label: "What to bring", words: "bread", before: "", after: "")
+    rig.chat.comments.press(part, in: try artifactShown())
+    rig.chat.pick(SkillName(rawValue: "made-up-skill"))
+    rig.chat.draft = "Shorter"
+    async let sent: Void = rig.chat.send()
+    let call = await sentCall(farEnd)
+    #expect(call["method"] == .string("artifact.comment"))
+    #expect(rig.chat.pickedSkill == nil)
+    await farEnd.write(refusalLine(callNumber(call), kind: "invalid_input", reason: "no_such"))
+    await sent
 }
