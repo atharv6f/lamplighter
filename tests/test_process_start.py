@@ -30,6 +30,7 @@ FIXED_PROGRAMS = {
     "app/launchd.py": {
         "/bin/launchctl",
         "/usr/bin/codesign",
+        "/usr/bin/security",
         "/usr/bin/make",
         "git",
         "uv",
