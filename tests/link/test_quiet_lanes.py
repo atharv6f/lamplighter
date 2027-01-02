@@ -25,6 +25,7 @@ from lamplighter.core import Lane as LaneName
 from lamplighter.core import SessionLanes, Worker
 from lamplighter.core.chat_session import Wake
 from lamplighter.core.event_types import (
+    CHAT_SENT_OUT,
     READ_VERSION,
     RUN_STARTED,
     SESSION_NAMED,
@@ -32,6 +33,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.ports import (
+    HANDED_CHANNEL,
     Failure,
     JsonObject,
     NewEvent,
@@ -238,10 +240,12 @@ def test_a_job_s_run_is_named_by_its_job_unless_it_is_kept_here(
     assert told == GOING_ON.format(chats=called)
 
 
-def _said(bench: ChatBench, text: str, outside: bool = False) -> None:
-    bench.started(UNNAMED)
+def _said(
+    bench: ChatBench, text: str, outside: bool = False, channel: str = "mac"
+) -> None:
+    bench.started(UNNAMED, channel)
     said: JsonObject = {"text": text, "message_id": "m-1", "outside": outside}
-    bench.save(UNNAMED, USER_MESSAGE, said, event_id=inbound_event_id("mac", "m-1"))
+    bench.save(UNNAMED, USER_MESSAGE, said, event_id=inbound_event_id(channel, "m-1"))
 
 
 @pytest.mark.parametrize(
@@ -271,7 +275,29 @@ def test_a_chat_that_began_with_words_from_outside_is_not_called_by_them(
     assert told == GOING_ON.format(chats=NO_NAME)
 
 
-def test_a_chat_kept_on_this_mac_is_not_called_by_its_words(tmp_path: Path) -> None:
+def test_a_call_the_app_hands_over_is_not_called_by_the_words_it_carries(
+    tmp_path: Path,
+) -> None:
+    # Its text names a thing, such as a document whose title came from outside.
+    lanes = _lanes(tmp_path, working=(UNNAMED,))
+    _said(lanes.bench, "Put a copy of made-up words in Drive", channel=HANDED_CHANNEL)
+    told = run(lanes.refused_beside_a_turn(None))
+    assert told == GOING_ON.format(chats=NO_NAME)
+
+
+def test_words_with_a_character_that_does_not_show_are_not_repeated(
+    tmp_path: Path,
+) -> None:
+    lanes = _lanes(tmp_path, working=(UNNAMED,))
+    _said(lanes.bench, "Plan \u202eeht pirt")
+    told = run(lanes.refused_beside_a_turn(None))
+    assert told == GOING_ON.format(chats=NO_NAME)
+
+
+@pytest.mark.parametrize("sent_out", [False, True])
+def test_a_chat_ever_kept_on_this_mac_is_not_called_by_its_words(
+    tmp_path: Path, sent_out: bool
+) -> None:
     lanes = _lanes(tmp_path, working=(UNNAMED,))
     _said(lanes.bench, "Made-up words that stay here")
     began: JsonObject = {
@@ -283,6 +309,9 @@ def test_a_chat_kept_on_this_mac_is_not_called_by_its_words(tmp_path: Path) -> N
         "kept_here": True,
     }
     lanes.bench.save(UNNAMED, RUN_STARTED, began, run_id="run-1")
+    if sent_out:
+        yes: JsonObject = {"session": UNNAMED, "client": "made-up client"}
+        lanes.bench.save(side_log_id(UNNAMED), CHAT_SENT_OUT, yes)
     told = run(lanes.refused_beside_a_turn(None))
     assert told == GOING_ON.format(chats=NO_NAME)
 

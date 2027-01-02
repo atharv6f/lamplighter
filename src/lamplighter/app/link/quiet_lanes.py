@@ -13,8 +13,9 @@ from dataclasses import dataclass
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.worker_lanes import WorkerLanes
-from lamplighter.core.link import SessionFold
+from lamplighter.core.link import SessionFold, marked
 from lamplighter.ports import Clock, Failure
+from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
 
 # How long work waits for a turn to end before it is refused. Short on
@@ -169,9 +170,7 @@ async def going_on(
 def _called(fold: SessionFold) -> str:
     # A chat is called by the name you gave it, and a job's run by its job. One
     # with no name is called by how your first message begins, as the list of
-    # chats shows it. Never by words from outside, as the refusal is in the
-    # harness's voice, nor by the words of a chat kept on this Mac, and never by
-    # its id, which says nothing to you.
+    # chats shows it. Never by its id, which says nothing to you.
     session = fold.session
     if session is None:
         return NO_NAME
@@ -183,10 +182,23 @@ def _called(fold: SessionFold) -> str:
             if session.job.kept_here
             else f"the job {session.job.job}"
         )
+    words = _your_first_words(fold, session)
+    return NO_NAME if words is None else f'"{words}"'
+
+
+def _your_first_words(fold: SessionFold, session: records.Session) -> str | None:
+    # The refusal is in the harness's voice, so it repeats only words you wrote
+    # and can see whole: none from outside, and none with a character that does not
+    # show, which the refusal could not point out. A helper's first words are not
+    # yours, and a chat that was ever kept on this Mac keeps its words to itself.
     first = session.first_words
-    if first is None or first.source != "you" or session.kept_here:
-        return NO_NAME
+    if first is None or first.source != "you" or session.session_kind == "helper":
+        return None
+    if session.kept_here or fold.once_kept:
+        return None
     words = " ".join(first.text.split())
+    if marked(words, "you").unseen:
+        return None
     if not first.cut and len(words) <= FIRST_WORDS_SHOWN:
-        return f'"{words}"'
-    return f'"{words[:FIRST_WORDS_SHOWN].rstrip()}…"'
+        return words
+    return f"{words[:FIRST_WORDS_SHOWN].rstrip()}…"
