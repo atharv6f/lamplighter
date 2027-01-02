@@ -39,43 +39,44 @@ _MOST_OLD, _MOST_NEW = 4_000, 20_000
 _MOST_CHANGES = 40
 SPEC = ToolSpec(
     CHANGE_SKILL,
-    "Change one of the person's skills from now on, when what they say is about all"
-    " work of that kind and not only this piece. How such work is done belongs in its"
-    " skill, not in memory. If they mean only this once, or it isn't clear, do it"
-    " once and don't change the skill. If what they call the skill fits two in your"
-    " list, ask which one and end your turn, also when one seems likelier. Otherwise"
-    " load the skill first, then change as little as you can: lines replaced, added"
-    " or taken out. Give all that they asked for in one call. The person can undo"
-    " it. It can't change a skill's name or its line in your list: they do that on"
-    " the Skills page.",
+    (
+        "Change one of the user's skills when what they say is about all work of that"
+        " kind from now on. How such work is done belongs in its skill, not in memory."
+        " If they mean only this once, or it isn't clear, do it once and don't change"
+        " the skill. Load the skill first, then change as little as you can, all in"
+        " one call. Only the user can change a skill's name or its line in your list,"
+        " on the Skills page."
+    ),
     {
         "type": "object",
         "properties": {
             "skill": {
                 "type": "string",
-                "description": "The skill's name, as in your list.",
+                "description": "Its name, as in your list.",
             },
             "changes": {
                 "type": "array",
                 "minItems": 1,
                 "maxItems": _MOST_CHANGES,
-                "description": "The changes, made one after another.",
+                "description": "Made one after another.",
                 "items": {
                     "type": "object",
                     "properties": {
                         "old": {
                             "type": "string",
                             "maxLength": _MOST_OLD,
-                            "description": "The whole line to replace or take out,"
-                            " copied exactly from the loaded skill. An empty text"
-                            " adds `new` at the end.",
+                            "description": (
+                                "The whole line to replace or take out, copied exactly"
+                                " from the loaded skill. Empty adds `new` at the end."
+                            ),
                         },
                         "new": {
                             "type": "string",
                             "maxLength": _MOST_NEW,
-                            "description": "The whole new line, or lines, written as"
-                            " the skill's others are. An empty text takes the old"
-                            " line out.",
+                            "description": (
+                                "The whole new line or lines, written as the skill's"
+                                " others are. Empty takes the old line out."
+                            ),
                         },
                     },
                     # `old` too: a model that may leave it out does so where it
@@ -88,9 +89,11 @@ SPEC = ToolSpec(
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 100,
-                "description": "What the changes do together, in a few words that"
-                " start with a verb in the past, such as: Added the closing line."
-                " The person finds this version by it later.",
+                "description": (
+                    "A few words that start with a verb in the past, such as: Added"
+                    " the closing line. The user finds this version by it. At most 100"
+                    " characters."
+                ),
             },
         },
         "required": ["skill", "changes", "what_changed"],

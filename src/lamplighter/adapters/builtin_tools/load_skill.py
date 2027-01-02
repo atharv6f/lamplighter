@@ -16,12 +16,20 @@ SPEC = ToolSpec(
     name=NAME,
     description=(
         "Load the instructions of one of your skills, by its name from the list of"
-        " available skills. With file, load one file from that skill's references"
-        " folder instead, by the name its instructions give."
+        " available skills."
     ),
     arguments_schema={
         "type": "object",
-        "properties": {"name": {"type": "string"}, "file": {"type": "string"}},
+        "properties": {
+            "name": {"type": "string"},
+            "file": {
+                "type": "string",
+                "description": (
+                    "A file of that skill's references folder to load instead, named as"
+                    " its instructions give it."
+                ),
+            },
+        },
         "required": ["name"],
         "additionalProperties": False,
     },

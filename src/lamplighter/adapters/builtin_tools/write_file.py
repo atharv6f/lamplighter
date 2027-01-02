@@ -18,10 +18,8 @@ from lamplighter.ports import BlobStore, Failure, JsonObject, Plan, ToolResult, 
 SPEC = ToolSpec(
     name="write_file",
     description=(
-        "Write a text file in the work folder, with content as its whole new"
-        " text. Makes the file, and any folder above it, if it is not there,"
-        " and replaces it if it is. A path is relative to the work folder. To"
-        " change part of a file, use edit_file."
+        "Write a text file with content as its whole new text. Makes the file and its"
+        " folders, or replaces it. To change part of a file, use edit_file."
     ),
     arguments_schema={
         "type": "object",

@@ -90,12 +90,14 @@ _SCHEMA: JsonObject = {
         "do": {
             "type": "string",
             "enum": [*_BUILDERS, "delete_chat", "open_page"],
-            "description": "set: change one setting. put_off: show something that"
-            " waits for the person again later, and hide it in Needs you until then."
-            " allow_less: have an account or one of its tools ask"
-            " first, or never be used. bring_back: take one thing out of Deleted."
-            " open_page: a button to the page where the person does what only they"
-            " can do.",
+            "description": (
+                "set: change one setting. put_off: hide what waits for the user until"
+                " later. allow_less: have an account or one of its tools ask first, or"
+                " never be used. bring_back: take one thing out of Deleted. open_page:"
+                " a button to the page for what only the user can do: answer a"
+                " question that waits, keys, sign in again, pair a phone, or turn off"
+                " the fingerprint check, which is Touch ID."
+            ),
         },
         "what": {
             "type": "string",
@@ -117,18 +119,17 @@ _SCHEMA: JsonObject = {
 }
 _SPEC = ToolSpec(
     CHANGE_LAMPLIGHTER,
-    "Change Lamplighter itself when the person's newest message asks for it: one"
-    " setting, account, chat or thing that waits. When they say how you should act"
-    " from now on, that is a setting: what to ask first or never do, when to notify"
-    " them, how long your work may run, or the time zone they are in. Call this for"
-    " it, because a promise or something remembered changes nothing. For what"
-    " only the person can do, such as answering a question that waits, keys, signing"
-    " in again, pairing a phone, or turning off the fingerprint check, which is"
-    " Touch ID, use open_page."
-    " Never repeat a key they typed. A question, a wish they don't act on, or"
-    " something said about someone else is no ask: answer it and change nothing. Look"
-    " at the page first. If a model could mean this chat or every chat, change this"
-    " chat. Say that something is changed only when the result says so.",
+    (
+        "Change Lamplighter itself when the user's newest message asks for it: one"
+        " setting, account, chat or thing that waits. How you should act from now on"
+        " is a setting: what to ask first or never do, when to notify them, how long"
+        " your work may run, or the time zone they are in. Call this for it, because a"
+        " promise or something remembered changes nothing. Look at the page first. A"
+        " question, a wish they don't act on, or something said about someone else is"
+        " no ask: answer it and change nothing. If a model could mean this chat or"
+        " every chat, change this chat. Never repeat a key they typed. Say that"
+        " something is changed only when the result says so."
+    ),
     _SCHEMA,
 )
 

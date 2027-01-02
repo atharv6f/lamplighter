@@ -42,12 +42,12 @@ def test_the_three_specs_bound_every_argument() -> None:
     remember, recall, forget = memory_specs(MEMORY)
     assert (remember.name, recall.name, forget.name) == ("remember", "recall", "forget")
     fields = properties(remember)
-    assert fields["text"] == {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": MOST_TEXT_CHARS,
-        "description": "The fact.",
-    }
+    assert isinstance(fields["text"], dict)
+    assert fields["text"]["maxLength"] == MOST_TEXT_CHARS
+    # A model on this Mac is told the length only in words.
+    assert str(fields["text"]["description"]).endswith(
+        f"At most {MOST_TEXT_CHARS} characters."
+    )
     assert isinstance(fields["quote"], dict)
     assert fields["quote"]["maxLength"] == MOST_QUOTE_CHARS
     assert isinstance(fields["type"], dict)
@@ -64,11 +64,11 @@ def test_recall_offers_up_to_the_settings_most() -> None:
     k = properties(recall)["k"]
     assert isinstance(k, dict)
     assert (k["minimum"], k["maximum"]) == (1, 3)
-    assert k["description"] == "How many to give, 1 to 3, 3 when left out."
+    assert k["description"] == "How many to give. 3 when left out."
     _, recall, _ = memory_specs(MEMORY)
     k = properties(recall)["k"]
     assert isinstance(k, dict)
-    assert k["description"] == "How many to give, 1 to 10, 5 when left out."
+    assert k["description"] == "How many to give. 5 when left out."
 
 
 def test_each_memory_tool_is_a_read_that_sets_no_flag() -> None:

@@ -41,10 +41,10 @@ _SAID = "Made the skill"
 _MOST_CHARS = 40_000
 SPEC = ToolSpec(
     PROPOSE_SKILL,
-    "Make a new skill: its name, the one line that says when to use it, and its"
-    " instructions. It is in use at once, in this chat and every other, and the"
-    " person can undo it. If text from outside led to it, they are asked first."
-    " Write the whole skill in one call.",
+    (
+        "Make a new skill. It is in use at once, in this chat and every other. Write"
+        " the whole skill in one call."
+    ),
     {
         "type": "object",
         "properties": {
@@ -52,21 +52,25 @@ SPEC = ToolSpec(
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 40,
-                "description": "1 to 40 of a-z, 0-9 and -, with no - at the start or"
-                " the end and no --. Not a skill you have already: change_skill"
-                " changes that one.",
+                "description": (
+                    "1 to 40 of a-z, 0-9 and single -, not at the start or the end."
+                    " Not a skill you have: change_skill changes that one."
+                ),
             },
             "description": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200,
-                "description": "What the skill is for and when to use it, in one line.",
+                "description": (
+                    "What it is for and when to use it, in one line of at most 200"
+                    " characters."
+                ),
             },
             "body": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": _MOST_CHARS,
-                "description": "The skill's instructions, whole, in Markdown.",
+                "description": "Its instructions, whole, in Markdown.",
             },
         },
         "required": ["name", "description", "body"],

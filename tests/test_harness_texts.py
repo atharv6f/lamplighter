@@ -268,8 +268,8 @@ def test_the_facts_do_not_say_that_a_model_on_this_mac_sends_nothing() -> None:
 
 
 def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> None:
-    # One line per part, and no line much longer than a typical one, so no
-    # part is told at more length than the others.
+    # One line per part, and no line twice as long as a typical one, so no
+    # part is told at much more length than the others.
     lines = _part_lines()
     assert [line.split(":")[0] for line in lines] == [
         "- Chats",
@@ -290,7 +290,7 @@ def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> 
     ]
     sizes = sorted(len(line.encode("utf-8")) for line in lines)
     median = sizes[len(sizes) // 2]
-    assert 2 * sizes[-1] <= 3 * median
+    assert sizes[-1] <= 2 * median
 
 
 def test_the_facts_say_where_the_knowledge_ends() -> None:

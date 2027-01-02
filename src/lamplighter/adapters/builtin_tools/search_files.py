@@ -48,23 +48,45 @@ _SKIPPED = (".git", "node_modules", ".venv", "__pycache__")
 SPEC = ToolSpec(
     name="search_files",
     description=(
-        "Search the work folder. With target content, the default, gives each"
-        " line that matches pattern, an extended regular expression, with its"
-        " file and line number. With target names, gives each file whose name"
-        " matches pattern, a shell pattern such as *.md. path narrows the"
-        " search to a file or folder, and glob, such as *.py, narrows a content"
-        " search to the files it matches. around gives that many lines before and"
-        " after each match. Skips binary files, and the folders .git,"
+        "Search the work folder: the lines that match pattern, with file and line"
+        " number, or the files whose name does. Skips binary files, and .git,"
         " node_modules, .venv and __pycache__ unless path names one."
     ),
     arguments_schema={
         "type": "object",
         "properties": {
-            "pattern": {"type": "string", "minLength": 1, "maxLength": 1_000},
-            "target": {"type": "string", "enum": ["content", "names"]},
-            "path": {"type": "string", "minLength": 1, "maxLength": 4_096},
-            "glob": {"type": "string", "minLength": 1, "maxLength": 1_000},
-            "around": {"type": "integer", "minimum": 0, "maximum": MOST_AROUND},
+            "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1_000,
+                "description": (
+                    "An extended regular expression, or for names a shell pattern such"
+                    " as *.md."
+                ),
+            },
+            "target": {
+                "type": "string",
+                "enum": ["content", "names"],
+                "description": "content when left out.",
+            },
+            "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4_096,
+                "description": "Only in this file or folder.",
+            },
+            "glob": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1_000,
+                "description": "Only in files such as *.py.",
+            },
+            "around": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": MOST_AROUND,
+                "description": "Lines to give before and after each match.",
+            },
         },
         "required": ["pattern"],
         "additionalProperties": False,

@@ -37,17 +37,19 @@ NOT_A_BUTTON = (
 _OUTPUT_CAP = 1_000
 _SPEC = ToolSpec(
     OFFER_FROM_NOW_ON,
-    "Show a button under your reply that makes one wish about a job last. Use it when"
-    " the person asks for something else in a job's result, and doesn't say whether"
-    " they mean this time or every time. Then do it this once. Not when they say"
-    " which: for every time, use change_job.",
+    (
+        "Show a button under your reply that makes one wish about a job last. Use it"
+        " when the user asks for something else in a job's result and doesn't say"
+        " whether they mean this time or every time. Then do it this once. When they"
+        " mean every time, use change_job instead."
+    ),
     {
         "type": "object",
         "properties": {
             "job": {"type": "string", "description": "The job's id."},
             "words": {
                 "type": "string",
-                "description": "The button's words, as the person would say them, such"
+                "description": "The button's words, as the user would say them, such"
                 f" as: Always leave out recruiters. At most {MOST_BUTTON_CHARS}"
                 " characters.",
             },

@@ -58,21 +58,21 @@ _OUTPUT_CAP = 2_000
 _WATCHED = ("name", *CHANGED_SOURCE, *TELLING_FIELDS)
 _SPEC = ToolSpec(
     CHANGE_CHECK,
-    "Change a check of this chat, pause it, turn it back on or end it. Give only"
-    " what changes, each field whole: for one more topic give all its topics."
-    " Telling more, sooner or for longer is done at once. Anything else asks the person"
-    " first, by itself.",
+    (
+        "Change a check of this chat, pause it, turn it back on or end it. Give only"
+        " what changes, each field whole: for one more topic give all its topics."
+    ),
     {
         "type": "object",
         "properties": {
             "check": {
                 "type": "string",
-                "description": "Its id. Left out, the chat's only check.",
+                "description": "Its id. The chat's only check when left out.",
             },
             "state": {
                 "type": "string",
                 "enum": ["on", "paused", "ended"],
-                "description": "paused stops it for now, and ended for good.",
+                "description": "paused stops it for now, ended for good.",
             },
             "name": CHECK_NAME,
             **CHANGED_SOURCE,

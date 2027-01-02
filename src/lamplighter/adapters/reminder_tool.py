@@ -43,22 +43,21 @@ _SCHEMA: JsonObject = {
     "properties": {
         "title": {
             "type": "string",
-            "description": "What to do, as the person would write it, such as Call"
-            " the dentist.",
+            "description": "What to do, as the user would write it, such as Call the"
+            " dentist.",
         },
         "day": {
             "type": "string",
-            "description": "YYYY-MM-DD. Leave it out when they named no time.",
+            "description": "YYYY-MM-DD. Left out when they named no time.",
         },
         "time": {
             "type": "string",
-            "description": "HH:MM, local. Leave it out for the whole day.",
+            "description": "HH:MM, local. Left out for the whole day.",
         },
         "repeats": {
             "type": "string",
             "enum": ["day", "week", "month", "year"],
-            "description": "Only when they want it again and again: every day, week,"
-            " month or year from day on.",
+            "description": "Only when they want it again and again, from day on.",
         },
         "their_words_for_when": {
             "type": "string",
@@ -71,9 +70,11 @@ _SCHEMA: JsonObject = {
 }
 _SPEC = ToolSpec(
     SET_REMINDER,
-    "Put a reminder in the person's Reminders app, for something they do themselves."
-    " It rings there at its time. For work you do on your own later, set up a job"
-    " instead. It needs no yes, and they can undo it under your reply.",
+    (
+        "Put a reminder in the user's Reminders app, for something they do themselves."
+        " It rings there at its time. For work you do on your own later, set up a job"
+        " instead."
+    ),
     _SCHEMA,
 )
 

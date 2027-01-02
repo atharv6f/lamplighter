@@ -33,12 +33,13 @@ _OUTPUT_CAP = 2_000
 _PROBE_KIND = "disk_folder"
 _SPEC = ToolSpec(
     OPEN_FOLDER,
-    "Ask the person to open one folder of their Mac to you, beside the work"
-    " folder. Use it when they name a folder or a file that lies elsewhere, such"
-    " as ~/Documents/Taxes. Ask for the smallest folder that does, and for change"
-    " only when you'll write there. They may open it only to read. It stays open"
-    " in later chats, and read_file, search_files, write_file and edit_file then"
-    " take its whole path. A command never reaches it.",
+    (
+        "Ask the user to open one folder of their Mac to you, beside the work folder."
+        " Use it when they name a folder or a file that lies elsewhere, such as"
+        " ~/Documents/Taxes. Ask for the smallest folder that does, and for change only"
+        " when you'll write there. It stays open in later chats, and the file tools"
+        " then take its whole path. A command never reaches it."
+    ),
     {
         "type": "object",
         "properties": {

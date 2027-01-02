@@ -23,15 +23,10 @@ _INDENT = "   "
 SPEC = ToolSpec(
     name="web_search",
     description=(
-        "Search the web. Gives the best pages, each with its title, its address,"
-        " its date when known, and the passage that fits the query. Ask a full"
-        " question or describe the page you want. For recent things use the year"
-        " of today's date, and no year at all when you do not know it. The search"
-        " service may keep the query, so leave out names, addresses and other"
-        " private details the search does not need. The"
-        " passages often answer by themselves; read a page whole with web_fetch"
-        " when they do not. End your answer with the full address of each page"
-        " it came from."
+        "Search the web. Gives the best pages, each with its title, address, date when"
+        " known, and the passage that fits. The passages often answer by themselves."
+        " Read a page whole with web_fetch when they do not. End your answer with the"
+        " full address of each page it came from."
     ),
     arguments_schema={
         "type": "object",
@@ -40,12 +35,18 @@ SPEC = ToolSpec(
                 "type": "string",
                 "minLength": 1,
                 "maxLength": MOST_QUERY_CHARS,
+                "description": (
+                    "A full question, or the page you want described. For recent"
+                    " things use the year of today's date, and no year when you do"
+                    " not know it. Leave out names, addresses and other private"
+                    " details the search does not need: the service may keep them."
+                ),
             },
             "count": {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": MOST_HITS,
-                "description": f"How many pages to give, {_USUAL_HITS} if left out.",
+                "description": f"How many pages. {_USUAL_HITS} when left out.",
             },
         },
         "required": ["query"],

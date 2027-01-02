@@ -15,14 +15,17 @@ NAME = "look_at_page"
 SPEC = ToolSpec(
     name=NAME,
     description=(
-        "See one page of a PDF the user added, as an image: a page with no text, a"
-        " chart, a table, or anything else its text alone doesn't tell. file is the"
-        " number of the file."
+        "See one page of a PDF the user added, as an image: for a page with no text, a"
+        " chart, a table, or anything its text alone doesn't tell."
     ),
     arguments_schema={
         "type": "object",
         "properties": {
-            "file": {"type": "integer", "minimum": 1},
+            "file": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The file's number.",
+            },
             "page": {"type": "integer", "minimum": 1},
         },
         "required": ["file", "page"],

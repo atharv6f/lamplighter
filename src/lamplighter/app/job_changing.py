@@ -118,14 +118,17 @@ _FIELDS = (
 _CAME_FROM = ("from_chat", "message")
 _PAGE: JsonObject = {
     "type": "string",
-    "description": "The id of the page or sheet each run keeps up to date from now"
-    " on. An empty text for none.",
+    "description": (
+        "The id of the page or sheet each run keeps up to date. Empty for none."
+    ),
 }
 _PARTS: JsonObject = {"type": "string", "enum": [*JOB_PARTS]}
 _MOVES: JsonObject = {
     "type": "array",
-    "description": "Moves parts of the job's own page in the app, one after the other."
-    " Changes nothing the job does. Each has to or under, or a name.",
+    "description": (
+        "Moves parts of the job's own page in the app, in order. Changes nothing the"
+        " job does. Each needs to, under or name."
+    ),
     "minItems": 1,
     "maxItems": 10,
     "items": {
@@ -140,9 +143,10 @@ _MOVES: JsonObject = {
             "under": {**_PARTS, "description": "Right under this part."},
             "name": {
                 "type": "string",
-                "description": "Its heading, for done_lately or coming_up only, at"
-                f" most {MOST_PART_NAME_CHARS} characters. An empty text for its own"
-                " again.",
+                "description": (
+                    f"A heading of at most {MOST_PART_NAME_CHARS} characters, for"
+                    " done_lately or coming_up only. Empty for its own again."
+                ),
             },
         },
         "required": ["part"],
@@ -152,44 +156,52 @@ _MOVES: JsonObject = {
 _OUTPUT_CAP = 2_000
 _SPEC = ToolSpec(
     CHANGE_JOB,
-    "Change one of the person's jobs from now on, pause it, or turn it back on."
-    " Give its id and only what changes. If their words fit two jobs, ask which"
-    " one first. What they say of this time only is no change of the job. For a new"
-    " brief, look at the job's setup first. A new name, brief, line or time, and"
-    " its page's look, is changed at once, and the person can undo it. Anything else"
-    " asks them for a yes. It can't remove a job: they do that on the Jobs page.",
+    (
+        "Change one of the user's jobs from now on, pause it, or turn it back on. Give"
+        " only what changes. What they say of this time only is no change of the job."
+        " Before a new brief, look at the job's setup. Only the user can remove a job,"
+        " on the Jobs page."
+    ),
     {
         "type": "object",
         "properties": {
             "job": {"type": "string", "description": "The job's id."},
             "name": {
                 "type": "string",
-                "description": "What the person calls it from now on, at most 60"
-                " characters. Its id stays.",
+                "description": (
+                    "What the user calls it, at most 60 characters. Its id stays."
+                ),
             },
             _FROM_NOW_ON: {
                 "type": "string",
                 "minLength": 1,
-                "description": "One thing that holds in every run from now on, in one"
-                " short sentence, such as: Leave out recruiters. It is added to what"
-                " the job was told. Use it in place of brief for a thing like that.",
+                "description": (
+                    "One thing that holds in every run from now on, in one short"
+                    " sentence, such as: Leave out recruiters. It is added to what the"
+                    " job was told, so it is right for most wishes."
+                ),
             },
             _NO_LONGER: {
                 "type": "string",
-                "description": "A thing it was told since its brief that holds no"
-                " more, word for word as its setup gives it.",
+                "description": (
+                    "Something added since the brief that holds no more, word for word"
+                    " as its setup gives it."
+                ),
             },
             "brief": {
                 "type": "string",
-                "description": "The whole new brief, for a job that is to do"
-                " something else. It replaces the old one and all it was told since,"
-                " so keep every part of that which stays, word for word.",
+                "description": (
+                    "Only for a job that is to do something else. It replaces the old"
+                    " brief and all that was added, so keep every part that stays,"
+                    " word for word."
+                ),
             },
             "times": {
                 "type": "array",
-                "description": "All its local times HH:MM, such as 08:30. Its days"
-                " stay unless you give days too. [] when only on_email is to start"
-                " it.",
+                "description": (
+                    "All its local times HH:MM, such as 08:30. Its days stay unless"
+                    " given too. [] when only on_email starts it."
+                ),
             },
             "days": {
                 "type": "array",
@@ -207,24 +219,28 @@ _SPEC = ToolSpec(
             "on_email": ON_EMAIL,
             _ACCOUNTS: {
                 "type": "array",
-                "description": "All the connected accounts it may use from now on,"
-                " such as gmail, or [] for none. Of two of one app, each has a name,"
-                " such as Gmail: Work.",
+                "description": (
+                    "All the accounts it may use, such as gmail, or [] for none. Of"
+                    " two of one app, each has a name, such as Gmail: Work."
+                ),
             },
             _SENDS: send_places_schema(
-                "All the places it may send to by itself from now on, or [] for none."
-                " Only when the person asked for it. A new brief takes away those it"
-                " had, unless you give them again."
+                "All the places it may send to by itself, or [] for none. Only"
+                " when the user asked for that. A new brief takes away those it"
+                " had unless you give them again."
             ),
             "skill": {
                 "type": "string",
-                "description": "The skill its runs work by from now on, named as in"
-                " your list. An empty text for none.",
+                "description": (
+                    "The skill its runs work by, named as in your list. Empty for none."
+                ),
             },
             _MODEL: {
                 "type": "string",
-                "description": "The model its runs use from the next one on, as the"
-                " person calls it, such as Opus. An empty text for the main one.",
+                "description": (
+                    "The model its runs use, as the user calls it, such as Opus. Empty"
+                    " for the main one."
+                ),
             },
             "page": _PAGE,
             _PAGE_PARTS: _MOVES,
