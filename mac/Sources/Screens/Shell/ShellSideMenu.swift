@@ -67,7 +67,7 @@ struct ShellSideMenu: View {
     private var brand: some View {
         HStack(spacing: 0) {
             SideBrand(
-                ShellWords.appName, line: state.lamp.line, lamp: state.lamp.light.dot,
+                ShellWords.appName, line: state.lamp.line, lamp: state.lamp.light.look,
                 isHere: here == .brand
             ) { navigation.openTop(.status) }
             .disabled(state.closed.contains(.brand))
@@ -279,9 +279,9 @@ extension NeedsYouPlace {
     fileprivate var icon: Icon {
         switch self {
         case .chat: .talk
-        case .job: .clock
-        case .account: .link
-        case .status: .bell
+        case .job: .jobs
+        case .account: .connections
+        case .status: .needsYou
         }
     }
 }
@@ -303,13 +303,13 @@ private struct ChatName: View {
 }
 
 extension LampLight {
-    /// The dot that draws the lamp.
-    var dot: DotKind {
+    /// How the lamp is drawn.
+    var look: LampLook {
         switch self {
-        case .ring: .unknown
-        case .lit: .lamp
-        case .needs: .lampNeeds
-        case .held: .lampHold
+        case .out: .notRunning
+        case .lit: .running
+        case .needs: .needsYou
+        case .paused: .paused
         }
     }
 }
@@ -318,11 +318,11 @@ extension SidePlace {
     /// The place's icon.
     fileprivate var icon: Icon {
         switch self {
-        case .jobs: .clock
-        case .artifacts: .stacked
+        case .jobs: .jobs
+        case .artifacts: .artifacts
         case .memory: .memory
-        case .skills: .book
-        case .connections: .link
+        case .skills: .skills
+        case .connections: .connections
         }
     }
 

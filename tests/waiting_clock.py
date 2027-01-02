@@ -200,7 +200,12 @@ class JumpingPastThreadsClock(JumpingClock):
     async def _keep_time(self) -> None:
         threads = self._count_threads()
         while True:
+            ended = threads.ended
             await settle()
+            # A thread that ended during those turns may have woken a task that
+            # has not had its own turns yet, so they are given again.
+            if threads.ended != ended:
+                continue
             if threads.busy or self._held:
                 # A real wait, so the work gets the time it needs.
                 await asyncio.sleep(0.001)
@@ -221,11 +226,12 @@ class JumpingPastThreadsClock(JumpingClock):
 
 
 class _CountedThreads(ThreadPoolExecutor):
-    """The loop's threads, with a count of the jobs not yet done."""
+    """The loop's threads, with a count of the jobs not yet done and of those done."""
 
     def __init__(self) -> None:
         super().__init__()
         self.busy = 0
+        self.ended = 0
         self._lock = threading.Lock()
 
     def submit[**P, T](
@@ -246,6 +252,7 @@ class _CountedThreads(ThreadPoolExecutor):
             finally:
                 with self._lock:
                     self.busy -= 1
+                    self.ended += 1
 
         super().submit(work)
         return told

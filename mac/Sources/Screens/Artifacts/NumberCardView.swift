@@ -64,7 +64,7 @@ struct NumberCardView: View {
                 context.navigation.open(sheet)
             } label: {
                 HStack(spacing: Space.related) {
-                    IconView(.table, size: .size16).foregroundStyle(Palette.ink3)
+                    IconView(.sheet, size: .size16).foregroundStyle(Palette.ink3)
                     RecordTextView(RecordText(found.title), role: .numberCell).lineLimit(1)
                 }
                 .contentShape(Rectangle())

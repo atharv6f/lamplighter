@@ -251,10 +251,10 @@ extension StepKind {
         case .run: .command
         case .web: .web
         case .memory: .memory
-        case .skill: .book
+        case .skill: .skills
         case .mail: .mail
         case .calendar: .calendar
-        case .account: .link
+        case .account: .connections
         case .question: .talk
         case .other: .tool
         }

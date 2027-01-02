@@ -30,7 +30,7 @@ public struct PanelState: Sendable, Equatable {
 public struct PanelFoot: Sendable, Equatable {
     /// The lamp table's line, with no spend: "Running".
     public let word: AppWords
-    /// The lamp's light, which the foot draws as a plain dot.
+    /// The lamp's light.
     public let light: LampLight
     /// The next job, while the service lists jobs, has one and isn't paused.
     public let next: PanelNextJob?

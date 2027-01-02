@@ -26,6 +26,10 @@ fi
 if /usr/libexec/PlistBuddy -c "Print :LamplighterCheckout" "$info" >/dev/null 2>&1; then
     fail "the app names the checkout it was built in."
 fi
+if [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$info")" != AppIcon ] \
+    || [ ! -s "$app/Contents/Resources/Assets.car" ]; then
+    fail "the app lost its icon."
+fi
 if ! grep -q "\"commit\": \"$(git -C "$repository" rev-parse HEAD)\"" \
     "$app/Contents/Resources/service/build.json"; then
     fail "the app was not made from this commit."

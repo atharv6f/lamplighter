@@ -69,7 +69,7 @@ struct ArtifactCard: View {
     private func lowCard(_ artifact: Artifact) -> some View {
         AnswerCard {
             TileRow {
-                Tile(artifact.type == .sheet ? .table : .page, .own)
+                Tile(.of(artifact.type), .own)
             } title: {
                 RecordTextView(RecordText(artifact.title), role: .chatCardTitle)
             } detail: {

@@ -16,6 +16,7 @@ import Words
 @MainActor public final class StatusItem: NSObject {
     private let item: NSStatusItem
     private let panel: PanelHost
+    private let dot = MenuBarDot()
     private let app: OwnersApp
     private let openWindow: @MainActor () -> Void
 
@@ -33,6 +34,7 @@ import Words
         item.button?.target = self
         item.button?.action = #selector(clicked(_:))
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        if let button = item.button { dot.stand(on: button) }
         drawWhenItChanges()
     }
 
@@ -62,23 +64,12 @@ import Words
 
     private func draw(_ lamp: Lamp) {
         guard let button = item.button else { return }
-        button.image = Self.image(of: lamp.light)
+        button.image = MenuBarLamp.picture(
+            of: lamp.light.look, scale: NSScreen.main?.backingScaleFactor ?? 2)
+        dot.isHidden = lamp.light.look != .needsYou
         let said = StatusWords.lampSays(lamp.line)
         button.setAccessibilityLabel(said.text)
         button.toolTip = said.text
-    }
-
-    /// The lamp's dot as the menu bar's picture. An unlit ring is a template,
-    /// so it takes the menu bar's own ink, light or dark; the lit lamps keep
-    /// their colours.
-    private static func image(of light: LampLight) -> NSImage? {
-        // Room around the dot for the lit lamp's halo.
-        let renderer = ImageRenderer(
-            content: Dot(light.dot, size: .size10).padding(Space.inControl))
-        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-        let image = renderer.nsImage
-        image?.isTemplate = light == .ring
-        return image
     }
 
     @objc private func clicked(_ sender: NSStatusBarButton) {

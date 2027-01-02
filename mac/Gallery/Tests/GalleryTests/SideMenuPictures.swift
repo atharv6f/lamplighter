@@ -9,21 +9,21 @@ import Testing
 import Words
 
 @Test @MainActor func theSideMenu() {
-    let view = chatsMenu(line: "Running, $0.40 today", lamp: .lamp, live: true)
+    let view = chatsMenu(line: "Running, $0.40 today", lamp: .running, live: true)
     expectPicture(of: view, named: "Side menu", in: "blocks")
 }
 
 @Test @MainActor func theSideMenuWhileNotRunning() {
-    let view = chatsMenu(line: "Not running since 14:16", lamp: .unknown, live: false)
+    let view = chatsMenu(line: "Not running since 14:16", lamp: .notRunning, live: false)
     expectPicture(of: view, named: "Side menu, not running", in: "blocks")
 }
 
 @Test @MainActor func theSideMenuWithWhatNeedsTheOwner() {
     let view = SideMenu {
-        brand(line: "Running, $0.40 today", lamp: .lamp)
+        brand(line: "Running, $0.40 today", lamp: .running)
     } places: {
         SideItem("New chat", icon: .newChat, isHere: false) {}
-        SideItem("Jobs", icon: .clock, isHere: false) {}
+        SideItem("Jobs", icon: .jobs, isHere: false) {}
     } tabs: {
         lists(showing: 1, waiting: 12)
     } list: {
@@ -33,7 +33,7 @@ import Words
         } need: {
             Phrase("Which of the two dates suits you, Tuesday or Friday?", .sideNeed)
         }
-        SideNeedItem(icon: .link, isHere: false) {
+        SideNeedItem(icon: .connections, isHere: false) {
         } name: {
             Phrase("Gmail", .sideNeedName)
         } need: {
@@ -48,10 +48,10 @@ import Words
 
 @Test @MainActor func theFirstSideMenu() {
     let view = SideMenu {
-        brand(line: "Not set up yet", lamp: .unknown)
+        brand(line: "Not set up yet", lamp: .notRunning)
     } places: {
         SideItem("New chat", icon: .newChat, isHere: true) {}
-        SideItem("Jobs", icon: .clock, isHere: false) {}
+        SideItem("Jobs", icon: .jobs, isHere: false) {}
     } tabs: {
         lists(showing: 0, waiting: 0)
     } list: {
@@ -65,10 +65,10 @@ import Words
 
 @Test @MainActor func theSideMenuNamingAFolder() {
     let view = SideMenu {
-        brand(line: "Running, $0.40 today", lamp: .lamp)
+        brand(line: "Running, $0.40 today", lamp: .running)
     } places: {
         SideItem("New chat", icon: .newChat, isHere: false) {}
-        SideItem("Jobs", icon: .clock, isHere: false) {}
+        SideItem("Jobs", icon: .jobs, isHere: false) {}
     } tabs: {
         lists(showing: 0, waiting: 0)
     } list: {
@@ -97,12 +97,12 @@ import Words
 }
 
 /// The menu with a chat open inside a folder and one that asks something.
-@MainActor private func chatsMenu(line: AppWords, lamp: DotKind, live: Bool) -> some View {
+@MainActor private func chatsMenu(line: AppWords, lamp: LampLook, live: Bool) -> some View {
     SideMenu {
         brand(line: line, lamp: lamp)
     } places: {
         SideItem("New chat", icon: .newChat, isHere: false) {}
-        SideItem("Jobs", icon: .clock, isHere: false) {}
+        SideItem("Jobs", icon: .jobs, isHere: false) {}
         SideItem("Memory", icon: .memory, isHere: false) {}
     } tabs: {
         lists(showing: 0, waiting: 2, live: live)
@@ -129,7 +129,7 @@ import Words
 }
 
 /// The app's name with the lamp, and the search beside it, as the app draws them.
-@MainActor private func brand(line: AppWords, lamp: DotKind) -> some View {
+@MainActor private func brand(line: AppWords, lamp: LampLook) -> some View {
     HStack(spacing: 0) {
         SideBrand("Lamplighter", line: line, lamp: lamp, isHere: false) {}
         IconButton(.search, "Search", tip: "Search ⌘K") {}

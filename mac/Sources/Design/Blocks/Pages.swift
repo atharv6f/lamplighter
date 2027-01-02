@@ -615,23 +615,23 @@ public struct HomeCentre<Banner: View, Content: View>: View {
 
 /// The home page's greeting: the lamp, the greeting, and the lines under it.
 public struct Greeting<Lines: View>: View {
-    let lamp: DotKind
+    let lamp: LampLook
     let words: AppWords
     let lines: Lines
 
     /// The greeting, under the lamp in the service's state, with the lines
     /// the screen hands in.
-    public init(_ words: AppWords, lamp: DotKind, @ViewBuilder lines: () -> Lines) {
+    public init(_ words: AppWords, lamp: LampLook, @ViewBuilder lines: () -> Lines) {
         self.lamp = lamp
         self.words = words
         self.lines = lines()
     }
 
-    /// All three centred. The lamp is hidden from VoiceOver, since a line
-    /// under the greeting says the state.
+    /// All three centred. VoiceOver skips the lamp, since a line under
+    /// the greeting says the state.
     public var body: some View {
         VStack(spacing: Space.inCard) {
-            Dot(lamp, size: .size12).accessibilityHidden(true)
+            LampMark(lamp, size: .greeting)
             Text(verbatim: words.text)
                 .textStyle(.greeting)
                 .foregroundStyle(Palette.ink)

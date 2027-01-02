@@ -50,6 +50,17 @@ if [ -e "$owner/Contents/Resources/Metadata.appintents" ]; then
     fail "the owner's app has Shortcuts actions."
 fi
 
+# The app's icon, and the small apps' inside it, which macOS shows when it asks
+# the owner for a right. Without the name macOS draws a blank icon.
+for app in "$owner" "$owner/Contents/Helpers/"*.app; do
+    icon="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconName" \
+        "$app/Contents/Info.plist" 2>/dev/null || true)"
+    if [ "$icon" != AppIcon ] || ! xcrun assetutil --info "$app/Contents/Resources/Assets.car" \
+        2>/dev/null | grep -q '"Name" : "AppIcon"'; then
+        fail "$(basename "$app") has no icon."
+    fi
+done
+
 # The hardened runtime is on in both builds. The owner's app has one exception to
 # it, without which a build with no team could not load the Sparkle inside it.
 for app in "$owner" "$trial"; do

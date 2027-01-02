@@ -54,6 +54,9 @@ targets:
         LAMPLIGHTER_NAME: Lamplighter Dev
         PRODUCT_BUNDLE_IDENTIFIER: $(LAMPLIGHTER_ID)
         INFOPLIST_FILE: App/Info.plist
+        # The icon is App/AppIcon.icon, a file of Icon Composer's. macOS cuts it
+        # to shape and adds the light and the shadows.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # One exception to the hardened runtime: it loads only libraries of the
         # app's own team, and a build signed for this Mac has no team, so it would
         # refuse the Sparkle inside it. An app signed with a team loses it.
@@ -100,13 +103,15 @@ targets:
   LamplighterPages:
     type: application
     platform: macOS
-    sources: [PagesApp]
+    sources: [PagesApp, App/AppIcon.icon]
     settings:
       base:
         PRODUCT_NAME: Lamplighter Pages
         PRODUCT_MODULE_NAME: PagesApp
         PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.pages
         INFOPLIST_FILE: PagesApp/Info.plist
+        # macOS shows this app's icon when it asks the owner for the right.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Under the hardened runtime macOS asks the owner whether one app may ask
         # another only for an app with this one entitlement.
         CODE_SIGN_ENTITLEMENTS: PagesApp/PagesApp.entitlements
@@ -120,13 +125,15 @@ targets:
   LamplighterReminders:
     type: application
     platform: macOS
-    sources: [RemindersApp]
+    sources: [RemindersApp, App/AppIcon.icon]
     settings:
       base:
         PRODUCT_NAME: Lamplighter Reminders
         PRODUCT_MODULE_NAME: RemindersApp
         PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.reminders
         INFOPLIST_FILE: RemindersApp/Info.plist
+        # macOS shows this app's icon when it asks the owner for the right.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Under the hardened runtime macOS asks the owner for calendars and
         # reminders only for an app with this one entitlement.
         CODE_SIGN_ENTITLEMENTS: RemindersApp/RemindersApp.entitlements

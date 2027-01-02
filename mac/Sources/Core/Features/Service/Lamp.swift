@@ -8,14 +8,14 @@ import Words
 
 /// How the lamp is lit.
 public enum LampLight: Sendable, Equatable {
-    /// An unlit ring: the service is not up, or the app does not know yet.
-    case ring
+    /// Out: the service is not up, or the app does not know yet.
+    case out
     /// Lit: the service runs well.
     case lit
     /// The lamp that needs the owner.
     case needs
-    /// Lit, with a closed ring: all work is kept on this Mac.
-    case held
+    /// Half lit: everything is paused.
+    case paused
 }
 
 /// The lamp, and the line that says what it means.
@@ -54,21 +54,21 @@ public struct LampFacts: Sendable, Equatable {
 /// The lamp for the service's state.
 public func lamp(_ state: WatcherState, _ facts: LampFacts) -> Lamp {
     switch state {
-    case .notSetUp: Lamp(light: .ring, line: "Not set up yet")
-    case .starting: Lamp(light: .ring, line: "Starting")
+    case .notSetUp: Lamp(light: .out, line: "Not set up yet")
+    case .starting: Lamp(light: .out, line: "Starting")
     case .notRunning(let since):
         Lamp(
-            light: .ring, line: "Not running since " + clockTime(since.date, in: facts.zone))
+            light: .out, line: "Not running since " + clockTime(since.date, in: facts.zone))
     case .safeMode: Lamp(light: .needs, line: "Safe mode")
     case .reading: Lamp(light: .lit, line: "Checking open runs")
     case .serving: servingLamp(facts)
-    case .connecting: Lamp(light: .ring, line: "Connecting")
-    case .reconnecting: Lamp(light: .ring, line: "Reconnecting")
-    case .catchingUp: Lamp(light: .ring, line: "Catching up")
+    case .connecting: Lamp(light: .out, line: "Connecting")
+    case .reconnecting: Lamp(light: .out, line: "Reconnecting")
+    case .catchingUp: Lamp(light: .out, line: "Catching up")
     case .cannotTalk:
-        Lamp(light: .ring, line: "This app cannot talk to this Lamplighter")
+        Lamp(light: .out, line: "This app cannot talk to this Lamplighter")
     case .notKnown:
-        Lamp(light: .ring, line: "Lamplighter is in a state this app does not know")
+        Lamp(light: .out, line: "Lamplighter is in a state this app does not know")
     }
 }
 
@@ -82,10 +82,10 @@ private func servingLamp(_ facts: LampFacts) -> Lamp {
         return Lamp(light: .needs, line: "One part is down")
     }
     if status.pausedSince != nil {
-        return Lamp(light: .held, line: "Paused")
+        return Lamp(light: .paused, line: "Paused")
     }
     if status.keepHere {
-        return Lamp(light: .held, line: "Running. Kept on this Mac")
+        return Lamp(light: .lit, line: "Running. Kept on this Mac")
     }
     if facts.onlyThisMac {
         return Lamp(light: .lit, line: "Running")
@@ -96,12 +96,12 @@ private func servingLamp(_ facts: LampFacts) -> Lamp {
 
 /// The lamp in the menu bar: the table's lamp, which also needs the owner
 /// while something on the list of what needs the owner is open, as the
-/// canvas's note on the menu bar says. Only a lit lamp changes, held or not:
-/// an unlit ring says the app cannot tell, and a lamp that already needs the
+/// canvas's note on the menu bar says. Only a lit or a half lit lamp changes:
+/// one that is out says the app cannot tell, and a lamp that already needs the
 /// owner stays as it is. The line stays the table's; the panel says which
 /// reason holds.
 public func menuBarLamp(_ state: WatcherState, _ facts: LampFacts, needsYou: Int) -> Lamp {
     let table = lamp(state, facts)
-    guard needsYou > 0, table.light == .lit || table.light == .held else { return table }
+    guard needsYou > 0, table.light == .lit || table.light == .paused else { return table }
     return Lamp(light: .needs, line: table.line)
 }

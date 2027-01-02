@@ -254,10 +254,10 @@ private struct SearchRows: View {
 
 private func icon(of kind: FoundKind) -> Icon {
     switch kind {
-    case .artifact: .page
+    case .artifact: .artifacts
     case .fact: .memory
-    case .job: .clock
-    case .skill: .book
+    case .job: .jobs
+    case .skill: .skills
     default: .talk
     }
 }
@@ -265,10 +265,11 @@ private func icon(of kind: FoundKind) -> Icon {
 /// A page's icon, as the side menu draws it for a place.
 private func icon(of page: SearchPage) -> Icon {
     switch page.route {
-    case .jobs: .clock
+    case .jobs: .jobs
+    case .artifacts: .artifacts
     case .memory: .memory
-    case .skills: .book
-    case .connections: .link
+    case .skills: .skills
+    case .connections: .connections
     case .notices: .messages
     default: .settings
     }

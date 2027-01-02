@@ -34,7 +34,7 @@ private struct QuestionsStartTitle: View {
     let context: ScreenContext
 
     var body: some View {
-        Greeting(title, lamp: context.lamp.light.dot) {
+        Greeting(title, lamp: context.lamp.light.look) {
             Text(verbatim: lead.text)
                 .textStyle(.reading)
                 .foregroundStyle(Palette.ink2)

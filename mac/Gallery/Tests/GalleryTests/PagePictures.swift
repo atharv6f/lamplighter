@@ -75,7 +75,7 @@ import Testing
     let view = HomeCentre {
         Band(.calm, "Checking the runs that were open when it stopped.")
     } content: {
-        Greeting("What should I take care of?", lamp: .lamp) {
+        Greeting("What should I take care of?", lamp: .running) {
             Phrase("One run is worth a second look.", .lead)
         }
         Composer(

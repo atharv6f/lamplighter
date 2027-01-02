@@ -11,13 +11,13 @@ import Testing
     let view = whitePage {
         HStack(spacing: 24) {
             ForEach(DotKind.allCases, id: \.self) { kind in
-                Dot(kind, size: .size10)
+                Dot(kind, size: .size9)
             }
         }
         .padding(8)
         HStack(spacing: 24) {
             ForEach(DotSize.allCases, id: \.self) { size in
-                Dot(.lamp, size: size)
+                Dot(.pass, size: size)
             }
         }
         .padding(8)

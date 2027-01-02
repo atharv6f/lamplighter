@@ -180,7 +180,7 @@ private struct TabButton: View {
     var body: some View {
         Button(action: show) {
             HStack(spacing: Space.inControl) {
-                IconView(TabKinds.icon(tab.type), size: .size15)
+                IconView(.of(tab.type), size: .size15)
                     .foregroundStyle(isOpen ? Palette.teal : Palette.ink3)
                     // A board's icon is wider than its square, and would touch the name.
                     .frame(width: 18)
@@ -245,7 +245,7 @@ struct AddTabButton: View {
                 PageMenu(close: { open = false }) {
                     ForEach(TabKinds.all, id: \.rawValue) { type in
                         if let words = ArtifactWords.kind(type) {
-                            MenuEntry(words, icon: TabKinds.icon(type)) {
+                            MenuEntry(words, icon: .of(type)) {
                                 open = false
                                 Task { await tabs.add(type) }
                             }
@@ -291,16 +291,6 @@ struct TabLines: View {
 /// What a tab can hold.
 enum TabKinds {
     static let all: [ArtifactType] = [.document, .sheet, .slides, .page, .whiteboard]
-
-    static func icon(_ type: ArtifactType) -> Icon {
-        switch type {
-        case .sheet: .table
-        case .slides: .slides
-        case .page: .webPage
-        case .whiteboard: .whiteboard
-        default: .page
-        }
-    }
 }
 
 extension TextRole {

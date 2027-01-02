@@ -363,7 +363,7 @@ final class PlainTextView: NSTextView {
         guard length > 0 else { return }
         layoutManager.addTemporaryAttributes(
             [
-                .backgroundColor: Palette.forAppKit(Palette.lampHalo),
+                .backgroundColor: Palette.forAppKit(Palette.markedWords),
                 .foregroundColor: Palette.forAppKit(Palette.teal),
             ],
             forCharacterRange: NSRange(
@@ -376,7 +376,7 @@ final class PlainTextView: NSTextView {
         let end = (string as NSString).length
         for range in ranges where range.upperBound <= end {
             layoutManager?.addTemporaryAttribute(
-                .backgroundColor, value: Palette.forAppKit(Palette.lampHalo),
+                .backgroundColor, value: Palette.forAppKit(Palette.markedWords),
                 forCharacterRange: NSRange(range))
         }
     }

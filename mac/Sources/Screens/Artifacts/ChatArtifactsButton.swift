@@ -36,7 +36,7 @@ struct ChatArtifactsButton: View {
         HStack(spacing: 0) {
             if !made.isEmpty {
                 CountButton(
-                    icon: .page, words: ArtifactWords.count(made.count), isOpen: $isOpen,
+                    icon: .artifacts, words: ArtifactWords.count(made.count), isOpen: $isOpen,
                     opensToward: .topTrailing
                 ) { list(made) }
             }
@@ -76,8 +76,16 @@ struct ChatArtifactsButton: View {
 }
 
 extension Icon {
-    /// The icon of a type of artifact in a list.
+    /// The icon of a type of artifact. One this app doesn't know yet has that
+    /// of artifacts in general.
     static func of(_ type: ArtifactType) -> Icon {
-        type == .sheet ? .table : .page
+        switch type {
+        case .document: .document
+        case .sheet: .sheet
+        case .slides: .slides
+        case .page: .webPage
+        case .whiteboard: .whiteboard
+        default: .artifacts
+        }
     }
 }
