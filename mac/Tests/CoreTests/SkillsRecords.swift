@@ -49,7 +49,8 @@ func madeUpSkill(
     _ name: String, author: SkillAuthor = .lamplighter, state: SkillState = .inUse,
     candidate: String? = nil, readOutside: Bool = false, notMeasured: Bool = false,
     problem: String? = nil, loaded: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil,
-    on: Bool = true, keptHere: Bool = false, chats: Int? = nil, cameFrom: String? = nil, writtenBy: String? = nil
+    on: Bool = true, keptHere: Bool = false, chats: Int? = nil, cameFrom: String? = nil,
+    writtenBy: String? = nil
 ) -> Skill {
     Skill(
         name: SkillName(rawValue: name), description: modelText("How to do one made-up thing."),
