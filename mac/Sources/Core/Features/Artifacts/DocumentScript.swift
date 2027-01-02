@@ -287,7 +287,7 @@ enum DocumentScript {
             draft ??= setTimeout(() => tell(false), 200)
             late ??= setTimeout(() => { late = null; tell(true) }, LONGEST_WAIT)
         }
-        const touched = () => { clearNote(); later() }
+        const touched = () => { keepPlace(); clearNote(); later() }
         const clearNote = () => { note?.remove(); note = null }
         const showNote = text => {
             clearNote()
@@ -315,28 +315,33 @@ enum DocumentScript {
             })
         }
         // Whether the keyboard is in another part of the app, such as the chat. The
-        // document has the page's focus then too, and a caret put in it would take
-        // the keyboard back: what one types in the chat would go in the document.
+        // document has the page's focus then too, and a caret put in it could take
+        // the keyboard back.
         let isAway = false
-        // Where one was, once words moved meanwhile and took the caret out of them.
-        let left = null
+        // Where one is in the document, or was when the keyboard left. WebKit takes
+        // the caret away then, and puts it at the start once one is back.
+        let place = null
         const isIn = () => document.activeElement === main()
-        const comeBack = () => {
-            isAway = false
-            if (left && [main(), document.body].includes(document.activeElement)) select(left)
-            left = null
+        const keepPlace = () => {
+            const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()
+            if (isAway || !isIn() || !main()?.contains(focusNode)) return
+            place = { anchorNode, anchorOffset, focusNode, focusOffset, at: null }
         }
+        const comeBack = () => {
+            if (!isAway) return
+            isAway = false
+            if (isIn()) goToPlace()
+        }
+        document.addEventListener('selectionchange', keepPlace)
         addEventListener('focus', event => { if (event.target === window) comeBack() })
         for (const kind of ['mousedown', 'keydown'])
             addEventListener(kind, event => { if (event.isTrusted) comeBack() }, true)
 
-        const selected = () => {
-            const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()
-            return { anchorNode, anchorOffset, focusNode, focusOffset, at: caret() }
-        }
-        const select = ({ anchorNode, anchorOffset, focusNode, focusOffset, at }) => {
+        const goToPlace = () => {
+            if (!place) return
+            const { anchorNode, anchorOffset, focusNode, focusOffset, at } = place
             main().focus({ preventScroll: true })
-            if (!anchorNode?.isConnected || !focusNode?.isConnected) return putCaret(at)
+            if (!anchorNode.isConnected || !focusNode.isConnected) return putCaret(at)
             // What holds the place may hold less by now.
             const within = (node, offset) => Math.min(offset, node.length ?? node.childNodes.length)
             getSelection().setBaseAndExtent(anchorNode, within(anchorNode, anchorOffset),
@@ -344,26 +349,23 @@ enum DocumentScript {
         }
         // Moving words about takes the caret out of them.
         const holdCaret = work => {
-            const before = left ?? (isIn() ? selected() : null)
+            keepPlace()
+            // Its element may be gone afterwards, and its part is still there.
+            if (place?.focusNode.isConnected) place.at = caretAt(place)
+            const goesOn = isIn() && !isAway
             work()
-            if (!before) return
-            if (!isAway) return select(before)
-            const now = getSelection()
-            if (now.focusNode !== before.focusNode || now.focusOffset !== before.focusOffset) left = before
+            if (goesOn) goToPlace()
         }
 
-        // Where the caret is, by its part and the letters before it.
-        const caret = () => {
-            const chosen = getSelection()
-            const node = chosen.rangeCount ? chosen.focusNode : null
-            const from = node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)
-            if (!from || !isIn() || !main().contains(from)) return null
+        // A caret's place by its part and the letters before it.
+        const caretAt = ({ focusNode, focusOffset }) => {
+            const from = focusNode.nodeType === Node.ELEMENT_NODE ? focusNode : focusNode.parentElement
             const place = from.closest('[data-cell]') ?? from.closest('[data-part]')
             const part = from.closest('[data-part]')?.dataset.part
             if (!part) return null
             const range = document.createRange()
             range.setStart(place, 0)
-            range.setEnd(node, chosen.focusOffset)
+            range.setEnd(focusNode, focusOffset)
             return { part, cell: place.dataset.cell, letters: range.toString().length }
         }
         const putCaret = at => {
