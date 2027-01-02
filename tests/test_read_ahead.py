@@ -22,6 +22,7 @@ from lamplighter.ports import (
     ModelEvent,
     ModelProfile,
     ModelRequest,
+    TextEvent,
     utc_text,
 )
 from scripts.made_up_jobs import write_jobs
@@ -73,7 +74,8 @@ class Model(ModelByRequest):
     """A made-up model that notes when each call begins and ends.
 
     A reading goes on until the test sets `read`, and then fails while
-    `failing` counts down.
+    `failing` counts down. With `breaks_off` it reads, and its one word makes no
+    whole reply.
     """
 
     def __init__(self, profile: ModelProfile) -> None:
@@ -81,6 +83,7 @@ class Model(ModelByRequest):
         self.noted: list[str] = []
         self.read = asyncio.Event()
         self.failing = 0
+        self.breaks_off = False
 
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
         kind = "reading" if is_reading(request) else "call"
@@ -90,6 +93,10 @@ class Model(ModelByRequest):
                 await self.read.wait()
                 if self.failing:
                     self.failing -= 1
+                    yield ErrorEvent(NO_ANSWER, None, 0)
+                    return
+                if self.breaks_off:
+                    yield TextEvent(index=0, text="<tool_call>")
                     yield ErrorEvent(NO_ANSWER, None, 0)
                     return
             async for event in super().stream(request):
@@ -330,6 +337,24 @@ def test_a_reading_that_failed_is_tried_again_and_then_no_more(
 
     play(scene, act)
     assert noted == ["reading begins", "reading ends"] * 2
+
+
+def test_a_first_word_that_makes_no_whole_reply_still_means_it_was_read(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scene = scene_on(short_tmp, monkeypatch, HERE)
+    clock, noted = scene.made.clock, scene.model.noted
+    scene.model.breaks_off = True
+    scene.model.read.set()
+
+    async def act() -> None:
+        await until(lambda: noted == ["reading begins", "reading ends"], "read")
+        await until_in_time(
+            lambda: clock.seconds > 3 * AGAIN_AFTER_S, clock, "let time go on"
+        )
+
+    play(scene, act)
+    assert noted == ["reading begins", "reading ends"]
 
 
 class Alone:

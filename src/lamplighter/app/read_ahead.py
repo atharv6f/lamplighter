@@ -126,9 +126,13 @@ class ReadAhead:
         # Called past `_GoesFirst`, which would end this very reading.
         client = deps.models[first.model]
         called = client.client if isinstance(client, _GoesFirst) else client
+        answered = False
         async with contextlib.aclosing(called.stream(first.request)) as events:
             async for event in events:
-                if isinstance(event, ErrorEvent):
+                # A model answers after it has read everything. Its one word may be the
+                # start of a call, which makes no whole reply and ends as an error.
+                answered = answered or not isinstance(event, ErrorEvent)
+                if isinstance(event, ErrorEvent) and not answered:
                     why = event.failure.message
                     _log.info("%s did not read ahead: %s", first.model, why)
                     return False
